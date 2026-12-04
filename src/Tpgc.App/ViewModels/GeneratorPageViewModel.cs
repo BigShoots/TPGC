@@ -8,28 +8,45 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.App.Services;
 using Tpgc.Core.Patterns;
+using Tpgc.Core.Settings;
+using Tpgc.Generators.MadTpg;
+using Tpgc.Generators.PGenerator;
 using Tpgc.PatchGenerator;
 
 namespace Tpgc.App.ViewModels;
 
 public sealed record GeneratorKind(string Id, string Name, string Summary, bool Available);
 
+/// <summary>A PGenerator that answered the search on the local network.</summary>
+public sealed record FoundDevice(string Name, string Address)
+{
+    public override string ToString() => $"{Name} ({Address})";
+}
+
 public partial class GeneratorPageViewModel : PageViewModel
 {
     private readonly GeneratorService _generators;
+    private readonly SettingsStore? _store;
+    private readonly AppSettings _settings;
     private readonly DispatcherTimer _statusTimer;
 
-    public GeneratorPageViewModel(GeneratorService generators)
+    public GeneratorPageViewModel(GeneratorService generators, SettingsStore? store = null, AppSettings? settings = null)
     {
         _generators = generators;
+        _store = store;
+        _settings = settings ?? new AppSettings();
         Kinds =
         [
             new("builtin", "Built-in", "This computer shows the patterns on a display you choose.", true),
-            new("pgenerator", "PGenerator", "A PGenerator on the network shows the patterns.", false),
-            new("madtpg", "madTPG", "madVR's test pattern generator shows the patterns.", false),
-            new("lg", "LG TV (internal)", "The TV's own pattern generator shows the patterns. No video connection is needed.", false),
+            new("pgenerator", "PGenerator", "A PGenerator on the network shows the patterns.", true),
+            new("madtpg", "madTPG", "The test pattern generator of madVR shows the patterns.", true),
+            new("lg", "LG TV (internal)", "The pattern generator inside the TV shows the patterns. No video connection is needed.", false),
         ];
-        SelectedKind = Kinds[0];
+        SelectedKind = Kinds.FirstOrDefault(k => k.Id == _settings.Generator && k.Available) ?? Kinds[0];
+        Fullscreen = _settings.BuiltInFullscreen;
+        PGeneratorAddress = _settings.PGeneratorAddress ?? "";
+        MadTpgAddress = _settings.MadTpgAddress ?? "";
+        WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100);
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _statusTimer.Tick += (_, _) => RefreshStatus();
         _statusTimer.Start();
@@ -41,10 +58,11 @@ public partial class GeneratorPageViewModel : PageViewModel
 
     public ObservableCollection<GeneratorKind> Kinds { get; }
     public ObservableCollection<DisplayChoice> Displays { get; } = [];
+    public ObservableCollection<FoundDevice> FoundDevices { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBuiltIn))]
-    [NotifyPropertyChangedFor(nameof(KindUnavailable))]
+    [NotifyPropertyChangedFor(nameof(IsBuiltIn), nameof(IsPGenerator), nameof(IsMadTpg), nameof(KindUnavailable), nameof(KindAvailable), nameof(HdrLabel))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
     public partial GeneratorKind SelectedKind { get; set; }
 
     [ObservableProperty]
@@ -52,6 +70,22 @@ public partial class GeneratorPageViewModel : PageViewModel
 
     [ObservableProperty]
     public partial bool Fullscreen { get; set; } = true;
+
+    [ObservableProperty]
+    public partial string PGeneratorAddress { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string MadTpgAddress { get; set; } = "";
+
+    [ObservableProperty]
+    public partial FoundDevice? SelectedFound { get; set; }
+
+    [ObservableProperty]
+    public partial string SearchText { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(FindPGeneratorsCommand))]
+    public partial bool IsSearching { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsStopped))]
@@ -81,13 +115,28 @@ public partial class GeneratorPageViewModel : PageViewModel
     public partial bool Hdr { get; set; }
 
     public bool IsBuiltIn => SelectedKind.Id == "builtin";
+    public bool IsPGenerator => SelectedKind.Id == "pgenerator";
+    public bool IsMadTpg => SelectedKind.Id == "madtpg";
+    public bool KindAvailable => SelectedKind.Available;
     public bool KindUnavailable => !SelectedKind.Available;
     public bool IsStopped => !IsRunning;
+
+    public string HdrLabel => SelectedKind.Id switch
+    {
+        "pgenerator" => "Send as HDR10 (the PGenerator switches its output when needed)",
+        "madtpg" => "Send as HDR10 (madVR switches the display)",
+        _ => "Send as HDR10 (HDR must already be on for the display)",
+    };
+
+    partial void OnSelectedFoundChanged(FoundDevice? value)
+    {
+        if (value is not null) PGeneratorAddress = value.Address;
+    }
 
     [RelayCommand]
     private void RefreshDisplays()
     {
-        var keep = SelectedDisplay?.Name;
+        var keep = SelectedDisplay?.Name ?? _settings.BuiltInDisplay;
         Displays.Clear();
         foreach (var display in DisplayCatalog.List()) Displays.Add(display);
         SelectedDisplay = Displays.FirstOrDefault(d => d.Name == keep)
@@ -95,18 +144,63 @@ public partial class GeneratorPageViewModel : PageViewModel
             ?? Displays.FirstOrDefault();
     }
 
-    private bool CanStart() => !IsRunning && !IsBusy;
+    private bool CanSearch() => !IsSearching;
+
+    /// <summary>Asks the local network which PGenerators are on it.</summary>
+    [RelayCommand(CanExecute = nameof(CanSearch))]
+    private async Task FindPGeneratorsAsync()
+    {
+        IsSearching = true;
+        SearchText = "Searching…";
+        try
+        {
+            var devices = await PGeneratorDiscovery.DiscoverAsync();
+            FoundDevices.Clear();
+            foreach (var device in devices) FoundDevices.Add(new FoundDevice(device.Name, device.Address.ToString()));
+            SearchText = FoundDevices.Count switch
+            {
+                0 => "None found. Type the address instead.",
+                1 => "1 found.",
+                _ => $"{FoundDevices.Count} found.",
+            };
+            if (FoundDevices.Count > 0 && PGeneratorAddress.Trim().Length == 0) SelectedFound = FoundDevices[0];
+        }
+        catch (Exception error)
+        {
+            SearchText = error.Message;
+        }
+        finally
+        {
+            IsSearching = false;
+        }
+    }
+
+    private bool CanStart() => !IsRunning && !IsBusy && SelectedKind.Available;
 
     [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task StartAsync()
     {
         ErrorText = "";
         IsBusy = true;
-        StatusText = "Starting…";
+        StatusText = IsBuiltIn ? "Starting…" : "Connecting…";
         try
         {
-            await _generators.StartBuiltInAsync(SelectedDisplay?.Name, Fullscreen);
+            switch (SelectedKind.Id)
+            {
+                case "builtin":
+                    await _generators.StartBuiltInAsync(SelectedDisplay?.Name, Fullscreen);
+                    break;
+                case "pgenerator":
+                    await _generators.StartPGeneratorAsync(RequireAddress(PGeneratorAddress, "the PGenerator"));
+                    break;
+                case "madtpg":
+                    await _generators.StartMadTpgAsync(RequireAddress(MadTpgAddress, "the computer running madTPG"));
+                    break;
+                default:
+                    throw new PatternGeneratorException("This generator is not available yet.");
+            }
             IsRunning = true;
+            SaveSettings();
             RefreshStatus();
         }
         catch (Exception error)
@@ -118,6 +212,13 @@ public partial class GeneratorPageViewModel : PageViewModel
         {
             IsBusy = false;
         }
+    }
+
+    private static string RequireAddress(string text, string what)
+    {
+        var address = text.Trim();
+        if (address.Length == 0) throw new PatternGeneratorException($"Enter the address of {what}.");
+        return address;
     }
 
     [RelayCommand(CanExecute = nameof(IsRunning))]
@@ -150,15 +251,23 @@ public partial class GeneratorPageViewModel : PageViewModel
         // The quick-test swatches are 8-bit values; in HDR they are sent as the same
         // fraction of the 10-bit PQ code range.
         var scale = Hdr ? 1023.0 / 255.0 : 1.0;
+        var signal = Hdr ? SignalMode.Hdr10 : SignalMode.Sdr;
         try
         {
+            // A PGenerator shows a patch in the mode its output is in, so the output is
+            // switched first when the patch asks for the other mode.
+            if (_generators.Current is PGeneratorRemoteGenerator device && device.CurrentConfig?.Signal != signal)
+            {
+                StatusText = "Switching the signal mode…";
+                await device.SetSignalModeAsync(signal);
+            }
             await _generators.ShowPatchAsync(new PatchRequest
             {
                 R = Math.Round(r * scale),
                 G = Math.Round(g * scale),
                 B = Math.Round(b * scale),
                 InputMax = Hdr ? 1023 : 255,
-                Signal = Hdr ? SignalMode.Hdr10 : SignalMode.Sdr,
+                Signal = signal,
                 WindowPercent = Math.Clamp(WindowPercent, 1, 100),
             });
         }
@@ -168,23 +277,76 @@ public partial class GeneratorPageViewModel : PageViewModel
         }
     }
 
+    private void SaveSettings()
+    {
+        _settings.Generator = SelectedKind.Id;
+        _settings.BuiltInDisplay = SelectedDisplay?.Name;
+        _settings.BuiltInFullscreen = Fullscreen;
+        _settings.PGeneratorAddress = PGeneratorAddress.Trim().Length > 0 ? PGeneratorAddress.Trim() : null;
+        _settings.MadTpgAddress = MadTpgAddress.Trim().Length > 0 ? MadTpgAddress.Trim() : null;
+        _settings.PatchWindowPercent = WindowPercent;
+        try
+        {
+            _store?.Save(_settings);
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+        {
+            ErrorText = $"The settings could not be saved: {error.Message}";
+        }
+    }
+
     private void RefreshStatus()
     {
-        if (_generators.Current is not BuiltInPatchGenerator generator)
+        switch (_generators.Current)
         {
-            if (IsRunning)
+            case null:
+                if (IsRunning)
+                {
+                    IsRunning = false;
+                    StatusText = "Stopped";
+                    DetailText = "";
+                }
+                break;
+            case BuiltInPatchGenerator generator:
             {
-                IsRunning = false;
-                StatusText = "Stopped";
-                DetailText = "";
+                var status = generator.Status;
+                var stale = DateTimeOffset.UtcNow - status.LastSeen > TimeSpan.FromSeconds(5);
+                StatusText = stale ? "Not responding" : $"Running on {(status.Display.Length > 0 ? status.Display : "the selected display")}";
+                var hdr = status.HdrActive ? $"HDR on, peak {status.OutputMaxLuminance:F0} cd/m²" : "HDR off";
+                var bits = status.OutputBitsPerColor > 0 ? $", {status.OutputBitsPerColor}-bit output" : "";
+                DetailText = $"{hdr}{bits}. Patch generator {status.Version}.";
+                break;
             }
-            return;
+            case PGeneratorRemoteGenerator device:
+            {
+                StatusText = device.IsConnected ? $"Connected to {device.Info.DisplayName}" : "Not connected";
+                var info = device.Device;
+                var config = device.CurrentConfig;
+                var parts = new[]
+                {
+                    info is { Version.Length: > 0 } ? $"Version {info.Version}" : "",
+                    info is { Resolution.Length: > 0 } ? info.Resolution : "",
+                    config is not null ? $"{SignalName(config.Signal)}, {config.BitDepth}-bit" : "",
+                };
+                DetailText = string.Join(". ", parts.Where(p => p.Length > 0)) + ".";
+                break;
+            }
+            case MadTpgGenerator mad:
+            {
+                StatusText = mad.IsConnected ? $"Connected to {mad.Info.DisplayName}" : "Not connected";
+                var version = mad.MadVrVersion.Length > 0 ? $"madVR {mad.MadVrVersion}" : "madVR";
+                var levels = mad.BlackLevel is { } black && mad.WhiteLevel is { } white ? $", output levels {black} to {white}" : "";
+                DetailText = mad.LastError.Length > 0 && !mad.IsConnected ? mad.LastError : $"{version}{levels}.";
+                break;
+            }
         }
-        var status = generator.Status;
-        var stale = DateTimeOffset.UtcNow - status.LastSeen > TimeSpan.FromSeconds(5);
-        StatusText = stale ? "Not responding" : $"Running on {(status.Display.Length > 0 ? status.Display : "the selected display")}";
-        var hdr = status.HdrActive ? $"HDR on, peak {status.OutputMaxLuminance:F0} cd/m²" : "HDR off";
-        var bits = status.OutputBitsPerColor > 0 ? $", {status.OutputBitsPerColor}-bit output" : "";
-        DetailText = $"{hdr}{bits}. Patch generator {status.Version}.";
     }
+
+    private static string SignalName(SignalMode signal) => signal switch
+    {
+        SignalMode.Hdr10 => "HDR10",
+        SignalMode.Hlg => "HLG",
+        SignalMode.DolbyVision => "Dolby Vision",
+        _ => "SDR",
+    };
 }

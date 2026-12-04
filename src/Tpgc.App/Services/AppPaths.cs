@@ -10,11 +10,20 @@ public static class AppPaths
     /// <summary>Folder that holds the application's own files.</summary>
     public static string InstallDirectory => AppContext.BaseDirectory;
 
-    /// <summary>Per-user folder for settings, sessions and history.</summary>
+    /// <summary>
+    /// Per-user folder for settings, sessions and history. The TPGC_DATA_DIR variable
+    /// points a development or test run at another folder.
+    /// </summary>
     public static string DataDirectory
     {
         get
         {
+            var chosen = Environment.GetEnvironmentVariable("TPGC_DATA_DIR");
+            if (!string.IsNullOrEmpty(chosen))
+            {
+                Directory.CreateDirectory(chosen);
+                return chosen;
+            }
             var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             var path = Path.Combine(root, "TPGC");
             Directory.CreateDirectory(path);
