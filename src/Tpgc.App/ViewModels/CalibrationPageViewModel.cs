@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 using Tpgc.App.Services;
 using Tpgc.Calibration.Runner;
 using Tpgc.Calibration.Series;
+using Tpgc.Calibration.Sessions;
 using Tpgc.Core.Color;
 using Tpgc.Core.Meters;
 using Tpgc.Core.Patterns;
@@ -24,13 +25,17 @@ public partial class CalibrationPageViewModel : PageViewModel
     private readonly GeneratorService _generators;
     private readonly MeterService _meters;
     private readonly AppSettings _settings;
+    private readonly SessionStore? _sessions;
+    private readonly Action? _sessionSaved;
     private CancellationTokenSource? _run;
 
-    public CalibrationPageViewModel(GeneratorService generators, MeterService meters, AppSettings settings)
+    public CalibrationPageViewModel(GeneratorService generators, MeterService meters, AppSettings settings, SessionStore? sessions = null, Action? sessionSaved = null)
     {
         _generators = generators;
         _meters = meters;
         _settings = settings;
+        _sessions = sessions;
+        _sessionSaved = sessionSaved;
         SettleMilliseconds = settings.SettleMilliseconds;
         DetectCommand.Execute(null);
     }
@@ -254,6 +259,11 @@ public partial class CalibrationPageViewModel : PageViewModel
             // Progress reports are queued to this thread; let them arrive before the summary replaces them.
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             if (result.Error is not null) ErrorText = result.Error;
+            if (result.Readings.Count > 0 && _sessions is not null)
+            {
+                _sessions.Save(SessionRecord.FromResult(result, _generators.Current?.Info.DisplayName ?? "", _meters.CurrentChoice?.Label ?? ""));
+                _sessionSaved?.Invoke();
+            }
             ProgressText = result.Completed
                 ? $"Done: {result.Readings.Count} patches in {result.Duration.TotalSeconds:F0} s."
                 : result.Cancelled ? $"Stopped after {result.Readings.Count} of {series.Steps.Count} patches." : "Stopped.";
@@ -283,7 +293,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         LastXyz = row.Xyz;
     }
 
-    private static ReadingRow Row(string name, Measurement measurement)
+    internal static ReadingRow Row(string name, Measurement measurement)
     {
         var xyz = new CieXyz(measurement.X, measurement.Y, measurement.Z);
         var sum = measurement.X + measurement.Y + measurement.Z;

@@ -40,8 +40,8 @@ Everything that needs a patch on screen calls `IPatternGenerator.ShowPatchAsync`
 | Generator | How it works | Signal control | State |
 | --- | --- | --- | --- |
 | **Built-in** | TPGC starts the ICC Tools patch generator on a chosen display and serves it patches in the protocol it already speaks, so the released binary is used unchanged | SDR and HDR10 as the operating system is set; HDR metadata | Working (2026-12-04) |
-| **PGenerator** | HTTP API of a PGenerator+ on the network, found by broadcast | Full: SDR, HDR10, HLG, Dolby Vision, bit depth, format | In progress |
-| **madTPG** | madVR network protocol | madVR | In progress |
+| **PGenerator** | HTTP API of a PGenerator+ on the network, found by broadcast | Full: SDR, HDR10, HLG, Dolby Vision, bit depth, format | Working |
+| **madTPG** | madVR network protocol | madVR | Written, not yet tried against madVR |
 | **LG internal** | Calibration command to the TV over the webOS connection | None: the TV must already be in SDR, HDR10 or DV | Protocol to be confirmed on a TV |
 
 Later work on the built-in generator, done in the ICC Tools source so the Pi product gains it too: several shapes per frame, images, frame sequences, video, text, 10-bit SDR with dithering, cursor hiding, switching the operating system's HDR mode, and a neutral window title for TPGC.
@@ -106,12 +106,12 @@ Limits set by the operating systems: an application cannot choose the HDMI pixel
 | --- | --- | --- |
 | 1 | Solution, contracts, application window with navigation | Done |
 | 2 | Built-in generator running the packaged patch generator, test patches from the interface | Done |
-| 3 | Colour science library checked against PGenerator+ | In progress |
-| 4 | PGenerator and madTPG generators | In progress |
-| 5 | Meter driver, detection, corrections, simulated meter | In progress |
+| 3 | Colour science library checked against PGenerator+ | Done |
+| 4 | PGenerator and madTPG generators | Done (PGenerator read-only checked on a device; madTPG against a fake only) |
+| 5 | Meter driver, detection, corrections, simulated meter | Done (no real meter read yet) |
 | 6 | LG webOS client | In progress |
-| 7 | ArgyllCMS fork built for Windows with all tools; real meter read | |
-| 8 | Calibration page: single read, series, greyscale and gamut charts, sessions | |
+| 7 | ArgyllCMS fork built for Windows with all tools; real meter read | Tools built; real read waits for a meter |
+| 8 | Calibration page: single read, series, greyscale and gamut charts, sessions | In progress (read, greyscale run, saved sessions) |
 | 9 | LG Display page and Auto Cal on the built-in generator | |
 | 10 | LG internal generator, sample clips, mode check: Auto Cal with only a colorimeter | |
 | 11 | 3D LUT, Display Profiler, Meter Profiler pages | |
