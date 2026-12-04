@@ -23,6 +23,12 @@ using Tpgc.Core.Settings;
 namespace Tpgc.App.ViewModels;
 
 /// <summary>One line of the readings table.</summary>
+/// <summary>A series the user can run.</summary>
+public sealed record SeriesChoice(string Label, SeriesOptions Options)
+{
+    public override string ToString() => Label;
+}
+
 public sealed record ReadingRow(string Name, string Luminance, string X, string Y, string Cct, string Xyz);
 
 public partial class CalibrationPageViewModel : PageViewModel
@@ -42,6 +48,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         _sessions = sessions;
         _sessionSaved = sessionSaved;
         SettleMilliseconds = settings.SettleMilliseconds;
+        SelectedSeries = SeriesChoices[0];
         DetectCommand.Execute(null);
     }
 
@@ -50,6 +57,18 @@ public partial class CalibrationPageViewModel : PageViewModel
 
     public ObservableCollection<MeterChoice> Meters { get; } = [];
     public ObservableCollection<ReadingRow> Readings { get; } = [];
+
+    public IReadOnlyList<SeriesChoice> SeriesChoices { get; } =
+    [
+        new("Greyscale, 11 points", new SeriesOptions { Greyscale = GreyscaleSet.Points11, Gamma = TargetGamma.Gamma22 }),
+        new("Greyscale, 21 points", new SeriesOptions { Greyscale = GreyscaleSet.Points21, Gamma = TargetGamma.Gamma22 }),
+        new("Greyscale, 2 points", new SeriesOptions { Greyscale = GreyscaleSet.TwoPoint, Gamma = TargetGamma.Gamma22 }),
+        new("ColorChecker Classic", new SeriesOptions { Type = SeriesType.Colors, Colors = ColorSet.ColorCheckerClassic, Gamma = TargetGamma.Gamma22 }),
+        new("Saturation sweep", new SeriesOptions { Type = SeriesType.Saturations, Saturations = SaturationSet.Sweep, Gamma = TargetGamma.Gamma22 }),
+    ];
+
+    [ObservableProperty]
+    public partial SeriesChoice? SelectedSeries { get; set; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand))]
@@ -321,29 +340,9 @@ public partial class CalibrationPageViewModel : PageViewModel
         HasCharts = false;
         SummaryText = "";
         _run = new CancellationTokenSource();
-        var series = new MeasurementSeries
-        {
-            Type = "greyscale",
-            Title = "Greyscale, 11 points",
-            Steps = Enumerable.Range(0, 11).Select(step =>
-            {
-                var code = Math.Round(step * 10 * 255.0 / 100.0);
-                return new SeriesStep
-                {
-                    Name = $"{step * 10}%",
-                    Kind = SeriesStepKind.Greyscale,
-                    StimulusPercent = step * 10,
-                    Patch = new PatchRequest
-                    {
-                        R = code,
-                        G = code,
-                        B = code,
-                        Name = $"{step * 10}%",
-                        WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100),
-                    },
-                };
-            }).ToList(),
-        };
+        var choice = SelectedSeries ?? SeriesChoices[0];
+        var series = SeriesBuilder.Build(choice.Options with { WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100) });
+        if (series.Title.Length == 0) series = series with { Title = choice.Label };
         var progress = new Progress<SeriesProgress>(update =>
         {
             ProgressPercent = 100.0 * (update.Index + (update.Phase == SeriesPhase.StepDone ? 1 : 0)) / update.Count;
@@ -357,7 +356,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             {
                 Show(reading.Measurement);
                 Readings.Add(Row(reading.Step.Name, reading.Measurement));
-                if (reading.Step.StimulusPercent is { } stimulus)
+                if (reading.Step.Kind == SeriesStepKind.Greyscale && reading.Step.StimulusPercent is { } stimulus)
                 {
                     _greys.Add(new GreyscaleInput(stimulus, new CieXyz(reading.Measurement.X, reading.Measurement.Y, reading.Measurement.Z)));
                     UpdateCharts();
