@@ -1,0 +1,87 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             x:Class="Tpgc.App.Views.GeneratorPageView"
+             x:DataType="vm:GeneratorPageViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="20" MaxWidth="980" HorizontalAlignment="Left">
+
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="h2" Text="Pattern source" />
+          <TextBlock Classes="muted" TextWrapping="Wrap"
+                     Text="Every measurement and calibration shows its patches through the generator chosen here." />
+          <ListBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}" IsEnabled="{Binding IsStopped}"
+                   Background="Transparent">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="4" />
+              </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:GeneratorKind">
+                <StackPanel Spacing="4" Margin="4">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                  <TextBlock Classes="muted small" Text="{Binding Summary}" TextWrapping="Wrap" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Classes="muted" IsVisible="{Binding KindUnavailable}"
+                     Text="This generator is not available in this build yet." />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" IsVisible="{Binding IsBuiltIn}">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="h2" Text="Built-in generator" />
+          <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
+            <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="DISPLAY" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding Displays}" SelectedItem="{Binding SelectedDisplay}"
+                      IsEnabled="{Binding IsStopped}" HorizontalAlignment="Stretch" />
+            <Button Grid.Row="0" Grid.Column="2" Content="Refresh" Command="{Binding RefreshDisplaysCommand}" />
+            <CheckBox Grid.Row="1" Grid.Column="1" Content="Cover the whole display" IsChecked="{Binding Fullscreen}"
+                      IsEnabled="{Binding IsStopped}" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Classes="accent" Content="Start" Command="{Binding StartCommand}" />
+            <Button Content="Stop" Command="{Binding StopCommand}" />
+            <StackPanel VerticalAlignment="Center" Margin="8,0,0,0">
+              <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" />
+              <TextBlock Classes="muted small" Text="{Binding DetailText}" />
+            </StackPanel>
+          </StackPanel>
+          <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
+                     IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" IsVisible="{Binding IsBuiltIn}">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="h2" Text="Test patch" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="255,255,255" ToolTip.Tip="White"><Border Background="#FFFFFF" CornerRadius="5" Width="40" Height="40" /></Button>
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="255,0,0" ToolTip.Tip="Red"><Border Background="#FF0000" CornerRadius="5" Width="40" Height="40" /></Button>
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="0,255,0" ToolTip.Tip="Green"><Border Background="#00FF00" CornerRadius="5" Width="40" Height="40" /></Button>
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="0,0,255" ToolTip.Tip="Blue"><Border Background="#0000FF" CornerRadius="5" Width="40" Height="40" /></Button>
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="0,255,255" ToolTip.Tip="Cyan"><Border Background="#00FFFF" CornerRadius="5" Width="40" Height="40" /></Button>
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="255,0,255" ToolTip.Tip="Magenta"><Border Background="#FF00FF" CornerRadius="5" Width="40" Height="40" /></Button>
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="255,255,0" ToolTip.Tip="Yellow"><Border Background="#FFFF00" CornerRadius="5" Width="40" Height="40" /></Button>
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="0,0,0" ToolTip.Tip="Black"><Border Background="#000000" CornerRadius="5" Width="40" Height="40" /></Button>
+          </StackPanel>
+          <Grid ColumnDefinitions="Auto,*,60,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="10">
+            <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="GREY LEVEL" VerticalAlignment="Center" />
+            <Slider Grid.Row="0" Grid.Column="1" Minimum="0" Maximum="100" Value="{Binding GreyLevel}" TickFrequency="5" IsSnapToTickEnabled="True" />
+            <TextBlock Grid.Row="0" Grid.Column="2" VerticalAlignment="Center" Text="{Binding GreyLevel, StringFormat={}{0}%}" />
+            <Button Grid.Row="0" Grid.Column="3" Content="Show grey" Command="{Binding ShowGreyCommand}" />
+            <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="WINDOW SIZE" VerticalAlignment="Center" />
+            <Slider Grid.Row="1" Grid.Column="1" Minimum="1" Maximum="100" Value="{Binding WindowPercent}" />
+            <TextBlock Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" Text="{Binding WindowPercent, StringFormat={}{0}%}" />
+          </Grid>
+          <CheckBox Content="Send as HDR10 (HDR must already be on for the display)" IsChecked="{Binding Hdr}" />
+        </StackPanel>
+      </Border>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

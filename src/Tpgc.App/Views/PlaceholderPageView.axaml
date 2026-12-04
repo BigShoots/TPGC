@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             x:Class="Tpgc.App.Views.PlaceholderPageView"
+             x:DataType="vm:PlaceholderPageViewModel">
+  <Border Classes="card" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="700">
+    <StackPanel Spacing="8">
+      <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+      <TextBlock Classes="muted" Text="This workspace is not built yet." />
+    </StackPanel>
+  </Border>
+</UserControl>

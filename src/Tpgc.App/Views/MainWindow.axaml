@@ -1,22 +1,40 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Tpgc.App.ViewModels"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
         x:Class="Tpgc.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Icon="/Assets/avalonia-logo.ico"
-        Title="Tpgc.App">
+        Title="TPGC - Test Pattern Generator and Calibrator"
+        Width="1400" Height="900" MinWidth="980" MinHeight="620"
+        Background="#0B0D14">
+  <Grid ColumnDefinitions="232,*" RowDefinitions="56,*">
 
-    <Design.DataContext>
-        <!-- This only sets the DataContext for the previewer in an IDE,
-             to set the actual DataContext for runtime, set the DataContext property in code (look at App.axaml.cs) -->
-        <vm:MainViewModel />
-    </Design.DataContext>
+    <Border Grid.ColumnSpan="2" Background="#141829" BorderBrush="#232842" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,Auto,*" Margin="20,0">
+        <TextBlock Text="TPGC" FontSize="22" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding Version, StringFormat=v{0}}" Classes="muted" Margin="14,4,0,0" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
 
-    <TextBox Text="{Binding Greeting}"
-             HorizontalAlignment="Center"
-             VerticalAlignment="Center" />
+    <Border Grid.Row="1" Background="#0E111C" BorderBrush="#232842" BorderThickness="0,0,1,0">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="label" Text="WORKSPACES" Margin="22,20,0,10" />
+        <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" Background="Transparent" Margin="10,0">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:PageViewModel">
+              <StackPanel Orientation="Horizontal" Spacing="12" Margin="2,3">
+                <Path Data="{Binding Icon}" Stroke="#9AA3C7" StrokeThickness="1.6" Width="20" Height="20" Stretch="Uniform" />
+                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontWeight="Medium" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
 
+    <DockPanel Grid.Row="1" Grid.Column="1" Margin="28,22,28,20">
+      <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedPage.Title}" FontSize="22" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,18" />
+      <ContentControl Content="{Binding SelectedPage}" />
+    </DockPanel>
+  </Grid>
 </Window>
