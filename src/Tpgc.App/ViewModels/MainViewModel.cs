@@ -1,19 +1,22 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Tpgc.App.Services;
+using Tpgc.Core.Settings;
 
 namespace Tpgc.App.ViewModels;
 
 public partial class MainViewModel : ViewModelBase
 {
-    public MainViewModel() : this(new GeneratorService()) { }
+    public MainViewModel() : this(new GeneratorService(), new SettingsStore(AppPaths.DataDirectory)) { }
 
-    public MainViewModel(GeneratorService generators)
+    public MainViewModel(GeneratorService generators, SettingsStore store)
     {
         Generators = generators;
+        Store = store;
+        Settings = store.Load();
         Pages =
         [
-            new GeneratorPageViewModel(generators),
+            new GeneratorPageViewModel(generators, store, Settings),
             new PlaceholderPageViewModel("Patterns", Icons.Grid, "Test patterns, images and video."),
             new PlaceholderPageViewModel("Calibration", Icons.Target, "Meter readings, measurement series and charts."),
             new PlaceholderPageViewModel("3D LUT", Icons.Cube, "Import, build and export 3D LUTs."),
@@ -27,6 +30,10 @@ public partial class MainViewModel : ViewModelBase
     }
 
     public GeneratorService Generators { get; }
+
+    public SettingsStore Store { get; }
+
+    public AppSettings Settings { get; }
 
     public ObservableCollection<PageViewModel> Pages { get; }
 
