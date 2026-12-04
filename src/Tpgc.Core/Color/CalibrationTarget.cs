@@ -1,3 +1,4 @@
+using Tpgc.Core.Patterns;
 namespace Tpgc.Core.Color;
 
 /// <summary>Which part of the application asks for a target; each has its own curve conventions.</summary>

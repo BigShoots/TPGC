@@ -1,0 +1,62 @@
+using Tpgc.Core.Color;
+using Tpgc.Core.Patterns;
+
+namespace Tpgc.Calibration.Series;
+
+/// <summary>What a step of a series is for.</summary>
+public enum SeriesStepKind
+{
+    Greyscale,
+    Primary,
+    Secondary,
+    Saturation,
+    ColorChecker,
+
+    /// <summary>White or black measured ahead of the series so targets can be scaled to the display.</summary>
+    Reference,
+    Custom,
+}
+
+/// <summary>One patch of a series with what is expected of it.</summary>
+public sealed record SeriesStep
+{
+    public required string Name { get; init; }
+
+    public required PatchRequest Patch { get; init; }
+
+    public SeriesStepKind Kind { get; init; } = SeriesStepKind.Custom;
+
+    /// <summary>Stimulus level in percent of the signal range, for greyscale steps.</summary>
+    public double? StimulusPercent { get; init; }
+
+    /// <summary>Saturation in percent, for saturation sweep steps.</summary>
+    public double? SaturationPercent { get; init; }
+
+    /// <summary>Chromaticity the patch should measure, when the series defines one.</summary>
+    public Chromaticity? TargetChromaticity { get; init; }
+
+    /// <summary>Luminance the patch should measure relative to white (0 to 1), when known.</summary>
+    public double? TargetRelativeLuminance { get; init; }
+
+    /// <summary>Luminance the patch should measure in cd/m2, when the target is absolute.</summary>
+    public double? TargetLuminance { get; init; }
+
+    /// <summary>True for the reading that later steps take as the white of the display.</summary>
+    public bool IsWhiteReference { get; init; }
+
+    /// <summary>True for the reading that later steps take as the black of the display.</summary>
+    public bool IsBlackReference { get; init; }
+}
+
+/// <summary>An ordered list of patches measured in one run.</summary>
+public sealed record MeasurementSeries
+{
+    /// <summary>Type of the series: greyscale, colors, saturations, colorchecker or custom.</summary>
+    public required string Type { get; init; }
+
+    public required IReadOnlyList<SeriesStep> Steps { get; init; }
+
+    public SignalMode Signal { get; init; } = SignalMode.Sdr;
+
+    public string Title { get; init; } = "";
+}

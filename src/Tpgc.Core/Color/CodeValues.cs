@@ -1,30 +1,5 @@
+using Tpgc.Core.Patterns;
 namespace Tpgc.Core.Color;
-
-/// <summary>The kind of signal a pattern is sent in.</summary>
-public enum SignalMode
-{
-    /// <summary>Standard dynamic range.</summary>
-    Sdr,
-
-    /// <summary>HDR10 (PQ).</summary>
-    Hdr10,
-
-    /// <summary>Hybrid Log-Gamma.</summary>
-    Hlg,
-
-    /// <summary>Dolby Vision.</summary>
-    DolbyVision,
-}
-
-/// <summary>Quantisation range of code values.</summary>
-public enum SignalRange
-{
-    /// <summary>Full range: 0 to 2^bits - 1.</summary>
-    Full,
-
-    /// <summary>Limited (video) range: 16 to 235 at 8 bits.</summary>
-    Limited,
-}
 
 /// <summary>Dolby Vision interface.</summary>
 public enum DvInterface
