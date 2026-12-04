@@ -1,0 +1,1007 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Tpgc.Lg.Capabilities;
+using Tpgc.Lg.Protocol;
+
+namespace Tpgc.Lg;
+
+/// <summary>What the TV is currently showing.</summary>
+public sealed record LgInputInfo
+{
+    /// <summary>True when the TV reported a foreground source.</summary>
+    public bool Available { get; init; }
+
+    /// <summary>The input key ("hdmi1" to "hdmi4"), or empty when an app is in the foreground.</summary>
+    public string Input { get; init; } = string.Empty;
+
+    /// <summary>The TV's input id ("HDMI_1" to "HDMI_4"), or empty.</summary>
+    public string InputId { get; init; } = string.Empty;
+
+    /// <summary>The label the owner gave the input, or empty.</summary>
+    public string Label { get; init; } = string.Empty;
+
+    /// <summary>A name for display, for example "HDMI 2 - Player" or "App - Live TV".</summary>
+    public string Display { get; init; } = string.Empty;
+
+    /// <summary>The foreground application id.</summary>
+    public string AppId { get; init; } = string.Empty;
+
+    /// <summary>Why nothing is available, or empty.</summary>
+    public string Message { get; init; } = string.Empty;
+}
+
+/// <summary>One entry of the TV's external input list.</summary>
+/// <param name="Id">The input id, for example "HDMI_2".</param>
+/// <param name="Label">The label shown on the TV.</param>
+/// <param name="AppId">The application id that represents the input.</param>
+/// <param name="Connected">True when the TV reports a device on the input.</param>
+public sealed record LgExternalInput(string Id, string Label, string AppId, bool Connected);
+
+/// <summary>One route tried while selecting a picture mode.</summary>
+/// <param name="Route">"ssap", "luna" or "luna-scoped".</param>
+/// <param name="Failed">True when the TV rejected the request or did not answer.</param>
+/// <param name="Error">The TV's error text, or empty.</param>
+/// <param name="Readback">The last picture mode the TV reported after the attempt, or empty.</param>
+public sealed record LgPictureModeAttempt(string Route, bool Failed, string Error, string Readback);
+
+/// <summary>The outcome of selecting a picture mode.</summary>
+public sealed record LgPictureModeSelection
+{
+    /// <summary>The mode that was requested.</summary>
+    public string Requested { get; init; } = string.Empty;
+
+    /// <summary>True only when the TV read the requested mode back.</summary>
+    public bool Verified { get; init; }
+
+    /// <summary>The route that worked, "already-active", or empty.</summary>
+    public string Route { get; init; } = string.Empty;
+
+    /// <summary>The mode before the request, or empty when the TV does not report it.</summary>
+    public string Before { get; init; } = string.Empty;
+
+    /// <summary>The last mode read back, or empty.</summary>
+    public string After { get; init; } = string.Empty;
+
+    /// <summary>How many readback polls were made.</summary>
+    public int Polls { get; init; }
+
+    /// <summary>How many polls returned a value.</summary>
+    public int Readbacks { get; init; }
+
+    /// <summary>"legacy-dv-input-scope-unavailable" when nothing was sent, otherwise empty.</summary>
+    public string BlockedReason { get; init; } = string.Empty;
+
+    /// <summary>Every route tried, in order.</summary>
+    public IReadOnlyList<LgPictureModeAttempt> Attempts { get; init; } = Array.Empty<LgPictureModeAttempt>();
+
+    /// <summary>"picture-mode-route-unproven", "picture-mode-readback-lost", "picture-mode-not-applied", or empty when verified.</summary>
+    public string ErrorCode { get; init; } = string.Empty;
+
+    /// <summary>An explanation for the operator when the mode was not verified, otherwise empty.</summary>
+    public string Message { get; init; } = string.Empty;
+}
+
+/// <summary>The scope of a picture-settings read or write.</summary>
+public sealed record LgPictureScope
+{
+    /// <summary>The input key ("hdmi1" to "hdmi4", optionally with "_pc"), or empty when unknown.</summary>
+    public string TvInput { get; init; } = string.Empty;
+
+    /// <summary>The active picture mode as the settings service spells it, or empty.</summary>
+    public string PictureMode { get; init; } = string.Empty;
+
+    /// <summary>"sdr", "hdr10", "hlg" or "dv"; empty is treated as SDR.</summary>
+    public string SignalMode { get; init; } = string.Empty;
+
+    /// <summary>The settings category. Anything other than a plain token falls back to "picture".</summary>
+    public string Category { get; init; } = "picture";
+}
+
+/// <summary>One way of sending a picture-settings write.</summary>
+/// <param name="Path">The service path, without a scheme.</param>
+/// <param name="ViaBridge">True when the write goes through the internal-service bridge.</param>
+/// <param name="Payload">The request payload.</param>
+public sealed record LgPictureWriteCandidate(string Path, bool ViaBridge, JsonObject Payload);
+
+/// <summary>The outcome of a picture-settings write.</summary>
+public sealed record LgPictureWriteResult
+{
+    /// <summary>True when a route accepted the write.</summary>
+    public bool Accepted { get; init; }
+
+    /// <summary>"ssap.settings" or "luna.settings": the route that accepted the write.</summary>
+    public string Route { get; init; } = string.Empty;
+
+    /// <summary>The payload of the accepted write; its category and dimension are the scope to read back from.</summary>
+    public JsonObject Payload { get; init; } = new();
+
+    /// <summary>
+    /// True when the TV did not positively acknowledge the write. Writes sent
+    /// through the bridge are always unacknowledged by the settings service
+    /// itself; trust only the readback.
+    /// </summary>
+    public bool Unacknowledged { get; init; }
+
+    /// <summary>True when the refusal was a permission denial on every route.</summary>
+    public bool PermissionDenied { get; init; }
+
+    /// <summary>The TV's error text when the write was not accepted.</summary>
+    public string Message { get; init; } = string.Empty;
+
+    /// <summary>The values read back in the scope of the accepted write (only the keys asked for).</summary>
+    public JsonObject Readback { get; init; } = new();
+
+    /// <summary>The last reply received.</summary>
+    public LgMessage? Response { get; init; }
+}
+
+/// <summary>What the TV says its picture mode is, compared with what the caller wants.</summary>
+/// <param name="TvPictureMode">The mode read from the TV, or empty when unknown.</param>
+/// <param name="Readable">True when the TV reported a mode.</param>
+/// <param name="TvMatches">False only when the TV reported a different mode from the wanted one.</param>
+/// <param name="LastWrittenMatches">False only when the mode last written by the application differs from the wanted one.</param>
+public sealed record LgPictureModeProbe(string TvPictureMode, bool Readable, bool TvMatches, bool LastWrittenMatches);
+
+/// <summary>The outcome of one panel-protection control.</summary>
+/// <param name="Name">The control name from the capability database.</param>
+/// <param name="ServiceUri">The internal service method that was called.</param>
+/// <param name="Dispatched">True when the bridge carried the request. The TV offers no acknowledgement or readback.</param>
+/// <param name="Error">The bridge's error text, or empty.</param>
+public sealed record LgPanelProtectionResult(string Name, string ServiceUri, bool Dispatched, string Error);
+
+/// <summary>
+/// Everyday control of a paired TV: information, inputs, picture modes and
+/// picture settings. Every method uses the session it was created with and
+/// leaves the session open.
+/// </summary>
+public sealed partial class LgTvClient
+{
+    private const string SettingsBridgePath = "com.webos.settingsservice/setSystemSettings";
+    private readonly LgSession _session;
+
+    /// <summary>Creates a client for an open session.</summary>
+    public LgTvClient(LgSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        _session = session;
+    }
+
+    /// <summary>The session in use.</summary>
+    public LgSession Session => _session;
+
+    /// <summary>How many readback polls follow each picture-mode route.</summary>
+    public int PictureModePolls { get; set; } = 12;
+
+    /// <summary>The pause before each picture-mode readback poll.</summary>
+    public TimeSpan PictureModePollInterval { get; set; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>The overall time allowed for selecting a picture mode.</summary>
+    public TimeSpan PictureModeDeadline { get; set; } = TimeSpan.FromSeconds(20);
+
+    [GeneratedRegex(@"(?:^|[._-])hdmi[_-]?([1-4])(?:$|[._-])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex HdmiApp();
+
+    [GeneratedRegex(@"^hdmi[1-4](?:_pc)?$")]
+    private static partial Regex TvInputKey();
+
+    [GeneratedRegex(@"\A[A-Za-z0-9$_.-]{1,200}\z")]
+    private static partial Regex CategoryToken();
+
+    [GeneratedRegex(@"HDMI[_\s-]*([1-4])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex HdmiId();
+
+    [GeneratedRegex(@"HDMI\s*([1-4])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex HdmiLabel();
+
+    [GeneratedRegex(@"hdmi([1-4])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex HdmiAppLoose();
+
+    [GeneratedRegex(@"(?:doesn'?t support the key|not support|undefined|-1000|Application error)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ScopeFallbackError();
+
+    [GeneratedRegex(@"no\s+matched\s+extended\s+item", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NoMatchedItem();
+
+    [GeneratedRegex(@"[^A-Za-z0-9_]")]
+    private static partial Regex UnsafeIdCharacter();
+
+    /// <summary>Reads the TV's system information (model name, features).</summary>
+    public async Task<JsonObject?> GetSystemInfoAsync(CancellationToken cancellationToken = default)
+        => PayloadOrNull(await _session.RequestAsync("get_sys_info", "system/getSystemInfo", null, _session.Timeout(2), cancellationToken).ConfigureAwait(false));
+
+    /// <summary>Reads the TV's software information (firmware version, platform name, device id).</summary>
+    public async Task<JsonObject?> GetSoftwareInfoAsync(CancellationToken cancellationToken = default)
+        => PayloadOrNull(await _session.RequestAsync("get_sw_info", "com.webos.service.update/getCurrentSWInformation", null, _session.Timeout(2), cancellationToken).ConfigureAwait(false));
+
+    /// <summary>
+    /// Reads which source is in the foreground. An HDMI input is recognised
+    /// from the foreground application id; its label comes from the external
+    /// input list.
+    /// </summary>
+    public async Task<LgInputInfo> GetCurrentInputAsync(CancellationToken cancellationToken = default)
+    {
+        var timeout = _session.Timeout(2);
+        var response = await _session.RequestAsync("get_foreground_app", "com.webos.applicationManager/getForegroundAppInfo", null, timeout, cancellationToken).ConfigureAwait(false);
+        var failure = LgResponses.Failure(response);
+        if (failure.Failed || response?.Payload is null)
+        {
+            return new LgInputInfo { Message = failure.Message.Length != 0 ? failure.Message : "LG TV did not report its current input." };
+        }
+
+        var payload = response.Payload;
+        var appId = FirstSet(payload, "appId", "app_id", "id");
+        var title = FirstSet(payload, "title", "name");
+        var match = HdmiApp().Match(appId);
+        var number = match.Success ? match.Groups[1].Value : null;
+        var inputId = number is null ? string.Empty : "HDMI_" + number;
+        var label = string.Empty;
+        if (number is not null)
+        {
+            foreach (var device in await GetExternalInputsAsync("get_external_inputs_for_current", cancellationToken).ConfigureAwait(false))
+            {
+                if (string.Equals(device.Id, inputId, StringComparison.OrdinalIgnoreCase) || string.Equals(device.AppId, appId, StringComparison.OrdinalIgnoreCase))
+                {
+                    label = device.Label;
+                    break;
+                }
+            }
+        }
+
+        var display = string.Empty;
+        if (number is not null)
+        {
+            display = "HDMI " + number;
+            var normal = Regex.Replace(label.ToLowerInvariant(), @"[\s_-]+", string.Empty);
+            if (label.Length != 0 && normal != "hdmi" + number)
+            {
+                display += " - " + label;
+            }
+        }
+        else if (title.Length != 0)
+        {
+            display = "App - " + title;
+        }
+        else if (appId.Length != 0)
+        {
+            display = "App - " + appId;
+        }
+
+        return new LgInputInfo
+        {
+            Available = display.Length != 0,
+            Input = number is null ? string.Empty : "hdmi" + number,
+            InputId = inputId,
+            Label = label,
+            Display = display,
+            AppId = appId,
+            Message = display.Length != 0 ? string.Empty : "LG TV returned no foreground source.",
+        };
+    }
+
+    /// <summary>Lists the TV's external inputs.</summary>
+    public Task<IReadOnlyList<LgExternalInput>> GetExternalInputsAsync(CancellationToken cancellationToken = default)
+        => GetExternalInputsAsync("get_external_inputs", cancellationToken);
+
+    /// <summary>
+    /// Finds the TV's input id for a target such as "hdmi2". When the list
+    /// does not contain it the conventional id ("HDMI_2") is returned; with
+    /// no target, the first connected HDMI input, then the first HDMI input,
+    /// then "HDMI_1".
+    /// </summary>
+    public async Task<string> ResolveInputIdAsync(string? targetInput, CancellationToken cancellationToken = default)
+    {
+        var target = (targetInput ?? string.Empty).ToLowerInvariant();
+        var wanted = target.Length >= 5 && target.StartsWith("hdmi", StringComparison.Ordinal) && target[4] is >= '1' and <= '4' ? "HDMI_" + target[4] : string.Empty;
+        string firstHdmi = string.Empty, firstConnected = string.Empty;
+        foreach (var device in await GetExternalInputsAsync("get_external_inputs", cancellationToken).ConfigureAwait(false))
+        {
+            var match = HdmiId().Match(device.Id);
+            if (!match.Success)
+            {
+                match = HdmiLabel().Match(device.Label);
+            }
+
+            if (!match.Success)
+            {
+                match = HdmiAppLoose().Match(device.AppId);
+            }
+
+            if (!match.Success)
+            {
+                continue;
+            }
+
+            var normal = device.Id.Length != 0 ? device.Id : "HDMI_" + match.Groups[1].Value;
+            if (firstHdmi.Length == 0)
+            {
+                firstHdmi = normal;
+            }
+
+            if (device.Connected && firstConnected.Length == 0)
+            {
+                firstConnected = normal;
+            }
+
+            if (wanted.Length != 0 && string.Equals(normal, wanted, StringComparison.OrdinalIgnoreCase))
+            {
+                return normal;
+            }
+        }
+
+        return wanted.Length != 0 ? wanted : firstConnected.Length != 0 ? firstConnected : firstHdmi.Length != 0 ? firstHdmi : "HDMI_1";
+    }
+
+    /// <summary>
+    /// Switches the TV to an HDMI input. The input-switch request is tried
+    /// first; when the TV rejects it the input's application is launched instead.
+    /// </summary>
+    /// <returns>The input id that was requested, and whether the TV accepted either request.</returns>
+    public async Task<(bool Accepted, string InputId)> SwitchInputAsync(string? targetInput, CancellationToken cancellationToken = default)
+    {
+        var timeout = _session.Timeout(2);
+        var inputId = await ResolveInputIdAsync(targetInput, cancellationToken).ConfigureAwait(false);
+        var response = await _session.RequestAsync("switch_input", "tv/switchInput", new JsonObject { ["inputId"] = inputId }, timeout, cancellationToken).ConfigureAwait(false);
+        if (LgResponses.IsOk(response))
+        {
+            return (true, inputId);
+        }
+
+        var match = HdmiId().Match(inputId);
+        if (match.Success)
+        {
+            response = await _session.RequestAsync("launch_input", "com.webos.applicationManager/launch", new JsonObject { ["id"] = "com.webos.app.hdmi" + match.Groups[1].Value }, timeout, cancellationToken).ConfigureAwait(false);
+            if (LgResponses.IsOk(response))
+            {
+                return (true, inputId);
+            }
+        }
+
+        return (false, inputId);
+    }
+
+    /// <summary>
+    /// Reads the active picture mode as the settings service spells it.
+    /// Returns an empty string when the TV does not report it; some
+    /// generations never do.
+    /// </summary>
+    public Task<string> GetCurrentPictureModeAsync(CancellationToken cancellationToken = default)
+        => CurrentPictureModeAsync("get_calibration_picture_mode", _session.Timeout(2), cancellationToken);
+
+    /// <summary>
+    /// Infers the signal type the TV is showing from its active picture mode:
+    /// "dv", "hdr10" (HDR10 or HLG) or "sdr". Empty when the mode is unknown.
+    /// </summary>
+    public async Task<string> GetCurrentSignalAsync(CancellationToken cancellationToken = default)
+        => LgPictureModes.SignalFor(await GetCurrentPictureModeAsync(cancellationToken).ConfigureAwait(false));
+
+    /// <summary>
+    /// Reads the mode the TV is actually in and compares it, and the mode
+    /// the application last wrote, with the wanted mode. TVs that cannot
+    /// report their mode are not asked.
+    /// </summary>
+    public async Task<LgPictureModeProbe> ProbePictureModeAsync(string? wantedPictureMode, string? signalMode, string? lastWrittenPictureMode = null, CancellationToken cancellationToken = default)
+    {
+        var profile = _session.Capabilities;
+        var readable = !_session.Generation.PictureModeReadForbidden;
+        var mode = readable ? await CurrentPictureModeAsync("get_picture_mode_for_reset", _session.Timeout(2), cancellationToken).ConfigureAwait(false) : string.Empty;
+        return new LgPictureModeProbe(
+            mode,
+            mode.Length != 0,
+            LgPictureModes.TokensAgree(wantedPictureMode, mode, signalMode, profile),
+            LgPictureModes.TokensAgree(wantedPictureMode, lastWrittenPictureMode, signalMode, profile));
+    }
+
+    /// <summary>
+    /// Selects a picture mode and proves it by reading the mode back. The
+    /// public settings route is tried first, then the internal-service
+    /// bridge. Dolby Vision modes on 2018 to 2022 platforms use only the
+    /// bridge, scoped to the active HDMI input, and need
+    /// <paramref name="tvInput"/>.
+    /// </summary>
+    /// <param name="pictureMode">The settings value to select (see <see cref="LgPictureModes.SettingsValue"/>).</param>
+    /// <param name="tvInput">The active input key, for example "hdmi2", or empty.</param>
+    /// <param name="signalMode">The signal type being shown.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    public async Task<LgPictureModeSelection> SelectPictureModeAsync(string pictureMode, string? tvInput = null, string? signalMode = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(pictureMode);
+        var timeout = _session.Timeout(2);
+        var input = NormalizeTvInput(tvInput);
+        var signal = (signalMode ?? string.Empty).ToLowerInvariant();
+        var readbackTimeout = timeout < TimeSpan.FromSeconds(3) ? timeout : TimeSpan.FromSeconds(3);
+        var deadline = DateTime.UtcNow + PictureModeDeadline;
+        var before = await CurrentPictureModeAsync("get_picture_mode_before", readbackTimeout, cancellationToken).ConfigureAwait(false);
+        var attempts = new List<LgPictureModeAttempt>();
+        var result = new LgPictureModeSelection { Requested = pictureMode, Before = before, Attempts = attempts };
+        if (SameMode(before, pictureMode))
+        {
+            return result with { Verified = true, Route = "already-active", After = before };
+        }
+
+        var legacy = LgPictureModes.LegacyDolbyVisionRouteRequired(_session.Generation, pictureMode, signal);
+        if (legacy && input.Length == 0)
+        {
+            return Explain(result with { BlockedReason = "legacy-dv-input-scope-unavailable" });
+        }
+
+        var payload = new JsonObject { ["category"] = "picture", ["settings"] = new JsonObject { ["pictureMode"] = pictureMode } };
+        var routes = new List<(string Label, Func<Task<LgMessage?>> Send)>();
+        if (legacy)
+        {
+            var scoped = new JsonObject
+            {
+                ["category"] = "picture",
+                ["settings"] = new JsonObject { ["pictureMode"] = pictureMode },
+                ["current_app"] = true,
+                ["dimension"] = new JsonObject { ["input"] = input, ["_3dStatus"] = "2d" },
+            };
+            routes.Add(("luna-scoped", () => _session.LunaRequestAsync("set_picture_mode_luna_scoped", SettingsBridgePath, scoped, timeout, "luna", cancellationToken)));
+        }
+        else
+        {
+            routes.Add(("ssap", () => _session.RequestAsync("set_picture_mode_ssap", "settings/setSystemSettings", payload, timeout, cancellationToken)));
+            routes.Add(("luna", () => _session.LunaRequestAsync("set_picture_mode_luna", SettingsBridgePath, payload, timeout, "luna", cancellationToken)));
+        }
+
+        int polls = 0, readbacks = 0;
+        var lastAfter = string.Empty;
+        foreach (var (label, send) in routes)
+        {
+            var response = await send().ConfigureAwait(false);
+            var failure = LgResponses.Failure(response);
+            var failed = failure.Failed;
+            var message = failure.Message;
+            if (response is null)
+            {
+                failed = true;
+                message = "no response from TV";
+            }
+
+            // The bridge performs the write when the alert closes, so a
+            // failed close may still have switched the mode: poll regardless.
+            var after = string.Empty;
+            if (!failed || label.StartsWith("luna", StringComparison.Ordinal))
+            {
+                for (var poll = 0; poll < PictureModePolls && DateTime.UtcNow <= deadline; poll++)
+                {
+                    await Task.Delay(PictureModePollInterval, cancellationToken).ConfigureAwait(false);
+                    polls++;
+                    var read = await CurrentPictureModeAsync("get_picture_mode_poll_" + polls.ToString(CultureInfo.InvariantCulture), readbackTimeout, cancellationToken).ConfigureAwait(false);
+                    if (read.Length != 0)
+                    {
+                        after = read;
+                        readbacks++;
+                    }
+
+                    if (SameMode(after, pictureMode))
+                    {
+                        break;
+                    }
+                }
+            }
+
+            attempts.Add(new LgPictureModeAttempt(label, failed, message, after));
+            if (after.Length != 0)
+            {
+                lastAfter = after;
+            }
+
+            if (SameMode(after, pictureMode))
+            {
+                return result with { Verified = true, Route = label, After = after, Polls = polls, Readbacks = readbacks };
+            }
+
+            if ((failed && NoMatchedItem().IsMatch(message)) || DateTime.UtcNow > deadline)
+            {
+                break;
+            }
+        }
+
+        return Explain(result with { After = lastAfter, Polls = polls, Readbacks = readbacks });
+    }
+
+    /// <summary>
+    /// Lists, in the order they are tried, the read requests that can return
+    /// picture settings for a scope: the scoped categories first, then the
+    /// plain category with a full dimension, a mode-only dimension, and no
+    /// dimension. An unknown input is never replaced by a guess.
+    /// </summary>
+    public static IReadOnlyList<JsonObject> ReadbackPayloads(IEnumerable<string> keys, string? pictureMode, string? tvInput, string? signalMode)
+    {
+        var keyList = keys.ToArray();
+        var mode = pictureMode ?? string.Empty;
+        var input = tvInput ?? string.Empty;
+        var payloads = new List<JsonObject>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        void Add(string category, JsonObject? dimension)
+        {
+            if (!seen.Add(category + "|" + (dimension is null ? string.Empty : LgJson.Canonical(dimension))))
+            {
+                return;
+            }
+
+            var entry = new JsonObject { ["category"] = category, ["keys"] = new JsonArray(keyList.Select(k => (JsonNode?)JsonValue.Create(k)).ToArray()) };
+            if (dimension is not null)
+            {
+                entry["dimension"] = dimension;
+            }
+
+            payloads.Add(entry);
+        }
+
+        if (input.Length != 0 && mode.Length != 0)
+        {
+            foreach (var category in ScopedCategories(input, mode, signalMode))
+            {
+                Add(category, null);
+            }
+
+            Add("picture", new JsonObject { ["input"] = input, ["pictureMode"] = mode, ["_3dStatus"] = "2d" });
+        }
+
+        if (mode.Length != 0)
+        {
+            Add("picture", new JsonObject { ["pictureMode"] = mode });
+        }
+
+        Add("picture", null);
+        return payloads;
+    }
+
+    /// <summary>
+    /// Lists, in the order they are tried, the write requests for picture
+    /// settings in a scope: four shapes over the public route, then the same
+    /// four through the internal-service bridge.
+    /// </summary>
+    public static IReadOnlyList<LgPictureWriteCandidate> ApplyPayloads(JsonObject settings, string? pictureMode, string? tvInput, string? signalMode)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var mode = pictureMode ?? string.Empty;
+        var input = tvInput ?? string.Empty;
+        var candidates = new List<LgPictureWriteCandidate>();
+        foreach (var (path, bridge) in new[] { ("settings/setSystemSettings", false), (SettingsBridgePath, true) })
+        {
+            if (input.Length != 0 && mode.Length != 0)
+            {
+                candidates.Add(new LgPictureWriteCandidate(path, bridge, new JsonObject
+                {
+                    ["category"] = "picture",
+                    ["dimension"] = new JsonObject { ["input"] = input, ["pictureMode"] = mode, ["_3dStatus"] = "2d" },
+                    ["settings"] = settings.DeepClone(),
+                }));
+            }
+
+            if (mode.Length != 0)
+            {
+                candidates.Add(new LgPictureWriteCandidate(path, bridge, new JsonObject
+                {
+                    ["category"] = "picture",
+                    ["dimension"] = new JsonObject { ["pictureMode"] = mode },
+                    ["settings"] = settings.DeepClone(),
+                }));
+            }
+
+            candidates.Add(new LgPictureWriteCandidate(path, bridge, new JsonObject { ["category"] = "picture", ["settings"] = settings.DeepClone() }));
+            foreach (var category in ScopedCategories(input, mode, signalMode))
+            {
+                candidates.Add(new LgPictureWriteCandidate(path, bridge, new JsonObject { ["category"] = category, ["settings"] = settings.DeepClone() }));
+            }
+        }
+
+        return candidates;
+    }
+
+    /// <summary>The category suffixes that select a signal type's copy of a picture mode, most specific first.</summary>
+    public static IReadOnlyList<string> SignalSuffixes(string? signalMode) => (signalMode ?? string.Empty).ToLowerInvariant() switch
+    {
+        "" or "sdr" => ["sdr", "x"],
+        "hdr10" => ["hdr10", "hdr", "x"],
+        "hlg" => ["hlg", "hdr", "x"],
+        "dv" or "dolby" => ["dolby", "dv", "x"],
+        var other => [other, "x"],
+    };
+
+    /// <summary>
+    /// The scoped category names for an input and picture mode, for example
+    /// <c>picture$hdmi1.filmMaker.2d.sdr</c>. Empty when either is unknown.
+    /// </summary>
+    public static IReadOnlyList<string> ScopedCategories(string? tvInput, string? pictureMode, string? signalMode)
+    {
+        if (string.IsNullOrEmpty(tvInput) || string.IsNullOrEmpty(pictureMode))
+        {
+            return [];
+        }
+
+        return SignalSuffixes(signalMode).Where(s => s.Length != 0).Select(s => $"picture${tvInput}.{pictureMode}.2d.{s}").Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    /// <summary>
+    /// Reads picture settings. The TV is asked for all keys at once in each
+    /// candidate scope; keys it leaves out are asked for one at a time, and
+    /// the search stops as soon as every key has a value.
+    /// </summary>
+    /// <param name="keys">The setting names to read.</param>
+    /// <param name="scope">Where to read from.</param>
+    /// <param name="writeScope">When given (the payload of an accepted write), read only from that write's category and dimension.</param>
+    /// <param name="readErrors">When given, receives the reason for each key that had to be read individually.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    public async Task<JsonObject> GetPictureSettingsAsync(IEnumerable<string> keys, LgPictureScope? scope = null, JsonObject? writeScope = null, IDictionary<string, string>? readErrors = null, CancellationToken cancellationToken = default)
+    {
+        scope ??= new LgPictureScope();
+        var keyList = keys.ToArray();
+        var settings = new JsonObject();
+        if (keyList.Length == 0)
+        {
+            return settings;
+        }
+
+        var timeout = _session.Timeout(2);
+        var category = NormalizeCategory(scope.Category);
+        IReadOnlyList<JsonObject> payloads;
+        if (writeScope is not null)
+        {
+            var only = new JsonObject { ["category"] = LgJson.Text(writeScope, "category"), ["keys"] = KeyArray(keyList) };
+            if (writeScope["dimension"] is JsonObject dimension)
+            {
+                only["dimension"] = dimension.DeepClone();
+            }
+
+            payloads = [only];
+        }
+        else if (category != "picture")
+        {
+            payloads = [new JsonObject { ["category"] = category, ["keys"] = KeyArray(keyList) }];
+        }
+        else
+        {
+            payloads = ReadbackPayloads(keyList, scope.PictureMode, NormalizeTvInput(scope.TvInput), scope.SignalMode);
+        }
+
+        foreach (var payload in payloads)
+        {
+            var response = await _session.RequestAsync("get_picture_settings", "settings/getSystemSettings", payload, timeout, cancellationToken).ConfigureAwait(false);
+            if (!LgResponses.Failure(response).Failed && response?.Payload?["settings"] is JsonObject found)
+            {
+                foreach (var pair in found)
+                {
+                    if (!settings.ContainsKey(pair.Key))
+                    {
+                        settings[pair.Key] = pair.Value?.DeepClone();
+                    }
+                }
+            }
+
+            foreach (var key in keyList)
+            {
+                if (settings.ContainsKey(key))
+                {
+                    continue;
+                }
+
+                var single = LgJson.CloneObject(payload);
+                single["keys"] = new JsonArray(JsonValue.Create(key));
+                var reply = await _session.RequestAsync("get_picture_settings_" + UnsafeIdCharacter().Replace(key, "_"), "settings/getSystemSettings", single, timeout, cancellationToken).ConfigureAwait(false);
+                var failure = LgResponses.Failure(reply);
+                var values = reply?.Payload?["settings"] as JsonObject;
+                if (readErrors is not null)
+                {
+                    readErrors[key] = failure.Failed ? (failure.Message.Length != 0 ? failure.Message : "Read request failed") : values is not null ? "No value returned by TV" : "Invalid read response";
+                }
+
+                if (!failure.Failed && values is not null && values.ContainsKey(key))
+                {
+                    settings[key] = values[key]?.DeepClone();
+                    readErrors?.Remove(key);
+                }
+            }
+
+            if (keyList.All(settings.ContainsKey))
+            {
+                break;
+            }
+        }
+
+        return settings;
+    }
+
+    /// <summary>
+    /// Writes picture settings. The public settings route is tried first with
+    /// the scope's picture mode and input as the dimension. When the TV
+    /// answers that it does not support the key in that form, the full
+    /// dimension, the scoped category and then the same two through the
+    /// internal-service bridge are tried. When the TV refuses for lack of
+    /// permission, the bridge is tried with the scoped category.
+    /// </summary>
+    /// <param name="settings">The setting names and values to write.</param>
+    /// <param name="scope">Where to write.</param>
+    /// <param name="readbackKeys">Keys to read back in the scope of the accepted write, or null to skip the readback.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    public async Task<LgPictureWriteResult> SetPictureSettingsAsync(JsonObject settings, LgPictureScope? scope = null, IEnumerable<string>? readbackKeys = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        scope ??= new LgPictureScope();
+        var timeout = _session.Timeout(2);
+        var category = NormalizeCategory(scope.Category);
+        var input = NormalizeTvInput(scope.TvInput);
+        var mode = scope.PictureMode;
+
+        var payload = new JsonObject { ["category"] = category, ["settings"] = settings.DeepClone() };
+        if (category == "picture" && mode.Length != 0)
+        {
+            var dimension = new JsonObject { ["pictureMode"] = mode };
+            if (input.Length != 0)
+            {
+                dimension["input"] = input;
+                dimension["_3dStatus"] = "2d";
+            }
+
+            payload["dimension"] = dimension;
+        }
+
+        var route = "ssap.settings";
+        var response = await _session.RequestAsync("set_picture_settings", "settings/setSystemSettings", payload, timeout, cancellationToken).ConfigureAwait(false);
+        if (response is null)
+        {
+            return new LgPictureWriteResult { Message = "LG TV did not acknowledge picture settings update", Payload = payload };
+        }
+
+        var failure = LgResponses.Failure(response);
+        var failed = failure.Failed;
+        var message = failure.Message;
+        if (failed && category == "picture" && input.Length != 0 && mode.Length != 0 && ScopeFallbackError().IsMatch(message))
+        {
+            var scopedCategory = $"picture${input}.{mode}.2d.x";
+            JsonObject Full() => new()
+            {
+                ["category"] = "picture",
+                ["dimension"] = new JsonObject { ["input"] = input, ["pictureMode"] = mode, ["_3dStatus"] = "2d" },
+                ["settings"] = settings.DeepClone(),
+            };
+            JsonObject Scoped() => new() { ["category"] = scopedCategory, ["settings"] = settings.DeepClone() };
+            var fallbacks = new[]
+            {
+                new LgPictureWriteCandidate("settings/setSystemSettings", false, Full()),
+                new LgPictureWriteCandidate("settings/setSystemSettings", false, Scoped()),
+                new LgPictureWriteCandidate(SettingsBridgePath, true, Full()),
+                new LgPictureWriteCandidate(SettingsBridgePath, true, Scoped()),
+            };
+            foreach (var fallback in fallbacks)
+            {
+                var reply = fallback.ViaBridge
+                    ? await _session.LunaRequestAsync("set_picture_settings_scoped_fallback", fallback.Path, fallback.Payload, timeout, "luna", cancellationToken).ConfigureAwait(false)
+                    : await _session.RequestAsync("set_picture_settings_scoped_fallback", fallback.Path, fallback.Payload, timeout, cancellationToken).ConfigureAwait(false);
+                if (reply is not null && !LgResponses.Failure(reply).Failed)
+                {
+                    failed = false;
+                    message = string.Empty;
+                    response = reply;
+                    payload = fallback.Payload;
+                    route = fallback.ViaBridge ? "luna.settings" : "ssap.settings";
+                    break;
+                }
+            }
+        }
+
+        if (failed && message.Contains("insufficient permissions", StringComparison.OrdinalIgnoreCase))
+        {
+            var bridgePayload = payload;
+            if (category == "picture" && input.Length != 0 && mode.Length != 0)
+            {
+                bridgePayload = new JsonObject { ["category"] = $"picture${input}.{mode}.2d.x", ["settings"] = settings.DeepClone() };
+            }
+
+            var reply = await _session.LunaRequestAsync("set_picture_settings_luna", SettingsBridgePath, bridgePayload, timeout, "luna", cancellationToken).ConfigureAwait(false);
+            if (reply is not null && !LgResponses.Failure(reply).Failed)
+            {
+                failed = false;
+                route = "luna.settings";
+                payload = bridgePayload;
+                response = reply;
+            }
+            else
+            {
+                return new LgPictureWriteResult
+                {
+                    PermissionDenied = true,
+                    Message = "This LG client key cannot use the normal or bridged picture-settings write path. Pair with PIN once to obtain a fresh key; later connections will reuse it.",
+                    Payload = payload,
+                    Response = response,
+                };
+            }
+        }
+
+        if (failed)
+        {
+            return new LgPictureWriteResult { Message = message, Payload = payload, Response = response, PermissionDenied = LgResponses.IsPermissionDenial(response) };
+        }
+
+        var readback = new JsonObject();
+        if (readbackKeys is not null)
+        {
+            readback = await GetPictureSettingsAsync(readbackKeys, scope, payload, null, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new LgPictureWriteResult
+        {
+            Accepted = true,
+            Route = route,
+            Payload = payload,
+            Unacknowledged = route == "luna.settings" || LgResponses.FailureOrUnacknowledged(response).Failed,
+            Readback = readback,
+            Response = response,
+        };
+    }
+
+    /// <summary>Raises the volume one step.</summary>
+    public Task<bool> VolumeUpAsync(CancellationToken cancellationToken = default) => SimpleAsync("volume_up", "audio/volumeUp", null, cancellationToken);
+
+    /// <summary>Lowers the volume one step.</summary>
+    public Task<bool> VolumeDownAsync(CancellationToken cancellationToken = default) => SimpleAsync("volume_down", "audio/volumeDown", null, cancellationToken);
+
+    /// <summary>Toggles mute. Returns the mute state that was requested, or null when the TV rejected the request.</summary>
+    public async Task<bool?> ToggleMuteAsync(CancellationToken cancellationToken = default)
+    {
+        var status = await _session.RequestAsync("audio_status", "audio/getStatus", null, _session.Timeout(2), cancellationToken).ConfigureAwait(false);
+        var payload = status?.Payload;
+        var muted = payload?["mute"] ?? payload?["muted"];
+        var next = muted is null || !LgJson.IsTruthy(muted);
+        return await SimpleAsync("audio_mute", "audio/setMute", new JsonObject { ["mute"] = next }, cancellationToken).ConfigureAwait(false) ? next : null;
+    }
+
+    /// <summary>Presses Enter on the TV's on-screen keyboard or dialog.</summary>
+    public Task<bool> SendEnterKeyAsync(CancellationToken cancellationToken = default) => SimpleAsync("send_enter", "com.webos.service.ime/sendEnterKey", null, cancellationToken);
+
+    /// <summary>
+    /// Turns the OLED static-brightness limiters on or off (they dim a
+    /// pattern that stays on screen and corrupt long measurements). Only
+    /// reviewed platforms are sent anything. The TV offers no readback, so a
+    /// dispatched request is the only evidence available.
+    /// </summary>
+    /// <exception cref="LgException">The capability database does not list this control for the TV; nothing was sent.</exception>
+    public async Task<IReadOnlyList<LgPanelProtectionResult>> SetPanelProtectionAsync(bool enable, CancellationToken cancellationToken = default)
+    {
+        var profile = _session.Capabilities;
+        if (profile.PanelProtectionSupport() != LgSupport.Supported)
+        {
+            throw new LgException("Panel protection (TPC/GSR) control is not reviewed for this LG TV. Nothing was sent.") { ErrorCode = "panel-protection-unsupported" };
+        }
+
+        var results = new List<LgPanelProtectionResult>();
+        if (profile.OperationContract("panel_protection")["controls"] is JsonObject controls)
+        {
+            foreach (var name in controls.Select(p => p.Key).Order(StringComparer.Ordinal))
+            {
+                if (controls[name] is not JsonObject control || LgJson.TextIfSet(control, "luna_uri").Length == 0)
+                {
+                    continue;
+                }
+
+                var uri = LgJson.Text(control, "luna_uri");
+                var key = LgJson.TextIfSet(control, "payload_key") is { Length: > 0 } k ? k : "enable";
+                var response = await _session.LunaRequestAsync("panel_protection_" + name, StripScheme(uri), new JsonObject { [key] = enable }, _session.Timeout(2), "luna", cancellationToken).ConfigureAwait(false);
+                var failure = LgResponses.FailureOrMissing(response);
+                results.Add(new LgPanelProtectionResult(name, uri, !failure.Failed, failure.Failed ? failure.Message : string.Empty));
+            }
+        }
+
+        return results;
+    }
+
+    internal async Task<string> CurrentPictureModeAsync(string id, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var response = await _session.RequestAsync(id, "settings/getSystemSettings", new JsonObject { ["category"] = "picture", ["keys"] = new JsonArray("pictureMode") }, timeout, cancellationToken).ConfigureAwait(false);
+        return response?.Payload?["settings"] is JsonObject settings ? LgJson.TextIfSet(settings, "pictureMode") : string.Empty;
+    }
+
+    internal static string NormalizeTvInput(string? tvInput)
+    {
+        var input = (tvInput ?? string.Empty).ToLowerInvariant();
+        return TvInputKey().IsMatch(input) ? input : string.Empty;
+    }
+
+    internal static string NormalizeCategory(string? category)
+        => string.IsNullOrEmpty(category) || !CategoryToken().IsMatch(category) ? "picture" : category;
+
+    private static string StripScheme(string uri)
+    {
+        var index = uri.IndexOf("://", StringComparison.Ordinal);
+        return index < 0 ? uri : uri[(index + 3)..];
+    }
+
+    private static JsonArray KeyArray(IEnumerable<string> keys) => new(keys.Select(k => (JsonNode?)JsonValue.Create(k)).ToArray());
+
+    private static bool SameMode(string left, string right) => string.Equals(left.ToLowerInvariant(), right.ToLowerInvariant(), StringComparison.Ordinal);
+
+    private static JsonObject? PayloadOrNull(LgMessage? response)
+        => response is not null && response.Type != "error" && !response.IsClose && response.Payload is not null ? LgJson.CloneObject(response.Payload) : null;
+
+    private static string FirstSet(JsonObject payload, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            var value = LgJson.TextIfSet(payload, name);
+            if (value.Length != 0)
+            {
+                return value;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private async Task<bool> SimpleAsync(string id, string uri, JsonObject? payload, CancellationToken cancellationToken)
+        => LgResponses.IsOk(await _session.RequestAsync(id, uri, payload, _session.Timeout(2), cancellationToken).ConfigureAwait(false));
+
+    private async Task<IReadOnlyList<LgExternalInput>> GetExternalInputsAsync(string id, CancellationToken cancellationToken)
+    {
+        var response = await _session.RequestAsync(id, "tv/getExternalInputList", null, _session.Timeout(2), cancellationToken).ConfigureAwait(false);
+        var list = new List<LgExternalInput>();
+        if (response?.Payload?["devices"] is JsonArray devices)
+        {
+            foreach (var node in devices)
+            {
+                if (node is not JsonObject device)
+                {
+                    continue;
+                }
+
+                var connected = device["connected"];
+                var connectedText = connected is null ? string.Empty : LgJson.Text(connected);
+                list.Add(new LgExternalInput(
+                    FirstSet(device, "id", "inputId"),
+                    FirstSet(device, "label", "name"),
+                    LgJson.TextIfSet(device, "appId"),
+                    connectedText == "1" || connectedText.Equals("true", StringComparison.OrdinalIgnoreCase)));
+            }
+        }
+
+        return list;
+    }
+
+    private static LgPictureModeSelection Explain(LgPictureModeSelection select)
+    {
+        var requested = select.Requested;
+        if (select.BlockedReason == "legacy-dv-input-scope-unavailable")
+        {
+            return select with
+            {
+                ErrorCode = "picture-mode-route-unproven",
+                Message = "Dolby Vision picture-mode switching on 2022 and earlier LG TVs requires the active HDMI input scope, but no input was available. No picture-mode write was sent. Select the mode with the TV remote, then refresh.",
+            };
+        }
+
+        var was = select.Before.Length != 0 ? $" (it was on '{select.Before}' before the request)" : string.Empty;
+        var where = select.After.Length != 0 ? $" (TV still reports '{select.After}')" : was;
+        if (select.Polls > 0 && select.Readbacks == 0)
+        {
+            return select with
+            {
+                ErrorCode = "picture-mode-readback-lost",
+                Message = $"LG TV stopped answering the picture-mode readback after the change to '{requested}' was sent{was}. Check the TV connection, then refresh to see which mode it is on.",
+            };
+        }
+
+        var unmatched = select.Attempts.Where(a => NoMatchedItem().IsMatch(a.Error)).ToArray();
+        if (select.Attempts.Count != 0 && unmatched.Length == select.Attempts.Count)
+        {
+            return select with
+            {
+                ErrorCode = "picture-mode-not-applied",
+                Message = $"LG TV rejected picture mode '{requested}'{where}: {unmatched[0].Error}. Either the TV is not showing the matching SDR/HDR/Dolby Vision signal on the active input, or this set will not switch to that mode over the network -- use the TV remote to select it, then refresh.",
+            };
+        }
+
+        var parts = select.Attempts.Select(a =>
+        {
+            var route = a.Route.StartsWith("luna", StringComparison.Ordinal) ? "alert-bridge fallback" : "settings route";
+            return a.Failed ? $"{route}: {(a.Error.Length != 0 ? a.Error : "failed")}" : $"{route} accepted the change but the mode did not take";
+        }).ToArray();
+        return select with
+        {
+            ErrorCode = "picture-mode-not-applied",
+            Message = $"LG TV did not switch to picture mode '{requested}'{where}{(parts.Length != 0 ? "; " + string.Join("; ", parts) : string.Empty)}. Check the TV is showing the matching SDR/HDR/Dolby Vision signal on the active input.",
+        };
+    }
+}
