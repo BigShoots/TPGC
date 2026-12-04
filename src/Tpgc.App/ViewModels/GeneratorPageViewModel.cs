@@ -121,6 +121,18 @@ public partial class GeneratorPageViewModel : PageViewModel
     public bool IsPGenerator => SelectedKind.Id == "pgenerator";
     public bool IsMadTpg => SelectedKind.Id == "madtpg";
     public bool IsLg => SelectedKind.Id == "lg";
+
+    /// <summary>The open TV connection, or a new one to the TV this computer last used.</summary>
+    private async Task<Tpgc.Lg.LgSession> LgSessionAsync()
+    {
+        if (_lg is null) throw new PatternGeneratorException("Connect to the TV on the LG Display page first.");
+        if (_lg.Session is { } open) return open;
+        var address = _settings?.LgAddress is { Length: > 0 } saved ? saved : await _lg.RememberedAddressAsync();
+        if (address.Length == 0) throw new PatternGeneratorException("Connect to the TV on the LG Display page first.");
+        StatusText = "Connecting to the TV…";
+        await _lg.ConnectAsync(address);
+        return _lg.Session ?? throw new PatternGeneratorException("Connect to the TV on the LG Display page first.");
+    }
     public bool KindAvailable => SelectedKind.Available;
     public bool KindUnavailable => !SelectedKind.Available;
     public bool IsStopped => !IsRunning;
@@ -202,8 +214,7 @@ public partial class GeneratorPageViewModel : PageViewModel
                     await _generators.StartMadTpgAsync(RequireAddress(MadTpgAddress, "the computer running madTPG"));
                     break;
                 case "lg":
-                    var session = _lg?.Session ?? throw new PatternGeneratorException("Connect to the TV on the LG Display page first.");
-                    await _generators.StartAsync(new LgTvPatternGenerator(session));
+                    await _generators.StartAsync(new LgTvPatternGenerator(await LgSessionAsync()));
                     break;
                 default:
                     throw new PatternGeneratorException("This generator is not available yet.");

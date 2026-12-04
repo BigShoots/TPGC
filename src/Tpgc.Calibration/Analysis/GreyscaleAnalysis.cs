@@ -5,6 +5,47 @@ namespace Tpgc.Calibration.Analysis;
 /// <summary>One measured grey level going into the analysis.</summary>
 public readonly record struct GreyscaleInput(double StimulusPercent, CieXyz Measured);
 
+/// <summary>The curve a greyscale is judged against.</summary>
+public enum GreyscaleCurve
+{
+    /// <summary>SDR: black + (white - black) * stimulus ^ gamma, from the measured white and black.</summary>
+    Power,
+
+    /// <summary>HDR10: the absolute SMPTE ST 2084 (PQ) luminance of the stimulus.</summary>
+    Pq,
+}
+
+/// <summary>What a greyscale is judged against.</summary>
+public sealed record GreyscaleTarget
+{
+    public GreyscaleCurve Curve { get; init; } = GreyscaleCurve.Power;
+
+    /// <summary>Gamma of the power curve.</summary>
+    public double Gamma { get; init; } = 2.2;
+
+    /// <summary>
+    /// PQ only: peak luminance the content is mastered for. Levels above what the display
+    /// reaches are rolled off with BT.2390 from this peak to the measured peak.
+    /// </summary>
+    public double MasteringPeakNits { get; init; } = 1000;
+
+    /// <summary>PQ only: roll off to the measured peak (true) or follow PQ and clip at the peak (false).</summary>
+    public bool RollOff { get; init; } = true;
+
+    public RgbColorSpace? Gamut { get; init; }
+    public Chromaticity? WhitePoint { get; init; }
+
+    public static GreyscaleTarget PowerLaw(double gamma) => new() { Curve = GreyscaleCurve.Power, Gamma = gamma };
+
+    public static GreyscaleTarget Hdr10(double masteringPeakNits = 1000, bool rollOff = true) => new()
+    {
+        Curve = GreyscaleCurve.Pq,
+        MasteringPeakNits = masteringPeakNits,
+        RollOff = rollOff,
+        Gamut = RgbColorSpace.Bt2020,
+    };
+}
+
 /// <summary>What the analysis says about one grey level.</summary>
 public sealed record GreyscalePoint
 {
@@ -14,7 +55,10 @@ public sealed record GreyscalePoint
     /// <summary>Luminance the level should have, in cd/m2.</summary>
     public double TargetLuminance { get; init; }
 
-    /// <summary>Gamma of this level against measured white and black; null at 0 and 100 percent.</summary>
+    /// <summary>Measured luminance against the target, in percent; null when the target is zero.</summary>
+    public double? LuminanceErrorPercent { get; init; }
+
+    /// <summary>Power curve only: gamma of this level against measured white and black; null at 0 and 100 percent.</summary>
     public double? Gamma { get; init; }
 
     /// <summary>Linear red, green and blue in percent of a neutral grey of the same luminance; null without light.</summary>
@@ -25,7 +69,10 @@ public sealed record GreyscalePoint
     /// <summary>Correlated colour temperature in kelvin; null when it has no meaning for the reading.</summary>
     public double? Cct { get; init; }
 
-    /// <summary>CIEDE2000 against the target, luminance included.</summary>
+    /// <summary>
+    /// Colour error against the target, luminance included: CIEDE2000 relative to the
+    /// measured white for the power curve, ΔE ITP on absolute luminance for PQ.
+    /// </summary>
     public double? DeltaE { get; init; }
 }
 
@@ -42,45 +89,55 @@ public sealed record GreyscaleReport
     public double? AverageGamma { get; init; }
     public double? AverageDeltaE { get; init; }
     public double? MaxDeltaE { get; init; }
-    public double TargetGamma { get; init; }
+
+    public GreyscaleTarget Target { get; init; } = new();
+
+    /// <summary>Gamma of the target; kept for the power curve.</summary>
+    public double TargetGamma => Target.Gamma;
+
+    /// <summary>Name of the colour error metric used.</summary>
+    public string DeltaEName => Target.Curve == GreyscaleCurve.Pq ? "ΔE ITP" : "ΔE 2000";
 }
 
-/// <summary>
-/// Analyses an SDR greyscale against a power-law target. The target of a level is
-/// black + (white - black) * stimulus ^ gamma, using the measured white and black,
-/// at the chromaticity of the target white point.
-/// </summary>
+/// <summary>Analyses a measured greyscale against an SDR power curve or the HDR10 PQ curve.</summary>
 public static class GreyscaleAnalysis
 {
+    /// <summary>SDR against a power curve, at the chromaticity of the target white point.</summary>
     public static GreyscaleReport Analyze(
         IEnumerable<GreyscaleInput> readings,
         double targetGamma = 2.2,
         RgbColorSpace? gamut = null,
-        Chromaticity? whitePoint = null)
+        Chromaticity? whitePoint = null) =>
+        Analyze(readings, new GreyscaleTarget { Curve = GreyscaleCurve.Power, Gamma = targetGamma, Gamut = gamut, WhitePoint = whitePoint });
+
+    public static GreyscaleReport Analyze(IEnumerable<GreyscaleInput> readings, GreyscaleTarget target)
     {
         ArgumentNullException.ThrowIfNull(readings);
-        gamut ??= RgbColorSpace.Bt709;
-        var white = whitePoint ?? gamut.White;
+        ArgumentNullException.ThrowIfNull(target);
+        var gamut = target.Gamut ?? RgbColorSpace.Bt709;
+        var white = target.WhitePoint ?? gamut.White;
+        var pq = target.Curve == GreyscaleCurve.Pq;
         var ordered = readings.OrderBy(r => r.StimulusPercent).ToList();
-        if (ordered.Count == 0) return new GreyscaleReport { TargetGamma = targetGamma };
+        if (ordered.Count == 0) return new GreyscaleReport { Target = target };
 
-        var top = ordered[^1];
-        var whiteXyz = top.Measured;
+        var whiteXyz = ordered[^1].Measured;
         var whiteY = whiteXyz.Y;
         var blackY = ordered[0].StimulusPercent <= 0 ? Math.Max(0, ordered[0].Measured.Y) : 0;
-        // Colour differences are judged against the target white at the measured peak luminance.
+        // In PQ the brightest reading is the display's peak, which the roll-off aims at.
+        var peakY = ordered.Max(r => r.Measured.Y);
+        // CIEDE2000 is judged against the target white at the measured peak luminance.
         var referenceWhite = white.ToXyz(whiteY);
 
         var points = new List<GreyscalePoint>(ordered.Count);
         foreach (var reading in ordered)
         {
             var level = Math.Clamp(reading.StimulusPercent / 100.0, 0, 1);
-            var targetY = blackY + (whiteY - blackY) * Math.Pow(level, targetGamma);
+            var targetY = pq ? PqTarget(level, target, peakY) : blackY + (whiteY - blackY) * Math.Pow(level, target.Gamma);
             var measured = reading.Measured;
             var lit = measured.Y > 0 && measured.X + measured.Y + measured.Z > 0;
 
             double? gamma = null;
-            if (level is > 0 and < 1 && whiteY > blackY)
+            if (!pq && level is > 0 and < 1 && whiteY > blackY)
             {
                 var relative = (measured.Y - blackY) / (whiteY - blackY);
                 if (relative > 0) gamma = Math.Log(relative) / Math.Log(level);
@@ -98,9 +155,10 @@ public static class GreyscaleAnalysis
                     green = balance.G / neutral.G;
                     blue = balance.B / neutral.B;
                 }
-                var chromaticity = measured.ToChromaticity();
-                if (ColorTemperature.McCamy(chromaticity) is { } kelvin && kelvin is > 1000 and < 25000) cct = kelvin;
-                deltaE = ColorDifference.DeltaE2000(measured, white.ToXyz(targetY), referenceWhite);
+                if (ColorTemperature.McCamy(measured.ToChromaticity()) is { } kelvin && kelvin is > 1000 and < 25000) cct = kelvin;
+                deltaE = pq
+                    ? ColorDifference.DeltaEItp(measured, white.ToXyz(targetY))
+                    : ColorDifference.DeltaE2000(measured, white.ToXyz(targetY), referenceWhite);
             }
 
             points.Add(new GreyscalePoint
@@ -108,6 +166,7 @@ public static class GreyscaleAnalysis
                 StimulusPercent = reading.StimulusPercent,
                 Measured = measured,
                 TargetLuminance = targetY,
+                LuminanceErrorPercent = targetY > 0 ? (measured.Y - targetY) / targetY * 100 : null,
                 Gamma = gamma,
                 Red = red,
                 Green = green,
@@ -128,7 +187,17 @@ public static class GreyscaleAnalysis
             AverageGamma = gammas.Count > 0 ? gammas.Average() : null,
             AverageDeltaE = errors.Count > 0 ? errors.Average() : null,
             MaxDeltaE = errors.Count > 0 ? errors.Max() : null,
-            TargetGamma = targetGamma,
+            Target = target,
         };
+    }
+
+    /// <summary>PQ luminance of a signal level, rolled off or clipped at the display peak.</summary>
+    public static double PqTarget(double signal, GreyscaleTarget target, double displayPeakNits)
+    {
+        var nits = TransferFunctions.PqDecode(Math.Clamp(signal, 0, 1));
+        if (!(displayPeakNits > 0)) return nits;
+        return target.RollOff
+            ? TransferFunctions.Bt2390ToneMap(nits, target.MasteringPeakNits, displayPeakNits)
+            : Math.Min(nits, displayPeakNits);
     }
 }

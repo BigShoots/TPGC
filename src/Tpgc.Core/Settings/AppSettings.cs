@@ -33,6 +33,9 @@ public sealed class AppSettings
 
     /// <summary>Time to wait after a patch appears before reading it, in milliseconds.</summary>
     public int SettleMilliseconds { get; set; } = 500;
+
+    /// <summary>Peak luminance HDR10 content is assumed mastered for, in cd/m2; targets above the display peak roll off from it.</summary>
+    public double HdrMasteringPeakNits { get; set; } = 1000;
 }
 
 /// <summary>Loads and saves <see cref="AppSettings"/>. Saving replaces the file in one step.</summary>

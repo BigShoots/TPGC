@@ -23,7 +23,7 @@ public partial class MainViewModel : ViewModelBase
         [
             new GeneratorPageViewModel(generators, store, Settings, Lg),
             new PlaceholderPageViewModel("Patterns", Icons.Grid, "Test patterns, images and video."),
-            new CalibrationPageViewModel(generators, Meters, Settings, Sessions, sessionPage.Refresh),
+            new CalibrationPageViewModel(generators, Meters, Settings, Sessions, sessionPage.Refresh, store),
             new PlaceholderPageViewModel("3D LUT", Icons.Cube, "Import, build and export 3D LUTs."),
             new PlaceholderPageViewModel("Display Profiler", Icons.Document, "ICC profiles for computer displays."),
             new PlaceholderPageViewModel("Meter Profiler", Icons.Probe, "Spectral corrections for colorimeters."),

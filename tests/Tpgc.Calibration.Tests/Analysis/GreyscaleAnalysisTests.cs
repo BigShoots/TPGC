@@ -104,3 +104,61 @@ public class GreyscaleAnalysisTests
         Assert.True(mid.DeltaE < 1e-6);
     }
 }
+
+public class PqGreyscaleAnalysisTests
+{
+    private static readonly Chromaticity D65 = Illuminants.D65;
+
+    /// <summary>A display that follows PQ up to its peak and rolls off as BT.2390 above it.</summary>
+    private static List<GreyscaleInput> Display(double peak, bool rollOff)
+    {
+        var target = GreyscaleTarget.Hdr10(1000, rollOff);
+        return Enumerable.Range(0, 21).Select(i =>
+        {
+            var level = i * 5 / 100.0;
+            var y = GreyscaleAnalysis.PqTarget(level, target, peak);
+            return new GreyscaleInput(i * 5, D65.ToXyz(y));
+        }).ToList();
+    }
+
+    [Fact]
+    public void Pq_targets_are_absolute()
+    {
+        var target = GreyscaleTarget.Hdr10(1000, rollOff: false);
+        Assert.Equal(TransferFunctions.PqDecode(0.5), GreyscaleAnalysis.PqTarget(0.5, target, 10000), 9);
+        Assert.InRange(GreyscaleAnalysis.PqTarget(0.5, target, 10000), 92, 93);
+        Assert.Equal(700, GreyscaleAnalysis.PqTarget(0.9, target, 700), 9);
+    }
+
+    [Fact]
+    public void Roll_off_reaches_the_display_peak_and_leaves_low_levels_alone()
+    {
+        var target = GreyscaleTarget.Hdr10(1000, rollOff: true);
+        Assert.Equal(TransferFunctions.PqDecode(0.3), GreyscaleAnalysis.PqTarget(0.3, target, 700), 9);
+        Assert.InRange(GreyscaleAnalysis.PqTarget(0.75, target, 700), 650, 700.0001);
+        Assert.True(GreyscaleAnalysis.PqTarget(0.75, target, 700) < TransferFunctions.PqDecode(0.75));
+    }
+
+    [Fact]
+    public void A_display_that_follows_the_target_has_no_error()
+    {
+        var report = GreyscaleAnalysis.Analyze(Display(700, rollOff: true), GreyscaleTarget.Hdr10());
+        Assert.Equal("ΔE ITP", report.DeltaEName);
+        Assert.Null(report.AverageGamma);
+        Assert.True(report.MaxDeltaE < 1e-6, $"max {report.MaxDeltaE}");
+        Assert.All(report.Points.Where(p => p.LuminanceErrorPercent is not null), p => Assert.Equal(0, p.LuminanceErrorPercent!.Value, 6));
+        Assert.Equal(100, report.Points[10].Red!.Value, 6);
+    }
+
+    [Fact]
+    public void A_dark_display_shows_negative_luminance_error_and_colour_error()
+    {
+        var readings = Display(700, rollOff: true).Select(r => r with { Measured = r.Measured with { X = r.Measured.X * 0.8, Y = r.Measured.Y * 0.8, Z = r.Measured.Z * 0.8 } }).ToList();
+        // The top reading sets the peak, so lower the levels below it only.
+        readings[^1] = Display(700, rollOff: true)[^1];
+        var report = GreyscaleAnalysis.Analyze(readings, GreyscaleTarget.Hdr10());
+        var mid = report.Points.Single(p => p.StimulusPercent == 50);
+        Assert.Equal(-20, mid.LuminanceErrorPercent!.Value, 6);
+        Assert.True(mid.DeltaE > 3);
+    }
+}

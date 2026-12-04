@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
+using System.Linq;
 using System.Threading.Tasks;
 using Tpgc.Lg;
 using Tpgc.Lg.Discovery;
 using Tpgc.Lg.Pairing;
+using Tpgc.Lg.Protocol;
 
 namespace Tpgc.App.Services;
 
@@ -38,6 +40,25 @@ public sealed class LgService : IAsyncDisposable
 
     /// <summary>Raised after the connection is opened or closed.</summary>
     public event Action? Changed;
+
+    /// <summary>
+    /// Address of the TV this computer last connected to, from the pairing keys; empty when
+    /// no TV has been paired yet.
+    /// </summary>
+    public async Task<string> RememberedAddressAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var clients = await _keys.LoadAsync(cancellationToken);
+            var last = LgJson.TextIfSet(clients, "ip");
+            if (last.Length > 0) return last;
+            return (await _keys.ListAsync(cancellationToken)).Select(e => e.LastIp).FirstOrDefault(ip => ip.Length > 0) ?? "";
+        }
+        catch (IOException)
+        {
+            return "";
+        }
+    }
 
     /// <summary>Looks for LG TVs on the local network.</summary>
     public Task<IReadOnlyList<LgDiscoveredDevice>> DiscoverAsync(CancellationToken cancellationToken = default) =>
