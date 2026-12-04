@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <RootNamespace>Tpgc.Lg</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tpgc.Core\Tpgc.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The reviewed LG capability database, embedded so the library is self-contained. -->
+    <EmbeddedResource Include="Data\tv\**\*.json">
+      <LogicalName>Tpgc.Lg.Data/tv/$([System.String]::Copy('%(RecursiveDir)').Replace('\','/'))%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tpgc.Lg.Tests" />
+  </ItemGroup>
+
+</Project>
