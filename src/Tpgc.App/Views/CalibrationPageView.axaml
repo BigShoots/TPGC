@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Tpgc.App.ViewModels"
+             xmlns:c="using:Tpgc.App.Controls"
              x:Class="Tpgc.App.Views.CalibrationPageView"
              x:DataType="vm:CalibrationPageViewModel">
   <ScrollViewer>
@@ -54,6 +55,23 @@
             </StackPanel>
           </Grid>
           <TextBlock Classes="muted small" Text="{Binding LastXyz}" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" IsVisible="{Binding HasCharts}">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="h2" Text="Greyscale" />
+          <TextBlock Classes="muted" Text="{Binding SummaryText}" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="20" RowSpacing="6">
+            <TextBlock Classes="label" Text="LUMINANCE" />
+            <TextBlock Grid.Column="1" Classes="label" Text="RGB BALANCE (%)" />
+            <c:LineChart Grid.Row="1" Height="230" Data="{Binding LuminanceChart}" />
+            <c:LineChart Grid.Row="1" Grid.Column="1" Height="230" Data="{Binding BalanceChart}" />
+            <TextBlock Grid.Row="2" Classes="label" Text="GAMMA" Margin="0,10,0,0" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Classes="label" Text="COLOUR ERROR" Margin="0,10,0,0" />
+            <c:LineChart Grid.Row="3" Height="200" Data="{Binding GammaChart}" />
+            <c:LineChart Grid.Row="3" Grid.Column="1" Height="200" Data="{Binding ErrorChart}" />
+          </Grid>
         </StackPanel>
       </Border>
 
