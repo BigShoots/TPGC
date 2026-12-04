@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             x:Class="Tpgc.App.Views.LgPageView"
+             x:DataType="vm:LgPageViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="20" MaxWidth="980" HorizontalAlignment="Left">
+
+      <Border Classes="card">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="h2" Text="Connection" />
+          <TextBlock Classes="muted" TextWrapping="Wrap"
+                     Text="The TV and this computer must be on the same network. The first time, the TV asks on its screen whether to allow the connection." />
+          <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
+            <TextBlock Classes="label" Text="ADDRESS" VerticalAlignment="Center" />
+            <TextBox Grid.Column="1" Text="{Binding Address}" IsEnabled="{Binding IsDisconnected}" PlaceholderText="IP address of the TV" />
+            <Button Grid.Column="2" Content="Find" Command="{Binding FindCommand}" />
+            <TextBlock Grid.Row="1" Classes="label" Text="FOUND" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding FoundTvs}" SelectedItem="{Binding SelectedFound}"
+                      IsEnabled="{Binding IsDisconnected}" HorizontalAlignment="Stretch" />
+          </Grid>
+          <TextBlock Classes="muted small" Text="{Binding SearchText}" TextWrapping="Wrap"
+                     IsVisible="{Binding SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Classes="accent" Content="Connect" Command="{Binding ConnectCommand}" />
+            <Button Content="Disconnect" Command="{Binding DisconnectCommand}" />
+            <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
+          </StackPanel>
+          <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
+                     IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" IsVisible="{Binding IsConnected}">
+        <StackPanel Spacing="14">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="h2" Text="TV" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="Read again" Command="{Binding RefreshStatusCommand}" />
+          </Grid>
+          <Grid ColumnDefinitions="200,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+            <TextBlock Classes="label" Text="MODEL" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding ModelText}" />
+            <TextBlock Grid.Row="1" Classes="label" Text="SOFTWARE" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SoftwareText}" />
+            <TextBlock Grid.Row="2" Classes="label" Text="INPUT" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding InputText}" />
+            <TextBlock Grid.Row="3" Classes="label" Text="PICTURE MODE" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PictureModeText}" />
+            <TextBlock Grid.Row="4" Classes="label" Text="SIGNAL" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SignalText}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -28,6 +28,7 @@ public partial class MainWindow : Window
             _closing = true;
             await model.Meters.CloseAsync();
             await model.Generators.StopAsync();
+            await model.Lg.DisconnectAsync();
             Close();
         };
     }

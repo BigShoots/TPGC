@@ -11,6 +11,7 @@ using Tpgc.Core.Patterns;
 using Tpgc.Core.Settings;
 using Tpgc.Generators.MadTpg;
 using Tpgc.Generators.PGenerator;
+using Tpgc.Lg.Patterns;
 using Tpgc.PatchGenerator;
 
 namespace Tpgc.App.ViewModels;
@@ -29,10 +30,12 @@ public partial class GeneratorPageViewModel : PageViewModel
     private readonly SettingsStore? _store;
     private readonly AppSettings _settings;
     private readonly DispatcherTimer _statusTimer;
+    private readonly LgService? _lg;
 
-    public GeneratorPageViewModel(GeneratorService generators, SettingsStore? store = null, AppSettings? settings = null)
+    public GeneratorPageViewModel(GeneratorService generators, SettingsStore? store = null, AppSettings? settings = null, LgService? lg = null)
     {
         _generators = generators;
+        _lg = lg;
         _store = store;
         _settings = settings ?? new AppSettings();
         Kinds =
@@ -40,7 +43,7 @@ public partial class GeneratorPageViewModel : PageViewModel
             new("builtin", "Built-in", "This computer shows the patterns on a display you choose.", true),
             new("pgenerator", "PGenerator", "A PGenerator on the network shows the patterns.", true),
             new("madtpg", "madTPG", "The test pattern generator of madVR shows the patterns.", true),
-            new("lg", "LG TV (internal)", "The pattern generator inside the TV shows the patterns. No video connection is needed.", false),
+            new("lg", "LG TV (internal)", "The pattern generator inside the TV shows the patterns. No video connection is needed.", true),
         ];
         SelectedKind = Kinds.FirstOrDefault(k => k.Id == _settings.Generator && k.Available) ?? Kinds[0];
         Fullscreen = _settings.BuiltInFullscreen;
@@ -61,7 +64,7 @@ public partial class GeneratorPageViewModel : PageViewModel
     public ObservableCollection<FoundDevice> FoundDevices { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBuiltIn), nameof(IsPGenerator), nameof(IsMadTpg), nameof(KindUnavailable), nameof(KindAvailable), nameof(HdrLabel))]
+    [NotifyPropertyChangedFor(nameof(IsBuiltIn), nameof(IsPGenerator), nameof(IsMadTpg), nameof(IsLg), nameof(KindUnavailable), nameof(KindAvailable), nameof(HdrLabel))]
     [NotifyCanExecuteChangedFor(nameof(StartCommand))]
     public partial GeneratorKind SelectedKind { get; set; }
 
@@ -117,6 +120,7 @@ public partial class GeneratorPageViewModel : PageViewModel
     public bool IsBuiltIn => SelectedKind.Id == "builtin";
     public bool IsPGenerator => SelectedKind.Id == "pgenerator";
     public bool IsMadTpg => SelectedKind.Id == "madtpg";
+    public bool IsLg => SelectedKind.Id == "lg";
     public bool KindAvailable => SelectedKind.Available;
     public bool KindUnavailable => !SelectedKind.Available;
     public bool IsStopped => !IsRunning;
@@ -125,6 +129,7 @@ public partial class GeneratorPageViewModel : PageViewModel
     {
         "pgenerator" => "Send as HDR10 (the PGenerator switches its output when needed)",
         "madtpg" => "Send as HDR10 (madVR switches the display)",
+        "lg" => "Send 10-bit codes (the TV must already be playing HDR10 or Dolby Vision video)",
         _ => "Send as HDR10 (HDR must already be on for the display)",
     };
 
@@ -195,6 +200,10 @@ public partial class GeneratorPageViewModel : PageViewModel
                     break;
                 case "madtpg":
                     await _generators.StartMadTpgAsync(RequireAddress(MadTpgAddress, "the computer running madTPG"));
+                    break;
+                case "lg":
+                    var session = _lg?.Session ?? throw new PatternGeneratorException("Connect to the TV on the LG Display page first.");
+                    await _generators.StartAsync(new LgTvPatternGenerator(session));
                     break;
                 default:
                     throw new PatternGeneratorException("This generator is not available yet.");
@@ -331,6 +340,10 @@ public partial class GeneratorPageViewModel : PageViewModel
                 DetailText = string.Join(". ", parts.Where(p => p.Length > 0)) + ".";
                 break;
             }
+            case LgTvPatternGenerator tv:
+                StatusText = tv.IsConnected ? $"Using {tv.Info.DisplayName}" : "Not connected";
+                DetailText = "The TV draws the patches itself, in whatever mode it is in.";
+                break;
             case MadTpgGenerator mad:
             {
                 StatusText = mad.IsConnected ? $"Connected to {mad.Info.DisplayName}" : "Not connected";

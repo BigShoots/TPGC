@@ -109,11 +109,11 @@ Limits set by the operating systems: an application cannot choose the HDMI pixel
 | 3 | Colour science library checked against PGenerator+ | Done |
 | 4 | PGenerator and madTPG generators | Done (PGenerator read-only checked on a device; madTPG against a fake only) |
 | 5 | Meter driver, detection, corrections, simulated meter | Done (no real meter read yet) |
-| 6 | LG webOS client | In progress |
+| 6 | LG webOS client | Done against a fake TV; search checked on a real TV, connection not yet |
 | 7 | ArgyllCMS fork built for Windows with all tools; real meter read | Tools built; real read waits for a meter |
-| 8 | Calibration page: single read, series, greyscale and gamut charts, sessions | In progress (read, greyscale run, saved sessions) |
-| 9 | LG Display page and Auto Cal on the built-in generator | |
-| 10 | LG internal generator, sample clips, mode check: Auto Cal with only a colorimeter | |
+| 8 | Calibration page: single read, series, greyscale and gamut charts, sessions | In progress (read, series picker, greyscale charts, saved sessions; gamut chart to do) |
+| 9 | LG Display page and Auto Cal on the built-in generator | In progress (connect and status page; Auto Cal to do) |
+| 10 | LG internal generator, sample clips, mode check: Auto Cal with only a colorimeter | In progress (generator written, not yet tried on a TV) |
 | 11 | 3D LUT, Display Profiler, Meter Profiler pages | |
 | 12 | Patterns page; patch generator gains shapes, images, video | |
 | 13 | Network pattern-target mode | |
