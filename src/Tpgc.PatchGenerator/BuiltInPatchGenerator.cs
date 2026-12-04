@@ -1,0 +1,405 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Tpgc.Core.Patterns;
+
+namespace Tpgc.PatchGenerator;
+
+/// <summary>How the patch window treats the display's colour profile.</summary>
+public enum ProfileCorrection
+{
+    /// <summary>Code values go to the system unchanged; the operating system applies the display's profile as usual.</summary>
+    System,
+    /// <summary>Code values go to the display with no profile correction.</summary>
+    None,
+}
+
+/// <summary>Settings for the built-in patch generator.</summary>
+public sealed record BuiltInPatchGeneratorOptions
+{
+    /// <summary>Full path of the packaged patch generator program.</summary>
+    public required string ExecutablePath { get; init; }
+
+    /// <summary>Name (or unique part of the name) of the display to use. Null lets the generator ask.</summary>
+    public string? Display { get; init; }
+
+    /// <summary>Cover the whole display. When false the patch fills an ordinary window.</summary>
+    public bool Fullscreen { get; init; } = true;
+
+    public ProfileCorrection Correction { get; init; } = ProfileCorrection.System;
+
+    /// <summary>How long to wait for the generator's window to come up.</summary>
+    public TimeSpan StartTimeout { get; init; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>How long to wait for the generator to confirm a patch is on screen.</summary>
+    public TimeSpan PatchTimeout { get; init; } = TimeSpan.FromSeconds(30);
+}
+
+/// <summary>What the patch generator last reported about itself and the display.</summary>
+public sealed record PatchGeneratorStatus
+{
+    public string Version { get; init; } = "";
+    public string Platform { get; init; } = "";
+    public string Renderer { get; init; } = "";
+    public string Display { get; init; } = "";
+    public bool HdrActive { get; init; }
+    public string SwapchainColorSpace { get; init; } = "";
+    public string Presentation { get; init; } = "";
+    public double OutputMaxLuminance { get; init; }
+    public int OutputBitsPerColor { get; init; }
+    public DateTimeOffset LastSeen { get; init; }
+}
+
+/// <summary>
+/// The pattern generator packaged with the application. It runs the ICC Tools patch
+/// generator as a child process and serves it patches over a loopback connection, in
+/// the protocol that program already speaks, so the same binary is used unchanged.
+/// </summary>
+public sealed partial class BuiltInPatchGenerator : IPatternGenerator
+{
+    private readonly BuiltInPatchGeneratorOptions _options;
+    private readonly object _gate = new();
+    private readonly string _token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+    private LoopbackHttpServer? _server;
+    private Process? _process;
+    private long _sequence;
+    private long _settingsRevision = 1;
+    private bool _fullscreen;
+    private PendingPatch? _pending;
+    private TaskCompletionSource _firstPoll = NewSignal();
+    private TaskCompletionSource _commandArrived = NewSignal();
+    private PatchGeneratorStatus _status = new();
+
+    public BuiltInPatchGenerator(BuiltInPatchGeneratorOptions options)
+    {
+        _options = options;
+        _fullscreen = options.Fullscreen;
+    }
+
+    public GeneratorInfo Info { get; } = new(
+        "builtin",
+        "Built-in patch generator",
+        GeneratorCapabilities.WindowSize | GeneratorCapabilities.ConstantApl | GeneratorCapabilities.Hdr10 |
+        GeneratorCapabilities.TenBit | GeneratorCapabilities.HdrMetadata);
+
+    public bool IsConnected { get; private set; }
+
+    /// <summary>The generator's latest report. Updated several times a second while connected.</summary>
+    public PatchGeneratorStatus Status
+    {
+        get { lock (_gate) return _status; }
+    }
+
+    /// <summary>The port the generator is served on. For tests.</summary>
+    public int Port => _server?.Port ?? 0;
+
+    /// <summary>The private token the generator must present. For tests.</summary>
+    public string Token => _token;
+
+    public async Task ConnectAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsConnected) return;
+        _server = new LoopbackHttpServer(HandleAsync);
+        _server.Start();
+        if (!string.IsNullOrEmpty(_options.ExecutablePath)) StartProcess();
+
+        try
+        {
+            await _firstPoll.Task.WaitAsync(_options.StartTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            var exited = _process is { HasExited: true };
+            await DisconnectAsync(CancellationToken.None).ConfigureAwait(false);
+            throw new PatternGeneratorException(exited
+                ? "The patch generator closed before it was ready."
+                : "The patch generator did not start in time.");
+        }
+        catch (OperationCanceledException)
+        {
+            await DisconnectAsync(CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+        IsConnected = true;
+    }
+
+    private void StartProcess()
+    {
+        if (!File.Exists(_options.ExecutablePath))
+            throw new PatternGeneratorException($"The patch generator program is missing: {_options.ExecutablePath}");
+        var start = new ProcessStartInfo(_options.ExecutablePath)
+        {
+            UseShellExecute = false,
+            WorkingDirectory = Path.GetDirectoryName(_options.ExecutablePath)!,
+        };
+        start.ArgumentList.Add($"--server=http://127.0.0.1:{_server!.Port}");
+        start.ArgumentList.Add($"--token={_token}");
+        if (!string.IsNullOrWhiteSpace(_options.Display)) start.ArgumentList.Add($"--display={_options.Display}");
+        try
+        {
+            _process = Process.Start(start);
+        }
+        catch (Exception error)
+        {
+            throw new PatternGeneratorException($"The patch generator could not be started: {error.Message}", error);
+        }
+    }
+
+    public async Task DisconnectAsync(CancellationToken cancellationToken = default)
+    {
+        IsConnected = false;
+        PendingPatch? abandoned;
+        lock (_gate)
+        {
+            abandoned = _pending;
+            _pending = null;
+        }
+        abandoned?.Completion.TrySetException(new PatternGeneratorException("The patch generator was closed."));
+
+        if (_process is not null)
+        {
+            try
+            {
+                if (!_process.HasExited)
+                {
+                    _process.Kill(entireProcessTree: true);
+                    await _process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (Exception) { }
+            _process.Dispose();
+            _process = null;
+        }
+        if (_server is not null)
+        {
+            await _server.DisposeAsync().ConfigureAwait(false);
+            _server = null;
+        }
+        _firstPoll = NewSignal();
+    }
+
+    /// <summary>Switches between covering the display and an ordinary window.</summary>
+    public void SetFullscreen(bool fullscreen)
+    {
+        lock (_gate)
+        {
+            if (_fullscreen == fullscreen) return;
+            _fullscreen = fullscreen;
+            _settingsRevision++;
+        }
+    }
+
+    public Task ShowPatchAsync(PatchRequest patch, CancellationToken cancellationToken = default)
+    {
+        if (patch.Signal is SignalMode.DolbyVision or SignalMode.Hlg)
+            throw new PatternGeneratorException("The built-in patch generator shows SDR and HDR10 patches only.");
+        return SendAsync(BuildPatchCommand(patch), cancellationToken);
+    }
+
+    public Task ClearAsync(CancellationToken cancellationToken = default) =>
+        ShowPatchAsync(new PatchRequest { R = 0, G = 0, B = 0, WindowPercent = 100, Name = "black" }, cancellationToken);
+
+    /// <summary>Shows the alignment crosshair used to place the meter.</summary>
+    public Task ShowAlignmentAsync(CancellationToken cancellationToken = default) =>
+        SendAsync(sequence => $"{{\"status\":\"align\",\"sequence\":{sequence}", cancellationToken);
+
+    private static Func<long, string> BuildPatchCommand(PatchRequest patch)
+    {
+        if (patch.InputMax <= 0) throw new PatternGeneratorException("The patch has no code range.");
+        var size = patch.AplPercent is { } apl
+            ? 100 + Math.Clamp(apl, 1, 98)
+            : Math.Clamp(patch.WindowPercent, 1, 100);
+        // Black and white of the range the codes were authored in.
+        double max = patch.InputMax;
+        var codeMin = patch.Range == SignalRange.Limited ? Math.Round(16.0 * (max + 1) / 256.0) : 0;
+        var codeMax = patch.Range == SignalRange.Limited ? Math.Round(235.0 * (max + 1) / 256.0) : max;
+        var mode = patch.Signal == SignalMode.Hdr10 ? "hdr10" : "sdr";
+        return sequence => string.Create(CultureInfo.InvariantCulture,
+            $"{{\"status\":\"patch\",\"sequence\":{sequence},\"r\":{patch.R:R},\"g\":{patch.G:R},\"b\":{patch.B:R},\"size\":{size},\"input_max\":{patch.InputMax},\"code_min\":{codeMin:R},\"code_max\":{codeMax:R},\"signal_mode\":\"{mode}\",\"max_luma\":{patch.MaxLuminance:R},\"min_luma\":{patch.MinLuminance:R},\"max_cll\":{patch.MaxCll},\"max_fall\":{patch.MaxFall}");
+    }
+
+    private async Task SendAsync(Func<long, string> buildCommand, CancellationToken cancellationToken)
+    {
+        if (!IsConnected) throw new PatternGeneratorException("The patch generator is not running.");
+        PendingPatch pending;
+        PendingPatch? replaced;
+        lock (_gate)
+        {
+            replaced = _pending;
+            var sequence = ++_sequence;
+            pending = new PendingPatch(sequence, buildCommand(sequence));
+            _pending = pending;
+            _commandArrived.TrySetResult();
+        }
+        replaced?.Completion.TrySetException(new PatternGeneratorException("The patch was replaced before it was shown."));
+
+        try
+        {
+            await pending.Completion.Task.WaitAsync(_options.PatchTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            throw new PatternGeneratorException(_process is { HasExited: true }
+                ? "The patch generator window was closed."
+                : "The patch generator did not confirm the patch.");
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                if (ReferenceEquals(_pending, pending)) _pending = null;
+            }
+        }
+    }
+
+    private async Task<(int Status, string Body)> HandleAsync(LoopbackRequest request, CancellationToken cancellationToken)
+    {
+        switch (request.Path)
+        {
+            case "/api/icc/companion/poll" when request.Method == "GET":
+                return (200, await PollAsync(request.Query, cancellationToken).ConfigureAwait(false));
+            case "/api/icc/companion/ack" when request.Method == "POST":
+                return (200, Acknowledge(request.Body));
+            default:
+                return (404, "{\"status\":\"error\",\"message\":\"Not available\"}");
+        }
+    }
+
+    private async Task<string> PollAsync(string query, CancellationToken cancellationToken)
+    {
+        var values = ParseQuery(query);
+        if (!values.TryGetValue("token", out var token) || !FixedEquals(token, _token))
+            return "{\"status\":\"unauthorized\"}";
+        RecordStatus(values);
+        _firstPoll.TrySetResult();
+
+        Task waitForCommand;
+        lock (_gate)
+        {
+            if (_pending is { Delivered: false } ready) return Deliver(ready);
+            // While a patch is waiting for its confirmation the generator must not be held
+            // in a request: it sends the confirmation from the same loop that polls.
+            if (_pending is not null) return Idle(25);
+            if (_commandArrived.Task.IsCompleted) _commandArrived = NewSignal();
+            waitForCommand = _commandArrived.Task;
+        }
+
+        // Nothing to show: hold the request briefly so the next patch leaves at once.
+        try
+        {
+            await waitForCommand.WaitAsync(TimeSpan.FromMilliseconds(400), cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return Idle(25);
+        }
+        lock (_gate)
+        {
+            return _pending is { Delivered: false } arrived ? Deliver(arrived) : Idle(25);
+        }
+    }
+
+    private string Deliver(PendingPatch pending)
+    {
+        pending.Delivered = true;
+        return pending.Command + "," + SettingsFragment() + "}";
+    }
+
+    private string Idle(int pollMilliseconds) =>
+        $"{{\"status\":\"idle\",\"poll_ms\":{pollMilliseconds},{SettingsFragment()}}}";
+
+    private string SettingsFragment()
+    {
+        var correction = _options.Correction == ProfileCorrection.None ? "none" : "system";
+        return $"\"window_mode\":\"{(_fullscreen ? "fullscreen" : "window")}\",\"display_size\":100,\"settings_revision\":{_settingsRevision},\"correction_mode\":\"{correction}\",\"correction_signal_mode\":\"sdr\",\"correction_lut\":\"\",\"correction_lut_id\":\"\"";
+    }
+
+    private string Acknowledge(string body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            if (!root.TryGetProperty("token", out var token) || !FixedEquals(token.GetString() ?? "", _token))
+                return "{\"status\":\"unauthorized\"}";
+            var sequence = root.GetProperty("sequence").GetInt64();
+            var ok = root.TryGetProperty("status", out var status) && status.GetString() == "ok";
+            var message = root.TryGetProperty("message", out var text) ? text.GetString() ?? "" : "";
+            PendingPatch? pending;
+            lock (_gate)
+            {
+                pending = _pending is { } current && current.Sequence == sequence ? current : null;
+            }
+            if (pending is not null)
+            {
+                if (ok) pending.Completion.TrySetResult();
+                else pending.Completion.TrySetException(new PatternGeneratorException(
+                    message.Length > 0 ? message : "The patch generator could not show the patch."));
+            }
+            return "{\"status\":\"ok\"}";
+        }
+        catch (Exception)
+        {
+            return "{\"status\":\"error\",\"message\":\"Invalid patch sequence\"}";
+        }
+    }
+
+    private void RecordStatus(Dictionary<string, string> values)
+    {
+        string Get(string key) => values.TryGetValue(key, out var value) ? value : "";
+        double Number(string key) => double.TryParse(Get(key), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : 0;
+        var status = new PatchGeneratorStatus
+        {
+            Version = Get("version"),
+            Platform = Get("platform"),
+            Renderer = Get("renderer"),
+            Display = FromHex(Get("display_hex")),
+            HdrActive = Get("hdr") == "1",
+            SwapchainColorSpace = Get("swapchain_cs"),
+            Presentation = Get("presentation"),
+            OutputMaxLuminance = Number("output_max"),
+            OutputBitsPerColor = (int)Number("output_bits"),
+            LastSeen = DateTimeOffset.UtcNow,
+        };
+        lock (_gate) _status = status;
+    }
+
+    private static Dictionary<string, string> ParseQuery(string query)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var equals = part.IndexOf('=');
+            if (equals <= 0) continue;
+            values[part[..equals]] = Uri.UnescapeDataString(part[(equals + 1)..]);
+        }
+        return values;
+    }
+
+    private static string FromHex(string hex)
+    {
+        if (hex.Length == 0 || hex.Length % 2 != 0 || !HexPattern().IsMatch(hex)) return "";
+        return Encoding.UTF8.GetString(Convert.FromHexString(hex));
+    }
+
+    private static bool FixedEquals(string a, string b) =>
+        CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(a), Encoding.ASCII.GetBytes(b));
+
+    private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    [GeneratedRegex("^[0-9A-Fa-f]+$")]
+    private static partial Regex HexPattern();
+
+    public async ValueTask DisposeAsync() => await DisconnectAsync().ConfigureAwait(false);
+
+    private sealed class PendingPatch(long sequence, string command)
+    {
+        public long Sequence { get; } = sequence;
+        public string Command { get; } = command;
+        public bool Delivered { get; set; }
+        public TaskCompletionSource Completion { get; } = NewSignal();
+    }
+}
