@@ -22,6 +22,22 @@ public partial class LgPageViewModel : PageViewModel
         _store = store;
         _settings = settings;
         Address = settings.LgAddress ?? "";
+        if (Address.Length == 0) _ = FillRememberedAddressAsync();
+        // Another page (the generator) can connect to the TV; keep this page in step.
+        _lg.Changed += () => Dispatcher.UIThread.Post(() =>
+        {
+            if (IsConnected == _lg.IsConnected) return;
+            IsConnected = _lg.IsConnected;
+            StatusText = IsConnected ? "Connected" : "Not connected";
+            if (IsConnected && Address.Trim().Length == 0) Address = _lg.Address;
+            if (IsConnected) _ = ReadStatusQuietlyAsync();
+        });
+    }
+
+    private async Task FillRememberedAddressAsync()
+    {
+        var remembered = await _lg.RememberedAddressAsync();
+        if (remembered.Length > 0 && Address.Trim().Length == 0) Address = remembered;
     }
 
     public override string Title => "LG Display";
@@ -179,6 +195,12 @@ public partial class LgPageViewModel : PageViewModel
         {
             IsBusy = false;
         }
+    }
+
+    private async Task ReadStatusQuietlyAsync()
+    {
+        try { await ReadStatusAsync(); }
+        catch (Exception error) { ErrorText = error.Message; }
     }
 
     private async Task ReadStatusAsync()

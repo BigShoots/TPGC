@@ -6,6 +6,8 @@
 #   invoke:<name>   press the button with that name
 #   select:<name>   select the list item that contains a text with that name
 #   wait:<ms>       pause
+#   until:<name>:<ms>  wait until the button with that name is enabled
+#   text            print every visible text
 #   shot:<path>     save a picture of the window
 #   list            print the names of the buttons in the window
 # The application is closed at the end unless -KeepOpen is given.
@@ -24,6 +26,7 @@ public class TpgcWin {
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     public struct RECT { public int L, T, R, B; }
 }
 '@
@@ -71,15 +74,61 @@ foreach ($step in $Steps) {
             $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
             Write-Output "selected $value"
         }
+        "choose" {
+            # Opens each drop-down in turn and picks the item with this text from the first that has it.
+            $boxes = $root.FindAll($tree, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ComboBox)))
+            $done = $false
+            foreach ($box in $boxes) {
+                if (-not $box.Current.IsEnabled) { continue }
+                $expand = $box.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+                $expand.Expand()
+                Start-Sleep -Milliseconds 400
+                $item = $box.FindFirst($tree, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $value)))
+                if ($null -eq $item) {
+                    $desktop = [System.Windows.Automation.AutomationElement]::RootElement
+                    $item = $desktop.FindFirst($tree, (New-Object System.Windows.Automation.AndCondition(
+                        (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $value)),
+                        (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)))))
+                }
+                if ($null -ne $item) {
+                    $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+                    try { $expand.Collapse() } catch {}
+                    $done = $true
+                    break
+                }
+                try { $expand.Collapse() } catch {}
+            }
+            if (-not $done) { Write-Output "No drop-down has an item '$value'."; $failed = $true; break }
+            Write-Output "chose $value"
+        }
         "wait" { Start-Sleep -Milliseconds ([int]$value) }
+        "until" {
+            # until:<button>:<ms>  waits until the button is enabled, up to the time given.
+            $name, $limit = $value -split ":", 2
+            $deadline = (Get-Date).AddMilliseconds([int]$limit)
+            $ready = $false
+            while ((Get-Date) -lt $deadline) {
+                $button = Find-Named $name ([System.Windows.Automation.ControlType]::Button)
+                if ($null -ne $button -and $button.Current.IsEnabled) { $ready = $true; break }
+                Start-Sleep -Milliseconds 500
+            }
+            if (-not $ready) { Write-Output "Button '$name' was not enabled in time."; $failed = $true; break }
+            Write-Output "ready $name"
+        }
+        "text" {
+            # Prints every visible text, to read status lines.
+            $texts = $root.FindAll($tree, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)))
+            foreach ($t in $texts) { if ($t.Current.Name) { Write-Output ("text: " + $t.Current.Name) } }
+        }
         "shot" {
-            [TpgcWin]::SetForegroundWindow($handle) | Out-Null
-            Start-Sleep -Milliseconds 600
+            # PrintWindow draws the window itself, so another window in front does not spoil the picture.
             $rect = New-Object TpgcWin+RECT
             [TpgcWin]::GetWindowRect($handle, [ref]$rect) | Out-Null
             $bitmap = New-Object System.Drawing.Bitmap ($rect.R - $rect.L), ($rect.B - $rect.T)
             $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-            $graphics.CopyFromScreen($rect.L, $rect.T, 0, 0, $bitmap.Size)
+            $dc = $graphics.GetHdc()
+            [TpgcWin]::PrintWindow($handle, $dc, 2) | Out-Null
+            $graphics.ReleaseHdc($dc)
             $bitmap.Save($value)
             $graphics.Dispose(); $bitmap.Dispose()
             Write-Output "saved $value"

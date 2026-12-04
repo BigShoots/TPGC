@@ -19,12 +19,19 @@ using Tpgc.Core.Color;
 using Tpgc.Core.Meters;
 using Tpgc.Core.Patterns;
 using Tpgc.Core.Settings;
+using Tpgc.Meters;
 
 namespace Tpgc.App.ViewModels;
 
 /// <summary>One line of the readings table.</summary>
 /// <summary>A series the user can run.</summary>
 public sealed record SeriesChoice(string Label, SeriesOptions Options)
+{
+    public override string ToString() => Label;
+}
+
+/// <summary>A display type for the meter and the technology key of its correction.</summary>
+public sealed record CorrectionChoice(string Label, string Key)
 {
     public override string ToString() => Label;
 }
@@ -38,17 +45,20 @@ public partial class CalibrationPageViewModel : PageViewModel
     private readonly AppSettings _settings;
     private readonly SessionStore? _sessions;
     private readonly Action? _sessionSaved;
+    private readonly SettingsStore? _store;
     private CancellationTokenSource? _run;
 
-    public CalibrationPageViewModel(GeneratorService generators, MeterService meters, AppSettings settings, SessionStore? sessions = null, Action? sessionSaved = null)
+    public CalibrationPageViewModel(GeneratorService generators, MeterService meters, AppSettings settings, SessionStore? sessions = null, Action? sessionSaved = null, SettingsStore? store = null)
     {
         _generators = generators;
         _meters = meters;
         _settings = settings;
         _sessions = sessions;
         _sessionSaved = sessionSaved;
+        _store = store;
         SettleMilliseconds = settings.SettleMilliseconds;
         SelectedSeries = SeriesChoices[0];
+        SelectedCorrection = CorrectionChoices.FirstOrDefault(c => c.Key == (settings.MeterDisplayType ?? "")) ?? CorrectionChoices[0];
         DetectCommand.Execute(null);
     }
 
@@ -58,6 +68,29 @@ public partial class CalibrationPageViewModel : PageViewModel
     public ObservableCollection<MeterChoice> Meters { get; } = [];
     public ObservableCollection<ReadingRow> Readings { get; } = [];
 
+    private static SeriesOptions Hdr10(SeriesOptions options) => options with
+    {
+        Signal = SignalMode.Hdr10,
+        Gamma = TargetGamma.St2084,
+        Range = SignalRange.Limited,
+        BitDepth = 10,
+    };
+
+    /// <summary>Display types the meter can be set up for, with the correction each one uses.</summary>
+    public IReadOnlyList<CorrectionChoice> CorrectionChoices { get; } =
+    [
+        new("No correction (meter default)", ""),
+        new("LG WRGB OLED", "oled_generic"),
+        new("QD-OLED", "qdoled"),
+        new("LCD, white LED backlight", "lcd_wled"),
+        new("LCD, RGB LED backlight", "lcd_rgbled"),
+        new("LCD, KSF phosphor backlight", "lcd_pfsphosphor"),
+        new("Projector", "projector"),
+    ];
+
+    [ObservableProperty]
+    public partial CorrectionChoice? SelectedCorrection { get; set; }
+
     public IReadOnlyList<SeriesChoice> SeriesChoices { get; } =
     [
         new("Greyscale, 11 points", new SeriesOptions { Greyscale = GreyscaleSet.Points11, Gamma = TargetGamma.Gamma22 }),
@@ -65,6 +98,10 @@ public partial class CalibrationPageViewModel : PageViewModel
         new("Greyscale, 2 points", new SeriesOptions { Greyscale = GreyscaleSet.TwoPoint, Gamma = TargetGamma.Gamma22 }),
         new("ColorChecker Classic", new SeriesOptions { Type = SeriesType.Colors, Colors = ColorSet.ColorCheckerClassic, Gamma = TargetGamma.Gamma22 }),
         new("Saturation sweep", new SeriesOptions { Type = SeriesType.Saturations, Saturations = SaturationSet.Sweep, Gamma = TargetGamma.Gamma22 }),
+        new("HDR10 greyscale, 21 points", Hdr10(new SeriesOptions { Greyscale = GreyscaleSet.Points21 })),
+        new("HDR10 greyscale, 11 points", Hdr10(new SeriesOptions { Greyscale = GreyscaleSet.Points11 })),
+        new("HDR10 ColorChecker Classic", Hdr10(new SeriesOptions { Type = SeriesType.Colors, Colors = ColorSet.ColorCheckerClassic })),
+        new("HDR10 saturation sweep", Hdr10(new SeriesOptions { Type = SeriesType.Saturations, Saturations = SaturationSet.Sweep })),
     ];
 
     [ObservableProperty]
@@ -133,12 +170,18 @@ public partial class CalibrationPageViewModel : PageViewModel
     public partial bool HasCharts { get; set; }
 
     private readonly List<GreyscaleInput> _greys = [];
+    private SignalMode _runSignal = SignalMode.Sdr;
+
+    [ObservableProperty]
+    public partial string SecondChartLabel { get; set; } = "GAMMA";
 
     /// <summary>Rebuilds the greyscale charts from the levels measured so far.</summary>
     private void UpdateCharts()
     {
-        var report = GreyscaleAnalysis.Analyze(_greys, 2.2);
+        var pq = _runSignal == SignalMode.Hdr10;
+        var report = GreyscaleAnalysis.Analyze(_greys, pq ? GreyscaleTarget.Hdr10(_settings.HdrMasteringPeakNits) : GreyscaleTarget.PowerLaw(2.2));
         HasCharts = report.Points.Count > 1;
+        SecondChartLabel = pq ? "LUMINANCE ERROR (%)" : "GAMMA";
         if (!HasCharts) return;
 
         static IReadOnlyList<Point> Line(GreyscaleReport report, Func<GreyscalePoint, double?> value) =>
@@ -152,7 +195,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             YStep = top / 5,
             Lines =
             [
-                new ChartLine("Target (gamma 2.2)", Color.Parse("#8089AD"), Line(report, p => p.TargetLuminance), Dashed: true, Markers: false),
+                new ChartLine(pq ? $"Target (PQ, roll-off from {report.Target.MasteringPeakNits:F0})" : "Target (gamma 2.2)", Color.Parse("#8089AD"), Line(report, p => p.TargetLuminance), Dashed: true, Markers: false),
                 new ChartLine("Measured cd/m²", Color.Parse("#F2F4FF"), Line(report, p => p.Measured.Y)),
             ],
         };
@@ -178,15 +221,32 @@ public partial class CalibrationPageViewModel : PageViewModel
                 new ChartLine("Blue", Color.Parse("#5B8CFF"), Line(report, p => p.Blue)),
             ],
         };
-        GammaChart = new ChartData
+        if (pq)
         {
-            YMin = 1.8,
-            YMax = 2.8,
-            YStep = 0.2,
-            YFormat = "0.0",
-            Reference = report.TargetGamma,
-            Lines = [new ChartLine("Gamma", Color.Parse("#FFC857"), Line(report, p => p.Gamma))],
-        };
+            // Below 1 percent stimulus the target is a fraction of a cd/m², so percentages there mean little.
+            var lumErrors = report.Points.Where(p => p.StimulusPercent >= 10 && p.LuminanceErrorPercent is not null).Select(p => Math.Abs(p.LuminanceErrorPercent!.Value)).DefaultIfEmpty(0).Max();
+            var lumSpan = lumErrors <= 10 ? 10 : lumErrors <= 25 ? 25 : 50;
+            GammaChart = new ChartData
+            {
+                YMin = -lumSpan,
+                YMax = lumSpan,
+                YStep = lumSpan / 2.0,
+                Reference = 0,
+                Lines = [new ChartLine("Measured against target", Color.Parse("#FFC857"), Line(report, p => p.StimulusPercent >= 5 ? p.LuminanceErrorPercent : null))],
+            };
+        }
+        else
+        {
+            GammaChart = new ChartData
+            {
+                YMin = 1.8,
+                YMax = 2.8,
+                YStep = 0.2,
+                YFormat = "0.0",
+                Reference = report.TargetGamma,
+                Lines = [new ChartLine("Gamma", Color.Parse("#FFC857"), Line(report, p => p.Gamma))],
+            };
+        }
         var worst = Math.Max(report.MaxDeltaE ?? 0, 5);
         var errorTop = NiceCeiling(worst);
         ErrorChart = new ChartData
@@ -195,13 +255,13 @@ public partial class CalibrationPageViewModel : PageViewModel
             YStep = errorTop / 5,
             YFormat = errorTop <= 5 ? "0.0" : "0",
             Reference = 3,
-            Lines = [new ChartLine("ΔE 2000", Color.Parse("#7C8CFF"), Line(report, p => p.StimulusPercent > 0 ? p.DeltaE : null))],
+            Lines = [new ChartLine(report.DeltaEName, Color.Parse("#7C8CFF"), Line(report, p => p.StimulusPercent > 0 ? p.DeltaE : null))],
         };
 
         var parts = new List<string> { $"White {report.WhiteLuminance:F1} cd/m²", $"black {report.BlackLuminance:F4} cd/m²" };
         if (report.Contrast is { } contrast) parts.Add($"contrast {contrast:F0}:1");
         if (report.AverageGamma is { } gamma) parts.Add($"average gamma {gamma:F2}");
-        if (report.AverageDeltaE is { } average && report.MaxDeltaE is { } max) parts.Add($"ΔE 2000 average {average:F2}, highest {max:F2}");
+        if (report.AverageDeltaE is { } average && report.MaxDeltaE is { } max) parts.Add($"{report.DeltaEName} average {average:F2}, highest {max:F2}");
         SummaryText = string.Join(", ", parts) + ".";
     }
 
@@ -267,13 +327,31 @@ public partial class CalibrationPageViewModel : PageViewModel
         MeterStatus = "Connecting…";
         try
         {
+            var key = SelectedCorrection?.Key ?? "";
+            string? displayType = null, correction = null;
+            if (key.Length > 0 && AppPaths.ArgyllDirectory is { } tools)
+            {
+                var library = new CorrectionLibrary(System.IO.Path.Combine(tools, "ccss"));
+                (displayType, correction) = library.ResolveDisplayType(key);
+            }
             await _meters.OpenAsync(choice, new MeterSettings
             {
-                DisplayType = _settings.MeterDisplayType,
-                CorrectionFile = _settings.MeterCorrection,
+                DisplayType = displayType,
+                CorrectionFile = correction,
             });
+            _settings.MeterDisplayType = key.Length > 0 ? key : null;
+            try
+            {
+                _store?.Save(_settings);
+            }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+            {
+                ErrorText = $"The settings could not be saved: {error.Message}";
+            }
             IsConnected = true;
-            MeterStatus = $"Connected: {choice.Label}";
+            if (correction is not null) MeterStatus = $"Connected: {choice.Label}, correction {System.IO.Path.GetFileNameWithoutExtension(correction)}";
+            else MeterStatus = $"Connected: {choice.Label}";
+
         }
         catch (Exception error)
         {
@@ -342,7 +420,9 @@ public partial class CalibrationPageViewModel : PageViewModel
         _run = new CancellationTokenSource();
         var choice = SelectedSeries ?? SeriesChoices[0];
         var series = SeriesBuilder.Build(choice.Options with { WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100) });
+        _runSignal = series.Signal;
         if (series.Title.Length == 0) series = series with { Title = choice.Label };
+        var rowKeys = new List<double>();
         var progress = new Progress<SeriesProgress>(update =>
         {
             ProgressPercent = 100.0 * (update.Index + (update.Phase == SeriesPhase.StepDone ? 1 : 0)) / update.Count;
@@ -355,7 +435,12 @@ public partial class CalibrationPageViewModel : PageViewModel
             if (update.Reading is { } reading)
             {
                 Show(reading.Measurement);
-                Readings.Add(Row(reading.Step.Name, reading.Measurement));
+                // Grey levels are listed from dark to bright even though white is measured first.
+                var key = reading.Step.Kind == SeriesStepKind.Greyscale && reading.Step.StimulusPercent is { } level ? level : 1000.0 + update.Index;
+                var at = rowKeys.FindIndex(k => k > key);
+                if (at < 0) at = rowKeys.Count;
+                rowKeys.Insert(at, key);
+                Readings.Insert(at, Row(reading.Step.Name, reading.Measurement));
                 if (reading.Step.Kind == SeriesStepKind.Greyscale && reading.Step.StimulusPercent is { } stimulus)
                 {
                     _greys.Add(new GreyscaleInput(stimulus, new CieXyz(reading.Measurement.X, reading.Measurement.Y, reading.Measurement.Z)));
