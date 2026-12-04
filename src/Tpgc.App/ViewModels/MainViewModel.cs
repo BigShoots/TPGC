@@ -16,17 +16,18 @@ public partial class MainViewModel : ViewModelBase
         Store = store;
         Settings = store.Load();
         Meters = new MeterService(generators);
+        Lg = new LgService(AppPaths.DataDirectory);
         Sessions = new SessionStore(System.IO.Path.Combine(AppPaths.DataDirectory, "sessions"));
         var sessionPage = new SessionPageViewModel(Sessions);
         Pages =
         [
-            new GeneratorPageViewModel(generators, store, Settings),
+            new GeneratorPageViewModel(generators, store, Settings, Lg),
             new PlaceholderPageViewModel("Patterns", Icons.Grid, "Test patterns, images and video."),
             new CalibrationPageViewModel(generators, Meters, Settings, Sessions, sessionPage.Refresh),
             new PlaceholderPageViewModel("3D LUT", Icons.Cube, "Import, build and export 3D LUTs."),
             new PlaceholderPageViewModel("Display Profiler", Icons.Document, "ICC profiles for computer displays."),
             new PlaceholderPageViewModel("Meter Profiler", Icons.Probe, "Spectral corrections for colorimeters."),
-            new PlaceholderPageViewModel("LG Display", Icons.Tv, "Connect to an LG TV and run Auto Cal."),
+            new LgPageViewModel(Lg, store, Settings),
             sessionPage,
             new SettingsPageViewModel(store, Settings),
         ];
@@ -42,6 +43,8 @@ public partial class MainViewModel : ViewModelBase
     public AppSettings Settings { get; }
 
     public MeterService Meters { get; }
+
+    public LgService Lg { get; }
 
     public SessionStore Sessions { get; }
 
