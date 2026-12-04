@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PGenerator+</title>
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
+<script>
+/* Apply the browser-local appearance before CSS is parsed to avoid a flash. */
+(function(){
+ var mode='dark';
+ try{var saved=localStorage.getItem('pgen.ui.themeMode');if(saved==='light'||saved==='dark')mode=saved;}catch(e){}
+ document.documentElement.setAttribute('data-theme',mode);
+ try{
+  if(localStorage.getItem('pgen.ui.desktopSidebarCollapsed')==='1'){
+   document.documentElement.setAttribute('data-desktop-sidebar-collapsed','1');
+  }
+ }catch(e){}
+})();
+/* Phone steadiness. This must run before any other script registers.
+   - The dashboard stays hidden until the first layout pass has restored the
+     saved card order and collapse state; pgLayoutInit reveals it (4 s fallback).
+   - Touch inputs use at least 16px in CSS to avoid focus zoom without limiting
+     the operator's pinch zoom.
+   - Toolbar and keyboard height changes are labelled for the width-based
+     layout and chart handlers to skip. Other resize listeners still run;
+     header offsets, CSS viewport units and ResizeObservers handle height.
+     Synthetic chart resizes and orientation width changes remain untouched. */
+(function(){
+ var root=document.documentElement;
+ root.setAttribute('data-pg-booting','1');
+ setTimeout(function(){root.removeAttribute('data-pg-booting');},4000);
+ if(!window.matchMedia||!window.matchMedia('(pointer:coarse)').matches) return;
+ var width=window.innerWidth;
+ window.addEventListener('resize',function(e){
+  var now=window.innerWidth;
+  if(e.isTrusted&&now===width&&document.body&&document.body.classList.contains('layout-tablet')) e.pgHeightOnlyTabletResize=true;
+  width=now;
+ });
+})();
+</script>
+<style>
+__PG_CSS_THEME__
+</style>
+<link rel="stylesheet" href="/assets/icc_profile.css">
+<style>
+__PG_CSS_LAYOUT__
+</style>
+__PG_BODY__
+<script src="/assets/hcfr_chc.js"></script>
+<script>
+__PG_JS_COLOUR_MATH__
+__PG_JS_APP__
+</script>
+<script src="/assets/icc_profile.js"></script>
+<script>
+__PG_JS_WORKSPACE__
+__PG_AUTOMATION_JS__
+</script>
+</body>
+</html>
