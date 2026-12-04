@@ -90,6 +90,8 @@ do "lg.pm"            || die "Error";
 do "webui.pm"         || die "Error";
 do "bash.pm"          || die "Error";
 do "serial.pm"        || die "Error";
+# TPGC: on the Windows runtime, replace the Pi-hardware subs.
+if($^O eq "msys" || $^O eq "cygwin") { do "platform_windows.pm" || die "Error: platform_windows.pm: $@ $!"; }
 
 #############################################
 #        Perl descriptor table              #
