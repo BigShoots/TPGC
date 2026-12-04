@@ -31,7 +31,8 @@
           <TextBlock Classes="h2" Text="Measure" />
           <StackPanel Orientation="Horizontal" Spacing="10">
             <Button Classes="accent" Content="Read" Command="{Binding ReadCommand}" />
-            <Button Content="Measure greyscale (11 points)" Command="{Binding MeasureGreyscaleCommand}" />
+            <ComboBox ItemsSource="{Binding SeriesChoices}" SelectedItem="{Binding SelectedSeries}" Width="240" />
+            <Button Content="Measure series" Command="{Binding MeasureGreyscaleCommand}" />
             <Button Content="Stop" Command="{Binding StopRunCommand}" />
           </StackPanel>
           <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="6"
