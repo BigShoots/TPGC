@@ -28,7 +28,7 @@ public partial class MainViewModel : ViewModelBase
             new PlaceholderPageViewModel("Meter Profiler", Icons.Probe, "Spectral corrections for colorimeters."),
             new PlaceholderPageViewModel("LG Display", Icons.Tv, "Connect to an LG TV and run Auto Cal."),
             sessionPage,
-            new PlaceholderPageViewModel("Settings", Icons.Gear, "Application settings."),
+            new SettingsPageViewModel(store, Settings),
         ];
         // A development run can open on another page: TPGC_START_PAGE names its title.
         var start = System.Environment.GetEnvironmentVariable("TPGC_START_PAGE");

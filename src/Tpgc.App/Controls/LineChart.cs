@@ -71,13 +71,13 @@ public sealed class LineChart : Control
         {
             var px = Math.Round(MapX(x)) + 0.5;
             context.DrawLine(grid, new Point(px, plot.Top), new Point(px, plot.Bottom));
-            DrawLabel(context, x.ToString("0", CultureInfo.InvariantCulture), new Point(px, plot.Bottom + 4), HorizontalAlignment.Center);
+            DrawLabel(context, x.ToString("0", CultureInfo.InvariantCulture), new Point(px, plot.Bottom + 4), LabelAlignment.Center);
         }
         for (var y = data.YMin; y <= data.YMax + ySpan * 1e-9; y += data.YStep)
         {
             var py = Math.Round(MapY(y)) + 0.5;
             context.DrawLine(grid, new Point(plot.Left, py), new Point(plot.Right, py));
-            DrawLabel(context, y.ToString(data.YFormat, CultureInfo.InvariantCulture), new Point(plot.Left - 6, py - 7), HorizontalAlignment.Right);
+            DrawLabel(context, y.ToString(data.YFormat, CultureInfo.InvariantCulture), new Point(plot.Left - 6, py - 7), LabelAlignment.Right);
         }
         context.DrawRectangle(null, new Pen(AxisBrush, 1), plot);
 
@@ -117,7 +117,7 @@ public sealed class LineChart : Control
         }
     }
 
-    private enum HorizontalAlignment
+    private enum LabelAlignment
     {
         Center,
         Right,
@@ -126,10 +126,10 @@ public sealed class LineChart : Control
     private static FormattedText Format(string text) =>
         new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 11, LabelBrush);
 
-    private static void DrawLabel(DrawingContext context, string text, Point anchor, HorizontalAlignment alignment)
+    private static void DrawLabel(DrawingContext context, string text, Point anchor, LabelAlignment alignment)
     {
         var formatted = Format(text);
-        var x = alignment == HorizontalAlignment.Center ? anchor.X - formatted.Width / 2 : anchor.X - formatted.Width;
+        var x = alignment == LabelAlignment.Center ? anchor.X - formatted.Width / 2 : anchor.X - formatted.Width;
         context.DrawText(formatted, new Point(x, anchor.Y));
     }
 }
