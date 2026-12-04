@@ -29,6 +29,12 @@ public sealed record SeriesStep
     /// <summary>Stimulus level in percent of the signal range, for greyscale steps.</summary>
     public double? StimulusPercent { get; init; }
 
+    /// <summary>
+    /// Position of the step on the scale of its series in percent, when that is not the stimulus
+    /// sent: the slot of a greyscale ladder or of a custom greyscale. Targets belong to this position.
+    /// </summary>
+    public double? NominalPercent { get; init; }
+
     /// <summary>Saturation in percent, for saturation sweep steps.</summary>
     public double? SaturationPercent { get; init; }
 
