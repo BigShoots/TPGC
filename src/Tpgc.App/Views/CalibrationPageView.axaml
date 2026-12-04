@@ -33,8 +33,6 @@
             <Button Classes="accent" Content="Read" Command="{Binding ReadCommand}" />
             <Button Content="Measure greyscale (11 points)" Command="{Binding MeasureGreyscaleCommand}" />
             <Button Content="Stop" Command="{Binding StopRunCommand}" />
-            <TextBlock Classes="label" Text="SETTLE TIME (MS)" VerticalAlignment="Center" Margin="14,0,0,0" />
-            <NumericUpDown Value="{Binding SettleMilliseconds}" Minimum="0" Maximum="30000" Increment="100" Width="150" FormatString="0" />
           </StackPanel>
           <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="6"
                        IsVisible="{Binding IsRunningSeries}" />

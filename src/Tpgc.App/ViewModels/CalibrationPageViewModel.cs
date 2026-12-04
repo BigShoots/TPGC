@@ -369,7 +369,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             var runner = new SeriesRunner(_generators.Selected, meter);
             var result = await Task.Run(() => runner.RunAsync(series, new SeriesRunOptions
             {
-                SettleDelay = TimeSpan.FromMilliseconds(Math.Clamp(SettleMilliseconds, 0, 30000)),
+                SettleDelay = TimeSpan.FromMilliseconds(Math.Clamp(_settings.SettleMilliseconds, 0, 30000)),
             }, progress, _run.Token));
             // Progress reports are queued to this thread; let them arrive before the summary replaces them.
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
