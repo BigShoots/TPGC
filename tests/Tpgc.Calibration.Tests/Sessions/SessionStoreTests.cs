@@ -1,0 +1,136 @@
+using Tpgc.Calibration.Runner;
+using Tpgc.Calibration.Series;
+using Tpgc.Calibration.Sessions;
+using Tpgc.Core.Color;
+using Tpgc.Core.Meters;
+using Tpgc.Core.Patterns;
+
+namespace Tpgc.Calibration.Tests.Sessions;
+
+public class SessionStoreTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "tpgc-sessions-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true);
+    }
+
+    private static SeriesResult Result(DateTimeOffset started, string type = "greyscale", int count = 3)
+    {
+        var steps = Enumerable.Range(0, count).Select(i => new SeriesStep
+        {
+            Name = $"{i * 50}%",
+            Kind = SeriesStepKind.Greyscale,
+            StimulusPercent = i * 50,
+            TargetChromaticity = new Chromaticity(0.3127, 0.329),
+            TargetRelativeLuminance = i / 2.0,
+            IsWhiteReference = i == count - 1,
+            Patch = new PatchRequest { R = i * 127, G = i * 127, B = i * 127, WindowPercent = 18 },
+        }).ToList();
+        var series = new MeasurementSeries { Type = type, Title = "Greyscale test", Steps = steps, Signal = SignalMode.Hdr10 };
+        return new SeriesResult
+        {
+            Series = series,
+            Readings = steps.Select((step, i) => new SeriesReading(i, step, new Measurement(i * 47.5, i * 50.0, i * 54.4), 1)).ToList(),
+            Completed = true,
+            Started = started,
+            Duration = TimeSpan.FromSeconds(12.34),
+        };
+    }
+
+    [Fact]
+    public void A_saved_run_is_read_back_whole()
+    {
+        var store = new SessionStore(_folder);
+        var started = new DateTimeOffset(2026, 12, 4, 15, 30, 0, TimeSpan.Zero);
+        var saved = store.Save(SessionRecord.FromResult(Result(started), "Built-in", "Simulated Meter"));
+
+        var loaded = store.Load(saved.Id)!;
+        Assert.Equal("Greyscale test", loaded.Title);
+        Assert.Equal("greyscale", loaded.Type);
+        Assert.Equal(SignalMode.Hdr10, loaded.Signal);
+        Assert.Equal(started, loaded.Started);
+        Assert.Equal(12.3, loaded.DurationSeconds);
+        Assert.True(loaded.Completed);
+        Assert.Equal("Built-in", loaded.Generator);
+        Assert.Equal("Simulated Meter", loaded.Meter);
+        Assert.Equal(3, loaded.Readings.Count);
+
+        var last = loaded.Readings[2];
+        Assert.Equal("100%", last.Name);
+        Assert.Equal(SeriesStepKind.Greyscale, last.Kind);
+        Assert.Equal(100, last.StimulusPercent);
+        Assert.Equal(254, last.R);
+        Assert.Equal(18, last.WindowPercent);
+        Assert.Equal(95.0, last.X);
+        Assert.Equal(100.0, last.Y);
+        Assert.Equal(108.8, last.Z);
+        Assert.Equal(0.3127, last.TargetX);
+        Assert.Equal(1.0, last.TargetRelativeLuminance);
+        Assert.True(last.IsWhiteReference);
+        Assert.Null(last.TargetLuminance);
+    }
+
+    [Fact]
+    public void Ids_come_from_start_time_and_type_and_do_not_collide()
+    {
+        var store = new SessionStore(_folder);
+        var started = new DateTimeOffset(2026, 12, 4, 9, 5, 7, TimeSpan.Zero);
+        var first = store.Save(SessionRecord.FromResult(Result(started), "g", "m"));
+        var second = store.Save(SessionRecord.FromResult(Result(started), "g", "m"));
+
+        Assert.EndsWith("-greyscale", first.Id);
+        Assert.StartsWith(started.ToLocalTime().ToString("yyyyMMdd-HHmmss"), first.Id);
+        Assert.Equal(first.Id + "-2", second.Id);
+        Assert.Equal(2, store.List().Count);
+    }
+
+    [Fact]
+    public void The_list_is_newest_first_and_skips_damaged_files()
+    {
+        var store = new SessionStore(_folder);
+        var older = store.Save(SessionRecord.FromResult(Result(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)), "g", "m"));
+        var newer = store.Save(SessionRecord.FromResult(Result(new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero), "colors", 2), "g", "m"));
+        File.WriteAllText(Path.Combine(_folder, "broken.json"), "{ nope");
+
+        var list = store.List();
+        Assert.Equal([newer.Id, older.Id], list.Select(s => s.Id));
+        Assert.Equal(2, list[0].ReadingCount);
+        Assert.Equal("colors", list[0].Type);
+    }
+
+    [Fact]
+    public void Saving_with_an_id_replaces_that_run()
+    {
+        var store = new SessionStore(_folder);
+        var saved = store.Save(SessionRecord.FromResult(Result(DateTimeOffset.UtcNow), "g", "m"));
+        store.Save(saved with { Notes = "after calibration" });
+
+        Assert.Single(store.List());
+        Assert.Equal("after calibration", store.Load(saved.Id)!.Notes);
+    }
+
+    [Fact]
+    public void A_run_can_be_deleted()
+    {
+        var store = new SessionStore(_folder);
+        var saved = store.Save(SessionRecord.FromResult(Result(DateTimeOffset.UtcNow), "g", "m"));
+        Assert.True(store.Delete(saved.Id));
+        Assert.False(store.Delete(saved.Id));
+        Assert.Null(store.Load(saved.Id));
+        Assert.Empty(store.List());
+    }
+
+    [Theory]
+    [InlineData("../outside")]
+    [InlineData("a/b")]
+    [InlineData("a.b")]
+    [InlineData("")]
+    public void Ids_that_could_leave_the_folder_are_refused(string id)
+    {
+        var store = new SessionStore(_folder);
+        Assert.Throws<ArgumentException>(() => store.Load(id));
+        Assert.Throws<ArgumentException>(() => store.Delete(id));
+    }
+}
