@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Tpgc.App.Services;
+using Tpgc.Calibration.Sessions;
 using Tpgc.Core.Settings;
 
 namespace Tpgc.App.ViewModels;
@@ -15,16 +16,18 @@ public partial class MainViewModel : ViewModelBase
         Store = store;
         Settings = store.Load();
         Meters = new MeterService(generators);
+        Sessions = new SessionStore(System.IO.Path.Combine(AppPaths.DataDirectory, "sessions"));
+        var sessionPage = new SessionPageViewModel(Sessions);
         Pages =
         [
             new GeneratorPageViewModel(generators, store, Settings),
             new PlaceholderPageViewModel("Patterns", Icons.Grid, "Test patterns, images and video."),
-            new CalibrationPageViewModel(generators, Meters, Settings),
+            new CalibrationPageViewModel(generators, Meters, Settings, Sessions, sessionPage.Refresh),
             new PlaceholderPageViewModel("3D LUT", Icons.Cube, "Import, build and export 3D LUTs."),
             new PlaceholderPageViewModel("Display Profiler", Icons.Document, "ICC profiles for computer displays."),
             new PlaceholderPageViewModel("Meter Profiler", Icons.Probe, "Spectral corrections for colorimeters."),
             new PlaceholderPageViewModel("LG Display", Icons.Tv, "Connect to an LG TV and run Auto Cal."),
-            new PlaceholderPageViewModel("Session", Icons.Folder, "Saved calibration sessions."),
+            sessionPage,
             new PlaceholderPageViewModel("Settings", Icons.Gear, "Application settings."),
         ];
         // A development run can open on another page: TPGC_START_PAGE names its title.
@@ -39,6 +42,8 @@ public partial class MainViewModel : ViewModelBase
     public AppSettings Settings { get; }
 
     public MeterService Meters { get; }
+
+    public SessionStore Sessions { get; }
 
     public ObservableCollection<PageViewModel> Pages { get; }
 
