@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <Version>0.1.0</Version>
+    <Authors>TPGC</Authors>
+    <!-- The sources live on a network share; keep build output on a local disk. -->
+    <TpgcBuildRoot Condition="'$(TPGC_BUILD_ROOT)' != ''">$(TPGC_BUILD_ROOT)</TpgcBuildRoot>
+    <TpgcBuildRoot Condition="'$(TpgcBuildRoot)' == '' And '$(LOCALAPPDATA)' != ''">$(LOCALAPPDATA)\TPGC-dev\build</TpgcBuildRoot>
+    <BaseIntermediateOutputPath Condition="'$(TpgcBuildRoot)' != ''">$(TpgcBuildRoot)\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath Condition="'$(TpgcBuildRoot)' != ''">$(TpgcBuildRoot)\bin\$(MSBuildProjectName)\</BaseOutputPath>
+  </PropertyGroup>
+</Project>
