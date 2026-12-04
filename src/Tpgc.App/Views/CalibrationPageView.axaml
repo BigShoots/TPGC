@@ -1,0 +1,90 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             x:Class="Tpgc.App.Views.CalibrationPageView"
+             x:DataType="vm:CalibrationPageViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="20" MaxWidth="980" HorizontalAlignment="Left">
+
+      <Border Classes="card">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="h2" Text="Meter" />
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+            <TextBlock Classes="label" Text="INSTRUMENT" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Meters}" SelectedItem="{Binding SelectedMeter}"
+                      IsEnabled="{Binding IsDisconnected}" HorizontalAlignment="Stretch" />
+            <Button Grid.Column="2" Content="Look for meters" Command="{Binding DetectCommand}" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Classes="accent" Content="Connect" Command="{Binding ConnectCommand}" />
+            <Button Content="Disconnect" Command="{Binding DisconnectCommand}" />
+            <TextBlock Text="{Binding MeterStatus}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
+          </StackPanel>
+          <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
+                     IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="h2" Text="Measure" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Classes="accent" Content="Read" Command="{Binding ReadCommand}" />
+            <Button Content="Measure greyscale (11 points)" Command="{Binding MeasureGreyscaleCommand}" />
+            <Button Content="Stop" Command="{Binding StopRunCommand}" />
+            <TextBlock Classes="label" Text="SETTLE TIME (MS)" VerticalAlignment="Center" Margin="14,0,0,0" />
+            <NumericUpDown Value="{Binding SettleMilliseconds}" Minimum="0" Maximum="30000" Increment="100" Width="150" FormatString="0" />
+          </StackPanel>
+          <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="6"
+                       IsVisible="{Binding IsRunningSeries}" />
+          <TextBlock Classes="muted" Text="{Binding ProgressText}"
+                     IsVisible="{Binding ProgressText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="16">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="label" Text="LUMINANCE" />
+              <TextBlock Text="{Binding LastLuminance}" FontSize="26" FontWeight="SemiBold" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Classes="label" Text="CHROMATICITY" />
+              <TextBlock Text="{Binding LastChromaticity}" FontSize="26" FontWeight="SemiBold" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4">
+              <TextBlock Classes="label" Text="COLOUR TEMPERATURE" />
+              <TextBlock Text="{Binding LastCct}" FontSize="26" FontWeight="SemiBold" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Classes="muted small" Text="{Binding LastXyz}" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="h2" Text="Readings" />
+          <Grid ColumnDefinitions="120,140,100,100,100,*">
+            <TextBlock Classes="label" Text="PATCH" />
+            <TextBlock Grid.Column="1" Classes="label" Text="CD/M²" />
+            <TextBlock Grid.Column="2" Classes="label" Text="X" />
+            <TextBlock Grid.Column="3" Classes="label" Text="Y" />
+            <TextBlock Grid.Column="4" Classes="label" Text="CCT (K)" />
+            <TextBlock Grid.Column="5" Classes="label" Text="XYZ" />
+          </Grid>
+          <ItemsControl ItemsSource="{Binding Readings}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ReadingRow">
+                <Grid ColumnDefinitions="120,140,100,100,100,*" Margin="0,3">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                  <TextBlock Grid.Column="1" Text="{Binding Luminance}" />
+                  <TextBlock Grid.Column="2" Text="{Binding X}" />
+                  <TextBlock Grid.Column="3" Text="{Binding Y}" />
+                  <TextBlock Grid.Column="4" Text="{Binding Cct}" />
+                  <TextBlock Grid.Column="5" Classes="muted small" Text="{Binding Xyz}" VerticalAlignment="Center" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

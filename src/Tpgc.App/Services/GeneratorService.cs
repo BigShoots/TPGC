@@ -18,6 +18,9 @@ public sealed class GeneratorService : IAsyncDisposable
 
     public IPatternGenerator? Current { get; private set; }
 
+    /// <summary>The patch now on screen, or null when none is shown.</summary>
+    public PatchRequest? LastPatch { get; private set; }
+
     public event Action? Changed;
 
     /// <summary>Starts the packaged patch generator on a display of this computer.</summary>
@@ -84,6 +87,7 @@ public sealed class GeneratorService : IAsyncDisposable
     {
         if (Current is null) return;
         var old = Current;
+        LastPatch = null;
         Current = null;
         try
         {
@@ -96,14 +100,35 @@ public sealed class GeneratorService : IAsyncDisposable
         await old.DisposeAsync();
     }
 
-    public Task ShowPatchAsync(PatchRequest patch, CancellationToken cancellationToken = default)
+    public async Task ShowPatchAsync(PatchRequest patch, CancellationToken cancellationToken = default)
     {
         var generator = Current ?? throw new PatternGeneratorException("No pattern generator is running.");
-        return generator.ShowPatchAsync(patch, cancellationToken);
+        await generator.ShowPatchAsync(patch, cancellationToken);
+        LastPatch = patch;
     }
 
-    public Task ClearAsync(CancellationToken cancellationToken = default) =>
-        Current?.ClearAsync(cancellationToken) ?? Task.CompletedTask;
+    public async Task ClearAsync(CancellationToken cancellationToken = default)
+    {
+        if (Current is { } generator) await generator.ClearAsync(cancellationToken);
+        LastPatch = null;
+    }
+
+    /// <summary>
+    /// The selected generator as one object that stays valid when the user changes
+    /// generators, for code that runs a whole series.
+    /// </summary>
+    public IPatternGenerator Selected => new SelectedGenerator(this);
 
     public async ValueTask DisposeAsync() => await StopAsync();
+
+    private sealed class SelectedGenerator(GeneratorService service) : IPatternGenerator
+    {
+        public GeneratorInfo Info => service.Current?.Info ?? new GeneratorInfo("none", "No generator", GeneratorCapabilities.None);
+        public bool IsConnected => service.Current?.IsConnected ?? false;
+        public Task ConnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task DisconnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task ShowPatchAsync(PatchRequest patch, CancellationToken cancellationToken = default) => service.ShowPatchAsync(patch, cancellationToken);
+        public Task ClearAsync(CancellationToken cancellationToken = default) => service.ClearAsync(cancellationToken);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
 }

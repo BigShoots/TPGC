@@ -26,6 +26,7 @@ public partial class MainWindow : Window
             if (_closing || DataContext is not MainViewModel model) return;
             e.Cancel = true;
             _closing = true;
+            await model.Meters.CloseAsync();
             await model.Generators.StopAsync();
             Close();
         };
