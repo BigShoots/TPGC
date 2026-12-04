@@ -1,3 +1,4 @@
+using Tpgc.Core.Patterns;
 using Tpgc.Core.Color;
 
 namespace Tpgc.Tests.Color;
