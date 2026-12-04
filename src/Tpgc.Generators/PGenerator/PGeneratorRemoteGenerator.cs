@@ -1,0 +1,430 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Tpgc.Core.Patterns;
+
+namespace Tpgc.Generators.PGenerator;
+
+/// <summary>
+/// Shows patches on a PGenerator elsewhere on the network through the device's HTTP
+/// interface, so a Raspberry Pi can stay the pattern source while this application runs
+/// the calibration.
+/// </summary>
+/// <remarks>
+/// The device needs no login. It refuses state-changing requests that carry an Origin
+/// header naming another host, so none is sent. Requests used here:
+/// <list type="bullet">
+/// <item><c>GET /api/ping</c> answers <c>{"ok":1,"ui_build":"..."}</c>.</item>
+/// <item><c>GET /api/info</c> answers host name, version, resolution and board.</item>
+/// <item><c>GET /api/config</c> answers every setting as a flat object of strings.</item>
+/// <item><c>POST /api/config</c> takes a flat object of settings and answers
+/// <c>{"status":"ok","restart":true,"restart_id":"..."}</c>.</item>
+/// <item><c>GET /api/restart/status?id=...</c> answers the progress of that restart:
+/// <c>pending</c>, <c>starting</c>, <c>ready</c> or <c>error</c>.</item>
+/// <item><c>POST /api/pattern</c> takes the pattern and answers
+/// <c>{"status":"ok","pattern":"patch"}</c> once the renderer has been given it.</item>
+/// <item><c>GET /api/modes</c> answers the output modes of the connected display.</item>
+/// </list>
+/// </remarks>
+public sealed class PGeneratorRemoteGenerator : IPatternGenerator
+{
+    private const GeneratorCapabilities AllCapabilities =
+        GeneratorCapabilities.WindowSize | GeneratorCapabilities.ConstantApl |
+        GeneratorCapabilities.Hdr10 | GeneratorCapabilities.Hlg | GeneratorCapabilities.DolbyVision |
+        GeneratorCapabilities.SignalSwitching | GeneratorCapabilities.TenBit | GeneratorCapabilities.TwelveBit |
+        GeneratorCapabilities.Images | GeneratorCapabilities.Video |
+        GeneratorCapabilities.HdrMetadata | GeneratorCapabilities.OutputFormat;
+
+    private readonly PGeneratorRemoteOptions _options;
+    private readonly HttpClient _http;
+    private readonly string _where;
+    private PGeneratorConfig? _config;
+    private bool _disposed;
+
+    /// <summary>Creates a generator for the device named in <paramref name="options"/>.</summary>
+    /// <param name="options">Where the device is and how long to wait for it.</param>
+    /// <param name="handler">Optional HTTP handler, for callers that supply their own transport.</param>
+    public PGeneratorRemoteGenerator(PGeneratorRemoteOptions options, HttpMessageHandler? handler = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (string.IsNullOrWhiteSpace(options.Host))
+            throw new ArgumentException("A host name or IP address is required.", nameof(options));
+        _options = options;
+        var host = options.Host.Trim();
+        var uriHost = host.Contains(':') && !host.StartsWith('[') ? $"[{host}]" : host;
+        _where = options.Port == 80 ? host : $"{host}:{options.Port}";
+        _http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+        _http.BaseAddress = new Uri($"http://{uriHost}:{options.Port}/");
+        _http.Timeout = Timeout.InfiniteTimeSpan;
+        Info = new GeneratorInfo("pgenerator-remote", $"PGenerator ({_where})", AllCapabilities);
+    }
+
+    /// <inheritdoc />
+    public GeneratorInfo Info { get; private set; }
+
+    /// <inheritdoc />
+    public bool IsConnected { get; private set; }
+
+    /// <summary>What the device reported about itself when it was connected; empty before that.</summary>
+    public PGeneratorDeviceInfo? Device { get; private set; }
+
+    /// <summary>The signal settings last read from the device; empty before connecting.</summary>
+    public PGeneratorConfig? CurrentConfig => _config;
+
+    /// <summary>
+    /// Checks that the device answers, then reads its identity and its signal settings.
+    /// </summary>
+    public async Task ConnectAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        IsConnected = false;
+        var ping = await SendAsync(HttpMethod.Get, "api/ping", null, "checking that it is running", cancellationToken).ConfigureAwait(false);
+        if (!IsTruthy(ping, "ok"))
+            throw new PatternGeneratorException($"The device at {_where} answered, but not like a PGenerator. Check the address.");
+
+        var info = await SendAsync(HttpMethod.Get, "api/info", null, "reading the device information", cancellationToken).ConfigureAwait(false);
+        var model = info.ValueKind == JsonValueKind.Object && info.TryGetProperty("hdmi_port", out var port) ? Text(port, "board") : "";
+        Device = new PGeneratorDeviceInfo(Text(info, "hostname"), Text(info, "version"), model, Text(info, "resolution"), Text(ping, "ui_build"));
+
+        _config = await ReadConfigAsync(cancellationToken).ConfigureAwait(false);
+        var label = Device.Hostname.Length > 0 ? Device.Hostname : "PGenerator";
+        Info = Info with { DisplayName = $"{label} ({_where})" };
+        IsConnected = true;
+    }
+
+    /// <inheritdoc />
+    public Task DisconnectAsync(CancellationToken cancellationToken = default)
+    {
+        IsConnected = false;
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Shows a patch. The code values are rounded to whole numbers, because the device
+    /// accepts whole code values only. The device answers after it has handed the patch to
+    /// its renderer. The signal mode of the patch tells the device how to treat the code
+    /// values; it does not switch the output. Use <see cref="SetSignalModeAsync"/> for that.
+    /// </summary>
+    public async Task ShowPatchAsync(PatchRequest patch, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
+        EnsureConnected();
+        var body = BuildPatchBody(patch, _options.TransportRange ?? _config?.Range ?? patch.Range);
+        var reply = await SendAsync(HttpMethod.Post, "api/pattern", body, "showing a patch", cancellationToken).ConfigureAwait(false);
+        ThrowIfRefused(reply, "show the patch");
+        var shown = Text(reply, "pattern");
+        if (shown != "patch")
+        {
+            throw new PatternGeneratorException(
+                $"The PGenerator at {_where} showed its idle pattern instead of the patch, because a measurement was stopped on the device. Send the patch again.");
+        }
+    }
+
+    /// <summary>Removes the patch: the device goes back to its idle picture (black).</summary>
+    public async Task ClearAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureConnected();
+        var reply = await SendAsync(HttpMethod.Post, "api/pattern", "{\"name\":\"stop\"}", "clearing the pattern", cancellationToken).ConfigureAwait(false);
+        ThrowIfRefused(reply, "clear the pattern");
+    }
+
+    /// <summary>
+    /// Shows one of the device's built-in patterns by name, for example <c>white_clipping</c>,
+    /// <c>black_clipping</c>, <c>color_bars</c>, <c>gray_ramp</c> or <c>overscan</c>.
+    /// </summary>
+    /// <param name="name">Pattern name: letters, digits, spaces, underscores and hyphens.</param>
+    /// <param name="signal">Signal mode the pattern is drawn for; empty to use the device's current mode.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    public async Task ShowNamedPatternAsync(string name, SignalMode? signal = null, CancellationToken cancellationToken = default)
+    {
+        EnsureConnected();
+        if (string.IsNullOrEmpty(name) || name.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '_' or ' ' or '-')))
+            throw new PatternGeneratorException($"\"{name}\" is not a valid PGenerator pattern name.");
+        var body = new StringBuilder("{\"name\":\"").Append(name).Append('"');
+        if (signal is { } mode) body.Append(",\"signal_mode\":\"").Append(SignalModeToken(mode)).Append('"');
+        body.Append('}');
+        var reply = await SendAsync(HttpMethod.Post, "api/pattern", body.ToString(), $"showing the pattern {name}", cancellationToken).ConfigureAwait(false);
+        ThrowIfRefused(reply, $"show the pattern {name}");
+    }
+
+    /// <summary>Reads the device's signal settings.</summary>
+    public async Task<PGeneratorConfig> GetConfigAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _config = await ReadConfigAsync(cancellationToken).ConfigureAwait(false);
+        return _config;
+    }
+
+    /// <summary>
+    /// Changes signal settings on the device. When the change restarts the device's
+    /// renderer (signal mode, bit depth, colour format, range, HDR metadata and output mode
+    /// all do), this waits until the device reports the renderer is running again.
+    /// </summary>
+    /// <returns>The settings as the device reports them after the change.</returns>
+    public async Task<PGeneratorConfig> SetConfigAsync(PGeneratorConfigChange change, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var values = change.ToWireValues();
+        if (values.Count == 0) return await GetConfigAsync(cancellationToken).ConfigureAwait(false);
+
+        var body = new StringBuilder("{");
+        for (var i = 0; i < values.Count; i++)
+        {
+            if (i > 0) body.Append(',');
+            body.Append('"').Append(values[i].Key).Append("\":\"").Append(values[i].Value).Append('"');
+        }
+        body.Append('}');
+
+        var reply = await SendAsync(HttpMethod.Post, "api/config", body.ToString(), "changing the signal settings", cancellationToken).ConfigureAwait(false);
+        ThrowIfRefused(reply, "change the signal settings");
+        if (IsTruthy(reply, "restart"))
+            await WaitForRendererAsync(Text(reply, "restart_id"), cancellationToken).ConfigureAwait(false);
+        return await GetConfigAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Switches the output between SDR, HDR10, HLG and Dolby Vision and waits for the
+    /// device's renderer to restart.
+    /// </summary>
+    public Task<PGeneratorConfig> SetSignalModeAsync(SignalMode signal, CancellationToken cancellationToken = default) =>
+        SetConfigAsync(new PGeneratorConfigChange { Signal = signal }, cancellationToken);
+
+    /// <summary>Lists the output modes of the display connected to the device.</summary>
+    public async Task<IReadOnlyList<PGeneratorDisplayMode>> GetModesAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var reply = await SendAsync(HttpMethod.Get, "api/modes", null, "reading the display modes", cancellationToken).ConfigureAwait(false);
+        var modes = new List<PGeneratorDisplayMode>();
+        if (reply.ValueKind != JsonValueKind.Array) return modes;
+        foreach (var item in reply.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) continue;
+            _ = int.TryParse(Text(item, "idx"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var index);
+            _ = double.TryParse(Text(item, "refresh"), NumberStyles.Float, CultureInfo.InvariantCulture, out var refresh);
+            _ = int.TryParse(Text(item, "clock"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var clock);
+            modes.Add(new PGeneratorDisplayMode(index, Text(item, "resolution"), refresh, clock, Text(item, "flags")));
+        }
+        return modes;
+    }
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync()
+    {
+        if (!_disposed)
+        {
+            _disposed = true;
+            IsConnected = false;
+            _http.Dispose();
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>The name the device uses for a signal mode: sdr, hdr10, hlg or dv.</summary>
+    public static string SignalModeToken(SignalMode signal) => signal switch
+    {
+        SignalMode.Sdr => "sdr",
+        SignalMode.Hdr10 => "hdr10",
+        SignalMode.Hlg => "hlg",
+        SignalMode.DolbyVision => "dv",
+        _ => throw new PatternGeneratorException($"Signal mode {signal} is not supported by PGenerator."),
+    };
+
+    /// <summary>
+    /// The size value the device expects: 1 to 100 is the window area in percent, and
+    /// 101 to 998 is a 10% window on a background that gives an average picture level of
+    /// the value minus 100.
+    /// </summary>
+    public static int PatchSize(PatchRequest patch)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
+        if (patch.AplPercent is { } apl)
+        {
+            // An average picture level of zero is a 10% window on black.
+            return apl <= 0 ? 10 : 100 + Math.Min(apl, 100);
+        }
+        return Math.Clamp(patch.WindowPercent, 1, 100);
+    }
+
+    /// <summary>Builds the request body for a patch.</summary>
+    /// <param name="patch">The patch to show.</param>
+    /// <param name="transportRange">Quantisation range the HDMI output should use while the patch is shown.</param>
+    public static string BuildPatchBody(PatchRequest patch, SignalRange transportRange)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
+        var inputMax = patch.InputMax > 0 ? patch.InputMax : 255;
+        int Code(double value) => double.IsNaN(value) ? 0 : (int)Math.Clamp(Math.Round(value, MidpointRounding.AwayFromZero), 0, inputMax);
+        static string RangeCode(SignalRange range) => range == SignalRange.Limited ? "1" : "2";
+
+        var body = new StringBuilder(200);
+        body.Append("{\"name\":\"patch\"");
+        body.Append(CultureInfo.InvariantCulture, $",\"r\":{Code(patch.R)},\"g\":{Code(patch.G)},\"b\":{Code(patch.B)}");
+        body.Append(CultureInfo.InvariantCulture, $",\"size\":{PatchSize(patch)},\"input_max\":{inputMax}");
+        body.Append(",\"signal_mode\":\"").Append(SignalModeToken(patch.Signal)).Append('"');
+        if (patch.Signal != SignalMode.Sdr)
+        {
+            var maxLuma = Math.Clamp(double.IsNaN(patch.MaxLuminance) ? 1000 : patch.MaxLuminance, 1, 10000);
+            body.Append(",\"max_luma\":").Append(maxLuma.ToString("0.####", CultureInfo.InvariantCulture));
+        }
+        body.Append(",\"signal_range\":\"").Append(RangeCode(patch.Range)).Append('"');
+        body.Append(",\"transport_signal_range\":\"").Append(RangeCode(transportRange)).Append('"');
+        // A measurement stopped on the device makes it swap later patches for its idle
+        // picture unless the request states it is a new, deliberate patch.
+        body.Append(",\"allow_after_stop\":true}");
+        return body.ToString();
+    }
+
+    private void EnsureConnected()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!IsConnected)
+            throw new PatternGeneratorException($"Not connected to the PGenerator at {_where}. Connect to it first.");
+    }
+
+    private async Task<PGeneratorConfig> ReadConfigAsync(CancellationToken cancellationToken)
+    {
+        var reply = await SendAsync(HttpMethod.Get, "api/config", null, "reading the signal settings", cancellationToken).ConfigureAwait(false);
+        if (reply.ValueKind != JsonValueKind.Object)
+            throw new PatternGeneratorException($"The PGenerator at {_where} sent signal settings this application cannot read. Update the device software.");
+        var raw = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var property in reply.EnumerateObject())
+        {
+            raw[property.Name] = property.Value.ValueKind == JsonValueKind.String
+                ? property.Value.GetString() ?? ""
+                : property.Value.GetRawText();
+        }
+        return PGeneratorConfig.FromRaw(raw);
+    }
+
+    private async Task WaitForRendererAsync(string restartId, CancellationToken cancellationToken)
+    {
+        var started = DateTime.UtcNow;
+        var deadline = started + _options.RendererRestartTimeout;
+        var lastState = "pending";
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string? failure = null;
+            try
+            {
+                if (restartId.Length > 0)
+                {
+                    var status = await SendAsync(HttpMethod.Get, "api/restart/status?id=" + Uri.EscapeDataString(restartId), null,
+                        "waiting for the renderer to restart", cancellationToken).ConfigureAwait(false);
+                    lastState = Text(status, "state");
+                    if (lastState == "ready") return;
+                    if (lastState == "error" || Text(status, "status") == "error")
+                    {
+                        var message = Text(status, "message");
+                        failure = $"The PGenerator at {_where} could not restart its renderer after the settings change: " +
+                                  (message.Length > 0 ? message : "no reason was given.") +
+                                  " Check the HDMI connection and apply the settings again.";
+                    }
+                }
+                else
+                {
+                    // Older device software gives no restart identifier: let the restart
+                    // begin, then wait until the device answers again.
+                    if (DateTime.UtcNow - started >= TimeSpan.FromSeconds(2))
+                    {
+                        var ping = await SendAsync(HttpMethod.Get, "api/ping", null, "waiting for the renderer to restart", cancellationToken).ConfigureAwait(false);
+                        if (IsTruthy(ping, "ok")) return;
+                    }
+                }
+            }
+            catch (PatternGeneratorException)
+            {
+                // The device can be briefly unreachable while it restarts; keep waiting.
+            }
+            if (failure is not null) throw new PatternGeneratorException(failure);
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                throw new PatternGeneratorException(
+                    $"The PGenerator at {_where} did not finish restarting its renderer within {_options.RendererRestartTimeout.TotalSeconds:0} seconds (last state: {lastState}). " +
+                    "Check that the display is on and connected, then apply the settings again.");
+            }
+            await Task.Delay(_options.RestartPollInterval, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private void ThrowIfRefused(JsonElement reply, string action)
+    {
+        if (Text(reply, "status") == "ok") return;
+        var message = Text(reply, "message");
+        throw new PatternGeneratorException(message.Length > 0
+            ? $"The PGenerator at {_where} could not {action}: {message}"
+            : $"The PGenerator at {_where} could not {action} and gave no reason. Check the device's web page for its state.");
+    }
+
+    private async Task<JsonElement> SendAsync(HttpMethod method, string path, string? body, string doing, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(_options.RequestTimeout);
+        try
+        {
+            using var request = new HttpRequestMessage(method, path);
+            if (body is not null)
+            {
+                request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+                // The device asks for this header on its most sensitive writes; sending it
+                // on every write keeps this client on the right side of that check.
+                request.Headers.TryAddWithoutValidation("X-PGenerator-Write", "1");
+            }
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseContentRead, timeout.Token).ConfigureAwait(false);
+            var text = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            JsonElement? json = null;
+            try
+            {
+                using var document = JsonDocument.Parse(text);
+                json = document.RootElement.Clone();
+            }
+            catch (JsonException)
+            {
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var message = json is { } element ? Text(element, "message") : "";
+                throw new PatternGeneratorException(
+                    $"The PGenerator at {_where} refused the request while {doing} (HTTP {(int)response.StatusCode}" +
+                    (message.Length > 0 ? $": {message}" : "") + ").");
+            }
+            if (json is null)
+            {
+                throw new PatternGeneratorException(
+                    $"The device at {_where} sent an answer this application cannot read while {doing}. Check that the address belongs to a PGenerator.");
+            }
+            return json.Value;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new PatternGeneratorException(
+                $"The PGenerator at {_where} did not answer within {_options.RequestTimeout.TotalSeconds:0.#} seconds while {doing}. " +
+                "Check that it is switched on and on the same network.");
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new PatternGeneratorException(
+                $"Could not reach the PGenerator at {_where} while {doing} ({ex.Message}). Check the address and that the device is switched on and on the same network.", ex);
+        }
+        catch (IOException ex)
+        {
+            throw new PatternGeneratorException(
+                $"The connection to the PGenerator at {_where} was lost while {doing} ({ex.Message}). Check the network and try again.", ex);
+        }
+    }
+
+    private static string Text(JsonElement element, string name)
+    {
+        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out var value)) return "";
+        return value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString() ?? "",
+            JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False => value.GetRawText(),
+            _ => "",
+        };
+    }
+
+    private static bool IsTruthy(JsonElement element, string name) => Text(element, name) is "1" or "true";
+}
