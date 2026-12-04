@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading;
@@ -6,7 +7,11 @@ using System.Threading.Tasks;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Avalonia;
+using Avalonia.Media;
+using Tpgc.App.Controls;
 using Tpgc.App.Services;
+using Tpgc.Calibration.Analysis;
 using Tpgc.Calibration.Runner;
 using Tpgc.Calibration.Series;
 using Tpgc.Calibration.Sessions;
@@ -89,6 +94,108 @@ public partial class CalibrationPageViewModel : PageViewModel
 
     [ObservableProperty]
     public partial string LastXyz { get; set; } = "";
+
+    [ObservableProperty]
+    public partial ChartData? LuminanceChart { get; set; }
+
+    [ObservableProperty]
+    public partial ChartData? BalanceChart { get; set; }
+
+    [ObservableProperty]
+    public partial ChartData? GammaChart { get; set; }
+
+    [ObservableProperty]
+    public partial ChartData? ErrorChart { get; set; }
+
+    [ObservableProperty]
+    public partial string SummaryText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool HasCharts { get; set; }
+
+    private readonly List<GreyscaleInput> _greys = [];
+
+    /// <summary>Rebuilds the greyscale charts from the levels measured so far.</summary>
+    private void UpdateCharts()
+    {
+        var report = GreyscaleAnalysis.Analyze(_greys, 2.2);
+        HasCharts = report.Points.Count > 1;
+        if (!HasCharts) return;
+
+        static IReadOnlyList<Point> Line(GreyscaleReport report, Func<GreyscalePoint, double?> value) =>
+            report.Points.Where(p => value(p) is not null).Select(p => new Point(p.StimulusPercent, value(p)!.Value)).ToList();
+
+        var peak = Math.Max(report.WhiteLuminance, 1);
+        var top = NiceCeiling(peak);
+        LuminanceChart = new ChartData
+        {
+            YMax = top,
+            YStep = top / 5,
+            Lines =
+            [
+                new ChartLine("Target (gamma 2.2)", Color.Parse("#8089AD"), Line(report, p => p.TargetLuminance), Dashed: true, Markers: false),
+                new ChartLine("Measured cd/m²", Color.Parse("#F2F4FF"), Line(report, p => p.Measured.Y)),
+            ],
+        };
+        // The balance axis is 100 plus and minus 10 unless the display is further out than that.
+        var deviation = report.Points
+            .Where(p => p.StimulusPercent >= 10)
+            .SelectMany(p => new[] { p.Red, p.Green, p.Blue })
+            .Where(v => v is not null)
+            .Select(v => Math.Abs(v!.Value - 100))
+            .DefaultIfEmpty(0)
+            .Max();
+        var span = deviation <= 10 ? 10 : deviation <= 20 ? 20 : 50;
+        BalanceChart = new ChartData
+        {
+            YMin = 100 - span,
+            YMax = 100 + span,
+            YStep = span / 2.0,
+            Reference = 100,
+            Lines =
+            [
+                new ChartLine("Red", Color.Parse("#FF5C5C"), Line(report, p => p.Red)),
+                new ChartLine("Green", Color.Parse("#4CD97B"), Line(report, p => p.Green)),
+                new ChartLine("Blue", Color.Parse("#5B8CFF"), Line(report, p => p.Blue)),
+            ],
+        };
+        GammaChart = new ChartData
+        {
+            YMin = 1.8,
+            YMax = 2.8,
+            YStep = 0.2,
+            YFormat = "0.0",
+            Reference = report.TargetGamma,
+            Lines = [new ChartLine("Gamma", Color.Parse("#FFC857"), Line(report, p => p.Gamma))],
+        };
+        var worst = Math.Max(report.MaxDeltaE ?? 0, 5);
+        var errorTop = NiceCeiling(worst);
+        ErrorChart = new ChartData
+        {
+            YMax = errorTop,
+            YStep = errorTop / 5,
+            YFormat = errorTop <= 5 ? "0.0" : "0",
+            Reference = 3,
+            Lines = [new ChartLine("ΔE 2000", Color.Parse("#7C8CFF"), Line(report, p => p.StimulusPercent > 0 ? p.DeltaE : null))],
+        };
+
+        var parts = new List<string> { $"White {report.WhiteLuminance:F1} cd/m²", $"black {report.BlackLuminance:F4} cd/m²" };
+        if (report.Contrast is { } contrast) parts.Add($"contrast {contrast:F0}:1");
+        if (report.AverageGamma is { } gamma) parts.Add($"average gamma {gamma:F2}");
+        if (report.AverageDeltaE is { } average && report.MaxDeltaE is { } max) parts.Add($"ΔE 2000 average {average:F2}, highest {max:F2}");
+        SummaryText = string.Join(", ", parts) + ".";
+    }
+
+    /// <summary>Rounds up to 1, 2, 2.5 or 5 times a power of ten, so axis steps are round numbers.</summary>
+    private static double NiceCeiling(double value)
+    {
+        var magnitude = Math.Pow(10, Math.Floor(Math.Log10(value)));
+        foreach (var factor in new[] { 1, 2, 2.5, 5, 10 })
+        {
+            if (value <= factor * magnitude) return factor * magnitude;
+        }
+        return 10 * magnitude;
+    }
 
     public bool IsDisconnected => !IsConnected;
 
@@ -210,6 +317,9 @@ public partial class CalibrationPageViewModel : PageViewModel
         IsBusy = true;
         IsRunningSeries = true;
         Readings.Clear();
+        _greys.Clear();
+        HasCharts = false;
+        SummaryText = "";
         _run = new CancellationTokenSource();
         var series = new MeasurementSeries
         {
@@ -247,6 +357,11 @@ public partial class CalibrationPageViewModel : PageViewModel
             {
                 Show(reading.Measurement);
                 Readings.Add(Row(reading.Step.Name, reading.Measurement));
+                if (reading.Step.StimulusPercent is { } stimulus)
+                {
+                    _greys.Add(new GreyscaleInput(stimulus, new CieXyz(reading.Measurement.X, reading.Measurement.Y, reading.Measurement.Z)));
+                    UpdateCharts();
+                }
             }
         });
         try
