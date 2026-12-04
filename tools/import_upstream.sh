@@ -24,8 +24,8 @@ cd "$wt"
 rm -rf app
 mkdir -p app
 $G -C "$src" archive --format=tar "$sha" \
-  usr/share/PGenerator usr/bin usr/sbin etc/PGenerator etc/sudo/sudoers.d/PGenerator \
-  src/lut_solver src/COPYING | tar -x -C app
+  usr/share/PGenerator usr/bin usr/sbin etc/PGenerator \
+  src/lut_solver src/COPYING | tar -x -C app --exclude=usr/bin/i1d3ccss
 
 # Drop what cannot be used on Windows: ELF binaries, other platforms'
 # companion builds, the framebuffer splash, backups.
