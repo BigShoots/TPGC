@@ -32,6 +32,31 @@ public static class AppPaths
     }
 
     /// <summary>
+    /// Folder that holds the packaged ArgyllCMS tools, or null when it is not present.
+    /// A development build can point elsewhere with the TPGC_ARGYLL_DIR variable.
+    /// </summary>
+    public static string? ArgyllDirectory
+    {
+        get
+        {
+            var name = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "spotread.exe" : "spotread";
+            var folders = new[]
+            {
+                Environment.GetEnvironmentVariable("TPGC_ARGYLL_DIR"),
+                Path.Combine(InstallDirectory, "argyll"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TPGC-dev", "argyll"),
+            };
+            foreach (var folder in folders)
+            {
+                if (string.IsNullOrEmpty(folder)) continue;
+                if (File.Exists(Path.Combine(folder, name))) return folder;
+                if (File.Exists(Path.Combine(folder, "bin", name))) return Path.Combine(folder, "bin");
+            }
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Full path of the packaged patch generator, or null when it is not present.
     /// A development build can point elsewhere with the TPGC_PATCHGEN_DIR variable.
     /// </summary>

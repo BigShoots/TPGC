@@ -14,11 +14,12 @@ public partial class MainViewModel : ViewModelBase
         Generators = generators;
         Store = store;
         Settings = store.Load();
+        Meters = new MeterService(generators);
         Pages =
         [
             new GeneratorPageViewModel(generators, store, Settings),
             new PlaceholderPageViewModel("Patterns", Icons.Grid, "Test patterns, images and video."),
-            new PlaceholderPageViewModel("Calibration", Icons.Target, "Meter readings, measurement series and charts."),
+            new CalibrationPageViewModel(generators, Meters, Settings),
             new PlaceholderPageViewModel("3D LUT", Icons.Cube, "Import, build and export 3D LUTs."),
             new PlaceholderPageViewModel("Display Profiler", Icons.Document, "ICC profiles for computer displays."),
             new PlaceholderPageViewModel("Meter Profiler", Icons.Probe, "Spectral corrections for colorimeters."),
@@ -26,7 +27,9 @@ public partial class MainViewModel : ViewModelBase
             new PlaceholderPageViewModel("Session", Icons.Folder, "Saved calibration sessions."),
             new PlaceholderPageViewModel("Settings", Icons.Gear, "Application settings."),
         ];
-        SelectedPage = Pages[0];
+        // A development run can open on another page: TPGC_START_PAGE names its title.
+        var start = System.Environment.GetEnvironmentVariable("TPGC_START_PAGE");
+        SelectedPage = System.Linq.Enumerable.FirstOrDefault(Pages, page => page.Title == start) ?? Pages[0];
     }
 
     public GeneratorService Generators { get; }
@@ -34,6 +37,8 @@ public partial class MainViewModel : ViewModelBase
     public SettingsStore Store { get; }
 
     public AppSettings Settings { get; }
+
+    public MeterService Meters { get; }
 
     public ObservableCollection<PageViewModel> Pages { get; }
 

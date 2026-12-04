@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Tpgc.Core.Meters;
+using Tpgc.Meters;
+
+namespace Tpgc.App.Services;
+
+/// <summary>A meter the user can pick: an instrument that was found, or the simulated one.</summary>
+public sealed record MeterChoice(string Label, DetectedInstrument? Instrument)
+{
+    public bool IsSimulated => Instrument is null;
+
+    public override string ToString() => Label;
+}
+
+/// <summary>
+/// Owns the measuring instrument. Everything in the application that needs a
+/// reading asks this service.
+/// </summary>
+public sealed class MeterService : IAsyncDisposable
+{
+    private readonly GeneratorService _generators;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public MeterService(GeneratorService generators)
+    {
+        _generators = generators;
+    }
+
+    public IMeter? Current { get; private set; }
+
+    public MeterChoice? CurrentChoice { get; private set; }
+
+    /// <summary>
+    /// Lists the instruments connected to this computer. The simulated meter is always
+    /// last, so the application can be tried without hardware. The second value is a
+    /// problem to show the user, or null.
+    /// </summary>
+    public async Task<(IReadOnlyList<MeterChoice> Choices, string? Problem)> DetectAsync(CancellationToken cancellationToken = default)
+    {
+        var choices = new List<MeterChoice>();
+        string? problem = null;
+        var folder = AppPaths.ArgyllDirectory;
+        if (folder is null)
+        {
+            problem = "The measurement tools are missing from this installation.";
+        }
+        else
+        {
+            var result = await new MeterDetector(new ArgyllLocator(folder)).DetectAsync(cancellationToken);
+            problem = result.Error;
+            choices.AddRange(result.Instruments.Select(instrument => new MeterChoice(instrument.Model, instrument)));
+        }
+        choices.Add(new MeterChoice("Simulated meter (no hardware)", null));
+        return (choices, problem);
+    }
+
+    /// <summary>Starts a session with the chosen meter, closing the one in use.</summary>
+    public async Task OpenAsync(MeterChoice choice, MeterSettings settings, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            await CloseCoreAsync();
+            IMeter meter = choice.Instrument is { } instrument
+                ? new SpotreadMeter(new SpotreadOptions
+                {
+                    Locator = new ArgyllLocator(AppPaths.ArgyllDirectory),
+                    Port = instrument.Port,
+                    Kind = instrument.Kind ?? MeterKind.Colorimeter,
+                    UsbId = instrument.UsbId,
+                    Model = instrument.Model,
+                })
+                : new SimulatedMeter(() => _generators.LastPatch, options: SimulatedMeterOptions.Realistic with { ReadDelay = TimeSpan.FromMilliseconds(400) });
+            try
+            {
+                await meter.OpenAsync(settings, cancellationToken);
+            }
+            catch
+            {
+                await meter.DisposeAsync();
+                throw;
+            }
+            Current = meter;
+            CurrentChoice = choice;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task CloseAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            await CloseCoreAsync();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task CloseCoreAsync()
+    {
+        if (Current is null) return;
+        var old = Current;
+        Current = null;
+        CurrentChoice = null;
+        try
+        {
+            await old.CloseAsync();
+        }
+        catch (MeterException)
+        {
+            // The instrument is being released; a failed goodbye changes nothing.
+        }
+        await old.DisposeAsync();
+    }
+
+    public Task<Measurement> ReadAsync(CancellationToken cancellationToken = default)
+    {
+        var meter = Current ?? throw new MeterException("No meter is connected.");
+        return meter.ReadAsync(cancellationToken);
+    }
+
+    public async ValueTask DisposeAsync() => await CloseAsync();
+}

@@ -27,5 +27,7 @@
     <ProjectReference Include="..\Tpgc.Core\Tpgc.Core.csproj" />
     <ProjectReference Include="..\Tpgc.PatchGenerator\Tpgc.PatchGenerator.csproj" />
     <ProjectReference Include="..\Tpgc.Generators\Tpgc.Generators.csproj" />
+    <ProjectReference Include="..\Tpgc.Meters\Tpgc.Meters.csproj" />
+    <ProjectReference Include="..\Tpgc.Calibration\Tpgc.Calibration.csproj" />
   </ItemGroup>
 </Project>
