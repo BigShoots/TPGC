@@ -1,0 +1,237 @@
+using System.Text;
+using System.Text.Json;
+using Tpgc.Core.Patterns;
+using Tpgc.PatchGenerator;
+
+namespace Tpgc.PatchGenerator.Tests;
+
+/// <summary>
+/// Stands in for the packaged patch generator program: polls the way it does and
+/// confirms (or refuses) each patch it is given.
+/// </summary>
+internal sealed class FakePatchProgram : IAsyncDisposable
+{
+    private readonly HttpClient _http = new();
+    private readonly CancellationTokenSource _stop = new();
+    private readonly string _base;
+    private readonly string _token;
+    private Task? _loop;
+
+    public List<JsonElement> Received { get; } = new();
+    public List<JsonElement> Polls { get; } = new();
+    public string? RefuseWith { get; set; }
+    public bool Confirm { get; set; } = true;
+
+    public FakePatchProgram(int port, string token)
+    {
+        _base = $"http://127.0.0.1:{port}";
+        _token = token;
+    }
+
+    public void Start() => _loop = Task.Run(RunAsync);
+
+    public async Task<string> PollOnceAsync(string? token = null) =>
+        await _http.GetStringAsync($"{_base}/api/icc/companion/poll?token={token ?? _token}&client=test&version=9.9.9&platform=windows&renderer=direct3d11&hdr=1&display_hex={Convert.ToHexString(Encoding.UTF8.GetBytes("Test Display"))}&output_max=812.500&output_bits=10");
+
+    private async Task RunAsync()
+    {
+        while (!_stop.IsCancellationRequested)
+        {
+            try
+            {
+                var reply = JsonDocument.Parse(await PollOnceAsync()).RootElement.Clone();
+                lock (Polls) Polls.Add(reply);
+                var status = reply.GetProperty("status").GetString();
+                if (status is "patch" or "align")
+                {
+                    lock (Received) Received.Add(reply);
+                    if (!Confirm) continue;
+                    var sequence = reply.GetProperty("sequence").GetInt64();
+                    var body = RefuseWith is null
+                        ? $"{{\"token\":\"{_token}\",\"client\":\"test\",\"sequence\":{sequence},\"status\":\"ok\",\"renderer\":\"direct3d11\",\"hdr_active\":true,\"version\":\"9.9.9\",\"message\":\"\"}}"
+                        : $"{{\"token\":\"{_token}\",\"client\":\"test\",\"sequence\":{sequence},\"status\":\"error\",\"renderer\":\"direct3d11\",\"hdr_active\":false,\"version\":\"9.9.9\",\"message\":\"{RefuseWith}\"}}";
+                    await _http.PostAsync($"{_base}/api/icc/companion/ack", new StringContent(body, Encoding.UTF8, "application/json"));
+                }
+            }
+            catch (Exception) when (_stop.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception)
+            {
+                await Task.Delay(20);
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _stop.Cancel();
+        if (_loop is not null) await _loop;
+        _http.Dispose();
+    }
+}
+
+public class BuiltInPatchGeneratorTests
+{
+    private static BuiltInPatchGenerator NewGenerator(TimeSpan? patchTimeout = null, bool fullscreen = true) =>
+        new(new BuiltInPatchGeneratorOptions
+        {
+            ExecutablePath = "",
+            Fullscreen = fullscreen,
+            StartTimeout = TimeSpan.FromSeconds(5),
+            PatchTimeout = patchTimeout ?? TimeSpan.FromSeconds(5),
+        });
+
+    private static async Task<(BuiltInPatchGenerator, FakePatchProgram)> ConnectedAsync(TimeSpan? patchTimeout = null, bool fullscreen = true)
+    {
+        var generator = NewGenerator(patchTimeout, fullscreen);
+        var connect = generator.ConnectAsync();
+        // The port exists as soon as ConnectAsync has started the server.
+        while (generator.Port == 0) await Task.Delay(5);
+        var program = new FakePatchProgram(generator.Port, generator.Token);
+        program.Start();
+        await connect;
+        return (generator, program);
+    }
+
+    [Fact]
+    public async Task Connect_completes_on_the_first_poll_and_records_the_report()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        Assert.True(generator.IsConnected);
+        Assert.Equal("9.9.9", generator.Status.Version);
+        Assert.Equal("Test Display", generator.Status.Display);
+        Assert.True(generator.Status.HdrActive);
+        Assert.Equal(812.5, generator.Status.OutputMaxLuminance);
+        Assert.Equal(10, generator.Status.OutputBitsPerColor);
+    }
+
+    [Fact]
+    public async Task Connect_fails_when_nothing_polls()
+    {
+        var generator = new BuiltInPatchGenerator(new BuiltInPatchGeneratorOptions { ExecutablePath = "", StartTimeout = TimeSpan.FromMilliseconds(200) });
+        var error = await Assert.ThrowsAsync<PatternGeneratorException>(() => generator.ConnectAsync());
+        Assert.Contains("did not start", error.Message);
+        Assert.False(generator.IsConnected);
+    }
+
+    [Fact]
+    public async Task A_window_patch_is_sent_with_its_codes_and_confirmed()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        await generator.ShowPatchAsync(new PatchRequest { R = 128, G = 64.5, B = 255, WindowPercent = 10 });
+        var sent = Assert.Single(program.Received);
+        Assert.Equal("patch", sent.GetProperty("status").GetString());
+        Assert.Equal(128, sent.GetProperty("r").GetDouble());
+        Assert.Equal(64.5, sent.GetProperty("g").GetDouble());
+        Assert.Equal(255, sent.GetProperty("b").GetDouble());
+        Assert.Equal(10, sent.GetProperty("size").GetInt32());
+        Assert.Equal(255, sent.GetProperty("input_max").GetInt32());
+        Assert.Equal(0, sent.GetProperty("code_min").GetDouble());
+        Assert.Equal(255, sent.GetProperty("code_max").GetDouble());
+        Assert.Equal("sdr", sent.GetProperty("signal_mode").GetString());
+        Assert.Equal("fullscreen", sent.GetProperty("window_mode").GetString());
+        Assert.Equal("system", sent.GetProperty("correction_mode").GetString());
+    }
+
+    [Fact]
+    public async Task Hdr_limited_range_and_constant_apl_are_mapped()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        await generator.ShowPatchAsync(new PatchRequest
+        {
+            R = 520, G = 520, B = 520, InputMax = 1023, AplPercent = 25, Signal = SignalMode.Hdr10,
+            Range = SignalRange.Limited, MaxLuminance = 4000, MinLuminance = 0.0005, MaxCll = 4000, MaxFall = 1000,
+        });
+        var sent = Assert.Single(program.Received);
+        Assert.Equal(125, sent.GetProperty("size").GetInt32());
+        Assert.Equal(64, sent.GetProperty("code_min").GetDouble());
+        Assert.Equal(940, sent.GetProperty("code_max").GetDouble());
+        Assert.Equal("hdr10", sent.GetProperty("signal_mode").GetString());
+        Assert.Equal(4000, sent.GetProperty("max_luma").GetDouble());
+        Assert.Equal(0.0005, sent.GetProperty("min_luma").GetDouble());
+        Assert.Equal(4000, sent.GetProperty("max_cll").GetInt32());
+        Assert.Equal(1000, sent.GetProperty("max_fall").GetInt32());
+    }
+
+    [Fact]
+    public async Task Each_patch_gets_a_new_sequence_and_is_delivered_once()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        for (var level = 0; level < 5; level++)
+            await generator.ShowPatchAsync(new PatchRequest { R = level, G = level, B = level });
+        await generator.ClearAsync();
+        Assert.Equal(new long[] { 1, 2, 3, 4, 5, 6 }, program.Received.Select(p => p.GetProperty("sequence").GetInt64()));
+        Assert.Equal(100, program.Received[^1].GetProperty("size").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_refused_patch_reports_the_generators_reason()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        program.RefuseWith = "Windows HDR is not enabled on the selected display";
+        var error = await Assert.ThrowsAsync<PatternGeneratorException>(() =>
+            generator.ShowPatchAsync(new PatchRequest { R = 500, G = 500, B = 500, InputMax = 1023, Signal = SignalMode.Hdr10 }));
+        Assert.Equal("Windows HDR is not enabled on the selected display", error.Message);
+    }
+
+    [Fact]
+    public async Task A_patch_that_is_never_confirmed_times_out()
+    {
+        var (generator, program) = await ConnectedAsync(TimeSpan.FromMilliseconds(300));
+        await using var _ = generator;
+        await using var __ = program;
+        program.Confirm = false;
+        var error = await Assert.ThrowsAsync<PatternGeneratorException>(() => generator.ShowPatchAsync(new PatchRequest { R = 1, G = 1, B = 1 }));
+        Assert.Contains("did not confirm", error.Message);
+    }
+
+    [Fact]
+    public async Task A_wrong_token_is_turned_away()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        var reply = await program.PollOnceAsync(new string('0', 64));
+        Assert.Equal("{\"status\":\"unauthorized\"}", reply);
+    }
+
+    [Fact]
+    public async Task Window_mode_and_alignment_are_passed_on()
+    {
+        var (generator, program) = await ConnectedAsync(fullscreen: false);
+        await using var _ = generator;
+        await using var __ = program;
+        await generator.ShowAlignmentAsync();
+        var sent = Assert.Single(program.Received);
+        Assert.Equal("align", sent.GetProperty("status").GetString());
+        Assert.Equal("window", sent.GetProperty("window_mode").GetString());
+        var before = sent.GetProperty("settings_revision").GetInt64();
+        generator.SetFullscreen(true);
+        await generator.ClearAsync();
+        Assert.Equal("fullscreen", program.Received[^1].GetProperty("window_mode").GetString());
+        Assert.True(program.Received[^1].GetProperty("settings_revision").GetInt64() > before);
+    }
+
+    [Fact]
+    public async Task Dolby_vision_patches_are_refused_up_front()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        await Assert.ThrowsAsync<PatternGeneratorException>(() =>
+            generator.ShowPatchAsync(new PatchRequest { R = 1, G = 1, B = 1, Signal = SignalMode.DolbyVision }));
+        Assert.Empty(program.Received);
+    }
+}
