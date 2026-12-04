@@ -67,19 +67,27 @@ public static class LgPatternCommands
     }
 
     /// <summary>
-    /// Turns a code value of a patch into the 10-bit code the TV takes. 10-bit codes pass
-    /// through. 8-bit limited codes are multiplied by four (16 to 235 becomes 64 to 940);
-    /// other codes are scaled to the full 0 to 1023 range.
+    /// Turns a code value of a patch into the full-range 10-bit code the TV takes
+    /// (0 is black, 1023 is the top of the signal). A 2022 C2 in HDR10 was measured
+    /// to take full-range codes: 520 gave 99 cd/m2, as PQ code 520 should.
+    /// Full-range codes are scaled to 0 to 1023; limited-range codes are expanded
+    /// from their legal range (16 to 235 per 8 bits) to 0 to 1023.
     /// </summary>
     public static int ToTenBit(double code, int inputMax, SignalRange range)
     {
         if (inputMax <= 0) return 0;
-        double value = inputMax switch
+        double value;
+        if (range == SignalRange.Limited)
         {
-            1023 => code,
-            255 when range == SignalRange.Limited => code * 4,
-            _ => code / inputMax * 1023,
-        };
+            var scale = (inputMax + 1) / 256.0;
+            var low = 16 * scale;
+            var high = 235 * scale;
+            value = (code - low) / (high - low) * 1023;
+        }
+        else
+        {
+            value = code / inputMax * 1023;
+        }
         return Math.Clamp((int)Math.Round(value, MidpointRounding.AwayFromZero), 0, 1023);
     }
 
@@ -165,7 +173,7 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
         var red = LgPatternCommands.ToTenBit(patch.R, patch.InputMax, patch.Range);
         var green = LgPatternCommands.ToTenBit(patch.G, patch.InputMax, patch.Range);
         var blue = LgPatternCommands.ToTenBit(patch.B, patch.InputMax, patch.Range);
-        var black = LgPatternCommands.ToTenBit(patch.Range == SignalRange.Limited ? patch.InputMax * 16.0 / 255.0 : 0, patch.InputMax, patch.Range);
+        const int black = 0;
         var whole = new LgPatternBox(0, 0, _options.PanelWidth, _options.PanelHeight);
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -185,9 +193,8 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
                 boxes = 2;
             }
 
-            // The switch is sent when the pattern is off or the number of boxes changes;
-            // a colour change alone shows at once.
-            if (!_enabled || boxes != _boxes)
+            // The TV applies new box colours only when the switch is sent again, so it is
+            // sent after every patch (checked on a 2022 C2).
             {
                 await SwitchAsync(true, boxes, cancellationToken).ConfigureAwait(false);
                 _enabled = true;

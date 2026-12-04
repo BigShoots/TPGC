@@ -37,11 +37,14 @@ public class PatternGeneratorTests
 
     [Theory]
     [InlineData(520, 1023, SignalRange.Full, 520)]
-    [InlineData(940, 1023, SignalRange.Limited, 940)]
+    [InlineData(940, 1023, SignalRange.Limited, 1023)]
+    [InlineData(64, 1023, SignalRange.Limited, 0)]
+    [InlineData(502, 1023, SignalRange.Limited, 512)]
+    [InlineData(4, 1023, SignalRange.Limited, 0)]
     [InlineData(255, 255, SignalRange.Full, 1023)]
     [InlineData(128, 255, SignalRange.Full, 514)]
-    [InlineData(235, 255, SignalRange.Limited, 940)]
-    [InlineData(16, 255, SignalRange.Limited, 64)]
+    [InlineData(235, 255, SignalRange.Limited, 1023)]
+    [InlineData(16, 255, SignalRange.Limited, 0)]
     [InlineData(4095, 4095, SignalRange.Full, 1023)]
     [InlineData(2000, 1023, SignalRange.Full, 1023)]
     public void Codes_become_ten_bit(double code, int inputMax, SignalRange range, int expected)
@@ -78,7 +81,7 @@ public class PatternGeneratorTests
     }
 
     [Fact]
-    public async Task The_switch_is_sent_again_only_when_the_layout_changes()
+    public async Task The_switch_is_sent_after_every_patch_because_the_tv_applies_colours_only_then()
     {
         var (tv, session, generator) = await OpenAsync();
         await using var _ = session;
@@ -86,16 +89,16 @@ public class PatternGeneratorTests
 
         await generator.ShowPatchAsync(new PatchRequest { R = 100, G = 100, B = 100, InputMax = 1023, WindowPercent = 10 });
         await generator.ShowPatchAsync(new PatchRequest { R = 200, G = 200, B = 200, InputMax = 1023, WindowPercent = 10 });
-        Assert.Single(Pattern(tv), p => (string)p["command"]! == "PTN_CTRL");
+        Assert.Equal(2, Pattern(tv).Count(p => (string)p["command"]! == "PTN_CTRL"));
 
         await generator.ShowPatchAsync(new PatchRequest { R = 200, G = 200, B = 200, InputMax = 1023, WindowPercent = 100 });
         var switches = Pattern(tv).Where(p => (string)p["command"]! == "PTN_CTRL").ToList();
-        Assert.Equal(2, switches.Count);
-        Assert.Equal(1, (int)switches[1]["numOfBox"]!);
+        Assert.Equal(3, switches.Count);
+        Assert.Equal(1, (int)switches[2]["numOfBox"]!);
     }
 
     [Fact]
-    public async Task Limited_range_patches_get_a_video_black_background()
+    public async Task Limited_range_patches_are_expanded_to_full_range_on_a_black_background()
     {
         var (tv, session, generator) = await OpenAsync();
         await using var _ = session;
@@ -104,8 +107,8 @@ public class PatternGeneratorTests
         await generator.ShowPatchAsync(new PatchRequest { R = 235, G = 235, B = 235, InputMax = 255, Range = SignalRange.Limited, WindowPercent = 10 });
 
         var sent = Pattern(tv);
-        Assert.Equal(64, (int)sent[0]["fillR"]!);
-        Assert.Equal(940, (int)sent[1]["fillR"]!);
+        Assert.Equal(0, (int)sent[0]["fillR"]!);
+        Assert.Equal(1023, (int)sent[1]["fillR"]!);
     }
 
     [Fact]
