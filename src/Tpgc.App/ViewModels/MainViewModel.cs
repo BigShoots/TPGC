@@ -125,6 +125,7 @@ public partial class MainViewModel : ViewModelBase
         var start = Environment.GetEnvironmentVariable("TPGC_START_PAGE");
         SelectedSection = Sections.FirstOrDefault(page => page.Title == start) ?? Sections[0];
         StartWindow = WindowPages.FirstOrDefault(page => page.Title == start);
+        LiveInfoOpen = Settings.LiveInfoOpen;
 
         // A development run can show a notification (TPGC_DEMO_TOAST holds its text) to check the corner box.
         if (Environment.GetEnvironmentVariable("TPGC_DEMO_TOAST") is { Length: > 0 } toast) Toasts.Show(toast);
