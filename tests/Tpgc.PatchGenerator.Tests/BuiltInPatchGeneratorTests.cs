@@ -185,6 +185,16 @@ public class BuiltInPatchGeneratorTests
     }
 
     [Fact]
+    public async Task A_zero_apl_patch_is_a_10_percent_window_on_black()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        await generator.ShowPatchAsync(new PatchRequest { R = 128, G = 128, B = 128, AplPercent = 0 });
+        Assert.Equal(10, Assert.Single(program.Received).GetProperty("size").GetInt32());
+    }
+
+    [Fact]
     public async Task Each_patch_gets_a_new_sequence_and_is_delivered_once()
     {
         var (generator, program) = await ConnectedAsync();

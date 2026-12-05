@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.App.Services;
+using Tpgc.Core.Settings;
 using Tpgc.Generators.PGenerator;
 using Tpgc.Lg.Patterns;
 
@@ -38,9 +40,14 @@ public partial class OutputPageViewModel : PageViewModel
     private PGeneratorOutputForm _saved = new();
     private bool _syncing;
 
-    public OutputPageViewModel(GeneratorService generators)
+    private readonly AppSettings? _settings;
+    private readonly SettingsStore? _store;
+
+    public OutputPageViewModel(GeneratorService generators, AppSettings? settings = null, SettingsStore? store = null)
     {
         _generators = generators;
+        _settings = settings;
+        _store = store;
         _generators.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = AttachAsync());
         _ = AttachAsync();
         // A development run can show the Applying Settings overlay (TPGC_DEMO_APPLYING) to check its layout.
@@ -251,6 +258,7 @@ public partial class OutputPageViewModel : PageViewModel
             _caps = await device.GetCapabilitiesAsync();
             _modes = await device.GetModesAsync();
             _saved = PGeneratorOutputForm.FromConfig(await device.GetConfigAsync());
+            RememberProfile(_saved);
             _form = _saved.Clone();
             Status = "";
             Sync();
@@ -305,6 +313,7 @@ public partial class OutputPageViewModel : PageViewModel
         {
             Status = "Applying; the PGenerator restarts its renderer";
             _saved = PGeneratorOutputForm.FromConfig(await device.SetConfigAsync(_form.ToChange()));
+            RememberProfile(_saved);
             // A mode change renegotiates the link, so the modes and capabilities are read again.
             _caps = await device.GetCapabilitiesAsync();
             _modes = await device.GetModesAsync();
@@ -434,8 +443,28 @@ public partial class OutputPageViewModel : PageViewModel
     {
         if (value is null || _syncing || value.Key == _form.Signal) return;
         var fromDisplay = _form.ChangeSignal(value.Key, _caps);
+        // The last output used for this signal mode is a better start than the fixed defaults.
+        if (PGeneratorOutputForm.RemembersProfile(value.Key) && _settings?.OutputProfiles.TryGetValue(value.Key, out var profile) == true)
+            _form.ApplyProfile(profile, _caps, ModeClock());
         Sync();
         Status = fromDisplay ? "Dolby Vision Max/Min Luma set to the display's peak and black from its EDID. Press Apply to output them." : "";
+    }
+
+    /// <summary>The device's active output is the latest profile used for its signal mode.</summary>
+    private void RememberProfile(PGeneratorOutputForm active)
+    {
+        if (_settings is null || !PGeneratorOutputForm.RemembersProfile(active.Signal)) return;
+        var profile = active.Profile();
+        if (_settings.OutputProfiles.TryGetValue(active.Signal, out var known) && known.SequenceEqual(profile)) return;
+        _settings.OutputProfiles[active.Signal] = profile;
+        try
+        {
+            _store?.Save(_settings);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Remembering the profile is a convenience; the output itself is unaffected.
+        }
     }
 
     partial void OnSelectedBitDepthChanged(IntChoice? value) { if (value is not null) Edit(f => f.BitDepth = value.Value); }

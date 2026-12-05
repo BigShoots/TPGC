@@ -43,7 +43,7 @@ public class DiagnosticAssetsTests
     public void Limited_range_frames_are_scaled_to_video_levels()
     {
         var args = DiagnosticAssets.FfmpegArguments("in.mp4", "out", limitedRange: true);
-        Assert.Contains("lutrgb=r='16+val*219/255'", args[args.ToList().IndexOf("-vf") + 1]);
+        Assert.Contains("lutrgb=r='16+round(val*219/255)'", args[args.ToList().IndexOf("-vf") + 1]);
     }
 
     [Fact]
