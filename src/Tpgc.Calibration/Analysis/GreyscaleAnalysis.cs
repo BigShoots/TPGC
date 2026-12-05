@@ -265,6 +265,11 @@ public static class GreyscaleAnalysis
                     clipOnset = clipOnset is { } c ? Math.Min(c, r.StimulusPercent) : r.StimulusPercent;
         }
         var targetTop = TargetAt(1);
+        // The SDR target-gamma line is the exponent of the target curve drawn to the measured white,
+        // the same reference as the measured gamma; a manual Target White moves only the luminance targets.
+        bool gammaOnMeasured = !hdrView && eotf is not null && whiteY > 0 && Math.Abs(targetWhite - whiteY) > 1e-9;
+        double GammaTargetAt(double level) => gammaOnMeasured ? eotf!.ChartTargetLuminance(level, whiteY, targetBlack, null) ?? 0 : TargetAt(level);
+        var gammaTop = gammaOnMeasured ? GammaTargetAt(1) : targetTop;
 
         var points = new List<GreyscalePoint>(ordered.Count);
         foreach (var reading in ordered)
@@ -290,7 +295,7 @@ public static class GreyscaleAnalysis
                     // alike; the target line is the same exponent of the target curve, so the gap is the error.
                     if (measured.Y > 0) gamma = Math.Log(measured.Y / whiteY) / Math.Log(level);
                     if (!hdrView && !(targetBlack > 0.001)) targetGamma = target.Gamma;
-                    else if (targetY > 0 && targetTop > 0) targetGamma = Math.Log(targetY / targetTop) / Math.Log(level);
+                    else if (GammaTargetAt(level) is var gammaY && gammaY > 0 && gammaTop > 0) targetGamma = Math.Log(gammaY / gammaTop) / Math.Log(level);
                 }
                 if (gamma is { } g && !double.IsFinite(g)) gamma = null;
                 if (targetGamma is { } tg && !double.IsFinite(tg)) targetGamma = null;

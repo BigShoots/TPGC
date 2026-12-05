@@ -69,6 +69,22 @@ public class GreyscaleGammaTests
     }
 
     [Fact]
+    public void A_manual_target_white_moves_the_luminance_targets_but_not_the_sdr_gamma_line()
+    {
+        var inputs = new[] { Grey(0, 0.1), Grey(10, 1), Grey(50, 20), Grey(90, 80), Grey(100, 100) };
+        var plain = GreyscaleTarget.ForEotf(SignalMode.Sdr, TargetGamma.Bt1886);
+        var measured = GreyscaleAnalysis.Analyze(inputs, plain);
+        var manual = GreyscaleAnalysis.Analyze(inputs, plain with { WhiteNits = 200 });
+        foreach (var level in new[] { 10.0, 50, 90 })
+        {
+            var a = measured.Points.Single(p => p.StimulusPercent == level);
+            var b = manual.Points.Single(p => p.StimulusPercent == level);
+            Assert.Equal(a.TargetGamma!.Value, b.TargetGamma!.Value, 9);
+            Assert.True(b.TargetLuminance > a.TargetLuminance * 1.5);
+        }
+    }
+
+    [Fact]
     public void With_a_black_of_zero_the_target_gamma_is_the_nominal_exponent()
     {
         var inputs = new[] { Grey(0, 0), Grey(50, 19), Grey(100, 100) };
