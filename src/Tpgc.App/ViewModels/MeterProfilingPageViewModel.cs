@@ -178,7 +178,9 @@ public partial class MeterProfilingPageViewModel : PageViewModel
         foreach (var row in rows) Rows.Add(row);
         int custom = _catalog.Files.Count(f => f.Source == CorrectionSource.User);
         CountText = $"{rows.Count} shown, {custom} custom, {_catalog.Files.Count - custom} installed";
-        SelectedRow = keep is null ? null : Rows.FirstOrDefault(r => string.Equals(r.File.Path, keep, StringComparison.OrdinalIgnoreCase));
+        // Keep the selection; otherwise show the profile in use, or the first one, so the inspector is never blank.
+        SelectedRow = (keep is null ? null : Rows.FirstOrDefault(r => string.Equals(r.File.Path, keep, StringComparison.OrdinalIgnoreCase)))
+            ?? Rows.FirstOrDefault(r => r.IsInUse) ?? Rows.FirstOrDefault();
     }
 
     private static CorrectionRow ToRow(CorrectionFile file, string inUseKey)
