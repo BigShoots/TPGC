@@ -45,17 +45,17 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 537**, **Partial 25**, **Missing 49**, **N/A 243** (854 rows).
+Rows per status: **Done in TPGC 540**, **Partial 23**, **Missing 47**, **N/A 244** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
-| 0. Application shell (header, navigation, global overlays) | 14 | 1 | 1 | 11 |
+| 0. Application shell (header, navigation, global overlays) | 15 | 0 | 1 | 11 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 228 | 5 | 14 | 7 |
+| 3. Calibration | 229 | 4 | 14 | 7 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
-| 6. Display Profiler | 64 | 7 | 21 | 6 |
+| 6. Display Profiler | 65 | 7 | 19 | 7 |
 | 7. Meter Profiler | 32 | 1 | 0 | 0 |
 | 8. LG Display | 73 | 5 | 6 | 4 |
 | 9. Connectivity | 5 | 0 | 0 | 18 |
@@ -88,7 +88,7 @@ Rows per status: **Done in TPGC 537**, **Partial 25**, **Missing 49**, **N/A 243
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Workspace buttons | Nav list | output=Output; patterns=Patterns; calibration=Calibration; automation=Automation; 3d-lut=3D LUT; icc-profile=Display Profiler; meter-profile=Meter Profiler; display-control=LG Display; connectivity=Connectivity; ui-settings=UI Settings; session=Session; system=System | `pgSelectDesktopWorkspace()`, local | Partial | TPGC: Generator, Patterns, Calibration, 3D LUT, Display Profiler, Meter Profiler, LG Display, Sessions, Settings. No Automation page (plan puts queues on Calibration and LG pages) |
+| Workspace buttons | Nav list | output=Output; patterns=Patterns; calibration=Calibration; automation=Automation; 3d-lut=3D LUT; icc-profile=Display Profiler; meter-profile=Meter Profiler; display-control=LG Display; connectivity=Connectivity; ui-settings=UI Settings; session=Session; system=System | `pgSelectDesktopWorkspace()`, local | Done | Section tabs Calibration, 3D LUT, Display Profiling, Meter Profiling, Patterns plus Devices (Pattern Generator, Output Signal, LG TV), Sessions and Preferences windows. Automation is left out by decision; Connectivity is Pi only |
 | Collapse sidebar `desktopSidebarToggle` | Icon toggle | Default expanded; remembered in localStorage | Local | N/A | TPGC has no sidebar: sections are tabs under the menu bar and devices open in their own windows |
 | "Showing" bar `diagNowGlobal` | Status bar + Stop button | Shown on every workspace while a diagnostic pattern is up | Stop: POST /api/pattern {name:"stop"} | Done in TPGC | Green strip under the menu on every page while a Patterns page pattern is up: "Showing: <pattern>" and Stop |
 | Tablet card dashboard (drag-to-reorder, collapse cards) | Layout behaviour | Order and collapsed state in localStorage | Local | N/A (Pi only) | Web tablet layout |
@@ -438,7 +438,7 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 | Status/error box | Text | Hidden unless there is an error | | Done | Error line plus a status line (imports, exports) |
 | New Greyscale | Button | | Opens the editor for a new greyscale series | Done | Shown in the greyscale manager |
 | New Color | Button | | Opens the editor for a new colour series | Done | Shown in the colour manager |
-| New 3D LUT Lattice… | Button | | Opens the lattice generator | Partial | Lattices are created on the 3D LUT page (Custom Series... > Generate Lattice), stored separately in lut-series.json; the Calibration page manager lists greyscale and colour series only |
+| New 3D LUT Lattice… | Button | | Opens the lattice generator | Done | New 3D LUT Lattice... in the Calibration custom series manager closes it and opens the 3D LUT workspace's Generate Lattice Series dialog (lattices live in lut-series.json) |
 | Import… | Button | | Opens the Import Patch Series wizard | Done | |
 | Scope text | Text | | Describes the current mode/range filter | Done | Same wording, including the "N other-mode/range series hidden" count |
 | Show all modes & ranges `meterCustomSeriesManagerShowAll` | Checkbox | Default off | Off: only series that match the current signal mode and range. On: every series across SDR/HDR/DV and Limited/Full | Done | |
@@ -964,7 +964,7 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
 | Title "Display Profiler" + intro | Static text | "Create a display profile from Patch Companion or PGenerator+ HDMI measurements, then download the finished file." | - | Done in TPGC | Display Profiling tab with a short intro in the Profile card |
-| Close | Button | Hidden in desktop layout | `meterCloseIccProfileBuilder()`: cancels a pending reuse prompt, hides the modal, stops the 2 s Companion poll | Missing | Desktop app uses a page and needs no close |
+| Close | Button | Hidden in desktop layout | `meterCloseIccProfileBuilder()`: cancels a pending reuse prompt, hides the modal, stops the 2 s Companion poll | N/A | The desktop layout hides it; TPGC's Display Profiling is a section page, so there is nothing to close |
 | Top status bar "PGenerator+ Patch Companion [client]" | Status pill (global header) | Shown only when the Companion is connected; amber dot while a build is offloaded | Updated from `GET /api/icc/companion/status` | N/A (Pi only) | TPGC's local generator status already exists on the Generator page |
 
 ### 1 Profile
@@ -1119,7 +1119,7 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 |---|---|---|---|---|---|
 | Summary | Text | - | "Converted file (SDR/HDR10, BToA cLUT or matrix/TRC) into N×N×N name..." | Done in TPGC | |
 | Close | Button | - | Closes | Done in TPGC | |
-| View in 3D LUT Workspace | Button | - | Opens LUT Tools with the LUT loaded in the cube viewer | Missing | The LUT is listed in the 3D LUT workspace library; there is no jump to that page from here |
+| View in 3D LUT Workspace | Button | - | Opens LUT Tools with the LUT loaded in the cube viewer | Done | 3D LUT created box: View in 3D LUT Workspace switches to the 3D LUT section and loads the new LUT into the cube viewer |
 | Download .cube | Button (primary) | - | `GET /api/3d-lut/cube?file=` | Done in TPGC | Save .cube... |
 
 ### Charts / gamut views
