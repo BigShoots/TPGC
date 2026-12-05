@@ -3,16 +3,37 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Tpgc.Lg;
+using Tpgc.Lg.Calibration;
+using Tpgc.Lg.Capabilities;
 using Tpgc.Lg.Discovery;
+using Tpgc.Lg.Display;
 using Tpgc.Lg.Pairing;
 using Tpgc.Lg.Protocol;
 
 namespace Tpgc.App.Services;
 
 /// <summary>What the TV says about itself and what it is showing.</summary>
-public sealed record LgTvStatus(string Model, string Name, string Software, string PictureMode, string Signal, string Input);
+/// <param name="Model">The retail model name.</param>
+/// <param name="Name">The TV's own name.</param>
+/// <param name="Software">The firmware version.</param>
+/// <param name="PictureMode">The picture mode as the TV reports it.</param>
+/// <param name="Signal">"sdr", "hdr10" (HDR10 or HLG), "dv", or empty.</param>
+/// <param name="Input">The input as shown to the operator.</param>
+/// <param name="InputKey">The input key used to scope settings, for example "hdmi1", or empty.</param>
+/// <param name="InputAppId">The webOS app id of the foreground input.</param>
+public sealed record LgTvStatus(string Model, string Name, string Software, string PictureMode, string Signal, string Input, string InputKey = "", string InputAppId = "");
+
+/// <summary>Everything the display-control grid needs from one read of the TV.</summary>
+public sealed record LgDisplayControlSnapshot(
+    JsonObject Values,
+    IReadOnlyDictionary<string, string> UnsupportedKeys,
+    IReadOnlyDictionary<string, LgSettingContract> Contracts,
+    LgPanelLightBinding PanelLight,
+    LgPictureScope Scope,
+    string SharedSettingsNote);
 
 /// <summary>
 /// Owns the connection to the LG TV. The LG Display page, Auto Cal and the TV's
@@ -21,7 +42,9 @@ public sealed record LgTvStatus(string Model, string Name, string Software, stri
 public sealed class LgService : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly SemaphoreSlim _lane = new(1, 1);
     private readonly LgKeyStore _keys;
+    private LgCalibrationSession? _calibration;
 
     public LgService(string dataDirectory)
     {
@@ -38,8 +61,23 @@ public sealed class LgService : IAsyncDisposable
 
     public bool IsConnected => Session is not null;
 
+    /// <summary>True while this application holds the TV in calibration mode.</summary>
+    public bool CalibrationModeActive => _calibration?.IsActive == true;
+
+    /// <summary>The picture mode calibration mode was entered for, or empty.</summary>
+    public string CalibrationPictureMode => _calibration?.IsActive == true ? _calibration.ActivePictureMode : "";
+
+    /// <summary>The LG command in progress, or empty when the TV lane is idle.</summary>
+    public string CurrentCommand { get; private set; } = "";
+
+    /// <summary>When the current command started.</summary>
+    public DateTime CommandStartedUtc { get; private set; }
+
     /// <summary>Raised after the connection is opened or closed.</summary>
     public event Action? Changed;
+
+    /// <summary>Raised when an LG command starts or finishes.</summary>
+    public event Action? CommandChanged;
 
     /// <summary>
     /// Address of the TV this computer last connected to, from the pairing keys; empty when
@@ -57,6 +95,33 @@ public sealed class LgService : IAsyncDisposable
         catch (IOException)
         {
             return "";
+        }
+    }
+
+    /// <summary>True when a pairing key is saved for the TV at this address.</summary>
+    public async Task<bool> HasSavedKeyAsync(string address, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(address)) return false;
+        try
+        {
+            return (await _keys.FindClientKeyForAddressAsync(address.Trim(), cancellationToken)).Length > 0;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The addresses of TVs with a saved pairing.</summary>
+    public async Task<IReadOnlyCollection<string>> SavedAddressesAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return (await _keys.ListAsync(cancellationToken)).Where(e => e.ClientKey.Length > 0 && e.LastIp.Length > 0).Select(e => e.LastIp).ToHashSet();
+        }
+        catch (IOException)
+        {
+            return Array.Empty<string>();
         }
     }
 
@@ -81,23 +146,89 @@ public sealed class LgService : IAsyncDisposable
                 AllowPairing = true,
                 PairingPromptShown = promptShown,
             }, cancellationToken);
-            try
-            {
-                await _keys.RecordConnectionAsync(session.ToConnectResult(), cancellationToken);
-            }
-            catch (IOException)
-            {
-                // The TV is connected; a key that could not be saved only means another prompt next time.
-            }
-            Session = session;
-            Client = new LgTvClient(session);
-            Address = address;
+            await AdoptAsync(session, address, cancellationToken);
         }
         finally
         {
             _gate.Release();
             Changed?.Invoke();
         }
+    }
+
+    /// <summary>
+    /// Pairs with the TV by PIN, saves the new key and connects with it.
+    /// <paramref name="pinProvider"/> is called once the TV shows its PIN and
+    /// returns the digits the operator typed, or null to give up.
+    /// </summary>
+    public async Task PairWithPinAsync(string address, Func<CancellationToken, Task<string?>> pinProvider, Action? pinShown = null, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            await CloseCoreAsync();
+            var existing = await _keys.FindClientKeyForAddressAsync(address, cancellationToken);
+            var paired = await LgPairing.PairWithPinAsync(address, existing.Length > 0 ? existing : null, pinProvider, new LgSessionOptions(),
+                new LgPinPairingOptions { PinShown = pinShown }, cancellationToken);
+            try
+            {
+                await _keys.RecordConnectionAsync(paired, cancellationToken);
+            }
+            catch (IOException)
+            {
+                // The key is still used for this connection.
+            }
+
+            var session = await LgSession.OpenAsync(address, paired.ClientKey, new LgSessionOptions(), cancellationToken);
+            await AdoptAsync(session, address, cancellationToken);
+        }
+        finally
+        {
+            _gate.Release();
+            Changed?.Invoke();
+        }
+    }
+
+    private async Task AdoptAsync(LgSession session, string address, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _keys.RecordConnectionAsync(session.ToConnectResult(), cancellationToken);
+        }
+        catch (IOException)
+        {
+            // The TV is connected; a key that could not be saved only means another prompt next time.
+        }
+
+        Session = session;
+        Client = new LgTvClient(session);
+        Address = address;
+    }
+
+    /// <summary>
+    /// Forgets the saved pairing for the TV at an address (or the connected TV),
+    /// disconnecting first when it is the connected one. Returns false when no
+    /// pairing was saved for it.
+    /// </summary>
+    public async Task<bool> ForgetAsync(string address, CancellationToken cancellationToken = default)
+    {
+        address = address.Trim();
+        string uuid = "", mac = "";
+        if (Session is { } open && (address.Length == 0 || address == Address))
+        {
+            (uuid, mac) = LgIdentity.DeviceIdentity(open.HelloInfo, open.SoftwareInfo);
+        }
+
+        if (uuid.Length == 0 && mac.Length == 0)
+        {
+            var entry = (await _keys.ListAsync(cancellationToken)).FirstOrDefault(e => e.LastIp == address);
+            if (entry is null) return false;
+            (uuid, mac) = (entry.Uuid, entry.Mac);
+        }
+
+        if (IsConnected && (address.Length == 0 || address == Address)) await DisconnectAsync();
+        await _keys.ForgetAsync(uuid, mac, cancellationToken);
+        Changed?.Invoke();
+        return true;
     }
 
     public async Task DisconnectAsync()
@@ -121,7 +252,31 @@ public sealed class LgService : IAsyncDisposable
         Session = null;
         Client = null;
         Address = "";
+        _calibration = null;
         await old.DisposeAsync();
+    }
+
+    /// <summary>
+    /// Runs one TV command on the single TV lane, publishing its label for the
+    /// busy banner while it runs.
+    /// </summary>
+    public async Task<T> RunAsync<T>(string label, Func<LgTvClient, Task<T>> command, CancellationToken cancellationToken = default)
+    {
+        var client = Client ?? throw new LgException("The TV is not connected.");
+        await _lane.WaitAsync(cancellationToken);
+        CurrentCommand = label;
+        CommandStartedUtc = DateTime.UtcNow;
+        CommandChanged?.Invoke();
+        try
+        {
+            return await command(client);
+        }
+        finally
+        {
+            CurrentCommand = "";
+            _lane.Release();
+            CommandChanged?.Invoke();
+        }
     }
 
     /// <summary>Reads the picture mode, signal and input the TV is on now.</summary>
@@ -133,7 +288,102 @@ public sealed class LgService : IAsyncDisposable
         var signal = LgPictureModes.SignalFor(mode);
         var input = await client.GetCurrentInputAsync(cancellationToken);
         var inputName = input.Label.Length > 0 ? input.Label : input.Input.Length > 0 ? input.Input : input.InputId;
-        return new LgTvStatus(session.ModelName, session.Name, session.SoftwareVersion, mode, signal, inputName);
+        if (input.Display.Length > 0) inputName = input.Display;
+        return new LgTvStatus(session.ModelName, session.Name, session.SoftwareVersion, mode, signal, inputName, input.Input, input.AppId);
+    }
+
+    /// <summary>The picture modes to offer for a signal, labelled as the TV's menu names them.</summary>
+    public IReadOnlyList<LgPictureModeOption> PictureModeOptions(string signal, string current)
+    {
+        var session = Session;
+        return LgPictureModeMenu.Options(session?.ModelName, session?.Capabilities, signal, current);
+    }
+
+    /// <summary>The menu value for a mode the TV reported (for example "dolbyHdrCinema" becomes "dolbyVisionFilmMaker").</summary>
+    public string CanonicalPictureMode(string mode, string signal) => LgPictureModeMenu.Canonical(mode, signal, Session?.Capabilities);
+
+    /// <summary>The label for a mode.</summary>
+    public string PictureModeLabel(string mode, string signal) => LgPictureModeMenu.Label(mode, signal, Session?.Capabilities);
+
+    /// <summary>Selects a picture mode and returns the TV's verified answer.</summary>
+    public Task<LgPictureModeSelection> SelectPictureModeAsync(string mode, string signal, string tvInput, CancellationToken cancellationToken = default)
+    {
+        var profile = Session?.Capabilities;
+        var settingsValue = LgPictureModes.SettingsValue(mode, signal, profile);
+        if (settingsValue.Length == 0) settingsValue = mode;
+        return RunAsync("Changing LG picture mode", c => c.SelectPictureModeAsync(settingsValue, tvInput, signal, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>
+    /// Enters calibration mode for a picture mode. The TV keeps calibration
+    /// mode until it is ended here or the TV changes mode.
+    /// </summary>
+    public Task<LgCalibrationResult> StartCalibrationModeAsync(string pictureMode, string signal, CancellationToken cancellationToken = default)
+    {
+        var session = Session ?? throw new LgException("The TV is not connected.");
+        return RunAsync("Entering LG calibration mode", async _ =>
+        {
+            var calibration = await LgCalibrationSession.ForPictureModeAsync(session, pictureMode, signal, cancellationToken);
+            var result = await calibration.StartAsync(cancellationToken);
+            if (result.Ok) _calibration = calibration;
+            return result;
+        }, cancellationToken);
+    }
+
+    /// <summary>Leaves calibration mode for the picture mode it was entered for (or the current one).</summary>
+    public Task<LgCalibrationResult> EndCalibrationModeAsync(string pictureMode, string signal, CancellationToken cancellationToken = default)
+    {
+        var session = Session ?? throw new LgException("The TV is not connected.");
+        return RunAsync("Leaving LG calibration mode", async _ =>
+        {
+            var calibration = _calibration ?? await LgCalibrationSession.ForPictureModeAsync(session, pictureMode, signal, cancellationToken);
+            var result = await calibration.EndAsync(cancellationToken);
+            if (result.Ok) _calibration = null;
+            return result;
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads the picture mode and the display-control settings in the TV's
+    /// current context, with the contracts that decide how each is shown.
+    /// </summary>
+    public Task<LgDisplayControlSnapshot> ReadDisplayControlsAsync(LgPictureScope scope, CancellationToken cancellationToken = default)
+    {
+        var session = Session ?? throw new LgException("The TV is not connected.");
+        return RunAsync("Reading LG picture settings", async c =>
+        {
+            var errors = new Dictionary<string, string>(StringComparer.Ordinal);
+            var keys = new[] { "pictureMode" }.Concat(LgDisplayControls.Keys).ToArray();
+            var values = await c.GetPictureSettingsAsync(keys, scope, null, errors, cancellationToken);
+            var contracts = LgSettingContracts.For(session.Capabilities, LgDisplayControls.Keys, scope.SignalMode, scope.PictureMode);
+            var binding = LgDisplayControls.PanelLight(session.ModelName, session.Generation.GenerationId, values, contracts);
+            return new LgDisplayControlSnapshot(values, errors, contracts, binding, scope, SharedSettingsNote(session.Capabilities, scope.SignalMode));
+        }, cancellationToken);
+    }
+
+    private static string SharedSettingsNote(LgCapabilityProfile profile, string signal)
+    {
+        var shared = ((profile.Data["settings"] as JsonObject)?["mode_availability"] as JsonObject)?["shared_settings"] as JsonObject;
+        var with = LgJson.TextIfSet(shared, LgSignal.Normalize(signal));
+        return with.Length == 0 ? "" : $"{signal.ToUpperInvariant()} modes share their settings with the {with.ToUpperInvariant()} modes of the same name on this TV.";
+    }
+
+    /// <summary>Writes one display-control setting and verifies it by readback.</summary>
+    public Task<LgVerifiedSettingWrite> WriteDisplayControlAsync(string label, string key, JsonNode value, LgSettingContract? contract, LgPictureScope scope, JsonNode? observed, CancellationToken cancellationToken = default) =>
+        RunAsync("Changing " + label, c => c.WriteSettingVerifiedAsync(key, value, contract, scope, observed, cancellationToken), cancellationToken);
+
+    /// <summary>Resets the picture settings of the current picture mode to the TV's defaults.</summary>
+    public Task<LgPictureResetResult> ResetPictureModeAsync(LgPictureScope scope, CancellationToken cancellationToken = default)
+    {
+        if (CalibrationModeActive) throw new LgException("Turn calibration mode off before resetting the picture mode.");
+        return RunAsync("Resetting LG picture mode", c => c.ResetPictureSettingsAsync(scope, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Copies the active picture mode's settings to every other input. Cannot be undone.</summary>
+    public Task<LgApplyAllInputsResult> ApplyToAllInputsAsync(CancellationToken cancellationToken = default)
+    {
+        if (CalibrationModeActive) throw new LgException("Calibration mode is still on. Turn it off before applying picture settings to all inputs.");
+        return RunAsync("Applying picture settings to all inputs", c => c.ApplyToAllInputsAsync(cancellationToken), cancellationToken);
     }
 
     public async ValueTask DisposeAsync() => await DisconnectAsync();

@@ -1,20 +1,38 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.App.Services;
 using Tpgc.Core.Settings;
+using Tpgc.Lg;
 
 namespace Tpgc.App.ViewModels;
+
+/// <summary>An LG TV found on the network, with whether this computer holds a pairing for it.</summary>
+public sealed record LgFoundTv(string Name, string Address, bool Saved)
+{
+    public override string ToString() => $"{Name} ({Address})" + (Saved ? " — saved pairing" : "");
+}
+
+/// <summary>An entry of the calibration history.</summary>
+public sealed record LgCalibrationHistoryItem(string Title, string Detail);
 
 public partial class LgPageViewModel : PageViewModel
 {
     private readonly LgService _lg;
     private readonly SettingsStore _store;
     private readonly AppSettings _settings;
+    private readonly DispatcherTimer _commandTimer;
+    private TaskCompletionSource<string?>? _pinRequest;
+    private CancellationTokenSource? _pairing;
+    private bool _suppressModeChange;
+    private bool _suppressCalibrationChange;
+    private bool _hasSavedKey;
 
     public LgPageViewModel(LgService lg, SettingsStore store, AppSettings settings)
     {
@@ -23,51 +41,96 @@ public partial class LgPageViewModel : PageViewModel
         _settings = settings;
         Address = settings.LgAddress ?? "";
         if (Address.Length == 0) _ = FillRememberedAddressAsync();
+        else _ = UpdateSavedKeyAsync();
+        _commandTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _commandTimer.Tick += (_, _) => UpdateCommandBanner();
+        _lg.CommandChanged += () => Dispatcher.UIThread.Post(UpdateCommandBanner);
         // Another page (the generator) can connect to the TV; keep this page in step.
         _lg.Changed += () => Dispatcher.UIThread.Post(() =>
         {
             if (IsConnected == _lg.IsConnected) return;
             IsConnected = _lg.IsConnected;
-            StatusText = IsConnected ? "Connected" : "Not connected";
             if (IsConnected && Address.Trim().Length == 0) Address = _lg.Address;
+            UpdateBadge();
             if (IsConnected) _ = ReadStatusQuietlyAsync();
+            else ClearTvState();
         });
+        UpdateBadge();
     }
 
     private async Task FillRememberedAddressAsync()
     {
         var remembered = await _lg.RememberedAddressAsync();
         if (remembered.Length > 0 && Address.Trim().Length == 0) Address = remembered;
+        await UpdateSavedKeyAsync();
     }
 
     public override string Title => "LG Display";
     public override string Icon => Icons.Tv;
 
-    public ObservableCollection<FoundDevice> FoundTvs { get; } = [];
+    public ObservableCollection<LgFoundTv> FoundTvs { get; } = [];
+
+    public ObservableCollection<LgPictureModeOption> PictureModes { get; } = [];
+
+    /// <summary>Final uploaded Auto Cal artifacts. Nothing records them yet, so the list stays empty.</summary>
+    public ObservableCollection<LgCalibrationHistoryItem> CalibrationHistory { get; } = [];
+
+    public bool HasCalibrationHistory => CalibrationHistory.Count > 0;
 
     [ObservableProperty]
     public partial string Address { get; set; } = "";
 
     [ObservableProperty]
-    public partial FoundDevice? SelectedFound { get; set; }
+    public partial LgFoundTv? SelectedFound { get; set; }
 
     [ObservableProperty]
     public partial string SearchText { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDisconnected))]
-    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(RefreshStatusCommand))]
+    [NotifyPropertyChangedFor(nameof(IsDisconnected), nameof(CanChoosePictureMode), nameof(CanToggleCalibration))]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(PairWithPinCommand), nameof(DisconnectCommand), nameof(RefreshStatusCommand),
+        nameof(RefreshSettingsCommand), nameof(ResetPictureModeCommand), nameof(ApplyToAllInputsCommand))]
     public partial bool IsConnected { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(RefreshStatusCommand), nameof(FindCommand))]
+    [NotifyPropertyChangedFor(nameof(CanChoosePictureMode), nameof(CanToggleCalibration))]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(PairWithPinCommand), nameof(DisconnectCommand), nameof(RefreshStatusCommand),
+        nameof(FindCommand), nameof(ForgetPairingCommand), nameof(RefreshSettingsCommand), nameof(ResetPictureModeCommand), nameof(ApplyToAllInputsCommand))]
     public partial bool IsBusy { get; set; }
+
+    /// <summary>The badge: Checking..., Enter PIN, Pairing, Connected, Disconnected, Paired, Ready to Pair or Needs IP.</summary>
+    [ObservableProperty]
+    public partial string BadgeText { get; set; } = "Checking...";
+
+    /// <summary>"good", "warn" or "idle": the badge colour.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BadgeGood), nameof(BadgeWarn), nameof(BadgeIdle))]
+    public partial string BadgeState { get; set; } = "idle";
+
+    public bool BadgeGood => BadgeState == "good";
+    public bool BadgeWarn => BadgeState == "warn";
+    public bool BadgeIdle => BadgeState == "idle";
 
     [ObservableProperty]
     public partial string StatusText { get; set; } = "Not connected";
 
     [ObservableProperty]
+    public partial string WorkflowHint { get; set; } = "";
+
+    [ObservableProperty]
     public partial string ErrorText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string NoticeText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string CommandBanner { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool IsPinVisible { get; set; }
+
+    [ObservableProperty]
+    public partial string PinText { get; set; } = "";
 
     [ObservableProperty]
     public partial string ModelText { get; set; } = "";
@@ -76,19 +139,108 @@ public partial class LgPageViewModel : PageViewModel
     public partial string SoftwareText { get; set; } = "";
 
     [ObservableProperty]
-    public partial string PictureModeText { get; set; } = "";
-
-    [ObservableProperty]
     public partial string SignalText { get; set; } = "";
 
     [ObservableProperty]
     public partial string InputText { get; set; } = "";
 
+    [ObservableProperty]
+    public partial bool InputMissing { get; set; }
+
+    /// <summary>The picture mode the TV reported, as its menu value.</summary>
+    [ObservableProperty]
+    public partial string PictureModeValue { get; set; } = "";
+
+    [ObservableProperty]
+    public partial LgPictureModeOption? SelectedPictureMode { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChoosePictureMode), nameof(CanToggleCalibration))]
+    public partial bool PictureModePending { get; set; }
+
+    [ObservableProperty]
+    public partial bool CalibrationMode { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanToggleCalibration), nameof(CanChoosePictureMode))]
+    public partial bool CalibrationPending { get; set; }
+
+    /// <summary>The signal family of the TV's current mode: "sdr", "hdr10" or "dv".</summary>
+    public string Signal { get; private set; } = "";
+
+    /// <summary>The input key, for example "hdmi1", used to scope settings.</summary>
+    public string InputKey { get; private set; } = "";
+
     public bool IsDisconnected => !IsConnected;
 
-    partial void OnSelectedFoundChanged(FoundDevice? value)
+    public bool CanChoosePictureMode => IsConnected && !PictureModePending && !CalibrationPending && !IsBusy && !DisplayPending;
+
+    public bool CanToggleCalibration => IsConnected && !CalibrationPending && !PictureModePending && !IsBusy;
+
+    public bool HasCommandBanner => CommandBanner.Length > 0;
+
+    partial void OnCommandBannerChanged(string value) => OnPropertyChanged(nameof(HasCommandBanner));
+
+    partial void OnAddressChanged(string value) => _ = UpdateSavedKeyAsync();
+
+    partial void OnSelectedFoundChanged(LgFoundTv? value)
     {
         if (value is not null) Address = value.Address;
+    }
+
+    private async Task UpdateSavedKeyAsync()
+    {
+        _hasSavedKey = await _lg.HasSavedKeyAsync(Address);
+        UpdateBadge();
+    }
+
+    private void UpdateCommandBanner()
+    {
+        var command = _lg.CurrentCommand;
+        if (command.Length == 0)
+        {
+            CommandBanner = "";
+            _commandTimer.Stop();
+            return;
+        }
+
+        var seconds = (int)(DateTime.UtcNow - _lg.CommandStartedUtc).TotalSeconds;
+        CommandBanner = $"{command}… {seconds} s";
+        if (!_commandTimer.IsEnabled) _commandTimer.Start();
+    }
+
+    private void UpdateBadge()
+    {
+        string badge, state, hint;
+        if (IsPinVisible)
+        {
+            (badge, state, hint) = ("Enter PIN", "warn", "Enter the PIN shown on the LG TV to finish pairing.");
+        }
+        else if (_pairing is not null)
+        {
+            (badge, state, hint) = ("Pairing", "warn", "Asking the TV to show a PIN…");
+        }
+        else if (IsConnected)
+        {
+            (badge, state, hint) = ("Connected", "good", "Connected with the saved pairing. Choose a picture mode, or change picture settings under Display Control.");
+        }
+        else if (Address.Trim().Length == 0)
+        {
+            (badge, state, hint) = ("Needs IP", "idle", "No LG TV address is available yet. Use Find, or type the TV's address.");
+        }
+        else if (_hasSavedKey)
+        {
+            (badge, state, hint) = ("Paired", "good", "Saved LG pairing is available. Connect to use it; the TV does not ask again.");
+        }
+        else
+        {
+            (badge, state, hint) = ("Ready to Pair", "warn", "This TV is not paired yet. Connect shows an accept prompt on the TV; Pair With PIN shows a PIN to type here.");
+        }
+
+        BadgeText = badge;
+        BadgeState = state;
+        WorkflowHint = hint;
+        StatusText = IsConnected ? "Connected" : "Not connected";
     }
 
     private bool CanFind() => !IsBusy;
@@ -98,20 +250,21 @@ public partial class LgPageViewModel : PageViewModel
     private async Task FindAsync()
     {
         IsBusy = true;
-        SearchText = "Searching…";
+        SearchText = "Scanning the local network…";
         try
         {
             var devices = await _lg.DiscoverAsync();
+            var saved = await _lg.SavedAddressesAsync();
             FoundTvs.Clear();
             foreach (var device in devices.GroupBy(d => d.Address).Select(g => g.First()))
             {
-                FoundTvs.Add(new FoundDevice(device.Name.Length > 0 ? device.Name : "LG TV", device.Address));
+                FoundTvs.Add(new LgFoundTv(device.Name.Length > 0 ? device.Name : "LG TV", device.Address, saved.Contains(device.Address)));
             }
             SearchText = FoundTvs.Count switch
             {
                 0 => "None found. The TV must be on and on the same network. Type its address instead.",
-                1 => "1 found.",
-                _ => $"{FoundTvs.Count} found.",
+                1 => "1 LG TV found. Choose it to use its address.",
+                _ => $"{FoundTvs.Count} LG TVs found. Choose one to use its address.",
             };
             if (FoundTvs.Count > 0 && Address.Trim().Length == 0) SelectedFound = FoundTvs[0];
         }
@@ -131,7 +284,7 @@ public partial class LgPageViewModel : PageViewModel
     private async Task ConnectAsync()
     {
         var address = Address.Trim();
-        ErrorText = "";
+        ErrorText = NoticeText = "";
         if (address.Length == 0)
         {
             ErrorText = "Enter the address of the TV, or use Find.";
@@ -143,28 +296,108 @@ public partial class LgPageViewModel : PageViewModel
         {
             await _lg.ConnectAsync(address, () => Dispatcher.UIThread.Post(() =>
                 StatusText = "Accept the connection request on the TV screen with the remote."));
-            IsConnected = true;
-            StatusText = "Connected";
-            _settings.LgAddress = address;
-            try
-            {
-                _store.Save(_settings);
-            }
-            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
-            {
-                ErrorText = $"The settings could not be saved: {error.Message}";
-            }
-            await ReadStatusAsync();
+            await AfterConnectAsync(address);
+        }
+        catch (LgException error) when (error.NeedsPinPairing)
+        {
+            ErrorText = "This TV asks for PIN pairing. Use Pair With PIN.";
         }
         catch (Exception error)
         {
             ErrorText = error.Message;
-            StatusText = "Not connected";
         }
         finally
         {
             IsBusy = false;
+            UpdateBadge();
         }
+    }
+
+    private async Task AfterConnectAsync(string address)
+    {
+        IsConnected = true;
+        _settings.LgAddress = address;
+        try
+        {
+            _store.Save(_settings);
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+        {
+            ErrorText = $"The settings could not be saved: {error.Message}";
+        }
+        _hasSavedKey = true;
+        await ReadStatusAsync();
+    }
+
+    /// <summary>Pairs by PIN: the TV shows a PIN, the operator types it here.</summary>
+    [RelayCommand(CanExecute = nameof(CanConnect))]
+    private async Task PairWithPinAsync()
+    {
+        var address = Address.Trim();
+        ErrorText = NoticeText = "";
+        if (address.Length == 0)
+        {
+            ErrorText = "Enter the address of the TV, or use Find.";
+            return;
+        }
+        IsBusy = true;
+        _pairing = new CancellationTokenSource();
+        UpdateBadge();
+        try
+        {
+            await _lg.PairWithPinAsync(address, WaitForPinAsync,
+                () => Dispatcher.UIThread.Post(() => { PinText = ""; IsPinVisible = true; UpdateBadge(); }),
+                _pairing.Token);
+            await AfterConnectAsync(address);
+            NoticeText = "LG TV PIN pairing completed. Later connections use the saved key.";
+        }
+        catch (OperationCanceledException)
+        {
+            ErrorText = "PIN pairing cancelled.";
+        }
+        catch (Exception error)
+        {
+            ErrorText = error.Message;
+        }
+        finally
+        {
+            IsPinVisible = false;
+            _pinRequest = null;
+            _pairing?.Dispose();
+            _pairing = null;
+            IsBusy = false;
+            UpdateBadge();
+        }
+    }
+
+    private Task<string?> WaitForPinAsync(CancellationToken cancellationToken)
+    {
+        var request = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        cancellationToken.Register(() => request.TrySetResult(null));
+        _pinRequest = request;
+        return request.Task;
+    }
+
+    [RelayCommand]
+    private void SubmitPin()
+    {
+        var pin = new string(PinText.Where(char.IsDigit).ToArray());
+        if (pin.Length is < 4 or > 8)
+        {
+            ErrorText = "Type the 4 to 8 digit PIN shown on the TV.";
+            return;
+        }
+        ErrorText = "";
+        IsPinVisible = false;
+        UpdateBadge();
+        _pinRequest?.TrySetResult(pin);
+    }
+
+    [RelayCommand]
+    private void CancelPin()
+    {
+        _pinRequest?.TrySetResult(null);
+        _pairing?.Cancel();
     }
 
     private bool CanUseTv() => IsConnected && !IsBusy;
@@ -174,8 +407,54 @@ public partial class LgPageViewModel : PageViewModel
     {
         await _lg.DisconnectAsync();
         IsConnected = false;
-        StatusText = "Not connected";
-        ModelText = SoftwareText = PictureModeText = SignalText = InputText = "";
+        ClearTvState();
+        UpdateBadge();
+    }
+
+    private void ClearTvState()
+    {
+        ModelText = SoftwareText = SignalText = InputText = PictureModeValue = "";
+        InputMissing = false;
+        _suppressModeChange = true;
+        PictureModes.Clear();
+        SelectedPictureMode = null;
+        _suppressModeChange = false;
+        SetCalibrationQuietly(false);
+        ClearDisplayControls();
+    }
+
+    private bool CanForget() => !IsBusy;
+
+    /// <summary>Asks, then forgets the saved pairing for the TV at the address.</summary>
+    [RelayCommand(CanExecute = nameof(CanForget))]
+    private void ForgetPairing()
+    {
+        var address = Address.Trim();
+        if (address.Length == 0 && !IsConnected)
+        {
+            ErrorText = "Choose or type the address of the TV whose pairing to forget.";
+            return;
+        }
+        Ask("Forget pairing?",
+            $"The saved pairing key for the TV at {(address.Length > 0 ? address : "this address")} is deleted{(IsConnected ? " and the TV is disconnected" : "")}. The next connection asks on the TV again.",
+            "Forget Pairing",
+            async () =>
+            {
+                ErrorText = NoticeText = "";
+                try
+                {
+                    var forgotten = await _lg.ForgetAsync(address);
+                    IsConnected = _lg.IsConnected;
+                    if (!IsConnected) ClearTvState();
+                    _hasSavedKey = false;
+                    NoticeText = forgotten ? "Pairing forgotten." : "No saved pairing was found for that address.";
+                }
+                catch (Exception error)
+                {
+                    ErrorText = error.Message;
+                }
+                UpdateBadge();
+            });
     }
 
     [RelayCommand(CanExecute = nameof(CanUseTv))]
@@ -208,7 +487,7 @@ public partial class LgPageViewModel : PageViewModel
         var status = await _lg.GetStatusAsync();
         ModelText = status.Name.Length > 0 && status.Name != status.Model ? $"{status.Model} ({status.Name})" : status.Model;
         SoftwareText = status.Software;
-        PictureModeText = status.PictureMode.Length > 0 ? status.PictureMode : "Not reported";
+        Signal = status.Signal.Length > 0 ? status.Signal : "sdr";
         SignalText = status.Signal switch
         {
             "dv" => "Dolby Vision",
@@ -216,6 +495,157 @@ public partial class LgPageViewModel : PageViewModel
             "sdr" => "SDR",
             _ => "Unknown",
         };
-        InputText = status.Input.Length > 0 ? status.Input : "Not reported";
+        InputKey = status.InputKey;
+        InputMissing = status.Input.Length == 0;
+        InputText = InputMissing ? "Not reported by TV" : status.Input;
+        ShowPictureMode(status.PictureMode);
+        SetCalibrationQuietly(_lg.CalibrationModeActive);
+        await RefreshDisplayControlsAsync();
+    }
+
+    private void ShowPictureMode(string reported)
+    {
+        PictureModeValue = _lg.CanonicalPictureMode(reported, Signal);
+        _suppressModeChange = true;
+        try
+        {
+            PictureModes.Clear();
+            foreach (var option in _lg.PictureModeOptions(Signal, PictureModeValue)) PictureModes.Add(option);
+            SelectedPictureMode = PictureModes.FirstOrDefault(o => o.Value == PictureModeValue);
+        }
+        finally
+        {
+            _suppressModeChange = false;
+        }
+    }
+
+    partial void OnSelectedPictureModeChanged(LgPictureModeOption? value)
+    {
+        if (_suppressModeChange || value is null || value.Value == PictureModeValue) return;
+        _ = ChangePictureModeAsync(value);
+    }
+
+    private async Task ChangePictureModeAsync(LgPictureModeOption option)
+    {
+        ErrorText = NoticeText = "";
+        PictureModePending = true;
+        try
+        {
+            var result = await _lg.SelectPictureModeAsync(option.Value, Signal, InputKey);
+            if (result.Verified)
+            {
+                NoticeText = $"LG picture mode set to {option.Label}.";
+            }
+            else
+            {
+                var now = result.After.Length > 0 ? $" The TV is on {_lg.PictureModeLabel(result.After, Signal)}." : "";
+                ErrorText = (result.Message.Length > 0 ? result.Message : "Unable to change LG picture mode.") + now;
+            }
+            // Show what the TV reads back, whichever way it went.
+            var mode = await _lg.RunAsync("Reading LG picture mode", c => c.GetCurrentPictureModeAsync());
+            ShowPictureMode(mode.Length > 0 ? mode : result.After);
+            if (_lg.CalibrationModeActive != CalibrationMode) SetCalibrationQuietly(_lg.CalibrationModeActive);
+        }
+        catch (Exception error)
+        {
+            ErrorText = error.Message;
+            ShowPictureMode(PictureModeValue);
+        }
+        finally
+        {
+            PictureModePending = false;
+        }
+        await RefreshDisplayControlsAsync();
+    }
+
+    private void SetCalibrationQuietly(bool value)
+    {
+        _suppressCalibrationChange = true;
+        CalibrationMode = value;
+        _suppressCalibrationChange = false;
+    }
+
+    partial void OnCalibrationModeChanged(bool value)
+    {
+        if (_suppressCalibrationChange) return;
+        _ = ToggleCalibrationAsync(value);
+    }
+
+    private async Task ToggleCalibrationAsync(bool enable)
+    {
+        ErrorText = NoticeText = "";
+        if (!IsConnected)
+        {
+            ErrorText = "Connect the LG TV first.";
+            SetCalibrationQuietly(!enable);
+            return;
+        }
+        CalibrationPending = true;
+        try
+        {
+            var mode = PictureModeValue;
+            var result = enable
+                ? await _lg.StartCalibrationModeAsync(mode, Signal)
+                : await _lg.EndCalibrationModeAsync(mode, Signal);
+            if (result.Ok)
+            {
+                NoticeText = result.Message;
+            }
+            else
+            {
+                ErrorText = result.Message;
+                SetCalibrationQuietly(_lg.CalibrationModeActive);
+            }
+        }
+        catch (Exception error)
+        {
+            ErrorText = error.Message;
+            SetCalibrationQuietly(_lg.CalibrationModeActive);
+        }
+        finally
+        {
+            CalibrationPending = false;
+        }
+    }
+
+    // ---- Confirmation prompt (shown inline on the page) ----
+
+    private Func<Task>? _confirmAction;
+
+    [ObservableProperty]
+    public partial bool IsConfirmVisible { get; set; }
+
+    [ObservableProperty]
+    public partial string ConfirmTitle { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string ConfirmText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string ConfirmButtonText { get; set; } = "";
+
+    private void Ask(string title, string text, string button, Func<Task> action)
+    {
+        ConfirmTitle = title;
+        ConfirmText = text;
+        ConfirmButtonText = button;
+        _confirmAction = action;
+        IsConfirmVisible = true;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmAsync()
+    {
+        var action = _confirmAction;
+        _confirmAction = null;
+        IsConfirmVisible = false;
+        if (action is not null) await action();
+    }
+
+    [RelayCommand]
+    private void CancelConfirm()
+    {
+        _confirmAction = null;
+        IsConfirmVisible = false;
     }
 }

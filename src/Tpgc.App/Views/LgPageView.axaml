@@ -3,55 +3,207 @@
              xmlns:vm="using:Tpgc.App.ViewModels"
              x:Class="Tpgc.App.Views.LgPageView"
              x:DataType="vm:LgPageViewModel">
-  <ScrollViewer>
-    <StackPanel Spacing="20" MaxWidth="980" HorizontalAlignment="Left">
+  <UserControl.Styles>
+    <Style Selector="Border.badge">
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="10,2" />
+      <Setter Property="Background" Value="#3A4168" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.badge.good">
+      <Setter Property="Background" Value="#1F7A4A" />
+    </Style>
+    <Style Selector="Border.badge.warn">
+      <Setter Property="Background" Value="#A8641B" />
+    </Style>
+    <Style Selector="Border.badge > TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="TextBlock.notice">
+      <Setter Property="Foreground" Value="#6FD39A" />
+    </Style>
+    <Style Selector="TextBlock.warning">
+      <Setter Property="Foreground" Value="#F0A050" />
+    </Style>
+    <Style Selector="Border.cell">
+      <Setter Property="Background" Value="#181D30" />
+      <Setter Property="BorderBrush" Value="#232842" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="12,10" />
+      <Setter Property="Margin" Value="0,0,10,10" />
+      <Setter Property="Width" Value="310" />
+    </Style>
+    <Style Selector="Button.danger">
+      <Setter Property="Foreground" Value="#FF8F8F" />
+    </Style>
+    <Style Selector="Button.warning">
+      <Setter Property="Foreground" Value="#F0A050" />
+    </Style>
+  </UserControl.Styles>
 
-      <Border Classes="card">
-        <StackPanel Spacing="14">
-          <TextBlock Classes="h2" Text="Connection" />
-          <TextBlock Classes="muted" TextWrapping="Wrap"
-                     Text="The TV and this computer must be on the same network. The first time, the TV asks on its screen whether to allow the connection." />
-          <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
-            <TextBlock Classes="label" Text="ADDRESS" VerticalAlignment="Center" />
-            <TextBox Grid.Column="1" Text="{Binding Address}" IsEnabled="{Binding IsDisconnected}" PlaceholderText="IP address of the TV" />
-            <Button Grid.Column="2" Content="Find" Command="{Binding FindCommand}" />
-            <TextBlock Grid.Row="1" Classes="label" Text="FOUND" VerticalAlignment="Center" />
-            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding FoundTvs}" SelectedItem="{Binding SelectedFound}"
-                      IsEnabled="{Binding IsDisconnected}" HorizontalAlignment="Stretch" />
-          </Grid>
-          <TextBlock Classes="muted small" Text="{Binding SearchText}" TextWrapping="Wrap"
-                     IsVisible="{Binding SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+  <Grid>
+    <ScrollViewer>
+      <StackPanel Spacing="20" MaxWidth="980" HorizontalAlignment="Left">
+
+        <Border Classes="card" IsVisible="{Binding HasCommandBanner}" Padding="14,10">
           <StackPanel Orientation="Horizontal" Spacing="10">
-            <Button Classes="accent" Content="Connect" Command="{Binding ConnectCommand}" />
-            <Button Content="Disconnect" Command="{Binding DisconnectCommand}" />
-            <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
+            <ProgressBar IsIndeterminate="True" Width="60" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding CommandBanner}" VerticalAlignment="Center" FontWeight="SemiBold" />
           </StackPanel>
-          <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
-                     IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="h2" Text="Connection" VerticalAlignment="Center" />
+              <Border Grid.Column="1" Classes="badge" Classes.good="{Binding BadgeGood}" Classes.warn="{Binding BadgeWarn}">
+                <TextBlock Text="{Binding BadgeText}" />
+              </Border>
+            </Grid>
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="The TV and this computer must be on the same network. The first time, the TV asks on its screen whether to allow the connection, or shows a PIN with Pair With PIN." />
+            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
+              <TextBlock Classes="label" Text="ADDRESS" VerticalAlignment="Center" />
+              <TextBox Grid.Column="1" Text="{Binding Address}" IsEnabled="{Binding IsDisconnected}" PlaceholderText="IP address of the TV" />
+              <Button Grid.Column="2" Content="Find" Command="{Binding FindCommand}" />
+              <TextBlock Grid.Row="1" Classes="label" Text="FOUND" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding FoundTvs}" SelectedItem="{Binding SelectedFound}"
+                        IsEnabled="{Binding IsDisconnected}" HorizontalAlignment="Stretch" />
+            </Grid>
+            <TextBlock Classes="muted small" Text="{Binding SearchText}" TextWrapping="Wrap"
+                       IsVisible="{Binding SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <WrapPanel Orientation="Horizontal">
+              <Button Classes="accent" Content="Connect" Command="{Binding ConnectCommand}" Margin="0,0,10,6" />
+              <Button Content="Pair With PIN" Command="{Binding PairWithPinCommand}" Margin="0,0,10,6" />
+              <Button Content="Disconnect" Command="{Binding DisconnectCommand}" Margin="0,0,10,6" />
+              <Button Classes="danger" Content="Forget Pairing" Command="{Binding ForgetPairingCommand}" Margin="0,0,10,6" />
+              <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,6" />
+            </WrapPanel>
+            <Border Classes="cell" Width="NaN" Margin="0" IsVisible="{Binding IsPinVisible}">
+              <StackPanel Spacing="10">
+                <TextBlock FontWeight="SemiBold" Text="PIN shown on the TV" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBox Text="{Binding PinText}" Width="160" MaxLength="8" PlaceholderText="4 to 8 digits" />
+                  <Button Classes="accent" Content="Submit" Command="{Binding SubmitPinCommand}" IsDefault="True" />
+                  <Button Content="Cancel" Command="{Binding CancelPinCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+            <TextBlock Classes="muted small" Text="{Binding WorkflowHint}" TextWrapping="Wrap" />
+            <TextBlock Classes="notice" Text="{Binding NoticeText}" TextWrapping="Wrap"
+                       IsVisible="{Binding NoticeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
+                       IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding IsConnected}">
+          <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="h2" Text="TV" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Content="Read again" Command="{Binding RefreshStatusCommand}" />
+            </Grid>
+            <Grid ColumnDefinitions="200,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+              <TextBlock Classes="label" Text="MODEL" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding ModelText}" />
+              <TextBlock Grid.Row="1" Classes="label" Text="SOFTWARE" VerticalAlignment="Center" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SoftwareText}" />
+              <TextBlock Grid.Row="2" Classes="label" Text="CURRENT INPUT" VerticalAlignment="Center" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding InputText}" Classes.warning="{Binding InputMissing}" />
+              <TextBlock Grid.Row="3" Classes="label" Text="SIGNAL" VerticalAlignment="Center" />
+              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SignalText}" />
+              <TextBlock Grid.Row="4" Classes="label" Text="PICTURE MODE" VerticalAlignment="Center" />
+              <ComboBox Grid.Row="4" Grid.Column="1" Width="320" ItemsSource="{Binding PictureModes}" SelectedItem="{Binding SelectedPictureMode}"
+                        IsEnabled="{Binding CanChoosePictureMode}" PlaceholderText="Select mode" />
+              <TextBlock Grid.Row="5" Classes="label" Text="CALIBRATION" VerticalAlignment="Center" />
+              <CheckBox Grid.Row="5" Grid.Column="1" Content="Calibration mode" IsChecked="{Binding CalibrationMode}"
+                        IsEnabled="{Binding CanToggleCalibration}" />
+            </Grid>
+            <TextBlock Classes="muted small" TextWrapping="Wrap"
+                       Text="Picture modes follow the signal the TV is showing. A change only counts once the TV reports the new mode back. Calibration mode applies to the current picture mode." />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding IsConnected}">
+          <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+              <TextBlock Classes="h2" Text="Display Control" VerticalAlignment="Center" />
+              <Border Grid.Column="1" Classes="badge" Classes.good="{Binding DisplayLoaded}" HorizontalAlignment="Left">
+                <TextBlock Text="{Binding DisplayBadge}" />
+              </Border>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+                <Button Content="Refresh Settings" Command="{Binding RefreshSettingsCommand}" />
+                <Button Classes="warning" Content="Reset Picture Mode" Command="{Binding ResetPictureModeCommand}" />
+                <Button Content="Apply to All Inputs" Command="{Binding ApplyToAllInputsCommand}" />
+              </StackPanel>
+            </Grid>
+            <TextBlock Classes="muted" Classes.error="{Binding DisplayStatusIsError}" Text="{Binding DisplayStatus}" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding DisplayControls}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:LgDisplayControlCellViewModel">
+                  <Border Classes="cell" ToolTip.Tip="{Binding Reason}">
+                    <StackPanel Spacing="6">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="1" Text="{Binding DisplayValue}" Classes="muted" />
+                      </Grid>
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding IsNumber}">
+                        <Slider Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Value="{Binding NumberValue}"
+                                SmallChange="1" LargeChange="5" TickFrequency="1" IsSnapToTickEnabled="True"
+                                IsEnabled="{Binding IsEnabled}" VerticalAlignment="Center" />
+                        <NumericUpDown Grid.Column="1" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Value="{Binding NumberValue}"
+                                       Increment="1" FormatString="0" Width="135" IsEnabled="{Binding IsEnabled}" />
+                      </Grid>
+                      <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding SelectedOption}" IsVisible="{Binding IsSelect}"
+                                IsEnabled="{Binding IsEnabled}" HorizontalAlignment="Stretch" PlaceholderText="--" />
+                      <TextBlock Classes="muted small" Text="{Binding Reason}" TextWrapping="Wrap" IsVisible="{Binding HasReason}" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="h2" Text="Calibration History" />
+            <TextBlock Classes="muted" Text="No final uploaded Auto Cal artifacts yet." IsVisible="{Binding !HasCalibrationHistory}" />
+            <ItemsControl ItemsSource="{Binding CalibrationHistory}" IsVisible="{Binding HasCalibrationHistory}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:LgCalibrationHistoryItem">
+                  <StackPanel Spacing="2" Margin="0,0,0,8">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                    <TextBlock Classes="muted small" Text="{Binding Detail}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+      </StackPanel>
+    </ScrollViewer>
+
+    <Border Background="#B0000000" IsVisible="{Binding IsConfirmVisible}">
+      <Border Classes="card" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Spacing="16">
+          <TextBlock Classes="h2" Text="{Binding ConfirmTitle}" />
+          <TextBlock Text="{Binding ConfirmText}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Content="Cancel" Command="{Binding CancelConfirmCommand}" />
+            <Button Classes="accent" Content="{Binding ConfirmButtonText}" Command="{Binding ConfirmCommand}" />
+          </StackPanel>
         </StackPanel>
       </Border>
-
-      <Border Classes="card" IsVisible="{Binding IsConnected}">
-        <StackPanel Spacing="14">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="h2" Text="TV" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="Read again" Command="{Binding RefreshStatusCommand}" />
-          </Grid>
-          <Grid ColumnDefinitions="200,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
-            <TextBlock Classes="label" Text="MODEL" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Text="{Binding ModelText}" />
-            <TextBlock Grid.Row="1" Classes="label" Text="SOFTWARE" VerticalAlignment="Center" />
-            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SoftwareText}" />
-            <TextBlock Grid.Row="2" Classes="label" Text="INPUT" VerticalAlignment="Center" />
-            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding InputText}" />
-            <TextBlock Grid.Row="3" Classes="label" Text="PICTURE MODE" VerticalAlignment="Center" />
-            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PictureModeText}" />
-            <TextBlock Grid.Row="4" Classes="label" Text="SIGNAL" VerticalAlignment="Center" />
-            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SignalText}" />
-          </Grid>
-        </StackPanel>
-      </Border>
-
-    </StackPanel>
-  </ScrollViewer>
+    </Border>
+  </Grid>
 </UserControl>
