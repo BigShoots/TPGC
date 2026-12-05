@@ -279,6 +279,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         var report = GreyscaleAnalysis.Analyze(_greys, target);
         _greyReport = report;
         var greySplit = GreySeparateLuminance && GreyRefIncludesGamma;
+        _greyHover = GreyHoverDetails(report, greySplit);
         GreyDeltaELabel = greySplit ? report.DeltaELabel.Replace(")", " + luminance split)") : report.DeltaELabel;
         var pq = target.IsPq;
         HasCharts = report.Points.Count > 1;
@@ -294,6 +295,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         var steps = report.Points.Select(p => p.StimulusPercent).Distinct().OrderBy(v => v).ToList();
         LuminanceChart = new ChartData
         {
+            HoverNotes = _greyHover,
             YMax = top,
             YStep = top / 5,
             XTicks = steps,
@@ -323,7 +325,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         BalanceChart = new ChartData
         {
             ErrorBars = noise.Bars,
-            HoverNotes = noise.Notes,
+            HoverNotes = _greyHover,
             ErrorBarLegend = noise.Legend,
             YMin = 100 - halfRange,
             YMax = 100 + halfRange,
@@ -381,6 +383,7 @@ public partial class CalibrationPageViewModel : PageViewModel
                 annotation += FormattableString.Invariant($"   (panel clip from {onset:0.#}% {(ShowAbovePeak ? "shown, not averaged" : "excluded")})");
             GammaChart = new ChartData
             {
+                HoverNotes = _greyHover,
                 YMin = gLow,
                 YMax = gHigh,
                 YStep = gStep,
@@ -410,7 +413,8 @@ public partial class CalibrationPageViewModel : PageViewModel
                 p.StimulusPercent > 0 ? p.DeltaE : null,
                 p.DeltaE is { } e ? ChartTheme.ErrorColor(e) : ChartTheme.Axis,
                 Base: greySplit && p.StimulusPercent > 0 ? p.DeltaEChroma : null,
-                BaseColor: greySplit && p.DeltaEChroma is { } ce ? ChartTheme.ErrorColor(ce) : null)).ToList(),
+                BaseColor: greySplit && p.DeltaEChroma is { } ce ? ChartTheme.ErrorColor(ce) : null,
+                Detail: ErrorBarDetail(p))).ToList(),
             Guides = BarChartData.ErrorGuides,
             Annotation = whiteText,
         };

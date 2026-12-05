@@ -123,25 +123,23 @@ public partial class CalibrationPageViewModel
         return $"Meter noise ±{MeterNoise.Format(band.Max)} ({band.Note})" + (names.Count > 0 ? $": {string.Join(", ", names)} within noise" : "");
     }
 
-    /// <summary>Error bars and hover notes for the balance chart.</summary>
-    private (IReadOnlyList<ChartErrorBar>? Bars, IReadOnlyDictionary<double, string>? Notes, string Legend) BalanceNoise(GreyscaleReport report)
+    /// <summary>Error bars and their legend for the balance chart.</summary>
+    private (IReadOnlyList<ChartErrorBar>? Bars, string Legend) BalanceNoise(GreyscaleReport report)
     {
-        if (NoiseSource == MeterNoiseSource.Off) return (null, null, "");
+        if (NoiseSource == MeterNoiseSource.Off) return (null, "");
         var bars = new List<ChartErrorBar>();
-        var notes = new Dictionary<double, string>();
         bool anyMeasured = false, anyModel = false;
         foreach (var point in report.Points.Where(p => p.StimulusPercent > 0))
         {
             if (NoiseBand(report, point) is not { } band) continue;
             bars.Add(new ChartErrorBar(point.StimulusPercent, 100, band.R, band.G, band.B));
-            notes[point.StimulusPercent] = NoiseNote(band, point.Red, point.Green, point.Blue);
             if (band.Measured) anyMeasured = true;
             else anyModel = true;
         }
-        if (bars.Count == 0) return (null, null, "");
+        if (bars.Count == 0) return (null, "");
         var model = NoiseModel.Short;
         var source = anyMeasured ? anyModel ? $"measured + {model} model" : "measured" : $"{model} model";
-        return (bars, notes, $"↕ meter noise, k={MeterNoise.K} ({source})");
+        return (bars, $"↕ meter noise, k={MeterNoise.K} ({source})");
     }
 
     private void UpdateMeterNoiseStatus()

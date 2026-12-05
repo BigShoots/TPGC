@@ -145,6 +145,9 @@ public sealed record GreyscalePoint
     /// </summary>
     public double? DeltaEChroma { get; init; }
 
+    /// <summary>ΔE 2000 against the same target, for reference when another formula is selected; null at 0 %.</summary>
+    public double? DeltaE2000 { get; init; }
+
     /// <summary>What the meter-noise band of the RGB balance is figured from; null without a balance.</summary>
     public BalanceNoiseBasis? BalanceNoise { get; init; }
 }
@@ -315,6 +318,7 @@ public static class GreyscaleAnalysis
                 Cct = cct,
                 BalanceNoise = basis,
                 DeltaE = deltaE,
+                DeltaE2000 = target.Formula == DeltaEFormula.De2000 ? deltaE : GreyDeltaE(measured, targetY, white, labWhite, target with { Formula = DeltaEFormula.De2000 }),
                 DeltaEChroma = target.Reference == GreyReference.AbsoluteWithGamma
                     ? GreyDeltaE(measured, targetY, white, labWhite, target with { Reference = GreyReference.AbsoluteWithoutGamma })
                     : null,
