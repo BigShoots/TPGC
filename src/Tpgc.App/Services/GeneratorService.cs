@@ -22,6 +22,9 @@ public sealed class GeneratorService : IAsyncDisposable
     /// <summary>The patch now on screen, or null when none is shown.</summary>
     public PatchRequest? LastPatch { get; private set; }
 
+    /// <summary>When the picture last changed (a patch shown or the screen cleared), in UTC; null before the first.</summary>
+    public DateTime? ScreenChangedAt { get; private set; }
+
     public event Action? Changed;
 
     /// <summary>The Correction LUT every patch goes through, or null (the Calibration card's Correction LUT).</summary>
@@ -152,12 +155,14 @@ public sealed class GeneratorService : IAsyncDisposable
         if (generator is PGeneratorRemoteGenerator device) await device.EnsureSignalModeAsync(patch.Signal, cancellationToken);
         await generator.ShowPatchAsync(shown, cancellationToken);
         LastPatch = patch;
+        ScreenChangedAt = DateTime.UtcNow;
     }
 
     public async Task ClearAsync(CancellationToken cancellationToken = default)
     {
         if (Current is { } generator) await generator.ClearAsync(cancellationToken);
         LastPatch = null;
+        ScreenChangedAt = DateTime.UtcNow;
     }
 
     /// <summary>
