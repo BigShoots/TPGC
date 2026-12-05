@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Tpgc.Lg.Calibration;
 using Tpgc.Lg.Capabilities;
 using Tpgc.Lg.Protocol;
 
@@ -28,8 +29,14 @@ public sealed record LgVerifiedSettingWrite
 /// <summary>The outcome of resetting the picture settings of a picture mode.</summary>
 public sealed record LgPictureResetResult
 {
-    /// <summary>True when the TV accepted a reset of at least one setting.</summary>
+    /// <summary>True when brightness and contrast were both brought back to a default by one of the reset routes.</summary>
     public bool Ok { get; init; }
+
+    /// <summary>A short code for a refusal, for example "calibration-capability-unavailable", or empty.</summary>
+    public string ErrorCode { get; init; } = string.Empty;
+
+    /// <summary>The picture mode that was reset.</summary>
+    public string PictureMode { get; init; } = string.Empty;
 
     /// <summary>The settings the TV accepted a reset for.</summary>
     public IReadOnlyList<string> KeysReset { get; init; } = Array.Empty<string>();
@@ -37,8 +44,32 @@ public sealed record LgPictureResetResult
     /// <summary>The settings the TV refused to reset, with its reasons.</summary>
     public IReadOnlyDictionary<string, string> KeysRefused { get; init; } = new Dictionary<string, string>();
 
-    /// <summary>The settings that were left out because the capability database forbids writing them here.</summary>
+    /// <summary>The settings that were left out: the capability database forbids writing them here, or neither it nor the TV lists them.</summary>
     public IReadOnlyList<string> KeysSkipped { get; init; } = Array.Empty<string>();
+
+    /// <summary>The white-balance and luminance-adjustment menu settings the TV accepted a reset for.</summary>
+    public IReadOnlyList<string> WhiteBalanceKeysReset { get; init; } = Array.Empty<string>();
+
+    /// <summary>The white-balance menu settings the TV refused to reset, with its reasons.</summary>
+    public IReadOnlyDictionary<string, string> WhiteBalanceKeysRefused { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>True when the TV accepted a panel-light reset.</summary>
+    public bool PanelLightReset { get; init; }
+
+    /// <summary>The menu values (brightness, contrast) written through the calibration channel with the reference recipe's levels.</summary>
+    public IReadOnlyList<string> MenuValuesWritten { get; init; } = Array.Empty<string>();
+
+    /// <summary>The settings cleared by deleting the mode's stored values.</summary>
+    public IReadOnlyList<string> KeysDeleted { get; init; } = Array.Empty<string>();
+
+    /// <summary>The settings written with the factory defaults the TV reported.</summary>
+    public IReadOnlyList<string> FactoryDefaultsApplied { get; init; } = Array.Empty<string>();
+
+    /// <summary>The settings written with the reference recipe's levels because no other route reset them.</summary>
+    public IReadOnlyList<string> RecipeLevelsApplied { get; init; } = Array.Empty<string>();
+
+    /// <summary>True when the calibration session opened for the menu values was not confirmed closed.</summary>
+    public bool CalibrationExitUnconfirmed { get; init; }
 
     /// <summary>What happened, for the operator.</summary>
     public string Message { get; init; } = string.Empty;
@@ -165,136 +196,314 @@ public sealed partial class LgTvClient
         : value is JsonObject or JsonArray ? value.ToJsonString() : LgJson.Text(value);
 
     /// <summary>
-    /// Resets the picture settings of a picture mode to the TV's defaults.
-    /// The TV is asked which settings the scope holds; white balance,
-    /// luminance adjustment and the picture mode itself are never reset here,
-    /// and settings the capability database forbids writing are left out.
-    /// The settings route is tried first with the full scope, then
-    /// narrower scopes and the internal-service bridge; when the TV refuses
-    /// the batch because of one key, each key is reset on its own.
+    /// Resets the picture settings of a picture mode the way the reference
+    /// does. Only settings the capability database lists for this TV, or
+    /// that the TV itself reported, are reset; the picture mode itself never
+    /// is. The main reset, the white-balance menu reset and the panel-light
+    /// reset each walk the settings route with the full scope, then narrower
+    /// scopes and the internal-service bridge, falling back to one key at a
+    /// time when the TV refuses a batch because of one key. On SDR the
+    /// reference recipe's brightness and contrast are also written through
+    /// the calibration channel inside their own CAL_START/CAL_END. When
+    /// brightness or contrast still was not reset, the mode's stored values
+    /// are deleted, then the TV's factory defaults are written, then the
+    /// recipe's levels. Calibration data (LUTs) is not wiped.
     /// </summary>
-    /// <param name="scope">The picture mode, input and signal to reset.</param>
+    /// <param name="scope">The picture mode, input and signal to reset. Without a mode the TV is asked for it.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     public async Task<LgPictureResetResult> ResetPictureSettingsAsync(LgPictureScope scope, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
+        var profile = _session.Capabilities;
+        if (!profile.Allows("one_d_lut"))
+        {
+            return new LgPictureResetResult
+            {
+                ErrorCode = "calibration-capability-unavailable",
+                Message = "No reviewed LG platform contract permits 'one_d_lut' on this TV. No calibration data was changed.",
+            };
+        }
+
         var timeout = _session.Timeout(3);
         var input = NormalizeTvInput(scope.TvInput);
-        var mode = scope.PictureMode;
-        var dimensions = new List<JsonObject?>();
-        if (input.Length != 0 && mode.Length != 0)
+        var signal = (scope.SignalMode ?? string.Empty).ToLowerInvariant();
+        var mode = scope.PictureMode ?? string.Empty;
+        var readForbidden = _session.Generation.PictureModeReadForbidden;
+        if (mode.Length == 0 && !readForbidden)
         {
-            dimensions.Add(new JsonObject { ["input"] = input, ["pictureMode"] = mode, ["_3dStatus"] = "2d" });
+            mode = await GetCurrentPictureModeAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        if (mode.Length != 0)
+        if (mode.Length == 0)
         {
-            dimensions.Add(new JsonObject { ["pictureMode"] = mode });
-        }
-
-        dimensions.Add(null);
-
-        var fromTv = await ResetKeysFromTvAsync(dimensions, input, mode, scope.SignalMode, timeout, cancellationToken).ConfigureAwait(false);
-        var candidates = ResetKeys(fromTv.Concat(PictureResetDefaultKeys));
-        var contracts = LgSettingContracts.For(_session.Capabilities, candidates, scope.SignalMode, mode);
-        var skipped = candidates.Where(k => contracts[k].WriteBlocked).ToList();
-        var keys = candidates.Except(skipped).ToList();
-        if (keys.Count == 0)
-        {
-            return new LgPictureResetResult { KeysSkipped = skipped, Message = "No picture settings in this mode may be reset on this TV." };
-        }
-
-        var attempts = new List<(string Path, bool Luna, JsonObject Payload)>();
-        foreach (var dimension in dimensions)
-        {
-            var payload = new JsonObject { ["category"] = "picture", ["keys"] = KeyArray(keys) };
-            if (dimension is not null)
+            return new LgPictureResetResult
             {
-                payload["dimension"] = dimension.DeepClone();
-            }
-
-            attempts.Add(("settings/resetSystemSettings", false, payload));
-            if (dimension is not null)
-            {
-                attempts.Add(("com.webos.settingsservice/resetSystemSettings", true, (JsonObject)payload.DeepClone()));
-            }
+                ErrorCode = "picture-mode-required",
+                Message = readForbidden
+                    ? "Select the LG picture mode before resetting picture settings on this TV. This LG generation does not allow us to read the active picture mode reliably."
+                    : "LG TV did not report the active picture mode. Select the picture mode and try Reset Mode again.",
+            };
         }
 
-        foreach (var category in ScopedCategories(input, mode, scope.SignalMode))
-        {
-            var payload = new JsonObject { ["category"] = category, ["keys"] = KeyArray(keys) };
-            attempts.Add(("settings/resetSystemSettings", false, payload));
-            attempts.Add(("com.webos.settingsservice/resetSystemSettings", true, (JsonObject)payload.DeepClone()));
-        }
+        var dimensions = ResetDimensions(input, mode);
+        var fromTv = await ResetKeysFromTvAsync(dimensions, input, mode, signal, _session.Timeout(2), cancellationToken).ConfigureAwait(false);
+        var seen = new HashSet<string>(fromTv, StringComparer.Ordinal);
+        var candidates = fromTv.Concat(PictureResetDefaultKeys).Concat(PanelLightKeys).Concat(PictureResetWhiteBalanceKeys)
+            .Where(k => k.Length != 0).Distinct(StringComparer.Ordinal).ToList();
+        var contracts = LgSettingContracts.For(profile, candidates, signal, mode);
+        bool Allowed(string key) => contracts.TryGetValue(key, out var c) && !c.WriteBlocked
+            && (c.WriteState is "inventory" or "verified_in_context" || seen.Contains(key));
+        var skipped = candidates.Where(k => !Allowed(k)).ToList();
+        var keys = ResetKeys(candidates).Where(Allowed).ToList();
+        var panelKeys = PanelLightKeys.Where(Allowed).ToList();
+        var whiteBalanceKeys = PictureResetWhiteBalanceKeys.Where(Allowed).ToList();
+        var levels = RecipeLevels(profile.Recipe(signal.Length != 0 ? signal : "sdr"));
 
+        // The main reset: the first batch the TV accepts ends it.
         var succeeded = new List<string>();
         var refused = new Dictionary<string, string>(StringComparer.Ordinal);
         var lastMessage = string.Empty;
-        foreach (var (path, luna, payload) in attempts)
+        foreach (var (path, luna, payload) in ResetAttempts(keys, dimensions, input, mode, signal))
         {
-            var (ok, message) = await TryResetAsync(path, luna, payload, timeout, cancellationToken).ConfigureAwait(false);
-            if (ok)
+            if (keys.Count == 0)
             {
-                succeeded.AddRange(keys.Where(k => !succeeded.Contains(k)));
-                refused.Clear();
                 break;
             }
 
-            lastMessage = message.Length != 0 ? message : lastMessage;
+            var (ok, message) = await TryResetAsync("reset_picture_settings", path, luna, payload, timeout, cancellationToken).ConfigureAwait(false);
+            if (ok)
+            {
+                AddMissing(succeeded, keys);
+                break;
+            }
+
+            lastMessage = message.Length != 0 ? message : lastMessage.Length != 0 ? lastMessage : "LG TV rejected picture reset.";
             if (!ResetKeyRefusal().IsMatch(message))
             {
                 continue;
             }
 
-            foreach (var key in keys.Where(k => !succeeded.Contains(k)))
+            var any = false;
+            foreach (var key in keys.Where(k => !succeeded.Contains(k)).ToList())
             {
-                var single = LgJson.CloneObject(payload);
-                single["keys"] = new JsonArray(JsonValue.Create(key));
-                var (singleOk, singleMessage) = await TryResetAsync(path, luna, single, timeout, cancellationToken).ConfigureAwait(false);
+                var (singleOk, singleMessage) = await TryResetAsync("reset_picture_settings", path, luna, SingleKey(payload, key), timeout, cancellationToken).ConfigureAwait(false);
                 if (singleOk)
                 {
                     succeeded.Add(key);
-                    refused.Remove(key);
+                    any = true;
                 }
-                else if (!refused.ContainsKey(key))
+                else
                 {
-                    refused[key] = singleMessage.Length != 0 ? singleMessage : "The TV refused to reset this setting.";
+                    refused.TryAdd(key, singleMessage.Length != 0 ? singleMessage : message.Length != 0 ? message : "LG TV rejected this reset key.");
+                    lastMessage = singleMessage.Length != 0 ? singleMessage : lastMessage;
                 }
             }
 
-            if (succeeded.Count != 0)
+            if (any)
             {
                 break;
             }
         }
 
-        if (succeeded.Count == 0)
+        // The white-balance menu reset runs on its own, until every key is done.
+        var whiteBalanceDone = new List<string>();
+        var whiteBalanceRefused = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (path, luna, payload) in ResetAttempts(whiteBalanceKeys, dimensions, input, mode, signal))
         {
-            return new LgPictureResetResult
+            if (whiteBalanceKeys.Count == 0 || whiteBalanceDone.Count == whiteBalanceKeys.Count)
             {
-                KeysRefused = refused,
-                KeysSkipped = skipped,
-                Message = "The TV refused the picture reset" + (lastMessage.Length != 0 ? $": {lastMessage}" : "."),
-            };
+                break;
+            }
+
+            var (ok, message) = await TryResetAsync("reset_picture_white_balance", path, luna, payload, timeout, cancellationToken).ConfigureAwait(false);
+            if (ok)
+            {
+                AddMissing(whiteBalanceDone, whiteBalanceKeys);
+                break;
+            }
+
+            if (!WhiteBalanceResetRefusal().IsMatch(message))
+            {
+                continue;
+            }
+
+            foreach (var key in whiteBalanceKeys.Where(k => !whiteBalanceDone.Contains(k)).ToList())
+            {
+                var (singleOk, singleMessage) = await TryResetAsync("reset_picture_white_balance", path, luna, SingleKey(payload, key), timeout, cancellationToken).ConfigureAwait(false);
+                if (singleOk)
+                {
+                    whiteBalanceDone.Add(key);
+                }
+                else
+                {
+                    whiteBalanceRefused.TryAdd(key, singleMessage.Length != 0 ? singleMessage : message.Length != 0 ? message : "LG TV rejected this reset key.");
+                }
+            }
         }
 
+        // Panel light is reset in every scope, with one key at a time after a refused batch.
+        var panelReset = false;
+        foreach (var (path, luna, payload) in ResetAttempts(panelKeys, dimensions, input, mode, signal))
+        {
+            if (panelKeys.Count == 0)
+            {
+                break;
+            }
+
+            if ((await TryResetAsync("reset_picture_panel_light", path, luna, payload, timeout, cancellationToken).ConfigureAwait(false)).Ok)
+            {
+                panelReset = true;
+                continue;
+            }
+
+            foreach (var key in panelKeys)
+            {
+                panelReset |= (await TryResetAsync("reset_picture_panel_light", path, luna, SingleKey(payload, key), timeout, cancellationToken).ConfigureAwait(false)).Ok;
+            }
+        }
+
+        // On SDR the reference recipe's brightness and contrast go through the calibration
+        // channel inside their own session, which some sets accept when native writes are refused.
+        var menuValues = new List<string>();
+        var exitUnconfirmed = false;
+        if (signal is "" or "sdr" && (Allowed("brightness") || Allowed("contrast"))
+            && LgPictureModes.CalibrationMode(mode, profile, "sdr") is { Length: > 0 } calibrationMode)
+        {
+            var calibration = new LgCalibrationSession(_session, calibrationMode, "sdr", mode);
+            if ((await calibration.StartAsync(cancellationToken).ConfigureAwait(false)).Ok)
+            {
+                try
+                {
+                    foreach (var (key, command) in new[] { ("brightness", LgCalibrationCommands.BrightnessUi), ("contrast", LgCalibrationCommands.ContrastUi) })
+                    {
+                        if (Allowed(key) && levels.TryGetValue(key, out var level)
+                            && (await calibration.SetMenuValueAsync(command, level, cancellationToken).ConfigureAwait(false)).Ok)
+                        {
+                            menuValues.Add(key);
+                        }
+                    }
+                }
+                finally
+                {
+                    exitUnconfirmed = !(await calibration.EndAsync(CancellationToken.None).ConfigureAwait(false)).Ok;
+                }
+            }
+        }
+
+        bool Reset(string key) => succeeded.Contains(key);
+        var deleted = new List<string>();
+        if (!Reset("brightness") || !Reset("contrast"))
+        {
+            deleted = await DeleteSettingsResetAsync(keys, dimensions, input, mode, signal, timeout, cancellationToken).ConfigureAwait(false);
+        }
+
+        var factoryApplied = new List<string>();
+        if ((!Reset("brightness") && !deleted.Contains("brightness")) || (!Reset("contrast") && !deleted.Contains("contrast")))
+        {
+            var factory = await FactoryDefaultValuesAsync(keys, dimensions, timeout, cancellationToken).ConfigureAwait(false);
+            if (factory.Count != 0)
+            {
+                factoryApplied = await ApplyResetSettingsAsync("apply_factory_defaults", factory, input, mode, signal, timeout, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        var recipeApplied = new List<string>();
+        if ((!Reset("brightness") && !deleted.Contains("brightness") && !factoryApplied.Contains("brightness"))
+            || (!Reset("contrast") && !deleted.Contains("contrast") && !factoryApplied.Contains("contrast")))
+        {
+            // Reference preparation values, not guessed manufacturer defaults.
+            var builtIn = new JsonObject();
+            foreach (var key in new[] { "brightness", "contrast" })
+            {
+                if (Allowed(key) && levels.TryGetValue(key, out var level))
+                {
+                    builtIn[key] = level;
+                }
+            }
+
+            if (builtIn.Count != 0)
+            {
+                recipeApplied = await ApplyResetSettingsAsync("apply_recipe_defaults", builtIn, input, mode, signal, timeout, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        bool Restored(string key) => Reset(key) || deleted.Contains(key) || factoryApplied.Contains(key) || recipeApplied.Contains(key) || menuValues.Contains(key);
+        var basicOk = Restored("brightness") && Restored("contrast");
         foreach (var key in succeeded)
         {
             refused.Remove(key);
         }
 
-        var partial = refused.Count != 0;
-        return new LgPictureResetResult
+        foreach (var key in whiteBalanceDone)
         {
-            Ok = true,
+            whiteBalanceRefused.Remove(key);
+        }
+
+        var result = new LgPictureResetResult
+        {
+            Ok = basicOk,
+            PictureMode = mode,
             KeysReset = succeeded,
             KeysRefused = refused,
             KeysSkipped = skipped,
-            Message = partial
-                ? $"Picture settings reset for {succeeded.Count} settings; the TV refused {refused.Count} ({string.Join(", ", refused.Keys)}). White balance calibration was not touched."
-                : $"Picture settings reset to the TV's defaults ({succeeded.Count} settings). White balance calibration was not touched.",
+            WhiteBalanceKeysReset = whiteBalanceDone,
+            WhiteBalanceKeysRefused = whiteBalanceRefused,
+            PanelLightReset = panelReset,
+            MenuValuesWritten = menuValues,
+            KeysDeleted = deleted,
+            FactoryDefaultsApplied = factoryApplied,
+            RecipeLevelsApplied = recipeApplied,
+            CalibrationExitUnconfirmed = exitUnconfirmed,
+        };
+        var exitNote = exitUnconfirmed ? " The calibration session opened for the menu values was not confirmed closed; turn calibration mode off before measuring." : string.Empty;
+
+        // Where webOS forbids the reset on a set whose calibration is cleared another way,
+        // the refusal is not blocking; otherwise a missing brightness/contrast reset is.
+        var forbidden = ResetForbidden().IsMatch(lastMessage);
+        var blocking = !(profile.ResetMethod == "ddc_cal_identity" && (forbidden || _session.Generation.DdcOnlyWhiteBalance));
+        if (!basicOk && blocking)
+        {
+            return result with
+            {
+                ErrorCode = "picture-reset-rejected",
+                Message = (lastMessage.Length != 0 ? lastMessage : "LG TV rejected the brightness/contrast reset keys for this picture mode.") + exitNote,
+            };
+        }
+
+        var summary = keys.Count != 0 && succeeded.Count == keys.Count ? "LG picture mode reset complete."
+            : deleted.Count != 0 ? "LG picture mode defaults restored."
+            : factoryApplied.Count != 0 ? "LG picture mode factory defaults applied."
+            : recipeApplied.Count != 0 ? "LG picture mode core defaults applied."
+            : menuValues.Count != 0 && basicOk ? "LG picture mode core defaults applied via calibration UI data."
+            : "LG picture mode reset partially complete; the TV did not accept every reset key.";
+        if (refused.Count != 0)
+        {
+            summary += $" The TV refused {refused.Count} ({string.Join(", ", refused.Keys)}).";
+        }
+
+        if (whiteBalanceKeys.Count != 0 && whiteBalanceDone.Count == 0)
+        {
+            summary += " The TV did not reset the white balance menu.";
+        }
+
+        return result with
+        {
+            ErrorCode = basicOk ? string.Empty : "picture-reset-partial",
+            Message = summary + " Not every resulting default could be verified; check the TV settings before calibrating." + exitNote,
         };
     }
+
+    /// <summary>The white-balance and luminance-adjustment menu settings the reset clears in a pass of their own.</summary>
+    public static IReadOnlyList<string> PictureResetWhiteBalanceKeys { get; } =
+    [
+        "whiteBalanceMethod", "whiteBalancePoint", "whiteBalanceIre", "whiteBalanceIre10pt",
+        "whiteBalanceCodeValue", "whiteBalanceCodeValue10pt", "whiteBalanceLuminance", "whiteBalanceColorTemperature",
+        "whiteBalanceRed", "whiteBalanceGreen", "whiteBalanceBlue",
+        "whiteBalanceRed10pt", "whiteBalanceGreen10pt", "whiteBalanceBlue10pt",
+        "whiteBalanceRedGain", "whiteBalanceGreenGain", "whiteBalanceBlueGain",
+        "whiteBalanceRedOffset", "whiteBalanceGreenOffset", "whiteBalanceBlueOffset",
+        "adjustingLuminance", "adjustingLuminance10pt",
+    ];
 
     /// <summary>
     /// Copies the active picture mode's settings to every other input. This
@@ -447,6 +656,242 @@ public sealed partial class LgTvClient
         return list;
     }
 
+    private static List<JsonObject?> ResetDimensions(string input, string mode)
+    {
+        var dimensions = new List<JsonObject?>();
+        if (input.Length != 0 && mode.Length != 0)
+        {
+            dimensions.Add(new JsonObject { ["input"] = input, ["pictureMode"] = mode, ["_3dStatus"] = "2d" });
+        }
+
+        if (mode.Length != 0)
+        {
+            dimensions.Add(new JsonObject { ["pictureMode"] = mode });
+        }
+
+        dimensions.Add(null);
+        return dimensions;
+    }
+
+    /// <summary>The reset ladder: each scope on the settings route (and the bridge when scoped), then the scoped categories on both.</summary>
+    private static List<(string Path, bool Luna, JsonObject Payload)> ResetAttempts(IReadOnlyList<string> keys, IEnumerable<JsonObject?> dimensions, string input, string mode, string signal)
+    {
+        var attempts = new List<(string Path, bool Luna, JsonObject Payload)>();
+        foreach (var dimension in dimensions)
+        {
+            var payload = new JsonObject { ["category"] = "picture", ["keys"] = KeyArray(keys) };
+            if (dimension is not null)
+            {
+                payload["dimension"] = dimension.DeepClone();
+            }
+
+            attempts.Add(("settings/resetSystemSettings", false, payload));
+            if (dimension is not null)
+            {
+                attempts.Add(("com.webos.settingsservice/resetSystemSettings", true, (JsonObject)payload.DeepClone()));
+            }
+        }
+
+        foreach (var category in ScopedCategories(input, mode, signal))
+        {
+            var payload = new JsonObject { ["category"] = category, ["keys"] = KeyArray(keys) };
+            attempts.Add(("settings/resetSystemSettings", false, payload));
+            attempts.Add(("com.webos.settingsservice/resetSystemSettings", true, (JsonObject)payload.DeepClone()));
+        }
+
+        return attempts;
+    }
+
+    /// <summary>The write ladder for default values: every scope over the settings route, then the same over the bridge.</summary>
+    private static List<(string Path, bool Luna, JsonObject Payload)> ApplyResetPayloads(JsonObject settings, string input, string mode, string signal)
+    {
+        var shapes = new List<JsonObject>();
+        if (input.Length != 0 && mode.Length != 0)
+        {
+            shapes.Add(new JsonObject { ["category"] = "picture", ["dimension"] = new JsonObject { ["input"] = input, ["pictureMode"] = mode, ["_3dStatus"] = "2d" } });
+        }
+
+        if (mode.Length != 0)
+        {
+            shapes.Add(new JsonObject { ["category"] = "picture", ["dimension"] = new JsonObject { ["pictureMode"] = mode } });
+        }
+
+        shapes.Add(new JsonObject { ["category"] = "picture" });
+        shapes.AddRange(ScopedCategories(input, mode, signal).Select(c => new JsonObject { ["category"] = c }));
+        var attempts = new List<(string Path, bool Luna, JsonObject Payload)>();
+        foreach (var luna in new[] { false, true })
+        {
+            foreach (var shape in shapes)
+            {
+                var payload = LgJson.CloneObject(shape);
+                payload["settings"] = settings.DeepClone();
+                attempts.Add((luna ? "com.webos.settingsservice/setSystemSettings" : "settings/setSystemSettings", luna, payload));
+            }
+        }
+
+        return attempts;
+    }
+
+    private static JsonObject SingleKey(JsonObject payload, string key)
+    {
+        var single = LgJson.CloneObject(payload);
+        single["keys"] = new JsonArray(JsonValue.Create(key));
+        return single;
+    }
+
+    private static void AddMissing(List<string> target, IEnumerable<string> keys)
+    {
+        foreach (var key in keys)
+        {
+            if (!target.Contains(key))
+            {
+                target.Add(key);
+            }
+        }
+    }
+
+    /// <summary>The integer levels a recipe sets, by wire key.</summary>
+    private static Dictionary<string, int> RecipeLevels(JsonObject? recipe)
+    {
+        var levels = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var setting in recipe?["settings"] as JsonArray ?? new JsonArray())
+        {
+            if (setting is JsonObject entry && LgJson.TextIfSet(entry, "wire_key") is { Length: > 0 } key
+                && entry["value"] is JsonValue value && value.TryGetValue<int>(out var level))
+            {
+                levels[key] = level;
+            }
+        }
+
+        return levels;
+    }
+
+    /// <summary>Deletes the mode's stored values so the TV falls back to its defaults; stops once brightness and contrast are gone.</summary>
+    private async Task<List<string>> DeleteSettingsResetAsync(IReadOnlyList<string> keys, IEnumerable<JsonObject?> dimensions, string input, string mode, string signal, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var deleted = new List<string>();
+        if (keys.Count == 0)
+        {
+            return deleted;
+        }
+
+        var bases = dimensions.Select(d =>
+        {
+            var payload = new JsonObject { ["category"] = "picture", ["keys"] = KeyArray(keys) };
+            if (d is not null)
+            {
+                payload["dimension"] = d.DeepClone();
+            }
+
+            return payload;
+        }).ToList();
+        bases.AddRange(ScopedCategories(input, mode, signal).Select(c => new JsonObject { ["category"] = c, ["keys"] = KeyArray(keys) }));
+        (string Path, bool Luna)[] paths =
+        [
+            ("settings/deleteSystemSettings", false),
+            ("com.webos.service.settings/deleteSystemSettings", false),
+            ("com.webos.settingsservice/deleteSystemSettings", true),
+            ("com.webos.service.settings/deleteSystemSettings", true),
+        ];
+        foreach (var payload in bases)
+        {
+            foreach (var (path, luna) in paths)
+            {
+                var (ok, message) = await TryResetAsync("delete_picture_settings", path, luna, payload, timeout, cancellationToken).ConfigureAwait(false);
+                if (ok)
+                {
+                    AddMissing(deleted, keys);
+                    return deleted;
+                }
+
+                if (!WhiteBalanceResetRefusal().IsMatch(message))
+                {
+                    continue;
+                }
+
+                foreach (var key in keys.Where(k => !deleted.Contains(k)).ToList())
+                {
+                    if ((await TryResetAsync("delete_picture_settings", path, luna, SingleKey(payload, key), timeout, cancellationToken).ConfigureAwait(false)).Ok)
+                    {
+                        deleted.Add(key);
+                    }
+                }
+
+                if (deleted.Contains("brightness") && deleted.Contains("contrast"))
+                {
+                    return deleted;
+                }
+            }
+        }
+
+        return deleted;
+    }
+
+    /// <summary>Asks the TV for each setting's factory default, per scope, on both settings services.</summary>
+    private async Task<JsonObject> FactoryDefaultValuesAsync(IReadOnlyList<string> keys, IReadOnlyList<JsonObject?> dimensions, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var defaults = new JsonObject();
+        foreach (var key in keys)
+        {
+            foreach (var uri in new[] { "settings/getSystemSettingFactoryValue", "com.webos.service.settings/getSystemSettingFactoryValue" })
+            {
+                if (defaults.ContainsKey(key))
+                {
+                    break;
+                }
+
+                foreach (var dimension in dimensions)
+                {
+                    var payload = new JsonObject { ["category"] = "picture", ["key"] = key };
+                    if (dimension is not null)
+                    {
+                        payload["dimension"] = dimension.DeepClone();
+                    }
+
+                    var response = await _session.RequestAsync("get_factory_default_" + key, uri, payload, timeout, cancellationToken).ConfigureAwait(false);
+                    if (LgResponses.FailureOrMissing(response).Failed || response?.Payload?["settings"] is not JsonObject settings || !settings.ContainsKey(key))
+                    {
+                        continue;
+                    }
+
+                    defaults[key] = settings[key]?.DeepClone();
+                    break;
+                }
+            }
+        }
+
+        return defaults;
+    }
+
+    /// <summary>Writes default values: the whole set over the write ladder, then each default key on its own.</summary>
+    private async Task<List<string>> ApplyResetSettingsAsync(string id, JsonObject settings, string input, string mode, string signal, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var applied = new List<string>();
+        foreach (var (path, luna, payload) in ApplyResetPayloads(settings, input, mode, signal))
+        {
+            if ((await TryResetAsync(id, path, luna, payload, timeout, cancellationToken).ConfigureAwait(false)).Ok)
+            {
+                AddMissing(applied, settings.Select(p => p.Key));
+                return applied;
+            }
+        }
+
+        foreach (var key in PictureResetDefaultKeys.Where(settings.ContainsKey))
+        {
+            var single = new JsonObject { [key] = settings[key]?.DeepClone() };
+            foreach (var (path, luna, payload) in ApplyResetPayloads(single, input, mode, signal))
+            {
+                if ((await TryResetAsync(id, path, luna, payload, timeout, cancellationToken).ConfigureAwait(false)).Ok)
+                {
+                    applied.Add(key);
+                    break;
+                }
+            }
+        }
+
+        return applied;
+    }
+
     private async Task<IReadOnlyList<string>> ResetKeysFromTvAsync(IEnumerable<JsonObject?> dimensions, string input, string mode, string signal, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var payloads = dimensions.Select(d =>
@@ -478,17 +923,23 @@ public sealed partial class LgTvClient
         return [];
     }
 
-    private async Task<(bool Ok, string Message)> TryResetAsync(string path, bool luna, JsonObject payload, TimeSpan timeout, CancellationToken cancellationToken)
+    private async Task<(bool Ok, string Message)> TryResetAsync(string id, string path, bool luna, JsonObject payload, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var response = luna
-            ? await _session.LunaRequestAsync("reset_picture_settings_luna", path, payload, timeout, "luna", cancellationToken).ConfigureAwait(false)
-            : await _session.RequestAsync("reset_picture_settings", path, payload, timeout, cancellationToken).ConfigureAwait(false);
+            ? await _session.LunaRequestAsync(id + "_luna", path, payload, timeout, "luna", cancellationToken).ConfigureAwait(false)
+            : await _session.RequestAsync(id, path, payload, timeout, cancellationToken).ConfigureAwait(false);
         var failure = LgResponses.FailureOrMissing(response);
         return (!failure.Failed, failure.Message);
     }
 
-    [GeneratedRegex(@"(?:doesn'?t support the key|not support|undefined|-1000|Application error|key\(s\)|not allowed)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:doesn'?t support the key|not support|undefined|-1000|Application error|key\(s\))", RegexOptions.IgnoreCase)]
     private static partial Regex ResetKeyRefusal();
+
+    [GeneratedRegex(@"(?:doesn'?t support the key|not support|undefined|-1000|Application error|invalid key|no result|key\(s\))", RegexOptions.IgnoreCase)]
+    private static partial Regex WhiteBalanceResetRefusal();
+
+    [GeneratedRegex(@"Not allowed to call method|resetSystemSettings", RegexOptions.IgnoreCase)]
+    private static partial Regex ResetForbidden();
 
     [GeneratedRegex(@"Some keys are not allowed for the request\.\s*\(\s*applyToAllInput\s*\)", RegexOptions.IgnoreCase)]
     private static partial Regex ApplyAllReadbackUnavailable();

@@ -216,6 +216,12 @@ public sealed partial class LgCapabilityProfile
     /// <summary>The merged capability data. Treat it as read-only.</summary>
     public JsonObject Data { get; init; } = new();
 
+    /// <summary>
+    /// The calibration recipe for a signal ("sdr", "hdr10" or "dolby_vision"; "dv" and "hdr"
+    /// are accepted), or null. Its settings list the reference preparation values.
+    /// </summary>
+    public JsonObject? Recipe(string? signal) => _library.Recipe(signal);
+
     private JsonObject Runtime => Data["runtime"] as JsonObject ?? new JsonObject();
 
     private JsonObject Calibration => Data["calibration"] as JsonObject ?? new JsonObject();

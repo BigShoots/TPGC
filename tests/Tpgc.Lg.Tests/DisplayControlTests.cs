@@ -283,24 +283,32 @@ public class PictureActionTests
     }
 
     [Fact]
-    public async Task Reset_sends_the_picture_keys_without_white_balance_and_falls_back_per_key()
+    public async Task Reset_sends_white_balance_in_its_own_pass_and_falls_back_per_key()
     {
         var resets = new List<JsonObject>();
-        var (tv, session, client) = await OpenAsync(t => t.Handlers["ssap://settings/resetSystemSettings"] = m =>
+        var (tv, session, client) = await OpenAsync(t =>
         {
-            var payload = (JsonObject)m["payload"]!;
-            resets.Add((JsonObject)payload.DeepClone());
-            var keys = (payload["keys"] as JsonArray)!.Select(LgJson.Text).ToList();
-            return keys.Contains("deBlur") ? FakeTv.Error("500 Application error: Some keys are not allowed for the request. ( deBlur )") : FakeTv.Ok();
+            // A firmware the database has a settings inventory for, so the reset knows which keys exist.
+            t.SoftwareInfo["major_ver"] = "33";
+            t.SoftwareInfo["minor_ver"] = "31.20";
+            t.Handlers["ssap://settings/resetSystemSettings"] = m =>
+            {
+                var payload = (JsonObject)m["payload"]!;
+                resets.Add((JsonObject)payload.DeepClone());
+                var keys = (payload["keys"] as JsonArray)!.Select(LgJson.Text).ToList();
+                return keys.Contains("tint") ? FakeTv.Error("500 Application error: Some keys are not allowed for the request. ( tint )") : FakeTv.Ok();
+            };
         });
         await using var _ = tv;
         await using var __ = session;
         var result = await client.ResetPictureSettingsAsync(HdrScope);
         Assert.True(result.Ok, result.Message);
         Assert.Contains("brightness", result.KeysReset);
-        Assert.Contains("deBlur", result.KeysRefused.Keys);
+        Assert.Contains("tint", result.KeysRefused.Keys);
         Assert.Contains("gamma", result.KeysSkipped);
-        Assert.All(resets, r => Assert.DoesNotContain(r["keys"]!.AsArray(), k => LgJson.Text(k).StartsWith("whiteBalance", StringComparison.Ordinal) || LgJson.Text(k) == "pictureMode"));
+        Assert.All(resets, r => Assert.DoesNotContain(r["keys"]!.AsArray(), k => LgJson.Text(k) == "pictureMode"));
+        Assert.DoesNotContain(resets[0]["keys"]!.AsArray(), k => LgJson.Text(k).StartsWith("whiteBalance", StringComparison.Ordinal));
+        Assert.Contains("whiteBalanceRed", result.WhiteBalanceKeysReset);
         var first = resets[0];
         Assert.Equal("hdmi1", LgJson.Text(first["dimension"]!["input"]));
         Assert.Equal("hdrFilmMaker", LgJson.Text(first["dimension"]!["pictureMode"]));
