@@ -26,8 +26,24 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial bool GammaIsExponent { get; set; } = true;
 
+    /// <summary>HDR: the readings reach the panel's peak before 100 %, so Show above peak is offered.</summary>
+    [ObservableProperty]
+    public partial bool HasPanelClip { get; set; }
+
+    /// <summary>Plot the gamma of the steps at the panel clip as well; the average still leaves them out.</summary>
+    [ObservableProperty]
+    public partial bool ShowAbovePeak { get; set; }
+
+    partial void OnShowAbovePeakChanged(bool value)
+    {
+        _settings.GammaShowAbovePeak = value;
+        SaveSettingsQuietly();
+        UpdateCharts();
+    }
+
     private void LoadChannelOptions()
     {
+        ShowAbovePeak = _settings.GammaShowAbovePeak;
         PerChannelGamma = _settings.PerChannelGamma;
         EotfPerChannel = _settings.EotfPerChannel;
     }

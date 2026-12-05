@@ -451,15 +451,13 @@
                 <TabStripItem Content="{Binding SecondChartLabel}" />
                 <TabStripItem Content="EOTF" />
               </TabStrip>
-              <CheckBox Grid.Column="2" Classes="mini" Content="Per-channel Y" IsChecked="{Binding PerChannelGamma}" AutomationProperties.Name="Per-channel gamma"
-                        VerticalAlignment="Center" ToolTip.Tip="Red, green and blue gamma, each against the same channel of white">
-                <CheckBox.IsVisible>
-                  <MultiBinding Converter="{x:Static BoolConverters.And}">
-                    <Binding Path="ShowGammaChart" />
-                    <Binding Path="GammaIsExponent" />
-                  </MultiBinding>
-                </CheckBox.IsVisible>
-              </CheckBox>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="{Binding ShowGammaChart}">
+                <CheckBox Classes="mini" Content="Show above peak" IsChecked="{Binding ShowAbovePeak}" AutomationProperties.Name="Show above peak"
+                          IsVisible="{Binding HasPanelClip}"
+                          ToolTip.Tip="Shown when the readings roll off into the panel's peak. Plots the steps from where the TV stops getting brighter; their gamma falls towards zero, so the average still leaves them out." />
+                <CheckBox Classes="mini" Content="Per-channel Y" IsChecked="{Binding PerChannelGamma}" AutomationProperties.Name="Per-channel gamma"
+                          IsVisible="{Binding GammaIsExponent}" ToolTip.Tip="Red, green and blue gamma, each against the same channel of white" />
+              </StackPanel>
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowEotfChart}" VerticalAlignment="Center">
                 <CheckBox Classes="mini" Content="Per-channel" IsChecked="{Binding EotfPerChannel}" AutomationProperties.Name="EOTF per-channel"
                           ToolTip.Tip="Red, green and blue EOTF, each against the same channel of white" />

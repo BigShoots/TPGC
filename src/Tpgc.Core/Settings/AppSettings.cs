@@ -156,6 +156,9 @@ public sealed class AppSettings
     /// <summary>Calibration overlays of the red, green and blue gamma and EOTF.</summary>
     public bool PerChannelGamma { get; set; }
 
+    /// <summary>HDR gamma chart: plot the steps at the panel clip too.</summary>
+    public bool GammaShowAbovePeak { get; set; }
+
     public bool EotfPerChannel { get; set; }
 
     /// <summary>Chromaticity chart layers: target squares, gamut triangles, spectral locus.</summary>

@@ -116,8 +116,14 @@ public sealed record GreyscalePoint
     /// <summary>Measured luminance against the target, in percent; null when the target is zero.</summary>
     public double? LuminanceErrorPercent { get; init; }
 
-    /// <summary>Power curve only: gamma of this level against measured white and black; null at 0 and 100 percent.</summary>
+    /// <summary>Gamma of this level: ln(Y/Yw)/ln(V) against the measured white (the power curve takes the light above black); null at 0 and 100 percent.</summary>
     public double? Gamma { get; init; }
+
+    /// <summary>The target's gamma at this level, the same log-ratio exponent of the target curve; null at 0 and 100 percent.</summary>
+    public double? TargetGamma { get; init; }
+
+    /// <summary>HDR: at or above the panel clip onset (and below 100 %); the gamma here is left out of the average.</summary>
+    public bool AtClip { get; init; }
 
     /// <summary>Linear red, green and blue in percent of a neutral grey of the same luminance; null without light.</summary>
     public double? Red { get; init; }
@@ -169,6 +175,13 @@ public sealed record GreyscaleReport
 
     public GreyscaleTarget Target { get; init; } = new();
 
+    /// <summary>
+    /// HDR views: the lowest step below 100 % that reads within 2 % of the measured white, where the
+    /// panel has reached its peak. Steps from there up to 100 % have no meaningful gamma and are
+    /// left out of the average. Null when there is no clip or in SDR.
+    /// </summary>
+    public double? ClipOnsetPercent { get; init; }
+
     /// <summary>The measured white every balance is figured against.</summary>
     public CieXyz WhiteReference { get; init; }
 
@@ -189,6 +202,9 @@ public sealed record GreyscaleReport
 /// <summary>Analyses a measured greyscale against an SDR power curve or the HDR10 PQ curve.</summary>
 public static class GreyscaleAnalysis
 {
+    /// <summary>A step below 100 % reading at least this share of the measured white is at the panel clip.</summary>
+    public const double ClipFraction = 0.98;
+
     /// <summary>SDR against a power curve, at the chromaticity of the target white point.</summary>
     public static GreyscaleReport Analyze(
         IEnumerable<GreyscaleInput> readings,
@@ -230,22 +246,50 @@ public static class GreyscaleAnalysis
         var gw = target.GrayWorld is > 0 and <= 1 ? target.GrayWorld : 1;
         var labWhite = whiteXyz.Y > 0 ? new CieXyz(whiteXyz.X * gw, whiteXyz.Y * gw, whiteXyz.Z * gw) : white.ToXyz(Math.Max(1, targetWhite) * gw);
 
+        double TargetAt(double level) => eotf is not null
+            ? eotf.ChartTargetLuminance(level, targetWhite, targetBlack, pq && target.RollOff ? target.MasteringPeakNits : null) ?? 0
+            : pq ? PqTarget(level, target, targetWhite) : blackY + (whiteY - blackY) * Math.Pow(level, target.Gamma);
+        // HDR views (PQ, HLG, Dolby Vision) can roll off into the panel's peak; the gamma there is no gamma.
+        var hdrView = pq || (target.Curve == GreyscaleCurve.Eotf && target.Mode != SignalMode.Sdr);
+        double? clipOnset = null;
+        if (hdrView && whiteY > 0)
+        {
+            foreach (var r in ordered)
+                if (r.StimulusPercent is > 0 and < 100 && r.Measured.Y >= ClipFraction * whiteY)
+                    clipOnset = clipOnset is { } c ? Math.Min(c, r.StimulusPercent) : r.StimulusPercent;
+        }
+        var targetTop = TargetAt(1);
+
         var points = new List<GreyscalePoint>(ordered.Count);
         foreach (var reading in ordered)
         {
             var level = Math.Clamp(reading.StimulusPercent / 100.0, 0, 1);
-            var targetY = eotf is not null
-                ? eotf.ChartTargetLuminance(level, targetWhite, targetBlack, pq && target.RollOff ? target.MasteringPeakNits : null) ?? 0
-                : pq ? PqTarget(level, target, targetWhite) : blackY + (whiteY - blackY) * Math.Pow(level, target.Gamma);
+            var targetY = TargetAt(level);
             var measured = reading.Measured;
             var lit = measured.Y > 0 && measured.X + measured.Y + measured.Z > 0;
 
-            double? gamma = null;
-            if (!pq && level is > 0 and < 1 && whiteY > blackY)
+            double? gamma = null, targetGamma = null;
+            if (level is > 0 and < 1 && whiteY > 0)
             {
-                var relative = (measured.Y - blackY) / (whiteY - blackY);
-                if (relative > 0) gamma = Math.Log(relative) / Math.Log(level);
+                if (target.Curve == GreyscaleCurve.Power)
+                {
+                    // The plain power curve: gamma of the light above black.
+                    var relative = whiteY > blackY ? (measured.Y - blackY) / (whiteY - blackY) : 0;
+                    if (relative > 0) gamma = Math.Log(relative) / Math.Log(level);
+                    targetGamma = target.Gamma;
+                }
+                else
+                {
+                    // The log-ratio exponent ln(Y/Yw)/ln(V) against the measured white, in SDR and HDR
+                    // alike; the target line is the same exponent of the target curve, so the gap is the error.
+                    if (measured.Y > 0) gamma = Math.Log(measured.Y / whiteY) / Math.Log(level);
+                    if (!hdrView && !(targetBlack > 0.001)) targetGamma = target.Gamma;
+                    else if (targetY > 0 && targetTop > 0) targetGamma = Math.Log(targetY / targetTop) / Math.Log(level);
+                }
+                if (gamma is { } g && !double.IsFinite(g)) gamma = null;
+                if (targetGamma is { } tg && !double.IsFinite(tg)) targetGamma = null;
             }
+            var atClip = clipOnset is { } onset && reading.StimulusPercent >= onset && reading.StimulusPercent < 100;
 
             double? red = null, green = null, blue = null, cct = null, deltaE = GreyDeltaE(measured, targetY, white, labWhite, target);
             BalanceNoiseBasis? basis = null;
@@ -263,6 +307,8 @@ public static class GreyscaleAnalysis
                 TargetLuminance = targetY,
                 LuminanceErrorPercent = targetY > 0 ? (measured.Y - targetY) / targetY * 100 : null,
                 Gamma = gamma,
+                TargetGamma = targetGamma,
+                AtClip = atClip,
                 Red = red,
                 Green = green,
                 Blue = blue,
@@ -275,7 +321,7 @@ public static class GreyscaleAnalysis
             });
         }
 
-        var gammas = points.Where(p => p.Gamma is not null).Select(p => p.Gamma!.Value).ToList();
+        var gammas = points.Where(p => p.Gamma is not null && !p.AtClip).Select(p => p.Gamma!.Value).ToList();
         var errors = points.Where(p => p.DeltaE is not null && p.StimulusPercent > 0).Select(p => p.DeltaE!.Value).ToList();
         return new GreyscaleReport
         {
@@ -288,6 +334,7 @@ public static class GreyscaleAnalysis
             MaxDeltaE = errors.Count > 0 ? errors.Max() : null,
             Target = target,
             WhiteReference = whiteXyz,
+            ClipOnsetPercent = clipOnset,
             BalanceTargetWhite = targetWhite,
         };
     }
