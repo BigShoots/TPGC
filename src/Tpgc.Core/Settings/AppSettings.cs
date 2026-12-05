@@ -36,6 +36,31 @@ public sealed class AppSettings
 
     /// <summary>Peak luminance HDR10 content is assumed mastered for, in cd/m2; targets above the display peak roll off from it.</summary>
     public double HdrMasteringPeakNits { get; set; } = 1000;
+
+    /// <summary>Signal mode measurements are made in: sdr, hdr10, hlg or dv.</summary>
+    public string CalibrationSignal { get; set; } = "sdr";
+
+    /// <summary>Target colour space key, or "auto" to follow the signal.</summary>
+    public string TargetGamut { get; set; } = "auto";
+
+    /// <summary>Target EOTF: bt1886, 2.2, 2.4, srgb, st2084 or hlg; empty follows the signal.</summary>
+    public string TargetEotf { get; set; } = "";
+
+    /// <summary>Use <see cref="CustomWhiteX"/> and <see cref="CustomWhiteY"/> as the target white point.</summary>
+    public bool CustomWhiteEnabled { get; set; }
+    public double? CustomWhiteX { get; set; }
+    public double? CustomWhiteY { get; set; }
+
+    /// <summary>PQ targets roll off (BT.2390) to the display peak instead of clipping.</summary>
+    public bool HdrRollOff { get; set; } = true;
+
+    /// <summary>Fixed target white and black in cd/m2; null follows the measured values.</summary>
+    public double? TargetWhiteNits { get; set; }
+    public double? TargetBlackNits { get; set; }
+
+    /// <summary>Last chosen series: greyscale points ("2", "11", "21", "30", "101") and colour set key.</summary>
+    public string GreyscaleSeries { get; set; } = "21";
+    public string ColorSeries { get; set; } = "classic";
 }
 
 /// <summary>Loads and saves <see cref="AppSettings"/>. Saving replaces the file in one step.</summary>

@@ -1,0 +1,398 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Tpgc.Calibration.Analysis;
+using Tpgc.Calibration.Series;
+using Tpgc.Core.Color;
+using Tpgc.Core.Patterns;
+
+namespace Tpgc.App.ViewModels;
+
+/// <summary>A choice in a drop-down: what the user sees and the key that is saved.</summary>
+public sealed record KeyChoice(string Label, string Key)
+{
+    public override string ToString() => Label;
+}
+
+// The signal, the targets the readings are judged against and the series to measure, as in the
+// Targets group and Series Measurements tabs of the PGenerator+ calibration workspace.
+public partial class CalibrationPageViewModel
+{
+    public IReadOnlyList<KeyChoice> SignalChoices { get; } =
+    [
+        new("SDR", "sdr"),
+        new("HDR10", "hdr10"),
+        new("HLG", "hlg"),
+        new("Dolby Vision", "dv"),
+    ];
+
+    public IReadOnlyList<KeyChoice> GamutChoices { get; } =
+    [
+        new("Auto (match signal)", "auto"),
+        new("BT.709", "bt709"),
+        new("BT.2020", "bt2020"),
+        new("DCI-P3 / D65", "p3d65"),
+        new("DCI-P3 / DCI", "p3dci"),
+    ];
+
+    public IReadOnlyList<KeyChoice> EotfChoices { get; } =
+    [
+        new("BT.1886 (2.4)", "bt1886"),
+        new("Gamma 2.2", "2.2"),
+        new("Gamma 2.4", "2.4"),
+        new("ST 2084", "st2084"),
+        new("sRGB", "srgb"),
+        new("HLG", "hlg"),
+    ];
+
+    /// <summary>Greyscale series for the selected signal. The 30-point ladder exists for HDR10 only.</summary>
+    public ObservableCollection<KeyChoice> GreyscaleChoices { get; } = [];
+
+    public IReadOnlyList<KeyChoice> ColorChoices { get; } =
+    [
+        new("ColorChecker Classic + primaries (30)", "classic"),
+        new("HCFR GCD + primaries (30)", "hcfr"),
+        new("Saturation sweep (24)", "sat"),
+        new("HCFR constant luminance saturation sweep (30)", "satcl"),
+    ];
+
+    [ObservableProperty]
+    public partial KeyChoice? SelectedSignal { get; set; }
+
+    [ObservableProperty]
+    public partial KeyChoice? SelectedGamut { get; set; }
+
+    [ObservableProperty]
+    public partial KeyChoice? SelectedEotf { get; set; }
+
+    [ObservableProperty]
+    public partial KeyChoice? SelectedGreyscale { get; set; }
+
+    [ObservableProperty]
+    public partial KeyChoice? SelectedColor { get; set; }
+
+    /// <summary>0 for the greyscale tab, 1 for the colour tab.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsGreyscaleTab), nameof(IsColorTab))]
+    public partial int SeriesTab { get; set; }
+
+    public bool IsGreyscaleTab => SeriesTab == 0;
+    public bool IsColorTab => SeriesTab == 1;
+
+    [ObservableProperty]
+    public partial bool CustomWhiteEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial double? CustomWhiteX { get; set; }
+
+    [ObservableProperty]
+    public partial double? CustomWhiteY { get; set; }
+
+    [ObservableProperty]
+    public partial bool HdrRollOff { get; set; } = true;
+
+    [ObservableProperty]
+    public partial double MasteringPeakNits { get; set; } = 1000;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TargetWhiteFixed))]
+    public partial bool TargetWhiteFollowsMeasured { get; set; } = true;
+
+    [ObservableProperty]
+    public partial double? TargetWhiteNits { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TargetBlackFixed))]
+    public partial bool TargetBlackFollowsMeasured { get; set; } = true;
+
+    [ObservableProperty]
+    public partial double? TargetBlackNits { get; set; }
+
+    [ObservableProperty]
+    public partial string TargetStatus { get; set; } = "";
+
+    public bool TargetWhiteFixed => !TargetWhiteFollowsMeasured;
+    public bool TargetBlackFixed => !TargetBlackFollowsMeasured;
+
+    private bool _loadingTargets;
+
+    public SignalMode Signal => (SelectedSignal?.Key ?? "sdr") switch
+    {
+        "hdr10" => SignalMode.Hdr10,
+        "hlg" => SignalMode.Hlg,
+        "dv" => SignalMode.DolbyVision,
+        _ => SignalMode.Sdr,
+    };
+
+    public bool IsHdr => Signal != SignalMode.Sdr;
+
+    /// <summary>True when the roll-off settings apply: a PQ target.</summary>
+    public bool IsPqTarget => Eotf == TargetGamma.St2084 && Signal is SignalMode.Hdr10 or SignalMode.DolbyVision;
+
+    public TargetGamma Eotf => (SelectedEotf?.Key ?? "") switch
+    {
+        "2.2" => TargetGamma.Gamma22,
+        "2.4" => TargetGamma.Gamma24,
+        "st2084" => TargetGamma.St2084,
+        "srgb" => TargetGamma.Srgb,
+        "hlg" => TargetGamma.Hlg,
+        _ => TargetGamma.Bt1886,
+    };
+
+    /// <summary>Target colour space: the chosen one, else BT.709 for SDR and BT.2020 for HDR.</summary>
+    public RgbColorSpace TargetSpace =>
+        (SelectedGamut?.Key is { } key && key != "auto" ? RgbColorSpace.FromKey(key) : null)
+        ?? (IsHdr ? RgbColorSpace.Bt2020 : RgbColorSpace.Bt709);
+
+    /// <summary>The target white chromaticity: the custom one when enabled and valid, else the colour space white.</summary>
+    public Chromaticity TargetWhitePoint =>
+        CustomWhiteEnabled && CustomWhiteX is > 0 and < 1 && CustomWhiteY is > 0 and < 1
+            ? new Chromaticity(CustomWhiteX.Value, CustomWhiteY.Value)
+            : TargetSpace.White;
+
+    private void LoadTargets()
+    {
+        _loadingTargets = true;
+        try
+        {
+            SelectedSignal = SignalChoices.FirstOrDefault(c => c.Key == _settings.CalibrationSignal) ?? SignalChoices[0];
+            RefreshGreyscaleChoices();
+            SelectedGamut = GamutChoices.FirstOrDefault(c => c.Key == _settings.TargetGamut) ?? GamutChoices[0];
+            SelectedEotf = EotfChoices.FirstOrDefault(c => c.Key == _settings.TargetEotf) ?? DefaultEotf();
+            SelectedGreyscale = GreyscaleChoices.FirstOrDefault(c => c.Key == _settings.GreyscaleSeries) ?? GreyscaleChoices.First(c => c.Key == "21");
+            SelectedColor = ColorChoices.FirstOrDefault(c => c.Key == _settings.ColorSeries) ?? ColorChoices[0];
+            CustomWhiteEnabled = _settings.CustomWhiteEnabled;
+            CustomWhiteX = _settings.CustomWhiteX;
+            CustomWhiteY = _settings.CustomWhiteY;
+            HdrRollOff = _settings.HdrRollOff;
+            MasteringPeakNits = _settings.HdrMasteringPeakNits;
+            TargetWhiteNits = _settings.TargetWhiteNits;
+            TargetWhiteFollowsMeasured = _settings.TargetWhiteNits is null;
+            TargetBlackNits = _settings.TargetBlackNits;
+            TargetBlackFollowsMeasured = _settings.TargetBlackNits is null;
+        }
+        finally
+        {
+            _loadingTargets = false;
+        }
+    }
+
+    private KeyChoice DefaultEotf() => EotfChoices.First(c => c.Key == Signal switch
+    {
+        SignalMode.Hdr10 or SignalMode.DolbyVision => "st2084",
+        SignalMode.Hlg => "hlg",
+        _ => "bt1886",
+    });
+
+    private void RefreshGreyscaleChoices()
+    {
+        var keep = SelectedGreyscale?.Key;
+        GreyscaleChoices.Clear();
+        GreyscaleChoices.Add(new KeyChoice("Greyscale 2 point", "2"));
+        GreyscaleChoices.Add(new KeyChoice("Greyscale 11 point", "11"));
+        GreyscaleChoices.Add(new KeyChoice("Greyscale 21 point", "21"));
+        if (Signal == SignalMode.Hdr10) GreyscaleChoices.Add(new KeyChoice("Greyscale HDR 30 point", "30"));
+        GreyscaleChoices.Add(new KeyChoice("Greyscale 101 point", "101"));
+        SelectedGreyscale = GreyscaleChoices.FirstOrDefault(c => c.Key == keep) ?? GreyscaleChoices.First(c => c.Key == "21");
+    }
+
+    partial void OnSelectedSignalChanged(KeyChoice? value)
+    {
+        OnPropertyChanged(nameof(IsHdr));
+        OnPropertyChanged(nameof(IsPqTarget));
+        if (_loadingTargets) return;
+        RefreshGreyscaleChoices();
+        // A new signal brings its own curve, as the WebUI does when the output mode changes.
+        SelectedEotf = DefaultEotf();
+        SaveTargets();
+    }
+
+    partial void OnSelectedEotfChanged(KeyChoice? value)
+    {
+        OnPropertyChanged(nameof(IsPqTarget));
+        TargetsChanged();
+    }
+
+    partial void OnSelectedGamutChanged(KeyChoice? value) => TargetsChanged();
+    partial void OnSelectedGreyscaleChanged(KeyChoice? value) => SaveTargets();
+    partial void OnSelectedColorChanged(KeyChoice? value) => SaveTargets();
+    partial void OnCustomWhiteEnabledChanged(bool value) => TargetsChanged();
+    partial void OnCustomWhiteXChanged(double? value) => TargetsChanged();
+    partial void OnCustomWhiteYChanged(double? value) => TargetsChanged();
+    partial void OnHdrRollOffChanged(bool value) => TargetsChanged();
+    partial void OnMasteringPeakNitsChanged(double value) => TargetsChanged();
+    partial void OnTargetWhiteNitsChanged(double? value) => TargetsChanged();
+    partial void OnTargetBlackNitsChanged(double? value) => TargetsChanged();
+
+    partial void OnTargetWhiteFollowsMeasuredChanged(bool value)
+    {
+        if (value) TargetWhiteNits = null;
+        TargetsChanged();
+    }
+
+    partial void OnTargetBlackFollowsMeasuredChanged(bool value)
+    {
+        if (value) TargetBlackNits = null;
+        TargetsChanged();
+    }
+
+    /// <summary>Saves the targets and redraws the charts of the readings already taken against them.</summary>
+    private void TargetsChanged()
+    {
+        if (_loadingTargets) return;
+        SaveTargets();
+        if (_greys.Count > 1) UpdateCharts();
+        if (_colorReadings.Count > 0) UpdateColorCharts();
+    }
+
+    private void SaveTargets()
+    {
+        if (_loadingTargets) return;
+        _settings.CalibrationSignal = SelectedSignal?.Key ?? "sdr";
+        _settings.TargetGamut = SelectedGamut?.Key ?? "auto";
+        _settings.TargetEotf = SelectedEotf?.Key ?? "";
+        _settings.GreyscaleSeries = SelectedGreyscale?.Key ?? "21";
+        _settings.ColorSeries = SelectedColor?.Key ?? "classic";
+        _settings.CustomWhiteEnabled = CustomWhiteEnabled;
+        _settings.CustomWhiteX = CustomWhiteX;
+        _settings.CustomWhiteY = CustomWhiteY;
+        _settings.HdrRollOff = HdrRollOff;
+        if (MasteringPeakNits is >= 100 and <= 10000) _settings.HdrMasteringPeakNits = MasteringPeakNits;
+        _settings.TargetWhiteNits = TargetWhiteFollowsMeasured ? null : TargetWhiteNits;
+        _settings.TargetBlackNits = TargetBlackFollowsMeasured ? null : TargetBlackNits;
+        try
+        {
+            _store?.Save(_settings);
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+        {
+            TargetStatus = $"The settings could not be saved: {error.Message}";
+        }
+    }
+
+    /// <summary>What the greyscale is judged against, from the targets on the page.</summary>
+    private GreyscaleTarget AnalysisTarget() => GreyscaleTarget.ForEotf(
+        Signal,
+        Eotf,
+        TargetSpace,
+        TargetWhitePoint,
+        TargetWhiteFollowsMeasured ? null : TargetWhiteNits,
+        TargetBlackFollowsMeasured ? null : TargetBlackNits,
+        HdrRollOff,
+        MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000);
+
+    /// <summary>Signal settings shared by every series: code range and depth of the signal mode.</summary>
+    private SeriesOptions SignalOptions() => new()
+    {
+        Signal = Signal,
+        Gamma = Eotf,
+        Range = IsHdr ? SignalRange.Limited : SignalRange.Full,
+        BitDepth = IsHdr ? 10 : 8,
+        MaxLuminance = MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000,
+        TargetGamut = SelectedGamut?.Key is { } key && key != "auto" ? key : null,
+        CustomWhite = CustomWhiteEnabled ? TargetWhitePoint : null,
+    };
+
+    /// <summary>The series of the open tab with the signal and targets applied, and its name.</summary>
+    private (SeriesOptions Options, string Label) CurrentSeries()
+    {
+        var options = SignalOptions();
+        if (SeriesTab == 1)
+        {
+            var color = SelectedColor ?? ColorChoices[0];
+            options = color.Key switch
+            {
+                "hcfr" => options with { Type = SeriesType.Colors, Colors = ColorSet.HcfrGcdClassic },
+                "sat" => options with { Type = SeriesType.Saturations, Saturations = SaturationSet.Sweep },
+                "satcl" => options with { Type = SeriesType.Saturations, Saturations = SaturationSet.ConstantLuminance },
+                _ => options with { Type = SeriesType.Colors, Colors = ColorSet.ColorCheckerClassic },
+            };
+            return (options, $"{SelectedSignal?.Label} {color.Label}");
+        }
+        var grey = SelectedGreyscale ?? GreyscaleChoices[0];
+        options = options with
+        {
+            Type = SeriesType.Greyscale,
+            Greyscale = grey.Key switch
+            {
+                "2" => GreyscaleSet.TwoPoint,
+                "11" => GreyscaleSet.Points11,
+                "30" => GreyscaleSet.Points30,
+                "101" => GreyscaleSet.Points101,
+                _ => GreyscaleSet.Points21,
+            },
+        };
+        return (options, $"{SelectedSignal?.Label} {grey.Label}");
+    }
+
+    private bool CanMeasureTarget() => IsConnected && !IsBusy;
+
+    /// <summary>Shows white, reads it and keeps its luminance as a fixed target white.</summary>
+    [RelayCommand(CanExecute = nameof(CanMeasureTarget))]
+    private Task MeasureTargetWhiteAsync() => MeasureLevelAsync(100, nits =>
+    {
+        TargetWhiteFollowsMeasured = false;
+        TargetWhiteNits = Math.Round(nits, 2);
+    });
+
+    /// <summary>Shows black, reads it and keeps its luminance as a fixed target black.</summary>
+    [RelayCommand(CanExecute = nameof(CanMeasureTarget))]
+    private Task MeasureTargetBlackAsync() => MeasureLevelAsync(0, nits =>
+    {
+        TargetBlackFollowsMeasured = false;
+        TargetBlackNits = Math.Round(nits, 4);
+    });
+
+    /// <summary>Copies the chromaticity of the last reading into the custom white point.</summary>
+    [RelayCommand]
+    private void UseMeasuredWhitePoint()
+    {
+        if (_lastXyz is not { } xyz || !(xyz.X + xyz.Y + xyz.Z > 0))
+        {
+            TargetStatus = "Take a reading of white first.";
+            return;
+        }
+        var c = xyz.ToChromaticity();
+        CustomWhiteEnabled = true;
+        CustomWhiteX = Math.Round(c.X, 4);
+        CustomWhiteY = Math.Round(c.Y, 4);
+        TargetStatus = string.Create(CultureInfo.InvariantCulture, $"Target white set to x {c.X:0.0000}, y {c.Y:0.0000}.");
+    }
+
+    private async Task MeasureLevelAsync(double percent, Action<double> keep)
+    {
+        ErrorText = "";
+        if (_generators.Current is null)
+        {
+            ErrorText = "Start a pattern generator on the Pattern Generator page first.";
+            return;
+        }
+        if (_meters.Current is not { } meter) return;
+        var series = SeriesBuilder.Build(SignalOptions() with { Type = SeriesType.Greyscale, Greyscale = GreyscaleSet.Points11, WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100) });
+        var step = series.Steps.FirstOrDefault(s => s.StimulusPercent == percent);
+        if (step is null) return;
+        IsBusy = true;
+        try
+        {
+            await _generators.ShowPatchAsync(step.Patch);
+            await Task.Delay(Math.Max(0, SettleMilliseconds));
+            var reading = await meter.ReadAsync();
+            Show(reading);
+            keep(reading.Y);
+            TargetStatus = string.Create(CultureInfo.InvariantCulture, $"{(percent > 0 ? "White" : "Black")} measured: {reading.Y:0.####} cd/m².");
+        }
+        catch (Exception error)
+        {
+            ErrorText = error.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+}
