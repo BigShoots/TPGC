@@ -143,6 +143,9 @@ public partial class MainViewModel : ViewModelBase
         // A development run can show a notification (TPGC_DEMO_TOAST holds its text) to check the corner box.
         if (Environment.GetEnvironmentVariable("TPGC_DEMO_TOAST") is { Length: > 0 } toast) Toasts.Show(toast);
 
+        // A development run can show the fine-tune progress or report with sample values (TPGC_DEMO_FINETUNE=progress|report).
+        if (Environment.GetEnvironmentVariable("TPGC_DEMO_FINETUNE") is { Length: > 0 } fineTuneDemo)
+            displayProfiling.DemoFineTune(fineTuneDemo);
         // A development run can open the Adding files dialog (TPGC_DEMO_PATTERN_FILES: paths separated by the path separator).
         if (Environment.GetEnvironmentVariable("TPGC_DEMO_PATTERN_FILES") is { Length: > 0 } patternFiles)
             Patterns.AddFiles(patternFiles.Split(System.IO.Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));

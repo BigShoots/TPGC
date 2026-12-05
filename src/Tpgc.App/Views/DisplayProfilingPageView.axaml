@@ -80,6 +80,37 @@
       <Setter Property="Padding" Value="4,0" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <Style Selector="TextBlock.marker">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="Width" Value="16" />
+      <Setter Property="TextAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.marker.active">
+      <Setter Property="Foreground" Value="{DynamicResource WarnTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.marker.done">
+      <Setter Property="Foreground" Value="{DynamicResource OkTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.marker.failed">
+      <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+    <Style Selector="TextBlock.steplabel.muted">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="TextBlock.steplabel.active">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.kept">
+      <Setter Property="Foreground" Value="{DynamicResource OkTextBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Grid.rt > TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Margin" Value="0,1" />
+    </Style>
+    <Style Selector="Grid.rt.head > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
   </UserControl.Styles>
 
   <Grid ColumnDefinitions="400,5,*">
@@ -317,6 +348,13 @@
                     AutomationProperties.Name="Open profile folder" />
           </Grid>
           <TextBlock DockPanel.Dock="Top" Classes="muted small" Text="{Binding HistoryStatus}" TextWrapping="Wrap" IsVisible="{Binding HasHistoryStatus}" />
+          <Border DockPanel.Dock="Top" Classes="tile" Margin="0,0,0,6" IsVisible="{Binding IsFineTuning}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBlock Text="{Binding FineTuneBanner}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Content="Show" Padding="6,1" FontSize="12" Command="{Binding ShowFineTuneProgressCommand}"
+                      AutomationProperties.Name="Show fine-tune progress" IsVisible="{Binding !IsFineTuneProgressOpen}" />
+            </Grid>
+          </Border>
           <ListBox Classes="history" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" AutomationProperties.Name="Profile history">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:IccProfileItem">
@@ -334,6 +372,10 @@
                             ToolTip.ShowOnDisabled="True"
                             ToolTip.Tip="{Binding $parent[ListBox].((vm:DisplayProfilingPageViewModel)DataContext).InstallTip}"
                             Command="{Binding $parent[ListBox].((vm:DisplayProfilingPageViewModel)DataContext).InstallProfileCommand}" />
+                    <Button Content="Fine tune" CommandParameter="{Binding}" AutomationProperties.Name="Fine tune profile"
+                            ToolTip.ShowOnDisabled="True"
+                            ToolTip.Tip="{Binding $parent[ListBox].((vm:DisplayProfilingPageViewModel)DataContext).FineTuneTip}"
+                            Command="{Binding $parent[ListBox].((vm:DisplayProfilingPageViewModel)DataContext).FineTuneCommand}" />
                     <Button Content="Save as..." CommandParameter="{Binding}" AutomationProperties.Name="Save profile as"
                             Command="{Binding $parent[ListBox].((vm:DisplayProfilingPageViewModel)DataContext).SaveProfileCommand}" />
                     <Button Content="Self-check" CommandParameter="{Binding}" AutomationProperties.Name="Show self-check"
@@ -535,6 +577,156 @@
             <Button Classes="accent" Content="Delete" Command="{Binding ConfirmDeleteCommand}" />
           </StackPanel>
         </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Fine-tune mode -->
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsFineTuneModeOpen}">
+      <Border Classes="card" Width="540">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Fine-tune mode" />
+          <TextBlock Classes="muted small" Text="{Binding FineTuneModeFile}" />
+          <TextBlock Text="{Binding FineTuneModeMessage}" TextWrapping="Wrap" />
+          <TextBlock Classes="muted small" Text="{Binding FineTuneModeReason}" TextWrapping="Wrap" IsVisible="{Binding HasFineTuneModeReason}" />
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+            <Button Content="Cancel" Command="{Binding CancelFineTuneModeCommand}" />
+            <Button Content="Grey and colour loop" Command="{Binding ChooseGreyColourLoopCommand}"
+                    ToolTip.Tip="Apply this profile, read grey and colour patches through it, and write a fine-tuned copy" />
+            <Button Classes="accent" Content="Closed-loop MHC2 refine" IsEnabled="{Binding CanClosedLoop}"
+                    ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding FineTuneModeReason}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Fine-tune progress -->
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsFineTuneProgressOpen}">
+      <Border Classes="card" Width="600">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="h2" Text="Fine-tune progress" />
+              <TextBlock Classes="muted small" Text="{Binding FineTunePassLabel}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+              <Button Content="Hide" Command="{Binding HideFineTuneCommand}" IsVisible="{Binding IsFineTuning}"
+                      ToolTip.Tip="Hide this window; the session carries on" />
+              <Button Content="Cancel and close" Foreground="{DynamicResource ErrorBrush}" Command="{Binding CancelFineTuneCommand}" IsVisible="{Binding IsFineTuning}"
+                      ToolTip.Tip="Stop after the current step and keep the best measured pass" />
+              <Button Content="Close" Command="{Binding HideFineTuneCommand}" IsVisible="{Binding !IsFineTuning}" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Classes="muted small" Text="{Binding FineTuneFileText}" TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{Binding FineTuneSteps}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:FineTuneStepRow">
+                <Border BorderBrush="{DynamicResource SoftLineBrush}" BorderThickness="0,0,0,1" Padding="0,6">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                    <TextBlock Classes="marker" Classes.active="{Binding IsActive}" Classes.done="{Binding IsDone}" Classes.failed="{Binding IsError}"
+                               Text="{Binding Marker}" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <TextBlock Classes="steplabel" Classes.muted="{Binding IsMuted}" Classes.active="{Binding IsActive}" Text="{Binding Label}" />
+                      <TextBlock Classes="muted small" Text="{Binding Detail}" TextWrapping="Wrap" IsVisible="{Binding HasDetail}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="muted small" Text="{Binding FineTuneNotes}" TextWrapping="Wrap" IsVisible="{Binding HasFineTuneNotes}" />
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Fine-tune report -->
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsFineTuneReportOpen}">
+      <Border Classes="card" MaxWidth="1080" Margin="18" Padding="18">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,12">
+            <TextBlock Classes="h2" Text="{Binding FineTuneReportTitle}" />
+            <TextBlock Classes="muted small" Text="{Binding FineTuneReportFile}" />
+          </StackPanel>
+          <Button DockPanel.Dock="Bottom" Classes="accent" Content="Close" HorizontalAlignment="Left" Margin="0,14,0,0" Command="{Binding CloseFineTuneReportCommand}" />
+          <ScrollViewer>
+            <Grid ColumnDefinitions="*,28,*">
+              <StackPanel Spacing="14">
+                <StackPanel Spacing="4" IsVisible="{Binding HasFineTunePasses}">
+                  <TextBlock Text="Session passes" FontWeight="SemiBold" />
+                  <Grid Classes="rt head" ColumnDefinitions="44,*,*,90,80">
+                    <TextBlock Text="Pass" /><TextBlock Grid.Column="1" Text="In-range mean/max" /><TextBlock Grid.Column="2" Text="Rolloff mean/max" />
+                    <TextBlock Grid.Column="3" Text="Colour mean" /><TextBlock Grid.Column="4" Text="State" />
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding FineTunePassRows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:FineTunePassRow">
+                        <Grid Classes="rt" ColumnDefinitions="44,*,*,90,80">
+                          <TextBlock Text="{Binding Pass}" /><TextBlock Grid.Column="1" Text="{Binding InRange}" /><TextBlock Grid.Column="2" Text="{Binding Rolloff}" />
+                          <TextBlock Grid.Column="3" Text="{Binding Colour}" /><TextBlock Grid.Column="4" Text="{Binding State}" Classes.kept="{Binding Kept}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Classes="muted small" TextWrapping="Wrap"
+                             Text="Each row is measured through the profile applied at the start of that pass; dE ITP against absolute PQ in range, against D65 balance inside the rolloff." />
+                </StackPanel>
+                <TextBlock Text="{Binding FineTuneKeptText}" TextWrapping="Wrap" IsVisible="{Binding FineTuneKeptText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <StackPanel Spacing="4" IsVisible="{Binding HasFineTuneColours}">
+                  <TextBlock Text="Colour patches" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding FineTuneColourIntro}" FontSize="12" TextWrapping="Wrap" />
+                  <Grid Classes="rt head" ColumnDefinitions="*,90,90,70">
+                    <TextBlock Text="Patch" /><TextBlock Grid.Column="1" Text="Target" TextAlignment="Right" />
+                    <TextBlock Grid.Column="2" Text="Measured" TextAlignment="Right" /><TextBlock Grid.Column="3" Text="dE2000" TextAlignment="Right" />
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding FineTuneColourRows}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:FineTuneColourRow">
+                        <Grid Classes="rt" ColumnDefinitions="*,90,90,70">
+                          <TextBlock Text="{Binding Patch}" /><TextBlock Grid.Column="1" Text="{Binding Target}" TextAlignment="Right" />
+                          <TextBlock Grid.Column="2" Text="{Binding Measured}" TextAlignment="Right" /><TextBlock Grid.Column="3" Text="{Binding De}" TextAlignment="Right" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Classes="muted small" Text="{Binding FineTuneColourNote}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="4" IsVisible="{Binding HasFineTuneSelfCheck}">
+                  <TextBlock Text="Self-check (ArgyllCMS profcheck, ΔE00 against the characterization)" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <Grid Classes="rt head" ColumnDefinitions="*,90,90">
+                    <TextBlock Text="" /><TextBlock Grid.Column="1" Text="Average" TextAlignment="Right" /><TextBlock Grid.Column="2" Text="Peak" TextAlignment="Right" />
+                  </Grid>
+                  <Grid Classes="rt" ColumnDefinitions="*,90,90">
+                    <TextBlock Text="Before" /><TextBlock Grid.Column="1" Text="{Binding FineTuneSelfCheckBefore}" TextAlignment="Right" />
+                    <TextBlock Grid.Column="2" Text="{Binding FineTuneSelfCheckBeforePeak}" TextAlignment="Right" />
+                  </Grid>
+                  <Grid Classes="rt" ColumnDefinitions="*,90,90">
+                    <TextBlock Text="After" /><TextBlock Grid.Column="1" Text="{Binding FineTuneSelfCheckAfter}" TextAlignment="Right" />
+                    <TextBlock Grid.Column="2" Text="{Binding FineTuneSelfCheckAfterPeak}" TextAlignment="Right" />
+                  </Grid>
+                  <TextBlock Classes="muted small" Text="{Binding FineTuneSelfCheckNote}" TextWrapping="Wrap" />
+                </StackPanel>
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="4" IsVisible="{Binding HasFineTuneGrey}">
+                <TextBlock Text="Measured grey error, before → predicted after" FontWeight="SemiBold" />
+                <Grid Classes="rt head" ColumnDefinitions="*,100,80,80">
+                  <TextBlock Text="Level" /><TextBlock Grid.Column="1" Text="Target cd/m²" TextAlignment="Right" />
+                  <TextBlock Grid.Column="2" Text="Before" TextAlignment="Right" /><TextBlock Grid.Column="3" Text="After" TextAlignment="Right" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding FineTuneGreyRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FineTuneGreyRow">
+                      <Grid Classes="rt" ColumnDefinitions="*,100,80,80">
+                        <TextBlock Text="{Binding Level}" /><TextBlock Grid.Column="1" Text="{Binding Target}" TextAlignment="Right" />
+                        <TextBlock Grid.Column="2" Text="{Binding Before}" TextAlignment="Right" /><TextBlock Grid.Column="3" Text="{Binding After}" TextAlignment="Right" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="muted small" TextWrapping="Wrap"
+                           Text="Predicted values assume the damped, bounded corrections land as computed; run a verification read of the new profile to confirm." />
+              </StackPanel>
+            </Grid>
+          </ScrollViewer>
+        </DockPanel>
       </Border>
     </Border>
 
