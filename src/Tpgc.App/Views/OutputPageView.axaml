@@ -121,6 +121,17 @@
       </Border>
     </StackPanel>
   </ScrollViewer>
+    <Border Background="{DynamicResource OverlayBrush}" IsVisible="{Binding IsOffline}" AutomationProperties.Name="Device offline">
+      <Border Classes="card" HorizontalAlignment="Center" VerticalAlignment="Center" Width="360" Padding="20,16">
+        <StackPanel Spacing="10" HorizontalAlignment="Center">
+          <TextBlock Classes="h2" FontSize="14" Text="PGenerator offline" HorizontalAlignment="Center" />
+          <Arc Classes="spinner" HorizontalAlignment="Center" />
+          <TextBlock Classes="muted small" TextWrapping="Wrap" TextAlignment="Center" Text="{Binding OfflineText}" />
+          <TextBlock Classes="muted small" TextWrapping="Wrap" TextAlignment="Center"
+                     Text="The settings are locked until it returns; they are read again then." />
+        </StackPanel>
+      </Border>
+    </Border>
     <Border Background="{DynamicResource OverlayBrush}" IsVisible="{Binding IsApplying}" AutomationProperties.Name="Applying settings">
       <Border Classes="card" HorizontalAlignment="Center" VerticalAlignment="Center" Width="340" Padding="20,16">
         <StackPanel Spacing="10" HorizontalAlignment="Center">

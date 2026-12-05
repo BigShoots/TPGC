@@ -92,6 +92,36 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
         IsConnected = true;
     }
 
+    /// <summary>Address the device is reached at, for messages.</summary>
+    public string Where => _where;
+
+    /// <summary>
+    /// Asks the device whether it is running, with a short timeout of its own. True when it answers like
+    /// a PGenerator; false when it does not answer or answers with an error. Never throws for those.
+    /// </summary>
+    public async Task<bool> PingAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        if (_disposed) return false;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(timeout);
+        try
+        {
+            using var response = await _http.GetAsync("api/ping", limit.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return false;
+            var text = await response.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false);
+            using var document = JsonDocument.Parse(text);
+            return IsTruthy(document.RootElement, "ok");
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (Exception error) when (error is HttpRequestException or JsonException or IOException)
+        {
+            return false;
+        }
+    }
+
     /// <inheritdoc />
     public Task DisconnectAsync(CancellationToken cancellationToken = default)
     {
