@@ -444,6 +444,22 @@ public sealed class PGeneratorRemoteGeneratorTests
     }
 
     [Fact]
+    public async Task Restarting_the_renderer_posts_restart_and_waits_for_the_device()
+    {
+        await using var fake = new FakePGenerator();
+        fake.Override = r => Task.FromResult(r is { Method: "POST", Path: "/api/restart" }
+            ? new FakeResponse(200, "{\"status\":\"ok\",\"message\":\"Pattern generator restarted\"}")
+            : null);
+        await using var generator = await ConnectAsync(fake);
+        var pingsBefore = fake.RequestsTo("GET", "/api/ping").Count;
+
+        await generator.RestartRendererAsync();
+
+        Assert.Single(fake.RequestsTo("POST", "/api/restart"));
+        Assert.True(fake.RequestsTo("GET", "/api/ping").Count > pingsBefore);
+    }
+
+    [Fact]
     public async Task Restart_without_an_identifier_waits_for_the_liveness_probe()
     {
         await using var fake = new FakePGenerator();
