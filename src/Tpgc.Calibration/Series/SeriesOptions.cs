@@ -206,7 +206,8 @@ public sealed record SeriesOptions
     /// <summary>HDR static metadata, in cd/m2. The maximum also serves as the signal peak for targets.</summary>
     public double MaxLuminance { get; init; } = 1000;
     public double MinLuminance { get; init; } = 0.005;
-    public int MaxCll { get; init; } = 1000;
+    /// <summary>Content light level; null follows <see cref="MaxLuminance"/>, as the device does when its settings have none.</summary>
+    public int? MaxCll { get; init; }
     public int MaxFall { get; init; } = 400;
 
     /// <summary>Target gamut key ("bt709", "bt2020", "p3d65", "p3dci"), or null to follow the signal.</summary>

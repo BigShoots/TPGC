@@ -147,6 +147,9 @@ public sealed class GeneratorService : IAsyncDisposable
     {
         var generator = Current ?? throw new PatternGeneratorException("No pattern generator is running.");
         var shown = CorrectionLut is { } cube ? PatchCorrection.Apply(patch, cube) : patch;
+        // A PGenerator shows a patch in the mode its output is in, so a run in another signal mode
+        // switches the output first (the renderer restarts, as when the mode is changed by hand).
+        if (generator is PGeneratorRemoteGenerator device) await device.EnsureSignalModeAsync(patch.Signal, cancellationToken);
         await generator.ShowPatchAsync(shown, cancellationToken);
         LastPatch = patch;
     }

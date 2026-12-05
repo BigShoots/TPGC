@@ -261,7 +261,7 @@ public static partial class SeriesBuilder
                 Range = Range,
                 MaxLuminance = options.MaxLuminance,
                 MinLuminance = options.MinLuminance,
-                MaxCll = options.MaxCll,
+                MaxCll = options.MaxCll ?? (int)Math.Round(Math.Clamp(options.MaxLuminance, 1, 10000)),
                 MaxFall = options.MaxFall,
                 Name = Name,
             },

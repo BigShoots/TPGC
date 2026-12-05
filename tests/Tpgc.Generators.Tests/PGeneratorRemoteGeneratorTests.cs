@@ -353,6 +353,20 @@ public sealed class PGeneratorRemoteGeneratorTests
     }
 
     [Fact]
+    public async Task Ensuring_the_signal_mode_switches_only_when_the_output_differs()
+    {
+        await using var fake = new FakePGenerator { RestartStates = ["ready"] };
+        await using var generator = await ConnectAsync(fake);
+
+        Assert.False(await generator.EnsureSignalModeAsync(SignalMode.Sdr));
+        Assert.Empty(fake.RequestsTo("POST", "/api/config"));
+        Assert.True(await generator.EnsureSignalModeAsync(SignalMode.Hdr10));
+        Assert.Equal(SignalMode.Hdr10, generator.CurrentConfig!.Signal);
+        Assert.False(await generator.EnsureSignalModeAsync(SignalMode.Hdr10));
+        Assert.Single(fake.RequestsTo("POST", "/api/config"));
+    }
+
+    [Fact]
     public async Task Switching_signal_mode_waits_for_the_renderer_to_restart()
     {
         await using var fake = new FakePGenerator { RestartStates = ["pending", "starting", "starting", "ready"] };
