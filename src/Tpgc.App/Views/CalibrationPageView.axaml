@@ -30,8 +30,7 @@
     </Style>
     <Style Selector="Grid.td > TextBlock">
       <Setter Property="FontSize" Value="12" />
-      <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
-      <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="TextAlignment" Value="Right" />
     </Style>
     <Style Selector="Grid.th > TextBlock:nth-child(1), Grid.td > TextBlock:nth-child(1)">
       <Setter Property="TextAlignment" Value="Left" />
@@ -227,6 +226,7 @@
             <TabStripItem Content="Readings" />
           </TabStrip>
 
+          <Panel>
           <!-- Greyscale results -->
           <DockPanel IsVisible="{Binding ShowGreyTable}">
             <Grid DockPanel.Dock="Top" Classes="th" ColumnDefinitions="60,100,100,80,80,70,64,64,64,64,70,*" Margin="6,0,6,4">
@@ -340,6 +340,7 @@
               </ItemsControl>
             </ScrollViewer>
           </DockPanel>
+          </Panel>
         </DockPanel>
       </Border>
     </Grid>

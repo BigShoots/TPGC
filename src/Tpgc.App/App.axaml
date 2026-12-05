@@ -64,7 +64,6 @@
     <Style Selector="Menu.main">
       <Setter Property="Background" Value="{StaticResource ShellBrush}" />
       <Setter Property="Padding" Value="4,2" />
-      <Setter Property="Height" Value="32" />
     </Style>
     <Style Selector="Menu.main > MenuItem">
       <Setter Property="FontSize" Value="13" />

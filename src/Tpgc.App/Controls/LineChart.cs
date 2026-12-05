@@ -71,6 +71,11 @@ public sealed class LineChart : Control
         double MapY(double y) => plot.Bottom - (y - data.YMin) / ySpan * plot.Height;
 
         context.DrawRectangle(ChartTheme.PlotBrush, null, plot);
+        if (data.Lines.All(l => l.Points.Count == 0))
+        {
+            ChartTheme.DrawEmpty(context, plot);
+            return;
+        }
         var grid = new Pen(ChartTheme.GridBrush, 1);
 
         // Vertical grid and x labels; labels that would run into the previous one are skipped.

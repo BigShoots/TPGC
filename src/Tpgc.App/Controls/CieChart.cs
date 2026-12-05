@@ -72,7 +72,7 @@ public sealed class CieChart : Control
         var plotH = Math.Max(10, Bounds.Height - top - bottom);
         // Keep x and y on the same scale so the diagram is not stretched.
         var scale = Math.Min(plotW / xMax, plotH / yMax);
-        var originX = left;
+        var originX = left + Math.Max(0, (plotW - xMax * scale) / 2);
         var originY = top + yMax * scale;
         Point Map(double x, double y) => new(originX + x * scale, originY - y * scale);
         var plot = new Rect(Map(0, yMax), Map(xMax, 0));
@@ -96,7 +96,8 @@ public sealed class CieChart : Control
 
         // The horseshoe filled with the colours it stands for, dimmed so the marks stay readable.
         var fill = Fill(plot.Size, scale);
-        if (fill is not null) context.DrawImage(fill, plot);
+        // The bitmap holds device pixels; map all of it onto the plot.
+        if (fill is not null) context.DrawImage(fill, new Rect(fill.Size), plot);
 
         var locus = new StreamGeometry();
         using (var g = locus.Open())
@@ -177,7 +178,7 @@ public sealed class CieChart : Control
             }
         }
         _fill?.Dispose();
-        _fill = new WriteableBitmap(new PixelSize(w, h), new Vector(96 * dpi, 96 * dpi), PixelFormat.Bgra8888, AlphaFormat.Premul);
+        _fill = new WriteableBitmap(new PixelSize(w, h), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
         using (var buffer = _fill.Lock())
         {
             for (var row = 0; row < h; row++)

@@ -86,7 +86,7 @@ public sealed class BarChart : Control
         if (data.Annotation.Length > 0) context.DrawText(ChartTheme.Format(data.Annotation, 11, ChartTheme.TextBrush), new Point(left, 3));
         if (bars.Count == 0)
         {
-            context.DrawRectangle(null, new Pen(ChartTheme.AxisBrush, 1), plot);
+            ChartTheme.DrawEmpty(context, plot);
             return;
         }
 
