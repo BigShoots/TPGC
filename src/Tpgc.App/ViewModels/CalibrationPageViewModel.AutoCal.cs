@@ -238,6 +238,28 @@ public partial class CalibrationPageViewModel
     [RelayCommand]
     private void CloseDvDone() => DvDoneOpen = false;
 
+    /// <summary>The picture mode and peak of this session's last standalone tone-map upload.</summary>
+    private (string PictureMode, double Peak)? _toneMapUpload;
+
+    /// <summary>A short 100 % HDR white flash read for the peak, cleared straight after. Does not upload anything.</summary>
+    private async Task<double> MeasureHdrPeakAsync()
+    {
+        var meter = _meters.Current ?? throw new InvalidOperationException("No meter detected.");
+        try
+        {
+            await _generators.ShowPatchAsync(AutoCalPatch(LgAutoCalPatches.HdrPeakWhite(limited: true), SignalMode.Hdr10));
+            await Task.Delay(250 + LgAutoCalPatches.PeakFlashDelayMilliseconds(SettleMilliseconds));
+            var reading = await meter.ReadAsync();
+            Show(reading);
+            ToneMapLiveY = reading.Y > 0 ? reading.Y : ToneMapLiveY;
+            return reading.Y;
+        }
+        finally
+        {
+            await _generators.ClearAsync();
+        }
+    }
+
     /// <summary>Tone Map: a short 100 % white flash for the peak, then the HDR tone-map upload.</summary>
     [RelayCommand]
     private async Task MeasureUploadToneMapAsync()
@@ -252,25 +274,12 @@ public partial class CalibrationPageViewModel
             SetAutoCalStatus(blocked == "No meter detected" ? "No meter detected." : blocked, true);
             return;
         }
-        var meter = _meters.Current!;
         IsBusy = true;
         ErrorText = "";
         try
         {
             SetAutoCalStatus("Short white flash — measuring peak (then off immediately)...");
-            double peak;
-            try
-            {
-                await _generators.ShowPatchAsync(AutoCalPatch(LgAutoCalPatches.HdrPeakWhite(limited: true), SignalMode.Hdr10));
-                await Task.Delay(250 + LgAutoCalPatches.PeakFlashDelayMilliseconds(SettleMilliseconds));
-                var reading = await meter.ReadAsync();
-                Show(reading);
-                peak = reading.Y;
-            }
-            finally
-            {
-                await _generators.ClearAsync();
-            }
+            var peak = await MeasureHdrPeakAsync();
             if (!(peak > 0))
             {
                 SetAutoCalStatus("Measurement failed — check meter placement and try again.", true);
@@ -278,13 +287,18 @@ public partial class CalibrationPageViewModel
             }
             ToneMapLiveY = peak;
             SetAutoCalStatus(string.Create(CultureInfo.InvariantCulture, $"Measured {peak:0.0} cd/m² (white off) — uploading HDR tone map..."));
+            var uploadMode = "";
             var result = await _lg!.RunAsync("Uploading the HDR tone map", async _ =>
             {
                 var calibration = await AutoCalSessionAsync("hdr10");
+                uploadMode = calibration.ActivePictureMode;
                 return await calibration.UploadToneMapAsync(peak, null, AutoCalStepOptions());
             });
             if (result.Ok)
+            {
+                _toneMapUpload = (uploadMode, peak);
                 SetAutoCalStatus(string.Create(CultureInfo.InvariantCulture, $"Uploaded tone map at peak {peak:0.0} cd/m²."));
+            }
             else
                 SetAutoCalStatus(result.Message.Length > 0 ? result.Message : "HDR tone map upload failed", true);
         }
