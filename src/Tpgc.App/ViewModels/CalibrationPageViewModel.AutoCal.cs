@@ -1,0 +1,300 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Tpgc.Core.Color;
+using Tpgc.Core.Patterns;
+using Tpgc.Lg.Calibration;
+
+namespace Tpgc.App.ViewModels;
+
+// The Auto Cal tab of the Measure card (PGenerator+ meterSetSeriesTab('autocal')): the LG Auto Cal
+// passes. Greyscale and 3D LUT, plus DV Config in Dolby Vision and Tone Map in HDR10.
+public partial class CalibrationPageViewModel
+{
+    public bool IsAutoCalTab => SeriesTab == 2;
+
+    /// <summary>The selected Auto Cal pass: greyscale, 3d-lut, dv-profile or tone-map.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AutoCalIsGreyscale), nameof(AutoCalIs3dLut), nameof(AutoCalIsDv), nameof(AutoCalIsToneMap))]
+    public partial string AutoCalChoice { get; set; } = "greyscale";
+
+    public bool AutoCalIsGreyscale => AutoCalChoice == "greyscale";
+    public bool AutoCalIs3dLut => AutoCalChoice == "3d-lut";
+    public bool AutoCalIsDv => AutoCalChoice == "dv-profile";
+    public bool AutoCalIsToneMap => AutoCalChoice == "tone-map";
+
+    /// <summary>3D LUT is replaced by DV Config in Dolby Vision; Tone Map is HDR10 only.</summary>
+    public bool AutoCalShows3dLut => Signal != SignalMode.DolbyVision;
+    public bool AutoCalShowsDv => Signal == SignalMode.DolbyVision;
+    public bool AutoCalShowsToneMap => Signal == SignalMode.Hdr10;
+    public bool AutoCalSignalSupported => Signal != SignalMode.Hlg;
+
+    /// <summary>What the Auto Cal tab is doing, or why it cannot run.</summary>
+    [ObservableProperty]
+    public partial string AutoCalStatus { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool AutoCalStatusIsError { get; set; }
+
+    /// <summary>The 100 % white peak of the last tone-map read, in cd/m².</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToneMapLiveText), nameof(ToneMapFill))]
+    public partial double? ToneMapLiveY { get; set; }
+
+    public string ToneMapLiveText => ToneMapLiveY is { } y ? y.ToString("0.00", CultureInfo.InvariantCulture) : "--";
+
+    /// <summary>The white bar of the tone-map panel, scaled 0 to 2000 cd/m².</summary>
+    public double ToneMapFill => ToneMapLiveY is { } y ? Math.Clamp(y / 2000, 0, 1) * 100 : 0;
+
+    /// <summary>Shown after a DV Config pass, until OK: success or failure, and its message.</summary>
+    [ObservableProperty]
+    public partial bool DvDoneOpen { get; set; }
+
+    [ObservableProperty]
+    public partial bool DvDoneOk { get; set; }
+
+    [ObservableProperty]
+    public partial string DvDoneTitle { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string DvDoneMessage { get; set; } = "";
+
+    /// <summary>Opens the 3D LUT AutoCal start dialog of the 3D LUT page.</summary>
+    public Action? Open3dLutAutoCal { get; set; }
+
+    private const string SimulatedAutoCal = "AutoCal is not available with the Simulated Meter. Connect a real meter to calibrate a display.";
+
+    [RelayCommand]
+    private void SelectAutoCalChoice(string? choice)
+    {
+        choice ??= "greyscale";
+        // Coerce choices the signal mode does not offer back to greyscale.
+        if (choice == "tone-map" && Signal != SignalMode.Hdr10) choice = "greyscale";
+        if (choice == "dv-profile" && Signal != SignalMode.DolbyVision) choice = "greyscale";
+        if (choice == "3d-lut" && Signal == SignalMode.DolbyVision) choice = "greyscale";
+        AutoCalChoice = choice;
+        SetAutoCalStatus(choice switch
+        {
+            "tone-map" => "Idle — press Measure & Upload for a short white flash + peak read, then tone-map upload.",
+            "dv-profile" => "Measures black, white, red, green and blue, then uploads the Dolby Vision configuration to the TV.",
+            "3d-lut" => "Profiles the display and uploads a colour-only 3D LUT. Calibrate the greyscale first.",
+            _ => "",
+        });
+    }
+
+    private void RefreshAutoCalChoices()
+    {
+        OnPropertyChanged(nameof(AutoCalShows3dLut));
+        OnPropertyChanged(nameof(AutoCalShowsDv));
+        OnPropertyChanged(nameof(AutoCalShowsToneMap));
+        OnPropertyChanged(nameof(AutoCalSignalSupported));
+        SelectAutoCalChoice(AutoCalChoice);
+    }
+
+    private void SetAutoCalStatus(string text, bool error = false)
+    {
+        AutoCalStatus = text;
+        AutoCalStatusIsError = error;
+    }
+
+    /// <summary>Why an Auto Cal pass cannot start now, or null.</summary>
+    private string? AutoCalBlocker()
+    {
+        if (IsBusy) return "Meter operation already in progress";
+        if (_meters.CurrentChoice?.IsSimulated == true) return SimulatedAutoCal;
+        if (_meters.Current is null) return "No meter detected";
+        if (_lg is null || !_lg.IsConnected) return "Connect an LG TV first (LG Display page).";
+        if (_generators.Current is null) return "Start a pattern generator in Devices, Pattern Generator first.";
+        return null;
+    }
+
+    private PatchRequest AutoCalPatch(LgAutoCalPatch patch, SignalMode signal) => new()
+    {
+        R = patch.R,
+        G = patch.G,
+        B = patch.B,
+        InputMax = patch.InputMax,
+        Range = SignalRange.Limited,
+        Signal = signal,
+        WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100),
+        AplPercent = _settings.MeasurementAplPercent,
+        MaxLuminance = MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000,
+        Name = patch.Name,
+    };
+
+    private async Task<LgCalibrationSession> AutoCalSessionAsync(string signal)
+    {
+        var session = _lg!.Session ?? throw new InvalidOperationException("The TV is not connected.");
+        var mode = _lg.CalibrationPictureMode;
+        return await LgCalibrationSession.ForPictureModeAsync(session, mode.Length > 0 ? mode : null, signal);
+    }
+
+    private LgCalibrationStepOptions? AutoCalStepOptions() => _lg?.CalibrationModeActive == true
+        ? new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true }
+        : null;
+
+    /// <summary>DV Config: measures the five profile patches and uploads the Dolby Vision configuration.</summary>
+    [RelayCommand]
+    private async Task MeasureUploadDvConfigAsync()
+    {
+        if (Signal != SignalMode.DolbyVision)
+        {
+            SetAutoCalStatus("DV Config requires Dolby Vision signal mode", true);
+            return;
+        }
+        if (AutoCalBlocker() is { } blocked)
+        {
+            SetAutoCalStatus(blocked, true);
+            return;
+        }
+        var meter = _meters.Current!;
+        IsBusy = true;
+        ErrorText = "";
+        var readings = new Dictionary<string, LgAutoCalReading>();
+        bool ok = false;
+        string message;
+        try
+        {
+            int index = 0;
+            foreach (var patch in LgAutoCalPatches.DvProfile)
+            {
+                index++;
+                SetAutoCalStatus($"Measuring Dolby Vision profile: {patch.Name} ({index} of {LgAutoCalPatches.DvProfile.Count})");
+                await _generators.ShowPatchAsync(AutoCalPatch(patch, SignalMode.DolbyVision));
+                var delay = patch.Kind == "white" ? LgAutoCalPatches.DvWhiteDelayMilliseconds(SettleMilliseconds) : Math.Max(0, SettleMilliseconds);
+                await Task.Delay(delay);
+                var reading = await meter.ReadAsync();
+                Show(reading);
+                double sum = reading.X + reading.Y + reading.Z;
+                if (patch.Kind != "black" && !(sum > 0))
+                    throw new InvalidOperationException($"Meter returned an unusable all-zero reading for the {patch.Kind} patch; check the meter is aimed at the patch, awake, and still connected.");
+                readings[patch.Kind] = new LgAutoCalReading(sum > 0 ? reading.X / sum : 0, sum > 0 ? reading.Y / sum : 0, reading.Y);
+            }
+            await _generators.ClearAsync();
+            var model = "";
+            try
+            {
+                model = (await _lg!.GetStatusAsync()).Model;
+            }
+            catch (Exception)
+            {
+                // The model only names the file's comment header.
+            }
+            var measurements = LgAutoCalPatches.DvMeasurements(readings, model);
+            SetAutoCalStatus("Uploading Dolby Vision profile...");
+            var result = await _lg!.RunAsync("Uploading the Dolby Vision configuration", async _ =>
+            {
+                var calibration = await AutoCalSessionAsync("dv");
+                return await calibration.UploadDolbyVisionConfigAsync(measurements, AutoCalStepOptions());
+            });
+            ok = result.Ok;
+            message = ok ? "Dolby Vision configuration measured and uploaded" : result.Message.Length > 0 ? result.Message : "Dolby Vision profile upload failed";
+            if (ok)
+                message += string.Create(CultureInfo.InvariantCulture,
+                    $" (Tmax {measurements.WhiteLuminance:0.#} cd/m², Tmin {Math.Max(measurements.BlackLuminance, 0.0001):0.####} cd/m²).");
+        }
+        catch (Exception error)
+        {
+            message = error.Message;
+            try
+            {
+                await _generators.ClearAsync();
+            }
+            catch (Exception)
+            {
+                // Clearing the panel is best effort after a failure.
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+        SetAutoCalStatus(message, !ok);
+        DvDoneOk = ok;
+        DvDoneTitle = ok ? "Dolby Vision configuration uploaded" : "DV Config pass failed";
+        DvDoneMessage = message;
+        DvDoneOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseDvDone() => DvDoneOpen = false;
+
+    /// <summary>Tone Map: a short 100 % white flash for the peak, then the HDR tone-map upload.</summary>
+    [RelayCommand]
+    private async Task MeasureUploadToneMapAsync()
+    {
+        if (Signal != SignalMode.Hdr10)
+        {
+            SetAutoCalStatus("HDR tone map requires HDR10 signal mode", true);
+            return;
+        }
+        if (AutoCalBlocker() is { } blocked)
+        {
+            SetAutoCalStatus(blocked == "No meter detected" ? "No meter detected." : blocked, true);
+            return;
+        }
+        var meter = _meters.Current!;
+        IsBusy = true;
+        ErrorText = "";
+        try
+        {
+            SetAutoCalStatus("Short white flash — measuring peak (then off immediately)...");
+            double peak;
+            try
+            {
+                await _generators.ShowPatchAsync(AutoCalPatch(LgAutoCalPatches.HdrPeakWhite(limited: true), SignalMode.Hdr10));
+                await Task.Delay(250 + LgAutoCalPatches.PeakFlashDelayMilliseconds(SettleMilliseconds));
+                var reading = await meter.ReadAsync();
+                Show(reading);
+                peak = reading.Y;
+            }
+            finally
+            {
+                await _generators.ClearAsync();
+            }
+            if (!(peak > 0))
+            {
+                SetAutoCalStatus("Measurement failed — check meter placement and try again.", true);
+                return;
+            }
+            ToneMapLiveY = peak;
+            SetAutoCalStatus(string.Create(CultureInfo.InvariantCulture, $"Measured {peak:0.0} cd/m² (white off) — uploading HDR tone map..."));
+            var result = await _lg!.RunAsync("Uploading the HDR tone map", async _ =>
+            {
+                var calibration = await AutoCalSessionAsync("hdr10");
+                return await calibration.UploadToneMapAsync(peak, null, AutoCalStepOptions());
+            });
+            if (result.Ok)
+                SetAutoCalStatus(string.Create(CultureInfo.InvariantCulture, $"Uploaded tone map at peak {peak:0.0} cd/m²."));
+            else
+                SetAutoCalStatus(result.Message.Length > 0 ? result.Message : "HDR tone map upload failed", true);
+        }
+        catch (Exception error)
+        {
+            SetAutoCalStatus("HDR tone map upload failed: " + error.Message, true);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void Start3dLutAutoCal()
+    {
+        if (Signal == SignalMode.DolbyVision)
+        {
+            SetAutoCalStatus("DV uses the dedicated Dolby Vision profile phase, not the 3D LUT AutoCal", true);
+            return;
+        }
+        if (Open3dLutAutoCal is null)
+        {
+            SetAutoCalStatus("The 3D LUT page is not available.", true);
+            return;
+        }
+        Open3dLutAutoCal();
+    }
+}

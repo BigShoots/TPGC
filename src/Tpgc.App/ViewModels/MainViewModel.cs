@@ -39,10 +39,16 @@ public partial class MainViewModel : ViewModelBase
         Calibration = new CalibrationPageViewModel(generators, Meters, Settings, Sessions, SessionsPage.Refresh, store, Lg);
         Patterns = new PatternsPageViewModel(generators, Settings, Lg);
 
+        var lutPage = new LutPageViewModel(generators, Meters, Settings, Lg, AppPaths.DataDirectory);
+        Calibration.Open3dLutAutoCal = () =>
+        {
+            SelectedSection = lutPage;
+            if (lutPage.OpenAutoCalCommand.CanExecute(null)) lutPage.OpenAutoCalCommand.Execute(null);
+        };
         Sections =
         [
             Calibration,
-            new LutPageViewModel(generators, Meters, Settings, Lg, AppPaths.DataDirectory),
+            lutPage,
             new DisplayProfilingPageViewModel(generators, Meters, Settings, AppPaths.DataDirectory, store),
             new MeterProfilingPageViewModel(generators, Meters, Settings),
             Patterns,
