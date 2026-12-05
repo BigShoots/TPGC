@@ -92,6 +92,8 @@ public partial class CalibrationPageViewModel
     private void ClearChartData()
     {
         Readings.Clear();
+        _rowKeys.Clear();
+        ResetThumbStates();
         _greys.Clear();
         _colorReadings.Clear();
         GreyRows.Clear();

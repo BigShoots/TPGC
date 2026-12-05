@@ -38,6 +38,17 @@ public partial class CalibrationPageView : UserControl
         return file?.TryGetLocalPath();
     }
 
+    private async void OnThumbPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
+    {
+        if (sender is not Control { DataContext: PatchThumb thumb } || DataContext is not CalibrationPageViewModel model) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        e.Handled = true;
+        var mods = e.KeyModifiers;
+        await model.ClickThumbAsync(thumb,
+            mods.HasFlag(Avalonia.Input.KeyModifiers.Control) || mods.HasFlag(Avalonia.Input.KeyModifiers.Meta),
+            mods.HasFlag(Avalonia.Input.KeyModifiers.Shift));
+    }
+
     private async Task<string?> PickOpenFileAsync(string title, string[] patterns)
     {
         if (TopLevel.GetTopLevel(this) is not { } top) return null;

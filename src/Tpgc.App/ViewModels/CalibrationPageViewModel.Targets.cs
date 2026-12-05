@@ -213,6 +213,7 @@ public partial class CalibrationPageViewModel
         SelectedEotf = DefaultEotf();
         SaveTargets();
         RefreshGreyOptions();
+        RebuildThumbs();
     }
 
     partial void OnSelectedEotfChanged(KeyChoice? value)
@@ -225,16 +226,22 @@ public partial class CalibrationPageViewModel
     partial void OnSelectedGreyscaleChanged(KeyChoice? value)
     {
         SaveTargets();
+        if (!_loadingTargets) RebuildThumbs();
         OnPropertyChanged(nameof(IsTwoPoint));
         OnPropertyChanged(nameof(ShowCustomGreyscale));
     }
 
     partial void OnSeriesTabChanged(int value)
     {
+        RebuildThumbs();
         OnPropertyChanged(nameof(IsTwoPoint));
         OnPropertyChanged(nameof(ShowCustomGreyscale));
     }
-    partial void OnSelectedColorChanged(KeyChoice? value) => SaveTargets();
+    partial void OnSelectedColorChanged(KeyChoice? value)
+    {
+        SaveTargets();
+        if (!_loadingTargets) RebuildThumbs();
+    }
     partial void OnCustomWhiteEnabledChanged(bool value) => TargetsChanged();
     partial void OnCustomWhiteXChanged(double? value) => TargetsChanged();
     partial void OnCustomWhiteYChanged(double? value) => TargetsChanged();

@@ -76,6 +76,7 @@ public partial class CalibrationPageViewModel
         TwoPointHigh = Math.Clamp(_settings.TwoPointHigh, 1, 100);
         _syncingTwoPoint = false;
         RefreshGreyOptions();
+        RebuildThumbs();
     }
 
     /// <summary>Follows a change of signal, series or tab: codes, mode label and the custom switch.</summary>
@@ -161,6 +162,7 @@ public partial class CalibrationPageViewModel
         _settings.TwoPointLow = TwoPointLow;
         _settings.TwoPointHigh = TwoPointHigh;
         SaveSettingsQuietly();
+        RebuildThumbs();
     }
 
     partial void OnUseCustomGreyscaleChanged(bool value)
@@ -168,6 +170,7 @@ public partial class CalibrationPageViewModel
         if (_loadingCustomGrey) return;
         GreyProfiles.SetEnabled(GreyProfiles.ActiveKey(GreyModeSignature), value);
         SaveGreyProfiles();
+        RebuildThumbs();
     }
 
     private void SaveGreyProfiles()
@@ -237,6 +240,7 @@ public partial class CalibrationPageViewModel
         {
             SaveGreyProfiles();
             RefreshGreyOptions();
+            RebuildThumbs();
             GreyProfileStatus = "Custom greyscale values saved.";
         }
     }

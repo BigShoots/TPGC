@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 255**, **Partial 47**, **Missing 317**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 257**, **Partial 48**, **Missing 314**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 1 | 6 | 11 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 88 | 20 | 142 | 4 |
+| 3. Calibration | 90 | 21 | 139 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 0 | 7 | 85 | 6 |
@@ -359,7 +359,7 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 | Read Once `meterReadOnce` | Button | Hidden on the 3D LUT tab and during Continuous | Shows the current patch, POST /api/meter/read, polls /api/meter/read/result. Spectro setup prompts go through /api/meter/setup/ack and /api/meter/read/ready | Done in TPGC | TPGC "Read (single)" |
 | Continuous `meterContinuous` | Toggle button | Hidden on the 3D LUT tab | Repeats /api/meter/read until toggled off (`meterToggleContinuous`) | Done in TPGC | Continuous button; Stop ends it. |
 | Read Series `meterReadSeriesBtn` | Button | Label changes with context (e.g. Build on the 3D LUT tab) | POST /api/meter/series, polls GET /api/meter/series/status; prompts via /api/meter/series/ready | Done in TPGC | TPGC "Measure series" |
-| Read Selection `meterReadSelectionBtn` | Button | Shown when 2 or more thumbnails are selected | Runs the series on the selected thumbnails only (`meterRunSelectedPatches`) | Missing | |
+| Read Selection `meterReadSelectionBtn` | Button | Shown when 2 or more thumbnails are selected | Runs the series on the selected thumbnails only (`meterRunSelectedPatches`) | Done | Beside the strip, with the selected count; readings merge into the charts and tables |
 | Auto Cal `meterAutoCalBtn` | Button (primary) | Auto Cal tab, Greyscale choice | Starts LG greyscale AutoCal: POST /api/meter/lg-autocal, polls /api/meter/lg-autocal/status; stopping calls /api/meter/lg-autocal/stop and /api/lg/autocal/run/end | Missing | Engine exists (Tpgc.Lg) |
 | 3D LUT AutoCal `meterLg3dAutoCalBtn` | Button (primary) | Auto Cal tab, 3D LUT choice | Opens the 3D LUT AutoCal modal: POST /api/meter/lg-3d-autocal/start, polls /api/meter/lg-3d-autocal/status; retry via /api/meter/lg-3d-autocal/retry-upload | Missing | Engine exists |
 | Measure & Upload (tone map) `meterToneMapMeasureUploadBtn` | Button (primary) | Tone Map choice, HDR signal | Flashes 100% white via /api/pattern, takes a fast peak reading, then POST /api/lg/hdr-tone-map/upload | Missing | |
@@ -383,8 +383,8 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Scroll left / right | Buttons | | Pages the thumbnail strip (`meterThumbsPage`) | Missing | |
-| Patch thumbnail strip `meterPatchThumbs` | Swatch strip | One coloured tile per series step, labelled (e.g. "50%" or the patch name). States: idle, selected (blue ring), reading (pulsing), done (green ring) | Click = select and show that patch (POST /api/pattern, /api/icc/companion/pattern or /api/madtpg/pattern); click again = deselect; Ctrl/Cmd-click = add/remove from selection; Shift-click = range; drag = marquee range select with auto-scroll. Disabled while a series or AutoCal runs | Missing | TPGC has test-patch swatches on the Generator page only |
+| Scroll left / right | Buttons | | Pages the thumbnail strip (`meterThumbsPage`) | Done | The strip scrolls horizontally |
+| Patch thumbnail strip `meterPatchThumbs` | Swatch strip | One coloured tile per series step, labelled (e.g. "50%" or the patch name). States: idle, selected (blue ring), reading (pulsing), done (green ring) | Click = select and show that patch (POST /api/pattern, /api/icc/companion/pattern or /api/madtpg/pattern); click again = deselect; Ctrl/Cmd-click = add/remove from selection; Shift-click = range; drag = marquee range select with auto-scroll. Disabled while a series or AutoCal runs | Partial | Above the charts: click shows the patch on the generator, Ctrl-click toggles, Shift-click selects a range; selected, reading and done states. No marquee drag yet |
 
 #### Live reading (`meterLiveReading`)
 

@@ -8,6 +8,7 @@
 #   menu:<a>/<b>    open menu a and invoke its item b (for example menu:Devices/Output Signal...)
 #   window:<title>  work in the application window whose title contains this text (window:main for the main window)
 #   toggle:<name>   flip the check box with that name
+#   click:<name>[+ctrl|+shift]  left-click the element with that name, holding Ctrl or Shift if asked
 #   mouse:<fx>,<fy> move the mouse to that fraction of the window (0..1), to show hover read-outs
 #   wait:<ms>       pause
 #   until:<name>:<ms>  wait until the button with that name is enabled
@@ -33,6 +34,8 @@ public class TpgcWin {
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
     public struct RECT { public int L, T, R, B; }
 }
 '@
@@ -167,6 +170,23 @@ foreach ($step in $Steps) {
             if ($null -eq $box) { Write-Output "No check box named '$value'."; $failed = $true; break }
             $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
             Write-Output "toggled $value"
+        }
+        "click" {
+            $name, $mod = $value -split "\+", 2
+            $el = Find-Named $name $null
+            if ($null -eq $el) { Write-Output "Nothing named '$name'."; $failed = $true; break }
+            $r = $el.Current.BoundingRectangle
+            [TpgcWin]::SetForegroundWindow($handle) | Out-Null
+            [TpgcWin]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) | Out-Null
+            Start-Sleep -Milliseconds 150
+            $vk = 0
+            if ($mod -eq "ctrl") { $vk = 0x11 } elseif ($mod -eq "shift") { $vk = 0x10 }
+            if ($vk -ne 0) { [TpgcWin]::keybd_event($vk, 0, 0, [UIntPtr]::Zero) }
+            [TpgcWin]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+            [TpgcWin]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+            if ($vk -ne 0) { [TpgcWin]::keybd_event($vk, 0, 2, [UIntPtr]::Zero) }
+            Start-Sleep -Milliseconds 200
+            Write-Output "clicked $value"
         }
         "mouse" {
             $fx, $fy = $value -split ",", 2
