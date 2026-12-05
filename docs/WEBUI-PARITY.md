@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 403**, **Partial 49**, **Missing 167**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 405**, **Partial 48**, **Missing 166**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 1 | 6 | 11 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 138 | 21 | 91 | 4 |
+| 3. Calibration | 140 | 20 | 90 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -280,11 +280,11 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 | Patch: Patches `meterPatchInsertPatchEvery` | Number | Default 1; 1-999 step 1 | Every N patches | Done | |
 | Patch: Duration `meterPatchInsertPatchDuration` | Text (decimal) | Default 1 sec | Insert duration | Done | |
 | Patch: Level `meterPatchInsertPatchLevel` | Number | Default 10 %; 0-100 step 1 | Insert stimulus | Done | |
-| Stabilization Pattern `meterStabilizationEnabled` | Checkbox | Default off (disabled until applicable) | Keeps a neutral patch on the generator while calibration is idle. Saved as stabilization_pattern_enabled | Partial | Measurement Options window: the patch is left up when a run ends; not shown between manual reads |
+| Stabilization Pattern `meterStabilizationEnabled` | Checkbox | Default off (disabled until applicable) | Keeps a neutral patch on the generator while calibration is idle. Saved as stabilization_pattern_enabled | Done | Measurement Options: the neutral patch goes up when a run ends and after each read made with the measurement-patch-only option |
 | Stabilization gear | Gear popover | | Note: "Uses a 100% full-field pattern by default at the selected stimulus whenever no measurement patch is displayed." | Done | Options shown inline in the Measurement Options window |
 | Stabilization: Stimulus `meterStabilizationStimulus` | Number | Default 25 %; 0-100 step 1 | Level of the idle patch | Done | |
 | Stabilization: Patch Size `meterStabilizationSize` | Dropdown | Same list as Patch Size; default 100=100% Full Field | Size of the idle patch | Done | |
-| Only display measurement patch when being read `meterStabilizationMeasurementOnly` | Checkbox | Default off | When on, clicking a thumbnail leaves the stabilization patch up; the measurement patch shows only while it is being read | Missing | |
+| Only display measurement patch when being read `meterStabilizationMeasurementOnly` | Checkbox | Default off | When on, clicking a thumbnail leaves the stabilization patch up; the measurement patch shows only while it is being read | Done | Measurement Options, under the stabilization pattern: selecting a thumbnail leaves the stabilization patch up; Read shows the selected patch, waits the delays, reads it and puts the stabilization patch back. Saved |
 | Series Complete Beep `meterSeriesBeepEnabled` | Checkbox | Default off | Beeps when a manual Read Series / Read Selection finishes (not for single or continuous reads, AutoCal or the profiler). Kept in localStorage | Done | Measurement Options window; beeps when Measure series finishes |
 
 #### Targets group

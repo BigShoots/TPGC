@@ -96,12 +96,16 @@
       <Border Classes="card">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Stabilization pattern" />
-          <CheckBox Content="Leave a neutral patch on screen when a run ends" IsChecked="{Binding StabilizationEnabled}" />
-          <Grid Classes="form" ColumnDefinitions="170,210,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="6" IsEnabled="{Binding StabilizationEnabled}">
+          <CheckBox Content="Keep a neutral patch on screen whenever no measurement patch is shown" IsChecked="{Binding StabilizationEnabled}" AutomationProperties.Name="Stabilization pattern"
+                    ToolTip.Tip="Shown when a run ends and after each reading, so the display stays at a steady load between reads" />
+          <Grid Classes="form" ColumnDefinitions="170,210,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="6" IsEnabled="{Binding StabilizationEnabled}">
             <TextBlock Classes="label" Text="Stimulus (%)" />
             <NumericUpDown Grid.Column="1" Value="{Binding StabilizationStimulus}" Minimum="0" Maximum="100" Increment="1" FormatString="0" AutomationProperties.Name="Stabilization stimulus" />
             <TextBlock Grid.Row="1" Classes="label" Text="Patch size" />
             <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding WindowChoices}" SelectedItem="{Binding StabilizationWindow}" HorizontalAlignment="Stretch" AutomationProperties.Name="Stabilization patch size" />
+            <CheckBox Grid.Row="2" Grid.ColumnSpan="3" Content="Only display the measurement patch while it is being read" IsChecked="{Binding StabilizationMeasurementOnly}"
+                      AutomationProperties.Name="Stabilization measurement only"
+                      ToolTip.Tip="Selecting a patch leaves the stabilization patch up; Read shows the selected patch, reads it and puts the stabilization patch back" />
           </Grid>
         </StackPanel>
       </Border>

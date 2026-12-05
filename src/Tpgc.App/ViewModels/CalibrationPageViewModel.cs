@@ -578,9 +578,27 @@ public partial class CalibrationPageViewModel : PageViewModel
         ProgressText = "Reading…";
         try
         {
-            var measurement = await _meters.ReadAsync();
+            // Measurement patch only while it is read: show the selected patch, let it settle,
+            // read it and put the stabilization patch back.
+            var single = Thumbs.Where(t => t.IsSelected).ToList() is [var only] ? only : null;
+            var showForRead = MeasurementPatchOnlyWhileRead && single is not null && _generators.Current is not null;
+            if (showForRead)
+            {
+                await _generators.Selected.ShowPatchAsync(single!.Step.Patch);
+                var settle = Math.Clamp(_settings.SettleMilliseconds, 0, 30000) + Math.Clamp(_settings.PatternDelayMilliseconds, 0, 30000);
+                if (settle > 0) await Task.Delay(settle);
+            }
+            Measurement measurement;
+            try
+            {
+                measurement = await _meters.ReadAsync();
+            }
+            finally
+            {
+                if (showForRead) await ShowStabilizationAsync(single!.Step.Patch);
+            }
             Show(measurement);
-            Readings.Insert(0, Row(_generators.LastPatch?.Name ?? "Reading", measurement));
+            Readings.Insert(0, Row(showForRead ? single!.Label : _generators.LastPatch?.Name ?? "Reading", measurement));
             ProgressText = "";
         }
         catch (Exception error)
@@ -753,9 +771,7 @@ public partial class CalibrationPageViewModel : PageViewModel
                 : null,
             LowLightSamples = _settings.LowLightEnabled ? Math.Clamp(_settings.LowLightSamples, 2, 5) : 1,
             LowLightTrigger = _settings.LowLightTrigger,
-            IdlePatch = _settings.StabilizationEnabled
-                ? like => SeriesRunner.Grey(like, _settings.StabilizationStimulus) with { WindowPercent = Math.Clamp(_settings.StabilizationWindowPercent, 1, 100), AplPercent = null, Name = "Stabilization" }
-                : null,
+            IdlePatch = _settings.StabilizationEnabled ? StabilizationPatch : null,
         };
     }
 
