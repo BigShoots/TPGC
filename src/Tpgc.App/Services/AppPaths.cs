@@ -82,4 +82,10 @@ public static class AppPaths
             return null;
         }
     }
+
+    /// <summary>Folder of the bundled AVS HD 709 frame sequences, one subfolder per video.</summary>
+    public static string AvsDirectory => Path.Combine(InstallDirectory, "Patterns", "avs");
+
+    /// <summary>ffmpeg for turning videos into frame sequences: a packaged copy first, then an installed one.</summary>
+    public static string? Ffmpeg => Tpgc.Core.Patterns.DiagnosticAssets.FindFfmpeg([Path.Combine(InstallDirectory, "ffmpeg")]);
 }

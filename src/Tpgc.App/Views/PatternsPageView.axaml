@@ -15,88 +15,145 @@
     <Style Selector="Button.tile.showing">
       <Setter Property="BorderBrush" Value="#0E70C0" />
     </Style>
+    <Style Selector="Border.note">
+      <Setter Property="Background" Value="#2A2414" />
+      <Setter Property="BorderBrush" Value="#6B5A22" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="8,6" />
+    </Style>
+    <Style Selector="Border.overlay">
+      <Setter Property="Background" Value="{DynamicResource OverlayBrush}" />
+    </Style>
+    <Style Selector="Border.overlay > Border.card">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
   </UserControl.Styles>
-  <ScrollViewer Padding="8">
-    <StackPanel Spacing="10" HorizontalAlignment="Left">
+  <Panel>
+    <ScrollViewer Padding="8">
+      <StackPanel Spacing="10" HorizontalAlignment="Left">
 
-      <Border Classes="card">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="Diagnostic patterns" />
-          <TextBlock Classes="muted" TextWrapping="Wrap"
-                     Text="Set the display's basic picture controls before calibrating: Brightness with Black Clipping, Contrast with White Clipping, Color and Tint with the colour bars, and picture size with Overscan." />
-          <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding TargetText}" />
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding ShowsLocally}">
-            <TextBlock Classes="label" Text="Display" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1" ItemsSource="{Binding Displays}" SelectedItem="{Binding SelectedDisplay}" HorizontalAlignment="Stretch" />
-          </Grid>
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <TextBlock Classes="label" Text="Now showing" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding Showing}" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding IsShowing}" />
-            <TextBlock Classes="muted" Text="No diagnostic pattern" VerticalAlignment="Center" IsVisible="{Binding !IsShowing}" />
-            <Button Content="Stop" Command="{Binding StopCommand}" />
-          </StackPanel>
-          <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
-                     IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-          <ItemsControl ItemsSource="{Binding Tiles}">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:PatternTile">
-                <Button Classes="tile" Classes.showing="{Binding IsShowing}" AutomationProperties.Name="{Binding Title}"
-                        Command="{Binding $parent[ItemsControl].((vm:PatternsPageViewModel)DataContext).ShowPatternCommand}"
-                        CommandParameter="{Binding}">
-                  <StackPanel Spacing="6">
-                    <TextBlock Classes="label" Text="{Binding Group}" />
-                    <Image Source="{Binding Thumbnail}" Height="100" Stretch="Uniform" />
-                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                  </StackPanel>
-                </Button>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <Border Background="{DynamicResource RaisedBrush}" CornerRadius="3" Padding="8">
-            <TextBlock Text="{Binding Info}" TextWrapping="Wrap" />
-          </Border>
-        </StackPanel>
-      </Border>
-
-      <Border Classes="card">
-        <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="Your patterns" />
-          <TextBlock Classes="muted" TextWrapping="Wrap"
-                     Text="Images you add are kept in the TPGC data folder and shown full screen by this computer." />
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <Button Classes="accent" Content="Add images…" Click="OnAddImages" />
-            <Button Content="Open folder" Command="{Binding OpenFolderCommand}" />
-          </StackPanel>
-          <ItemsControl ItemsSource="{Binding Images}">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:ImageTile">
-                <StackPanel Margin="0,0,14,14" Width="196" Spacing="4">
-                  <Button Classes="tile" Classes.showing="{Binding IsShowing}" Margin="0" AutomationProperties.Name="{Binding Title}"
-                          Command="{Binding $parent[ItemsControl].((vm:PatternsPageViewModel)DataContext).ShowImageCommand}"
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="h2" Text="Diagnostic patterns" />
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="Set the display's basic picture controls before calibrating: Brightness with Black Clipping, Contrast with White Clipping, Color and Tint with the colour bars, and picture size with Overscan. Click a pattern to show it; click it again or press Stop to clear it." />
+            <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding TargetText}" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding ShowsLocally}">
+              <TextBlock Classes="label" Text="Display" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding Displays}" SelectedItem="{Binding SelectedDisplay}" HorizontalAlignment="Stretch" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Classes="label" Text="Now showing" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Showing}" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding IsShowing}" />
+              <TextBlock Classes="muted" Text="No diagnostic pattern" VerticalAlignment="Center" IsVisible="{Binding !IsShowing}" />
+              <Button Content="Stop" Command="{Binding StopCommand}" />
+            </StackPanel>
+            <Border Classes="note" IsVisible="{Binding AvsNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+              <TextBlock Text="{Binding AvsNote}" TextWrapping="Wrap" />
+            </Border>
+            <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
+                       IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <ItemsControl ItemsSource="{Binding Tiles}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PatternTile">
+                  <Button Classes="tile" Classes.showing="{Binding IsShowing}" AutomationProperties.Name="{Binding AccessibleName}"
+                          IsEnabled="{Binding IsAvailable}" ToolTip.Tip="{Binding Tip}" ToolTip.ShowOnDisabled="True"
+                          Command="{Binding $parent[ItemsControl].((vm:PatternsPageViewModel)DataContext).ShowPatternCommand}"
                           CommandParameter="{Binding}">
                     <StackPanel Spacing="6">
+                      <TextBlock Classes="label" Text="{Binding Group}" />
                       <Image Source="{Binding Thumbnail}" Height="100" Stretch="Uniform" />
-                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                      <TextBlock Classes="muted small" Text="{Binding Meta}" />
                     </StackPanel>
                   </Button>
-                  <Button Content="Delete" HorizontalAlignment="Left" IsVisible="{Binding !ConfirmDelete}"
-                          Command="{Binding $parent[ItemsControl].((vm:PatternsPageViewModel)DataContext).DeleteImageCommand}"
-                          CommandParameter="{Binding}" />
-                  <Button Content="Delete for good" HorizontalAlignment="Left" Foreground="{DynamicResource ErrorBrush}" IsVisible="{Binding ConfirmDelete}"
-                          Command="{Binding $parent[ItemsControl].((vm:PatternsPageViewModel)DataContext).DeleteImageCommand}"
-                          CommandParameter="{Binding}" />
-                </StackPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border Background="{DynamicResource RaisedBrush}" CornerRadius="3" Padding="8">
+              <TextBlock Text="{Binding Info}" TextWrapping="Wrap" />
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="h2" Text="Your patterns" />
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="Images and videos you add are kept in the TPGC data folder. A video plays as its first 3 seconds, 8 frames a second, in a loop. They are shown full screen by this computer, or sent to the PGenerator when one is the pattern generator." />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Classes="accent" Content="Add images or videos…" Click="OnAddFiles" AutomationProperties.Name="Add images or videos" />
+              <Button Content="Open folder" Command="{Binding OpenFolderCommand}" IsVisible="{Binding HasImages}" />
+            </StackPanel>
+            <TextBlock Classes="muted small" Text="No images or videos added yet." IsVisible="{Binding !HasImages}" />
+            <ItemsControl ItemsSource="{Binding Images}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ImageTile">
+                  <StackPanel Margin="0,0,14,14" Width="196" Spacing="4">
+                    <Button Classes="tile" Classes.showing="{Binding IsShowing}" Margin="0" AutomationProperties.Name="{Binding AccessibleName}"
+                            Command="{Binding $parent[ItemsControl].((vm:PatternsPageViewModel)DataContext).ShowImageCommand}"
+                            CommandParameter="{Binding}">
+                      <StackPanel Spacing="6">
+                        <Image Source="{Binding Thumbnail}" Height="100" Stretch="Uniform" />
+                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FileName}" />
+                        <TextBlock Classes="muted small" Text="{Binding Meta}" />
+                      </StackPanel>
+                    </Button>
+                    <Button Content="Delete" HorizontalAlignment="Left" IsVisible="{Binding !ConfirmDelete}"
+                            Command="{Binding $parent[ItemsControl].((vm:PatternsPageViewModel)DataContext).DeleteImageCommand}"
+                            CommandParameter="{Binding}" />
+                    <Button Content="Delete for good" HorizontalAlignment="Left" Foreground="{DynamicResource ErrorBrush}" IsVisible="{Binding ConfirmDelete}"
+                            Command="{Binding $parent[ItemsControl].((vm:PatternsPageViewModel)DataContext).DeleteImageCommand}"
+                            CommandParameter="{Binding}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Adding files -->
+    <Border Classes="overlay" IsVisible="{Binding IsUploadOpen}">
+      <Border Classes="card" Width="560">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="{Binding UploadTitle}" />
+          <TextBlock Text="{Binding UploadStatus}" TextWrapping="Wrap" Classes.error="{Binding UploadStatusIsError}"
+                     IsVisible="{Binding UploadStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <ScrollViewer MaxHeight="360">
+            <ItemsControl ItemsSource="{Binding Uploads}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:UploadRow">
+                  <StackPanel Spacing="3" Margin="0,0,0,8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" VerticalAlignment="Center" />
+                      <ComboBox Grid.Column="1" Width="150" ItemsSource="{Binding RangeChoices}" SelectedIndex="{Binding RangeIndex}"
+                                IsVisible="{Binding IsVideo}" IsEnabled="{Binding CanChooseRange}"
+                                AutomationProperties.Name="Frame range" ToolTip.Tip="Range of the frames prepared from this video" />
+                    </Grid>
+                    <ProgressBar Minimum="0" Maximum="100" Height="4" Value="{Binding Percent}" />
+                    <TextBlock Classes="muted small" Text="{Binding State}" TextWrapping="Wrap" Classes.error="{Binding Failed}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+            <Button Content="{Binding UploadCloseText}" Command="{Binding CloseUploadCommand}" />
+            <Button Classes="accent" Content="Upload" Command="{Binding StartUploadCommand}" IsVisible="{Binding IsUploadWaiting}" />
+          </StackPanel>
         </StackPanel>
       </Border>
-    </StackPanel>
-  </ScrollViewer>
+    </Border>
+  </Panel>
 </UserControl>

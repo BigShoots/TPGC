@@ -211,6 +211,95 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
         ThrowIfRefused(reply, $"show the pattern {name}");
     }
 
+    /// <summary>Size of each upload chunk, as the device's web interface sends them.</summary>
+    public const int DiagnosticChunkBytes = 192 * 1024;
+
+    private static string KindToken(DiagnosticAssetKind kind) => kind == DiagnosticAssetKind.Video ? "video" : "image";
+
+    /// <summary>The diagnostic images or videos stored on the device.</summary>
+    public async Task<IReadOnlyList<string>> ListDiagnosticFilesAsync(DiagnosticAssetKind kind, CancellationToken cancellationToken = default)
+    {
+        EnsureConnected();
+        var reply = await SendAsync(HttpMethod.Get, "api/diagnostic/" + KindToken(kind) + "s", null, "listing its diagnostic files", cancellationToken).ConfigureAwait(false);
+        if (reply.ValueKind != JsonValueKind.Object || !reply.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array) return [];
+        return files.EnumerateArray().Where(f => f.ValueKind == JsonValueKind.String).Select(f => f.GetString()!).ToList();
+    }
+
+    /// <summary>
+    /// Stores a diagnostic image or video on the device, in 192 KiB chunks. Returns the name the
+    /// device stored it under. <paramref name="progress"/> gets the fraction sent (0 to 1).
+    /// </summary>
+    public async Task<string> UploadDiagnosticFileAsync(DiagnosticAssetKind kind, string fileName, byte[] data, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        EnsureConnected();
+        if (data.Length == 0) throw new PatternGeneratorException("The file is empty.");
+        if (data.Length > DiagnosticAssets.MaxBytes(kind)) throw new PatternGeneratorException($"{fileName} is larger than the device accepts.");
+        var name = DiagnosticAssets.SafeFileName(fileName, kind);
+        var uploadId = KindToken(kind) + "_" + Guid.NewGuid().ToString("N")[..12];
+        var stored = name;
+        for (var offset = 0; offset < data.Length; offset += DiagnosticChunkBytes)
+        {
+            var length = Math.Min(DiagnosticChunkBytes, data.Length - offset);
+            var final = offset + length >= data.Length;
+            var body = new StringBuilder(length * 4 / 3 + 200)
+                .Append("{\"kind\":\"").Append(KindToken(kind))
+                .Append("\",\"upload_id\":\"").Append(uploadId)
+                .Append("\",\"filename\":\"").Append(name)
+                .Append(CultureInfo.InvariantCulture, $"\",\"offset\":{offset},\"total_size\":{data.Length},\"is_final\":{(final ? "true" : "false")}")
+                .Append(",\"content\":\"").Append(Convert.ToBase64String(data, offset, length)).Append("\"}");
+            var reply = await SendAsync(HttpMethod.Post, "api/diagnostic/upload", body.ToString(), $"uploading {name}", cancellationToken).ConfigureAwait(false);
+            ThrowIfRefused(reply, $"store {name}");
+            if (Text(reply, "filename") is { Length: > 0 } saved) stored = saved;
+            progress?.Report((double)(offset + length) / data.Length);
+        }
+        return stored;
+    }
+
+    /// <summary>
+    /// Sends the frame sequence the device plays for a stored diagnostic video (PNG frames, at most
+    /// <see cref="DiagnosticAssets.SequenceMaxFrames"/>). <paramref name="progress"/> gets the fraction sent.
+    /// </summary>
+    public async Task UploadVideoFramesAsync(string videoFileName, IReadOnlyList<byte[]> frames, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        EnsureConnected();
+        if (frames.Count == 0 || frames.Count > DiagnosticAssets.SequenceMaxFrames)
+            throw new PatternGeneratorException($"A video needs 1 to {DiagnosticAssets.SequenceMaxFrames} frames.");
+        var uploadId = "diagseq_" + Guid.NewGuid().ToString("N")[..12];
+        for (var i = 0; i < frames.Count; i++)
+        {
+            var body = new StringBuilder(frames[i].Length * 4 / 3 + 200)
+                .Append("{\"upload_id\":\"").Append(uploadId)
+                .Append("\",\"video_filename\":\"").Append(videoFileName)
+                .Append(CultureInfo.InvariantCulture, $"\",\"frame_index\":{i},\"frame_total\":{frames.Count}")
+                .Append(",\"content\":\"").Append(Convert.ToBase64String(frames[i])).Append("\"}");
+            var reply = await SendAsync(HttpMethod.Post, "api/diagnostic/video-sequence", body.ToString(), $"sending the frames of {videoFileName}", cancellationToken).ConfigureAwait(false);
+            ThrowIfRefused(reply, $"store the frames of {videoFileName}");
+            progress?.Report((i + 1.0) / frames.Count);
+        }
+    }
+
+    /// <summary>Deletes a stored diagnostic image or video (and the frames of a video).</summary>
+    public async Task DeleteDiagnosticFileAsync(DiagnosticAssetKind kind, string fileName, CancellationToken cancellationToken = default)
+    {
+        EnsureConnected();
+        var body = "{\"kind\":\"" + KindToken(kind) + "\",\"filename\":\"" + DiagnosticAssets.SafeFileName(fileName, kind) + "\"}";
+        var reply = await SendAsync(HttpMethod.Post, "api/diagnostic/delete", body, $"deleting {fileName}", cancellationToken).ConfigureAwait(false);
+        ThrowIfRefused(reply, $"delete {fileName}");
+    }
+
+    /// <summary>Shows a stored diagnostic image or video full screen.</summary>
+    public async Task ShowDiagnosticFileAsync(DiagnosticAssetKind kind, string fileName, SignalMode? signal = null, double? maxLuminance = null, CancellationToken cancellationToken = default)
+    {
+        EnsureConnected();
+        var body = new StringBuilder("{\"name\":\"").Append(kind == DiagnosticAssetKind.Video ? "uploaded_diag_video" : "uploaded_diag_image")
+            .Append("\",\"filename\":\"").Append(DiagnosticAssets.SafeFileName(fileName, kind)).Append('"');
+        if (signal is { } mode) body.Append(",\"signal_mode\":\"").Append(SignalModeToken(mode)).Append('"');
+        if (maxLuminance is { } peak) body.Append(",\"max_luma\":\"").Append(peak.ToString("0.####", CultureInfo.InvariantCulture)).Append('"');
+        body.Append('}');
+        var reply = await SendAsync(HttpMethod.Post, "api/pattern", body.ToString(), $"showing {fileName}", cancellationToken).ConfigureAwait(false);
+        ThrowIfRefused(reply, $"show {fileName}");
+    }
+
     /// <summary>Reads the device's signal settings.</summary>
     public async Task<PGeneratorConfig> GetConfigAsync(CancellationToken cancellationToken = default)
     {

@@ -14,6 +14,9 @@ public sealed class AppSettings
 
     public bool BuiltInFullscreen { get; set; } = true;
 
+    /// <summary>Frames prepared from added videos are scaled to video levels (16-235) rather than full range.</summary>
+    public bool DiagnosticVideoLimited { get; set; } = true;
+
     /// <summary>Address of the PGenerator used as a network generator.</summary>
     public string? PGeneratorAddress { get; set; }
 
