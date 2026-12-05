@@ -45,11 +45,11 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 532**, **Partial 26**, **Missing 55**, **N/A 241** (854 rows).
+Rows per status: **Done in TPGC 533**, **Partial 25**, **Missing 53**, **N/A 243** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
-| 0. Application shell (header, navigation, global overlays) | 11 | 2 | 5 | 9 |
+| 0. Application shell (header, navigation, global overlays) | 12 | 1 | 3 | 11 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
 | 3. Calibration | 228 | 5 | 14 | 7 |
@@ -89,7 +89,7 @@ Rows per status: **Done in TPGC 532**, **Partial 26**, **Missing 55**, **N/A 241
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
 | Workspace buttons | Nav list | output=Output; patterns=Patterns; calibration=Calibration; automation=Automation; 3d-lut=3D LUT; icc-profile=Display Profiler; meter-profile=Meter Profiler; display-control=LG Display; connectivity=Connectivity; ui-settings=UI Settings; session=Session; system=System | `pgSelectDesktopWorkspace()`, local | Partial | TPGC: Generator, Patterns, Calibration, 3D LUT, Display Profiler, Meter Profiler, LG Display, Sessions, Settings. No Automation page (plan puts queues on Calibration and LG pages) |
-| Collapse sidebar `desktopSidebarToggle` | Icon toggle | Default expanded; remembered in localStorage | Local | Missing | Cosmetic |
+| Collapse sidebar `desktopSidebarToggle` | Icon toggle | Default expanded; remembered in localStorage | Local | N/A | TPGC has no sidebar: sections are tabs under the menu bar and devices open in their own windows |
 | "Showing" bar `diagNowGlobal` | Status bar + Stop button | Shown on every workspace while a diagnostic pattern is up | Stop: POST /api/pattern {name:"stop"} | Done in TPGC | Green strip under the menu on every page while a Patterns page pattern is up: "Showing: <pattern>" and Stop |
 | Tablet card dashboard (drag-to-reorder, collapse cards) | Layout behaviour | Order and collapsed state in localStorage | Local | N/A (Pi only) | Web tablet layout |
 
@@ -99,14 +99,14 @@ Rows per status: **Done in TPGC 532**, **Partial 26**, **Missing 55**, **N/A 241
 |---|---|---|---|---|---|
 | Wrong HDMI Port overlay `hdmiOverlay` | Modal | Shows the required port name; Ignore; "I've switched - Recheck" | Recheck: POST /api/restart then waits about 15 s | N/A (Pi only) | |
 | Interface update notice `uiUpdateNotice` | Banner + Reload | Shown when the device serves a newer UI | Reloads the page | N/A (Pi only) | |
-| Device Offline mask `offlineMask` | Full-page mask | Shown while /api/ping fails | Locks settings until the device returns | Partial | TPGC: equivalent is "remote PGenerator not responding" on the Generator page |
+| Device Offline mask `offlineMask` | Full-page mask | Shown while /api/ping fails | Locks settings until the device returns | Done | Output Signal window pings the PGenerator every 3 s; after two misses a "PGenerator offline" mask locks the settings, and they are read again with a notification when it answers |
 | Toast `toast` | Transient message | Info or error | Local | Done | Notification box in the main window corner (success or error, auto-hides, dismissible) for saved files, exports, reports, LUT uploads and failed output changes; pages keep their inline status as well |
 | Applying Settings modal | Modal (spinner, then check) | Title "Applying Settings"; hint "The display will go black for a moment" | Follows POST /api/config restart token until the renderer runs | Done | Output Signal window: Applying Settings overlay with spinner and the black-screen hint while the PGenerator restarts its renderer, then a check before it closes |
 | Meter Stop modal `meterStop*` | Modal (spinner) + Cancel | "Waiting for the meter to stop" | Waits on GET /api/meter/stop/status | Done | After Stop, a strip with a spinner reads "Waiting for the meter to stop" until the run has ended; Stop is disabled meanwhile |
 | Meter Setup wizard `meterSpectroSetupModal` | Modal, step text + Continue/Cancel | Steps reported by the meter (for example "place on the white tile", "place on the screen") | Continue: POST /api/meter/setup/ack; Cancel stops | Done | A strip under the menu bar, shown on every page: the step (cover the sensor, white tile, calibration failed, device ready?) with Continue / Device ready and Cancel. The refresh-rate patch (80 % full field) is shown without asking |
 | DV Config done modal `dvProfileDone*` | Modal + OK | "Dolby Vision configuration uploaded" + status | Shown after a DV Config pass | Done in TPGC | Inline box on the Auto Cal tab until OK: "Dolby Vision configuration uploaded" / "DV Config pass failed" with the message |
 | Diagnostic upload modal `diagUploadModal` | Modal with per-file progress list | Close; Upload | See Patterns | Missing | Patterns page |
-| Site footer | Links | GitHub; Buy Me a Coffee | External links | Missing | Optional: About section in Settings |
+| Site footer | Links | GitHub; Buy Me a Coffee | External links | N/A | The footer links are the PGenerator project's own; TPGC has Help > About and the About card in Preferences |
 
 ## 1. Output
 
