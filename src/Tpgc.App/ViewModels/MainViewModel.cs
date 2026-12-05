@@ -107,7 +107,7 @@ public partial class MainViewModel : ViewModelBase
                 if (lutPage.NewLatticeCommand.CanExecute(null)) lutPage.NewLatticeCommand.Execute(null);
             }
         };
-        var displayProfiling = new DisplayProfilingPageViewModel(generators, Meters, Settings, AppPaths.DataDirectory, store);
+        var displayProfiling = new DisplayProfilingPageViewModel(generators, Meters, Settings, AppPaths.DataDirectory, store) { Calibration = Calibration };
         var meterProfiling = new MeterProfilingPageViewModel(generators, Meters, Settings);
         Calibration.OpenDisplayProfiler = () => SelectedSection = displayProfiling;
         displayProfiling.ViewInLutWorkspace = name =>

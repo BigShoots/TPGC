@@ -33,6 +33,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     private readonly string _lutDirectory;
     private Prefs _prefs = new();
     private CancellationTokenSource? _run;
+    private IDisposable? _corrections;
     private bool _loading;
     private bool _applyingPreset;
 
@@ -51,6 +52,8 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         Library = new IccProfileLibrary(Path.Combine(dataDirectory, "icc-profiles"));
         _lutDirectory = Path.Combine(dataDirectory, "luts");
         _prefsPath = Path.Combine(dataDirectory, "display-profiler.json");
+        PatchSource = new PatchSourceChooser(generators, settings);
+        PatchSource.Prepare();
 
         _loading = true;
         LoadPrefs();
@@ -78,8 +81,16 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     /// <summary>Runs the ArgyllCMS tools; null when they are not installed. Replaceable for tests.</summary>
     public Func<IArgyllRunner?> RunnerFactory { get; set; } = () => AppPaths.ArgyllDirectory is { } folder ? new ProcessArgyllRunner(folder) : null;
 
+    /// <summary>Where the patches come from; the chosen generator is started with the run.</summary>
+    public PatchSourceChooser PatchSource { get; }
+
+    /// <summary>The Calibration tab, whose display type and meter profile apply to profiling readings too.</summary>
+    public CalibrationPageViewModel? Calibration { get; set; }
+
     private void OnServicesChanged()
     {
+        if (!IsRunning) PatchSource.Prepare();
+        else PatchSource.RefreshHeading();
         OnPropertyChanged(nameof(GeneratorStatus));
         OnPropertyChanged(nameof(MeterStatus));
         OnPropertyChanged(nameof(RunSummary));
@@ -299,12 +310,12 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     /// <summary>The generator the patches are shown on.</summary>
     public string GeneratorStatus => _generators.Current is { } g
         ? $"Patches from {g.Info.DisplayName}. The {(SelectedCategory.Hdr ? "HDR10" : "SDR")} signal is sent with each patch at full range."
-        : "No pattern generator is running. Start one on the Generator tab.";
+        : "No pattern generator is running; the one chosen below starts with the run.";
 
     public bool HasGenerator => _generators.Current is not null;
 
     public string CorrectionNote =>
-        "Profile builds measure the uncorrected display path. Turn off any OS colour profile, MHC2 calibration or 3D LUT on the pattern output while profiling.";
+        "Profile builds measure the uncorrected display path: for the run, TPGC sets the Correction LUT aside and the built-in generator stops applying the display's colour profile, then both are restored. Turn off any MHC2 calibration or 3D LUT outside TPGC (on a PGenerator, madVR or the TV) yourself.";
 
     public IReadOnlyList<IccChoice> PatchSizeChoices => IccCatalog.PatchSizes;
 
@@ -540,9 +551,9 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         get
         {
             var meter = _meters.CurrentChoice?.Label ?? "No meter connected";
-            var type = string.IsNullOrEmpty(_settings.MeterDisplayType) ? "default display type" : "display type " + _settings.MeterDisplayType;
-            var correction = string.IsNullOrEmpty(_settings.MeterCorrection) ? "" : ", correction " + Path.GetFileName(_settings.MeterCorrection);
-            return $"{meter}; {type}{correction}. Change these on the Calibration tab.";
+            return _meters.Current is null
+                ? meter + ". Connect it on the Calibration tab."
+                : meter + ". The display type and meter profile are shared with the Calibration tab and change while the meter is disconnected.";
         }
     }
 
@@ -617,7 +628,6 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     public string StartBlockedReason =>
         IsRunning ? "A profiling run is in progress."
         : _meters.Current is null ? "Connect the meter on the Calibration tab first."
-        : _generators.Current is null ? "Start a pattern generator first."
         : CurrentPatchSettings().IsBelowMinimum ? $"Increase total patches to at least {CurrentPatchSettings().StructuredMinimum.ToString(CultureInfo.InvariantCulture)}."
         : IccProfileBuilder.Unsupported(CurrentConfig()) is { } problem ? problem
         : "";
@@ -794,6 +804,12 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
             ErrorText = reason;
             return;
         }
+        if (await PatchSource.EnsureAsync() is { } generatorError)
+        {
+            ErrorText = generatorError;
+            return;
+        }
+        OnPropertyChanged(nameof(GeneratorStatus));
         var builder = CreateBuilder(out var missing);
         if (builder is null)
         {
@@ -805,6 +821,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         var category = config.Category;
         IsRunning = true;
         _run = new CancellationTokenSource();
+        _corrections = _generators.SuspendCorrections();
         var token = _run.Token;
         _inputDelayDone = false;
         LiveReadings.Clear();
@@ -887,6 +904,8 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
 
     private void EndRun()
     {
+        _corrections?.Dispose();
+        _corrections = null;
         _buildTimer?.Stop();
         _buildTimer = null;
         _run?.Dispose();
@@ -932,10 +951,11 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         int count = series.Steps.Count;
         string label = title == "Display pre-read" ? "Measuring display pre-read" : "Measuring profile patches";
         ShowProgress(label, $"0 / {count.ToString(CultureInfo.InvariantCulture)}");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var progress = new Progress<SeriesProgress>(update =>
         {
             int done = update.Index + (update.Phase == SeriesPhase.StepDone ? 1 : 0);
-            ProgressCount = $"{done.ToString(CultureInfo.InvariantCulture)} / {update.Count.ToString(CultureInfo.InvariantCulture)}";
+            ProgressCount = Tpgc.Calibration.Runner.RunEta.Describe(done, update.Count, clock.Elapsed.TotalSeconds);
             ProgressPercent = 100.0 * done / Math.Max(1, update.Count);
             if (update.Reading is { } reading)
             {
