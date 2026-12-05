@@ -33,7 +33,7 @@
   </UserControl.Styles>
   <Panel>
     <ScrollViewer Padding="8">
-      <StackPanel Spacing="10" HorizontalAlignment="Left">
+      <StackPanel Spacing="10">
 
         <Border Classes="card">
           <StackPanel Spacing="8">

@@ -113,7 +113,7 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid ColumnDefinitions="400,5,*">
+  <Grid ColumnDefinitions="450,5,*">
 
     <!-- Settings and actions -->
     <ScrollViewer>
