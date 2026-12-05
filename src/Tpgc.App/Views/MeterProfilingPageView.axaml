@@ -219,22 +219,23 @@
             <TextBlock Classes="small error" Text="{Binding ListStatus}" TextWrapping="Wrap" IsVisible="{Binding ListStatusIsError}" />
           </StackPanel>
 
-          <Grid Classes="th" DockPanel.Dock="Top" ColumnDefinitions="52,2*,*,*,70" Margin="6,0,6,2">
-            <TextBlock Text="Format" />
-            <TextBlock Grid.Column="1" Text="Name" />
-            <TextBlock Grid.Column="2" Text="Technology" />
-            <TextBlock Grid.Column="3" Text="Reference or meter" />
-            <TextBlock Grid.Column="4" Text="Source" />
+          <Grid Classes="th" DockPanel.Dock="Top" ColumnDefinitions="18,52,2*,*,*,70" Margin="6,0,6,2">
+            <TextBlock Grid.Column="1" Text="Format" />
+            <TextBlock Grid.Column="2" Text="Name" />
+            <TextBlock Grid.Column="3" Text="Technology" />
+            <TextBlock Grid.Column="4" Text="Reference or meter" />
+            <TextBlock Grid.Column="5" Text="Source" />
           </Grid>
           <ListBox Classes="profiles" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:CorrectionRow">
-                <Grid ColumnDefinitions="52,2*,*,*,70" ToolTip.Tip="{Binding File.FileName}">
-                  <TextBlock Text="{Binding Format}" Foreground="{StaticResource MutedBrush}" />
-                  <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
-                  <TextBlock Grid.Column="2" Text="{Binding Technology}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" Foreground="{StaticResource MutedBrush}" />
-                  <TextBlock Grid.Column="3" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" Foreground="{StaticResource MutedBrush}" />
-                  <TextBlock Grid.Column="4" Text="{Binding Source}" Foreground="{StaticResource MutedBrush}" />
+                <Grid ColumnDefinitions="18,52,2*,*,*,70" ToolTip.Tip="{Binding File.FileName}">
+                  <TextBlock Text="{Binding InUseMark}" Classes="ok" ToolTip.Tip="Used for measurements" />
+                  <TextBlock Grid.Column="1" Text="{Binding Format}" Foreground="{StaticResource MutedBrush}" />
+                  <TextBlock Grid.Column="2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                  <TextBlock Grid.Column="3" Text="{Binding Technology}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" Foreground="{StaticResource MutedBrush}" />
+                  <TextBlock Grid.Column="4" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" Foreground="{StaticResource MutedBrush}" />
+                  <TextBlock Grid.Column="5" Text="{Binding Source}" Foreground="{StaticResource MutedBrush}" />
                 </Grid>
               </DataTemplate>
             </ListBox.ItemTemplate>
