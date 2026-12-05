@@ -39,7 +39,8 @@ public sealed record GreyResultRow(string Step, string Luminance, string TargetL
 
 /// <summary>One colour patch in the results table.</summary>
 public sealed record ColorResultRow(string Name, IBrush TargetSwatch, IBrush? ActualSwatch, string Luminance, string X, string Y,
-    string TargetX, string TargetY, string TargetLuminance, string LuminanceError, string DeltaE, IBrush DeltaEBrush);
+    string TargetX, string TargetY, string TargetLuminance, string LuminanceError, string DeltaE, IBrush DeltaEBrush,
+    string Dx = "", string Dy = "");
 
 public sealed record ReadingRow(string Name, string Luminance, string X, string Y, string Cct, string Xyz);
 
@@ -245,7 +246,9 @@ public partial class CalibrationPageViewModel : PageViewModel
                 F(p.Measured.Y, "0.000"), F(p.MeasuredChromaticity?.X, "0.0000"), F(p.MeasuredChromaticity?.Y, "0.0000"),
                 F(p.Target.X, "0.0000"), F(p.Target.Y, "0.0000"), F(p.TargetLuminance, "0.000"),
                 F(p.LuminanceErrorPercent, "+0.0;-0.0;0.0"), F(p.DeltaE, "0.00"),
-                p.DeltaE is { } de ? new SolidColorBrush(ChartTheme.ErrorColor(de)) : Brushes.Transparent));
+                p.DeltaE is { } de ? new SolidColorBrush(ChartTheme.ErrorColor(de)) : Brushes.Transparent,
+                F(p.MeasuredChromaticity is { } dxc ? dxc.X - p.Target.X : null, "+0.0000;-0.0000;0.0000"),
+                F(p.MeasuredChromaticity is { } dyc ? dyc.Y - p.Target.Y : null, "+0.0000;-0.0000;0.0000")));
         }
         foreach (var a in ColorAverages.Compute(report))
         {
@@ -458,8 +461,9 @@ public partial class CalibrationPageViewModel : PageViewModel
                 F(p.Measured.Y, p.Measured.Y < 1 ? "0.0000" : "0.000"), F(p.TargetLuminance, p.TargetLuminance < 1 ? "0.0000" : "0.000"),
                 F(c?.X, "0.0000"), F(c?.Y, "0.0000"), F(p.Cct, "0"), p.AtClip ? "clip" : F(p.Gamma, "0.00"),
                 F(p.Red, "0.0"), F(p.Green, "0.0"), F(p.Blue, "0.0"),
-                p.StimulusPercent > 0 ? F(p.DeltaE, "0.00") : "",
-                p.StimulusPercent > 0 && p.DeltaE is { } de ? new SolidColorBrush(ChartTheme.ErrorColor(de)) : Brushes.Transparent));
+                // The 0% error is shown, as in the reference; only the average leaves it out.
+                F(p.DeltaE, "0.00"),
+                p.DeltaE is { } de ? new SolidColorBrush(ChartTheme.ErrorColor(de)) : Brushes.Transparent));
         }
 
         UpdateEotf(report, steps);
@@ -750,6 +754,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         var (seriesOptions, seriesLabel) = CurrentSeries();
         _runKey = CurrentSeriesKey();
         _runLabel = seriesLabel;
+        _runMeasured = DateTime.Now;
+        _runMeter = _meters.CurrentChoice?.Label ?? "";
         MeasurementSeries series;
         try
         {
