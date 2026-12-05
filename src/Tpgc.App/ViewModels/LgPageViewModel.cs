@@ -38,7 +38,7 @@ public partial class LgPageViewModel : PageViewModel
         _lg = lg;
         _store = store;
         _settings = settings;
-        Address = settings.LgAddress ?? "";
+        SetAddress(settings.LgAddress ?? "", "Stored address");
         if (Address.Length == 0) _ = FillRememberedAddressAsync();
         else _ = UpdateSavedKeyAsync();
         _commandTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -55,12 +55,13 @@ public partial class LgPageViewModel : PageViewModel
             else ClearTvState();
         });
         UpdateBadge();
+        _ = DetectOnStartAsync();
     }
 
     private async Task FillRememberedAddressAsync()
     {
         var remembered = await _lg.RememberedAddressAsync();
-        if (remembered.Length > 0 && Address.Trim().Length == 0) Address = remembered;
+        if (remembered.Length > 0 && Address.Trim().Length == 0) SetAddress(remembered, "Remembered pairing");
         await UpdateSavedKeyAsync();
     }
 
@@ -176,11 +177,15 @@ public partial class LgPageViewModel : PageViewModel
 
     partial void OnCommandBannerChanged(string value) => OnPropertyChanged(nameof(HasCommandBanner));
 
-    partial void OnAddressChanged(string value) => _ = UpdateSavedKeyAsync();
+    partial void OnAddressChanged(string value)
+    {
+        NoteTypedAddress();
+        _ = UpdateSavedKeyAsync();
+    }
 
     partial void OnSelectedFoundChanged(LgFoundTv? value)
     {
-        if (value is not null) Address = value.Address;
+        if (value is not null) SetAddress(value.Address, "Found on network");
     }
 
     private async Task UpdateSavedKeyAsync()
@@ -235,7 +240,11 @@ public partial class LgPageViewModel : PageViewModel
         BadgeText = badge;
         BadgeState = state;
         WorkflowHint = hint;
-        StatusText = IsConnected ? "Connected" : "Not connected";
+        StatusText = IsConnected
+            ? (_lg.Session is { } session && session.Name.Length > 0 ? $"Connected to {session.Name}" : "Connected")
+            : "Not connected";
+        if (IsConnected) DetectVisible = false;
+        UpdateStatusMeta();
     }
 
     private bool CanFind() => !IsBusy;

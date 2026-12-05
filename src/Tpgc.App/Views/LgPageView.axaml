@@ -50,8 +50,19 @@
 
         <Border Classes="card" IsVisible="{Binding HasCommandBanner}" Padding="14,10">
           <StackPanel Orientation="Horizontal" Spacing="10">
-            <ProgressBar IsIndeterminate="True" Width="60" VerticalAlignment="Center" />
+            <Arc Classes="spinner" Width="16" Height="16" StrokeThickness="2" VerticalAlignment="Center" />
             <TextBlock Text="{Binding CommandBanner}" VerticalAlignment="Center" FontWeight="SemiBold" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card" IsVisible="{Binding DetectVisible}" BorderBrush="{DynamicResource AccentBrush}" AutomationProperties.Name="LG TV detected">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="h2" Text="LG TV detected" />
+            <TextBlock Text="{Binding DetectText}" TextWrapping="Wrap" AutomationProperties.Name="LG TV detected text" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Classes="accent" Content="{Binding DetectConnectLabel}" Command="{Binding DetectConnectCommand}" AutomationProperties.Name="Detected TV connect" />
+              <Button Content="Not Now" Command="{Binding DetectNotNowCommand}" AutomationProperties.Name="Not Now" />
+            </StackPanel>
           </StackPanel>
         </Border>
 
@@ -92,6 +103,8 @@
                 </StackPanel>
               </StackPanel>
             </Border>
+            <TextBlock Classes="muted small" Text="{Binding StatusMeta}" TextWrapping="Wrap" IsVisible="{Binding HasStatusMeta}"
+                       AutomationProperties.Name="LG status details" />
             <TextBlock Classes="muted small" Text="{Binding WorkflowHint}" TextWrapping="Wrap" />
             <TextBlock Classes="notice" Text="{Binding NoticeText}" TextWrapping="Wrap"
                        IsVisible="{Binding NoticeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 545**, **Partial 23**, **Missing 41**, **N/A 245** (854 rows).
+Rows per status: **Done in TPGC 552**, **Partial 18**, **Missing 39**, **N/A 245** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -57,7 +57,7 @@ Rows per status: **Done in TPGC 545**, **Partial 23**, **Missing 41**, **N/A 245
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 65 | 7 | 19 | 7 |
 | 7. Meter Profiler | 32 | 1 | 0 | 0 |
-| 8. LG Display | 73 | 5 | 6 | 4 |
+| 8. LG Display | 80 | 0 | 4 | 4 |
 | 9. Connectivity | 5 | 0 | 0 | 18 |
 | 10. UI Settings | 3 | 0 | 0 | 1 |
 | 11. Session | 12 | 0 | 0 | 1 |
@@ -1187,13 +1187,13 @@ Sources: webui-lg-card.html (card + modals), webui-lg.js (behaviour), webui-body
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Prompt trigger | Auto modal | Shown once per detection key when status says `detected` (CEC/mDNS) and there is no saved key or pairing; dismissal remembered in localStorage | Text: "<model> detected on HDMI <phys addr> at <address>. Choose a TV from the scan or enter its IP." | Partial | CEC detection is Pi-only; TPGC could pop the same prompt from a network discovery hit |
+| Prompt trigger | Auto modal | Shown once per detection key when status says `detected` (CEC/mDNS) and there is no saved key or pairing; dismissal remembered in localStorage | Text: "<model> detected on HDMI <phys addr> at <address>. Choose a TV from the scan or enter its IP." | Done | When nothing is paired, a network search runs once at start; a TV it finds gets an LG TV detected card on the LG page and a toast. Not Now is remembered per TV (CEC detection is Pi-only) |
 | Found TVs (`lgPromptDeviceList`) | Listbox select (size 1-4) | Rows "name (address) — saved pairing"; first selected | Populated from `GET /api/lg/scan/saved` then `GET /api/lg/scan`; CEC/mDNS match pre-selected | Done in TPGC | TPGC found list |
 | TV IP (`lgPromptManualIp`) | Text | IPv4 placeholder; free text | Typing deselects the list; copied to the card's TV IP on Connect | Done in TPGC | |
-| Scan status | Text | "Scanning the local network..." | Scan progress/result message | Partial | |
+| Scan status | Text | "Scanning the local network..." | Scan progress/result message | Done | Find shows Scanning the local network… then the count found or a hint |
 | Scan Again | Button | | lgScanTvs(true): `GET /api/lg/scan/saved` (4 s) then `GET /api/lg/scan` (20 s) | Done in TPGC | TPGC "Find" |
-| Not Now | Button | | Hides prompt, marks detection key handled | Missing | |
-| Connect / Pair With PIN | Button | Label "Connect" if key saved, else "Pair With PIN" | Copies selected IP into card, runs lgConnect() | Partial | TPGC Connect uses the accept-prompt pairing; no PIN pairing path in the UI |
+| Not Now | Button | | Hides prompt, marks detection key handled | Done | Hides the prompt and saves the TV in LgDismissedDetections |
+| Connect / Pair With PIN | Button | Label "Connect" if key saved, else "Pair With PIN" | Copies selected IP into card, runs lgConnect() | Done | Prompt button reads Connect with a saved key, else Pair With PIN; both paths exist on the LG page |
 
 ### LG Display card: header and status
 
@@ -1203,8 +1203,8 @@ Sources: webui-lg-card.html (card + modals), webui-lg.js (behaviour), webui-body
 | History | Button (tablet only; hidden on desktop) | | Opens Calibration History modal and loads history | N/A | Tablet-only button; on the desktop the history is a section of the LG TV window, as in PGenerator+. |
 | Display Control | Button (title bar on tablet, under title on desktop) | | Opens Display Control modal, renders grid, refreshes values | Done in TPGC | A section on the LG page rather than a modal |
 | Command banner (`lgCommandStatus`) | Spinner + text + elapsed | Hidden when idle | "Communicating with LG TV..." or the current command label (e.g. "Changing LG picture mode") with elapsed seconds while any LG command holds the TV lane | Done in TPGC | Shows the current LG command and elapsed seconds |
-| Status text (`lgStatusText`) | Text | "Checking current CEC state for an LG TV..." | `message` from `/api/lg/status` | Partial | |
-| Status meta (`lgStatusMeta`) | Text, " \| " separated | | CEC OSD name; CEC TV vendor; HDMI physical address; Manual/Stored/Auto IP; Host (mDNS); TV name or Model; SW version; Pairing mode; "Client key saved"; "Disconnected"; Transport (WS/WSS); Detect source | Partial | TPGC shows model + software; CEC/HDMI fields do not apply off-Pi |
+| Status text (`lgStatusText`) | Text | "Checking current CEC state for an LG TV..." | `message` from `/api/lg/status` | Done | Connected to <name> / Connecting… / accept-on-TV message / Not connected |
+| Status meta (`lgStatusMeta`) | Text, " \| " separated | | CEC OSD name; CEC TV vendor; HDMI physical address; Manual/Stored/Auto IP; Host (mDNS); TV name or Model; SW version; Pairing mode; "Client key saved"; "Disconnected"; Transport (WS/WSS); Detect source | Done | TV name | model | SW | address source (stored/remembered/found/manual) | Client key saved | WSS/WS port | pairing | Disconnected. CEC/HDMI fields are N/A off-Pi |
 
 ### LG Display card: connection and mode fields
 
@@ -1218,13 +1218,13 @@ Sources: webui-lg-card.html (card + modals), webui-lg.js (behaviour), webui-body
 | Current Input (`lgCurrentInput`) | Read-only display | "Connect display" / "Checking..." / input name / "Not reported by TV" (orange) | From `current_input_display` in picture-settings replies (`include_current_input:true`); tooltip shows the webOS app id | Done in TPGC | "Not reported by TV" in orange when missing |
 | Calibration mode (`lgCalibrationMode`) | Checkbox | Unchecked and disabled until connected; mirrors `calibration_mode` from status | `POST /api/lg/calibration-mode` {enabled, picture_mode, signal_mode} (18 s); refused while PIN pending or disconnected; reverts on failure | Done in TPGC | Reverts on failure; mirrors the calibration session this app holds |
 | Found LG TVs (`lgDeviceList`) | Clickable list (90 px, scrolls when more than 3) | Rows "name (address) — saved pairing"; first selected | Click copies the IP into TV IP. On page load `GET /api/lg/scan/startup` is polled every 0.6 s for up to 25 s | Done in TPGC | |
-| Scan status + Scan | Text + button | "N LG TVs found. Click one to use its IP." | Same as Scan Again. Server scan: mDNS lookup of `lgwebostv.local`, broadcast ping, ARP/neighbour table, TCP probe of webOS ports 3000/3001 | Done in TPGC | |
+| Scan status + Scan | Text + button | "N LG TVs found. Click one to use its IP." | Same as Scan Again. Server scan: mDNS lookup of `lgwebostv.local`, broadcast ping, ARP/neighbour table, TCP probe of webOS ports 3000/3001 | Done | Find shows Scanning the local network… then the count found or a hint |
 
 ### LG Display card: action buttons
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Connect / Pair With PIN / Finish Pairing / Enter PIN | Button | Label depends on state | lgConnect(): opens LG Connect modal at once; with a saved key `POST /api/lg/connect`; without one `POST /api/lg/pair-pin/start` {ip, pairing_mode} (15 s), then waits for a PIN | Done in TPGC | Separate Connect (accept prompt) and Pair With PIN buttons |
+| Connect / Pair With PIN / Finish Pairing / Enter PIN | Button | Label depends on state | lgConnect(): opens LG Connect modal at once; with a saved key `POST /api/lg/connect`; without one `POST /api/lg/pair-pin/start` {ip, pairing_mode} (15 s), then waits for a PIN | Done | Prompt button reads Connect with a saved key, else Pair With PIN; both paths exist on the LG page |
 | Disconnect | Button | Disabled unless connected with a saved key | `POST /api/lg/disconnect`; pairing kept | Done in TPGC | |
 | Refresh | Button | | loadLgStatus(): `GET /api/lg/status` | Done in TPGC | TPGC "Read again" |
 | Forget Pairing | Button (danger) | | `POST /api/lg/forget` {ip: selected list entry, or active TV}; then rescans | Done in TPGC | With confirmation |
@@ -1305,7 +1305,7 @@ The grid starts from a fixed list of 32 controls (`LG_DISPLAY_CONTROL_ITEMS` in 
 | TruMotion Mode (`truMotionMode`) | Select | off; cinematicMovement; natural; smooth; user | Grid commit | Done in TPGC | |
 | De-Judder (`deJudder`) | Slider + number | 0-10 | Grid commit | Done in TPGC | |
 | De-Blur (`deBlur`) | Slider + number | 0-10 | Grid commit | Done in TPGC | |
-| DB-only keys (not grid cells) | n/a | pictureMode (string); whiteBalanceRed/Green/Blue (-50 to 50, int or array); whiteBalanceIre (0-109); whiteBalanceMethod (2; 10; 20; 22; 22code); adjustingLuminance (-50 to 50); DDC controls: the same WB keys + ddc_layout | Used by greyscale Auto Cal (2/10/20/22-point WB) and the Verify scan | Missing | engine exists |
+| DB-only keys (not grid cells) | n/a | pictureMode (string); whiteBalanceRed/Green/Blue (-50 to 50, int or array); whiteBalanceIre (0-109); whiteBalanceMethod (2; 10; 20; 22; 22code); adjustingLuminance (-50 to 50); DDC controls: the same WB keys + ddc_layout | Used by greyscale Auto Cal (2/10/20/22-point WB) and the Verify scan | Done | pictureMode and the whiteBalance*/adjustingLuminance tables drive the Calibration LG RGB panel (LgWhiteBalancePoints); DDC keys are used by Auto Cal |
 
 ### Apply to All Inputs warning modal (`lgApplyAllInputsModal`)
 
