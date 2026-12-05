@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 576**, **Partial 5**, **Missing 27**, **N/A 246** (854 rows).
+Rows per status: **Done in TPGC 578**, **Partial 5**, **Missing 25**, **N/A 246** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -55,7 +55,7 @@ Rows per status: **Done in TPGC 576**, **Partial 5**, **Missing 27**, **N/A 246*
 | 3. Calibration | 246 | 0 | 0 | 8 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 70 | 1 | 0 | 1 |
-| 6. Display Profiler | 71 | 1 | 19 | 7 |
+| 6. Display Profiler | 73 | 1 | 17 | 7 |
 | 7. Meter Profiler | 32 | 1 | 0 | 0 |
 | 8. LG Display | 83 | 0 | 0 | 5 |
 | 9. Connectivity | 5 | 0 | 0 | 18 |
@@ -1057,7 +1057,7 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 | Profile list | List rows, newest first | "Loading profiles..." / "No ICC profiles have been created yet." / "Could not load created profiles." | `GET /api/icc/profiles` (name, mtime, finetune, tunable, has_mhc2, has_clut, validation, tune_mode, tune_color) | Done in TPGC | icc-profiles folder in the data folder, with Open folder |
 | Name + "fine-tuned" badge + date | Text | Date as locale short date and time, or "date unknown" | - | Done in TPGC | Also shows signal mode and the tags the profile holds |
 | Download | Button | - | `GET /api/icc/download?file=` | Done in TPGC | Save as... copies the profile |
-| Install & Apply | Button (only when the Companion v1.4.11+ is connected) | - | `POST /api/icc/companion/profile-install` {file}, then polls `GET /api/icc/companion/profile-install-status?job=` every 750 ms for up to 120 s, then cycles the Companion fullscreen | Missing | Needs an OS colour-system install (Windows WCS/MHC2, macOS ColorSync); not built yet |
+| Install & Apply | Button (only when the Companion v1.4.11+ is connected) | - | `POST /api/icc/companion/profile-install` {file}, then polls `GET /api/icc/companion/profile-install-status?job=` every 750 ms for up to 120 s, then cycles the Companion fullscreen | Done | History row button (enabled while the built-in patch generator runs). The generator's own profile loader installs the profile in the OS colour system and applies it to the display its window is on (Windows WCS with MHC2/advanced colour, macOS ColorSync, Linux KWin), through the same install job protocol; the loader message is shown, failures as errors. |
 | Fine tune | Button (disabled unless profile.tunable; Companion v1.4.11+ only) | - | `meterIccFineTuneOffer()`. Profiles with MHC2 + cLUT open the Fine-tune mode modal (data from `GET /api/icc/measurements?file=`). Otherwise runs grey/colour passes: apply profile → `POST /api/meter/series` → `POST /api/icc/finetune` | Missing | Needs local profile apply; not built yet |
 | Self-check | Button (disabled when there is no saved validation) | - | Opens Profile Check via `GET /api/icc/validation?file=` | Done in TPGC | Shows the saved profcheck report in the Profile check panel |
 | 3D LUT | Button (disabled unless has_clut) | - | `POST /api/icc/to-cube` {file, size: 65} → opens the 3D LUT Created modal; adds the LUT to the 3D LUT library | Done in TPGC | 65-point .cube into the 3D LUT library; also for matrix/TRC profiles |
@@ -1069,7 +1069,7 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 |---|---|---|---|---|---|
 | File name | Text | - | Profile file | Done in TPGC | Shown in a panel beside the history instead of a modal |
 | Download Profile | Button | - | `GET /api/icc/download?file=` | Done in TPGC | Save as... on the history row |
-| Install & Apply | Button (Companion v1.4.11+ only) | - | Same as the history row | Missing | Local OS install not built yet |
+| Install & Apply | Button (Companion v1.4.11+ only) | - | Same as the history row | Done | Install & Apply in the Profile check panel header, same as the history row. |
 | Close | Button | - | `meterIccCloseValidation()` | Done in TPGC | Not needed: the report is an always-visible panel |
 | Rating | Text, coloured | Excellent / Good / Fair / Poor "profile fit" | Excellent ≤1.0 avg, ≤1.5 RMS, ≤4.0 peak; Good ≤2.0/2.5/7.0; Fair ≤3.0/4.0/10.0; otherwise Poor | Done in TPGC | |
 | Stat tiles | 5 tiles | Average ΔE00, RMS ΔE00, Peak ΔE00, Median ΔE00, 95th percentile (3 decimals) | From profcheck results | Done in TPGC | |
