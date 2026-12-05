@@ -802,6 +802,12 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
             // Saved active-path rows carry the Windows MHC2 fit over to the rebuilt cLUT.
             if (saved.Mhc2Readings is { Count: > 0 } mhc2 && Mhc2ActivePath.WantsBaseTail(config.Category, config.Model))
                 config = config with { Mhc2Readings = mhc2.ToList() };
+            // A closed-loop profile keeps its measured MHC2 and cLUT responses: rebuild it as the final stage.
+            if (Mhc2ClosedLoop.CanRebuildFinal(config, saved))
+            {
+                config = config with { Stage = "mhc2-final", Mhc2FeedbackContract = Mhc2ClosedLoop.FeedbackContract };
+                StatusText = $"Rebuilding {saved.Readings.Count} saved measurements with the measured MHC2 and cLUT responses. Nothing is measured.";
+            }
             await BuildProfileAsync(builder, config, saved.Readings.ToList(), _run.Token);
         }
         finally
