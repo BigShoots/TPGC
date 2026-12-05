@@ -11,10 +11,11 @@ public static class MeasurementRunOptions
     /// <param name="settings">The saved options.</param>
     /// <param name="hdr">True for an HDR signal (its own insertion timing).</param>
     /// <param name="correctionFile">The correction file the meter session uses, or null; an OLED file stores the 0 % grey as zero.</param>
-    public static SeriesRunOptions From(AppSettings settings, bool hdr, string? correctionFile = null)
+    /// <param name="patternInsertion">A page's own insertion switch (Display Profiling), or null for the Calibration one; the timing is shared.</param>
+    public static SeriesRunOptions From(AppSettings settings, bool hdr, string? correctionFile = null, bool? patternInsertion = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var insert = settings.PatternInsertion;
+        var insert = patternInsertion ?? settings.PatternInsertion;
         var patchInsert = insert && (hdr ? settings.PatchInsertEnabledHdr : settings.PatchInsertEnabledSdr);
         return new SeriesRunOptions
         {

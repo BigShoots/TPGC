@@ -285,6 +285,11 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
             ErrorText = "Connect the meter on the Calibration tab first.";
             return;
         }
+        if (ObserverProblem() is { } observer)
+        {
+            ErrorText = observer;
+            return;
+        }
         FineTuneCapability capability;
         try
         {
@@ -314,7 +319,7 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
         var correction = capability.MeasuresThroughOwnClut ? ProfileCorrection.Clut : ProfileCorrection.System;
         generator.SetCorrection(correction);
         if (capability.HasMhc2) generator.SetFullscreen(true);
-        var host = new FineTuneHost(generator, meter, correction, hdr, SelectedPatchSize.Key, _settings.SettleMilliseconds,
+        var host = new FineTuneHost(generator, meter, correction, hdr, SelectedPatchSize.Key, ProfilingRunOptions(hdr),
             CalibrationTargetContext.ParseTargetGamma(_settings.TargetEotf) ?? TargetGamma.Bt1886,
             _settings.TargetGamut is { Length: > 0 } gamut && gamut != "auto" ? gamut : null);
         var check = RunnerFactory() is { } runner ? IccFineTune.ArgyllProfileCheck(runner) : null;
@@ -352,7 +357,7 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
     }
 
     /// <summary>Applies profiles and measures through them with the built-in patch generator.</summary>
-    private sealed class FineTuneHost(BuiltInPatchGenerator generator, IMeter meter, ProfileCorrection correction, bool hdr, string patchSize, int settleMilliseconds, TargetGamma sdrGamma, string? targetGamut) : IFineTuneHost
+    private sealed class FineTuneHost(BuiltInPatchGenerator generator, IMeter meter, ProfileCorrection correction, bool hdr, string patchSize, SeriesRunOptions runOptions, TargetGamma sdrGamma, string? targetGamut) : IFineTuneHost
     {
         private const double MasterNits = 1000;
         private MeasurementSeries? _colours;
@@ -381,11 +386,8 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
             {
                 if (update.Phase == SeriesPhase.StepDone) progress?.Report(update.Index + 1);
             });
-            var result = await Task.Run(() => new SeriesRunner(generator, meter).RunAsync(series, new SeriesRunOptions
-            {
-                SettleDelay = TimeSpan.FromMilliseconds(Math.Clamp(settleMilliseconds, 0, 30000)),
-                ClearWhenDone = false,
-            }, report, cancellationToken), cancellationToken);
+            var result = await Task.Run(() => new SeriesRunner(generator, meter).RunAsync(series, runOptions with { ClearWhenDone = false },
+                report, cancellationToken), cancellationToken);
             if (result.Cancelled) throw new OperationCanceledException(cancellationToken);
             if (!result.Completed) throw new InvalidOperationException(result.Error ?? "Fine-tune reads did not complete");
             return result;

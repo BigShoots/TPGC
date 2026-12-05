@@ -17,8 +17,27 @@ public sealed record ReuseContext
     public string PatternProvider { get; init; } = "";
     public string PatchSize { get; init; } = "";
     public int SettleMilliseconds { get; init; }
-    public int InsertionMilliseconds { get; init; }
+    public int PatternDelayMilliseconds { get; init; }
+
+    /// <summary>The insertion settings the run uses ("" when off).</summary>
+    public string Insertion { get; init; } = "";
+
+    /// <summary>The low-light integration and trigger ("" when off).</summary>
+    public string LowLight { get; init; } = "";
+
+    public string Observer { get; init; } = "";
+    public string RefreshRate { get; init; } = "";
+
+    /// <summary>The instrument (USB id and port) the readings came from.</summary>
+    public string MeterDevice { get; init; } = "";
+
+    /// <summary>The generator's output encoding (colour format, colorimetry, bit depth), when it reports one.</summary>
+    public string Output { get; init; } = "";
+
     public double MaxLuminance { get; init; }
+    public double MinLuminance { get; init; }
+    public int MaxCll { get; init; }
+    public int MaxFall { get; init; }
 
     /// <summary>
     /// 16 hex digits from two 32-bit FNV-style hashes of the context, so equal setups give the

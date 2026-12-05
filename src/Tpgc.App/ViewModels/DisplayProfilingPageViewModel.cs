@@ -14,7 +14,11 @@ using CommunityToolkit.Mvvm.Input;
 using Tpgc.App.Services;
 using Tpgc.Calibration.Profiling;
 using Tpgc.Calibration.Runner;
+using Tpgc.Core.Meters;
 using Tpgc.Core.Settings;
+using Tpgc.Generators.PGenerator;
+using Tpgc.Meters;
+using Tpgc.PatchGenerator;
 
 namespace Tpgc.App.ViewModels;
 
@@ -582,16 +586,11 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         }
     }
 
-    /// <summary>Shows black between patches so an OLED panel rests between readings.</summary>
+    /// <summary>Turns on the Measurement Options grey insertions for profiling reads (the timing is shared).</summary>
     [ObservableProperty]
     public partial bool PatternInsertion { get; set; }
 
-    [ObservableProperty]
-    public partial decimal InsertionMilliseconds { get; set; } = 500;
-
     partial void OnPatternInsertionChanged(bool value) => RefreshReuse();
-
-    partial void OnInsertionMillisecondsChanged(decimal value) => RefreshReuse();
 
     // ---- 5 Review and build ----
 
@@ -653,11 +652,21 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     public string StartBlockedReason =>
         IsRunning ? "A profiling run is in progress."
         : _meters.Current is null ? "Connect the meter on the Calibration tab first."
+        : ObserverProblem() is { } observer ? observer
         : CurrentPatchSettings().IsBelowMinimum ? $"Increase total patches to at least {CurrentPatchSettings().StructuredMinimum.ToString(CultureInfo.InvariantCulture)}."
         : IccProfileBuilder.Unsupported(CurrentConfig()) is { } problem ? problem
         : "";
 
     public bool HasStartBlockedReason => StartBlockedReason.Length > 0;
+
+    /// <summary>
+    /// An ICC profile is built in CIE 1931 2° XYZ, so a spectrometer session opened with another observer
+    /// cannot profile; colorimeters always read the standard observer.
+    /// </summary>
+    private string? ObserverProblem() =>
+        _meters.CurrentChoice?.Instrument?.Kind == MeterKind.Spectrometer && SpotreadCommandLine.NormalizeObserver(_meters.CurrentSettings?.Observer) is not null
+            ? "Profiles are built with the CIE 1931 2° observer. Choose it in Measurement Options and reconnect the meter on the Calibration tab."
+            : null;
 
     private bool CanStart() => StartBlockedReason.Length == 0;
 
@@ -666,11 +675,11 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(CanStop))]
     private void Stop() => _run?.Cancel();
 
-    /// <summary>The build configuration of the form.</summary>
     /// <summary>An HDR cLUT chart with its neutral probes, as the device builds it.</summary>
     private static List<ProfilePatch> WithProbes(IReadOnlyList<ProfilePatch> chart, IccBuildConfig config) =>
         IccMeasurement.WithHdrNeutralProbes(chart, config.ProfileType, config.ProfileModel, config.PatchSettings.Clamped().PatchCount);
 
+    /// <summary>The build configuration of the form.</summary>
     public IccBuildConfig CurrentConfig()
     {
         var s = CurrentPatchSettings();
@@ -706,9 +715,47 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         PatternProvider = _generators.Current?.Info.Id ?? "",
         PatchSize = SelectedPatchSize.Key,
         SettleMilliseconds = Math.Clamp(_settings.SettleMilliseconds, 0, 30000),
-        InsertionMilliseconds = PatternInsertion ? (int)InsertionMilliseconds : 0,
-        MaxLuminance = SelectedCategory.Hdr ? HdrPeak : 0,
+        PatternDelayMilliseconds = Math.Clamp(_settings.PatternDelayMilliseconds, 0, 30000),
+        Insertion = InsertionSignature(),
+        LowLight = _settings.LowLightEnabled
+            ? string.Create(CultureInfo.InvariantCulture, $"{_settings.LowLightSamples}@{_settings.LowLightTrigger}")
+            : "",
+        Observer = SpotreadCommandLine.NormalizeObserver(_meters.CurrentSettings?.Observer) ?? "1931_2",
+        RefreshRate = _settings.MeterRefreshRate ?? "",
+        MeterDevice = _meters.CurrentChoice?.Instrument is { } instrument ? instrument.UsbId + "|" + instrument.DevicePath : "",
+        Output = _generators.Current is PGeneratorRemoteGenerator { CurrentConfig: { } output }
+            ? string.Create(CultureInfo.InvariantCulture, $"{output.ColorFormat}|{output.Colorimetry}|{output.BitDepth}|{output.Range}")
+            : "",
+        MaxLuminance = SelectedCategory.Hdr ? ProfilingPeak : 0,
+        MinLuminance = SelectedCategory.Hdr ? 0.005 : 0, // the patch default the chart is shown with
+        MaxCll = SelectedCategory.Hdr ? (int)Math.Round(ProfilingPeak) : 0,
     }.Signature();
+
+    /// <summary>The time and patch insertion a run uses, as text for the reuse signature.</summary>
+    private string InsertionSignature()
+    {
+        var run = ProfilingRunOptions(SelectedCategory.Hdr);
+        static string Of(PatchInsertion? p) => p is null ? "-" : string.Create(CultureInfo.InvariantCulture, $"{p.Every.TotalSeconds}/{p.EveryPatches}/{p.Duration.TotalSeconds}/{p.LevelPercent}");
+        return run.TimeInsertion is null && run.PatchInsertion is null ? "" : Of(run.TimeInsertion) + ";" + Of(run.PatchInsertion);
+    }
+
+    /// <summary>
+    /// The HDR mastering peak profiling patches carry: the built-in generator always signals 1000 cd/m²
+    /// (as fine-tune does), a device generator the configured peak.
+    /// </summary>
+    private double ProfilingPeak => _generators.Current is BuiltInPatchGenerator ? 1000 : HdrPeak;
+
+    /// <summary>
+    /// How profiling and fine-tune patches are read: the shared Measurement Options (settle, pattern delay,
+    /// low light, stabilisation, and the insertion timing under this page's own switch). The chart carries its
+    /// own black and white, so no target luminance is assumed.
+    /// </summary>
+    private SeriesRunOptions ProfilingRunOptions(bool hdr) =>
+        MeasurementRunOptions.From(_settings, hdr, _meters.CurrentSettings?.CorrectionFile, PatternInsertion) with
+        {
+            ExpectedWhiteLuminance = null,
+            ExpectedBlackLuminance = null,
+        };
 
     private double HdrPeak => _settings.HdrMasteringPeakNits is >= 100 and <= 10000 ? _settings.HdrMasteringPeakNits : 1000;
 
@@ -996,7 +1043,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
             }
         }
         _inputDelayDone = true;
-        var series = IccMeasurement.ToSeries(patches, category, SelectedPatchSize.Key, HdrPeak, title);
+        var series = IccMeasurement.ToSeries(patches, category, SelectedPatchSize.Key, ProfilingPeak, title);
         int count = series.Steps.Count;
         string label = title == "Display pre-read" ? "Measuring display pre-read" : "Measuring profile patches";
         ShowProgress(label, $"0 / {count.ToString(CultureInfo.InvariantCulture)}");
@@ -1013,11 +1060,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
             }
         });
         var runner = new SeriesRunner(_generators.Selected, meter);
-        var options = new SeriesRunOptions
-        {
-            SettleDelay = TimeSpan.FromMilliseconds(Math.Clamp(_settings.SettleMilliseconds, 0, 30000)),
-            BlackInsertion = PatternInsertion ? TimeSpan.FromMilliseconds(Math.Clamp((double)InsertionMilliseconds, 0, 10000)) : TimeSpan.Zero,
-        };
+        var options = ProfilingRunOptions(category.Hdr);
         var result = await Task.Run(() => runner.RunAsync(series, options, progress, token), token);
         if (!result.Completed)
         {
@@ -1194,7 +1237,6 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         GoodOptimization = patches.GoodOptimization;
         AutoPrecondition = patches.AutoPrecondition;
         PatternInsertion = p.PatternInsertion;
-        InsertionMilliseconds = Math.Clamp(p.InsertionMilliseconds, 0, 10000);
         FillPresets();
         SelectMatchingPreset();
     }
@@ -1207,7 +1249,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         nameof(InputDelaySeconds), nameof(SelectedPreset), nameof(PatchCount), nameof(WhitePatches), nameof(BlackPatches),
         nameof(GreySteps), nameof(SingleChannelSteps), nameof(CubeSteps), nameof(CubeSurfaceSteps), nameof(BccSteps),
         nameof(NeutralEmphasisPercent), nameof(DarkEmphasisPercent), nameof(GoodOptimization), nameof(SelectedPrecondition),
-        nameof(AutoPrecondition), nameof(PatternInsertion), nameof(InsertionMilliseconds),
+        nameof(AutoPrecondition), nameof(PatternInsertion),
     ];
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
@@ -1236,7 +1278,6 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         _prefs.Patches = CurrentPatchSettings();
         _prefs.Precondition = SelectedPrecondition?.Key;
         _prefs.PatternInsertion = PatternInsertion;
-        _prefs.InsertionMilliseconds = InsertionMilliseconds;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_prefsPath)!);
