@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Diagnostics;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -22,6 +25,7 @@ public partial class SettingsPageViewModel : PageViewModel
         PatchGeneratorText = patchGenerator is null ? "Missing from this installation" : Path.GetDirectoryName(patchGenerator) ?? patchGenerator;
         var argyll = AppPaths.ArgyllDirectory;
         ArgyllText = argyll ?? "Missing from this installation";
+        LoadInterface();
     }
 
     public override string Title => "Preferences";
@@ -34,6 +38,59 @@ public partial class SettingsPageViewModel : PageViewModel
 
     [ObservableProperty]
     public partial string SavedText { get; set; } = "";
+
+    public IReadOnlyList<KeyChoice> ZoomChoices { get; } =
+    [
+        new("75%", "0.75"), new("80%", "0.8"), new("90%", "0.9"), new("100%", "1"), new("110%", "1.1"), new("125%", "1.25"),
+    ];
+
+    /// <summary>Scale of the whole interface.</summary>
+    [ObservableProperty]
+    public partial KeyChoice? SelectedZoom { get; set; }
+
+    /// <summary>Calibration charts dim all but the patch selected by hand.</summary>
+    [ObservableProperty]
+    public partial bool ChartFocus { get; set; }
+
+    private bool _loading;
+
+    private void LoadInterface()
+    {
+        _loading = true;
+        var zoom = _settings.InterfaceZoom.ToString("0.##", CultureInfo.InvariantCulture);
+        SelectedZoom = ZoomChoices.FirstOrDefault(c => c.Key == zoom) ?? ZoomChoices.First(c => c.Key == "1");
+        ChartFocus = _settings.ChartFocus;
+        _loading = false;
+    }
+
+    partial void OnSelectedZoomChanged(KeyChoice? value)
+    {
+        if (_loading || value is null) return;
+        _settings.InterfaceZoom = double.Parse(value.Key, CultureInfo.InvariantCulture);
+        UiPreferences.SetZoom(_settings.InterfaceZoom);
+        SaveInterface();
+    }
+
+    partial void OnChartFocusChanged(bool value)
+    {
+        if (_loading) return;
+        _settings.ChartFocus = value;
+        SaveInterface();
+    }
+
+    private void SaveInterface()
+    {
+        try
+        {
+            _store.Save(_settings);
+            SavedText = "";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            SavedText = $"The settings could not be saved: {error.Message}";
+        }
+        UiPreferences.Raise();
+    }
 
     /// <summary>Opens the folder that holds settings, sessions and pairing keys.</summary>
     [RelayCommand]

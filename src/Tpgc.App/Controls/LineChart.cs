@@ -59,9 +59,37 @@ public sealed class LineChart : Control
     public static readonly StyledProperty<ChartData?> DataProperty =
         AvaloniaProperty.Register<LineChart, ChartData?>(nameof(Data));
 
+    /// <summary>The step in focus (an x value); the rest of the plot is dimmed. Null for none.</summary>
+    public static readonly StyledProperty<double?> FocusXProperty =
+        AvaloniaProperty.Register<LineChart, double?>(nameof(FocusX));
+
     static LineChart()
     {
-        AffectsRender<LineChart>(DataProperty);
+        AffectsRender<LineChart>(DataProperty, FocusXProperty);
+    }
+
+    public double? FocusX
+    {
+        get => GetValue(FocusXProperty);
+        set => SetValue(FocusXProperty, value);
+    }
+
+    /// <summary>Raised with the x value of the measured step nearest a left click in the plot.</summary>
+    public event EventHandler<double>? PointClicked;
+
+    private Rect _plot;
+    private Func<double, double>? _mapX;
+
+    protected override void OnPointerPressed(Avalonia.Input.PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Data is not { } data || _mapX is not { } mapX) return;
+        var p = e.GetPosition(this);
+        if (!_plot.Inflate(4).Contains(p)) return;
+        var xs = data.Lines.SelectMany(l => l.Points).Where(q => double.IsFinite(q.X) && double.IsFinite(q.Y)).Select(q => q.X).Distinct().ToList();
+        if (xs.Count == 0) return;
+        e.Handled = true;
+        PointClicked?.Invoke(this, xs.MinBy(v => Math.Abs(mapX(v) - p.X)));
     }
 
     public ChartData? Data
@@ -100,6 +128,8 @@ public sealed class LineChart : Control
 
         double MapX(double x) => plot.Left + (x - data.XMin) / xSpan * plot.Width;
         double MapY(double y) => plot.Bottom - (Scale(y) - yLow) / ySpan * plot.Height;
+        _plot = plot;
+        _mapX = MapX;
 
         context.DrawRectangle(ChartTheme.PlotBrush, null, plot);
         if (data.Lines.All(l => l.Points.Count == 0))
@@ -177,6 +207,7 @@ public sealed class LineChart : Control
             context.DrawText(text, new Point(Math.Min(last.X + 5, Bounds.Width - text.Width), Math.Clamp(last.Y, plot.Top, plot.Bottom) - text.Height / 2));
         }
 
+        if (FocusX is { } focus) DrawFocus(context, data, plot, MapX, MapY, focus);
         DrawHover(context, data, plot, MapX, MapY);
 
         // Legend, right aligned above the plot.
@@ -200,6 +231,30 @@ public sealed class LineChart : Control
             .Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y))
             .Select(p => new Point(MapX(p.X), MapY(log ? Math.Max(p.Y, data.YMin * 0.5) : Math.Clamp(p.Y, data.YMin - ySpan, data.YMax + ySpan))))
             .ToList();
+    }
+
+    /// <summary>
+    /// Chart focus: dims the plot outside the band of the focused step, marks each line's value
+    /// there and puts an accent tab under the axis.
+    /// </summary>
+    private static void DrawFocus(DrawingContext context, ChartData data, Rect plot, Func<double, double> mapX, Func<double, double> mapY, double focus)
+    {
+        var xs = data.Lines.SelectMany(l => l.Points).Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y)).Select(p => p.X).Distinct().OrderBy(x => x).ToList();
+        if (xs.Count == 0 || !xs.Any(x => Math.Abs(x - focus) < 1e-6)) return;
+        var px = mapX(focus);
+        var gaps = xs.Where(x => Math.Abs(x - focus) >= 1e-6).Select(x => Math.Abs(mapX(x) - px)).DefaultIfEmpty(40).Min();
+        var band = Math.Clamp(gaps / 2, 4, 30);
+        if (px - band > plot.Left) context.DrawRectangle(ChartTheme.FocusVeil, null, new Rect(plot.Left, plot.Top, px - band - plot.Left, plot.Height));
+        if (px + band < plot.Right) context.DrawRectangle(ChartTheme.FocusVeil, null, new Rect(px + band, plot.Top, plot.Right - px - band, plot.Height));
+        foreach (var line in data.Lines)
+        {
+            var hit = line.Points.Where(p => Math.Abs(p.X - focus) < 1e-6 && double.IsFinite(p.Y)).Select(p => (double?)p.Y).FirstOrDefault();
+            if (hit is not { } value) continue;
+            var py = mapY(value);
+            if (py < plot.Top - 4 || py > plot.Bottom + 4) continue;
+            context.DrawEllipse(new SolidColorBrush(line.Color), new Pen(ChartTheme.AccentBrush, 2), new Point(px, py), 5, 5);
+        }
+        context.DrawRectangle(ChartTheme.AccentBrush, null, new Rect(px - band, plot.Bottom + 1, band * 2, 3));
     }
 
     /// <summary>A crosshair at the measured step nearest the pointer, with every line's value there.</summary>

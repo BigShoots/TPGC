@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        UiPreferences.Follow(this);
         DisplayCatalog.Provider = () => Screens.All
             .Select((screen, index) =>
             {

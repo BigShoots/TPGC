@@ -121,6 +121,19 @@ public sealed class AppSettings
 
     /// <summary>Beep when a measured series finishes.</summary>
     public bool SeriesBeep { get; set; }
+
+    /// <summary>Dim the rest of each Calibration chart when one patch is selected by hand.</summary>
+    public bool ChartFocus { get; set; } = true;
+
+    /// <summary>Scale of the whole interface: 0.75 to 1.25, 1 for 100 %.</summary>
+    public double InterfaceZoom { get; set; } = 1;
+
+    /// <summary>Chromaticity chart layers: target squares, gamut triangles, spectral locus.</summary>
+    public bool CieShowTargets { get; set; } = true;
+
+    public bool CieShowGamut { get; set; } = true;
+
+    public bool CieShowLocus { get; set; } = true;
 }
 
 /// <summary>Loads and saves <see cref="AppSettings"/>. Saving replaces the file in one step.</summary>

@@ -1,0 +1,138 @@
+using System;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Tpgc.Calibration.Series;
+
+namespace Tpgc.App.ViewModels;
+
+/// <summary>
+/// Chart focus and chart clicks: a patch picked by hand (on the strip or on a chart) is shown on
+/// the generator, its last reading fills the live panel, and every chart dims all but that step.
+/// </summary>
+public partial class CalibrationPageViewModel
+{
+    /// <summary>The stimulus (x value) the greyscale line charts focus on; null for none.</summary>
+    [ObservableProperty]
+    public partial double? FocusStimulus { get; set; }
+
+    /// <summary>The bar the error charts focus on (a greyscale level or a colour patch name); null for none.</summary>
+    [ObservableProperty]
+    public partial string? FocusBar { get; set; }
+
+    /// <summary>The colour patch the chromaticity chart rings; null for none.</summary>
+    [ObservableProperty]
+    public partial string? FocusPatch { get; set; }
+
+    /// <summary>Dim the rest of each chart when one patch is selected by hand.</summary>
+    [ObservableProperty]
+    public partial bool ChartFocus { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool CieShowTargets { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool CieShowGamut { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool CieShowLocus { get; set; } = true;
+
+    private void LoadChartOptions()
+    {
+        Tpgc.App.Services.UiPreferences.Changed -= OnUiPreferencesChanged;
+        Tpgc.App.Services.UiPreferences.Changed += OnUiPreferencesChanged;
+        ChartFocus = _settings.ChartFocus;
+        CieShowTargets = _settings.CieShowTargets;
+        CieShowGamut = _settings.CieShowGamut;
+        CieShowLocus = _settings.CieShowLocus;
+    }
+
+    private void OnUiPreferencesChanged() => ChartFocus = _settings.ChartFocus;
+
+    partial void OnChartFocusChanged(bool value) => UpdateFocus();
+
+    partial void OnCieShowTargetsChanged(bool value)
+    {
+        _settings.CieShowTargets = value;
+        SaveSettingsQuietly();
+    }
+
+    partial void OnCieShowGamutChanged(bool value)
+    {
+        _settings.CieShowGamut = value;
+        SaveSettingsQuietly();
+    }
+
+    partial void OnCieShowLocusChanged(bool value)
+    {
+        _settings.CieShowLocus = value;
+        SaveSettingsQuietly();
+    }
+
+    /// <summary>Focuses the charts on the one patch selected by hand, or clears the focus.</summary>
+    private void UpdateFocus()
+    {
+        var selected = Thumbs.Where(t => t.IsSelected).ToList();
+        if (!ChartFocus || IsRunningSeries || selected.Count != 1)
+        {
+            FocusStimulus = null;
+            FocusBar = null;
+            FocusPatch = null;
+            return;
+        }
+        var step = selected[0].Step;
+        if (step.Kind == SeriesStepKind.Greyscale && step.StimulusPercent is { } level)
+        {
+            FocusStimulus = level;
+            FocusBar = level.ToString("0.#", CultureInfo.InvariantCulture);
+            FocusPatch = null;
+        }
+        else
+        {
+            FocusStimulus = null;
+            FocusBar = step.Name;
+            FocusPatch = step.Name;
+        }
+    }
+
+    /// <summary>Fills the live panel with the last reading of a step, when it has been measured.</summary>
+    private void ShowStoredReading(SeriesStep step)
+    {
+        if (step.Kind == SeriesStepKind.Greyscale && step.StimulusPercent is { } level)
+        {
+            if (_greys.LastOrDefault(g => Math.Abs(g.StimulusPercent - level) < 1e-6) is { Measured.Sum: > 0 } grey)
+                ShowLive(step, grey.Measured);
+            return;
+        }
+        if (_colorReadings.LastOrDefault(r => r.Step.Name == step.Name) is { Measured.Sum: > 0 } color)
+            ShowLive(step, color.Measured);
+    }
+
+    /// <summary>A click on a greyscale chart: selects the step at that stimulus.</summary>
+    public Task SelectChartStimulusAsync(double stimulus) =>
+        SelectFromChartAsync(Thumbs.FirstOrDefault(t => t.Step.StimulusPercent is { } s && Math.Abs(s - stimulus) < 1e-6));
+
+    /// <summary>A click on a bar or a chromaticity point: selects the patch with that label.</summary>
+    public Task SelectChartLabelAsync(string label)
+    {
+        var thumb = Thumbs.FirstOrDefault(t => t.Step.Name == label)
+            ?? Thumbs.FirstOrDefault(t => t.Step.Kind == SeriesStepKind.Greyscale && t.Step.StimulusPercent is { } s
+                && s.ToString("0.#", CultureInfo.InvariantCulture) == label);
+        return SelectFromChartAsync(thumb);
+    }
+
+    /// <summary>Selects one patch, keeping it selected when it already is (a chart click pins it).</summary>
+    private async Task SelectFromChartAsync(PatchThumb? thumb)
+    {
+        if (thumb is null || IsBusy) return;
+        if (thumb.IsSelected && SelectedThumbCount == 1)
+        {
+            ShowStoredReading(thumb.Step);
+            UpdateFocus();
+            await ShowThumbAsync(thumb);
+            return;
+        }
+        await ClickThumbAsync(thumb, toggle: false, range: false);
+    }
+}

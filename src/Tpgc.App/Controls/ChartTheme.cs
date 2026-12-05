@@ -27,7 +27,14 @@ public static class ChartTheme
     public static readonly Color Fair = Color.Parse("#FF9800");
     public static readonly Color Poor = Color.Parse("#F44336");
 
+    /// <summary>The selection accent, a lighter tone of the application accent so it reads on the plot.</summary>
+    public static readonly Color Accent = Color.Parse("#4AA3D6");
+
     public static readonly IBrush PlotBrush = new SolidColorBrush(PlotBackground);
+    public static readonly IBrush AccentBrush = new SolidColorBrush(Accent);
+
+    /// <summary>Dims the rest of a plot while one step is in focus.</summary>
+    public static readonly IBrush FocusVeil = new SolidColorBrush(Color.FromArgb(0x6B, 0x12, 0x13, 0x14));
     public static readonly IBrush GridBrush = new SolidColorBrush(Grid);
     public static readonly IBrush AxisBrush = new SolidColorBrush(Axis);
     public static readonly IBrush LabelBrush = new SolidColorBrush(Label);

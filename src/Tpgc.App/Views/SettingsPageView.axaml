@@ -23,6 +23,23 @@
 
       <Border Classes="card">
         <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Interface" />
+          <Grid ColumnDefinitions="220,160,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+            <TextBlock Classes="label" Text="Zoom" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding ZoomChoices}" SelectedItem="{Binding SelectedZoom}" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="Interface zoom" />
+            <TextBlock Grid.Column="2" Classes="muted small" Text="Scales every window." VerticalAlignment="Center" />
+            <TextBlock Grid.Row="1" Classes="label" Text="Chart focus" VerticalAlignment="Center" />
+            <CheckBox Grid.Row="1" Grid.Column="1" Content="On" IsChecked="{Binding ChartFocus}" AutomationProperties.Name="Chart focus" />
+            <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted small" TextWrapping="Wrap" VerticalAlignment="Center"
+                       Text="When a patch is selected by hand, the Calibration charts dim the other steps (not during a run)." />
+          </Grid>
+          <TextBlock Classes="muted small" Text="{Binding SavedText}" IsVisible="{Binding SavedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="About" />
           <TextBlock Text="{Binding Version, StringFormat=TPGC {0}: Test Pattern Generator and Calibrator}" />
           <TextBlock Classes="muted small" TextWrapping="Wrap"

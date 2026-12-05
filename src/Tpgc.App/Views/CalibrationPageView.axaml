@@ -378,13 +378,13 @@
               <TextBlock Classes="label" Text="Luminance" VerticalAlignment="Center" />
               <CheckBox Grid.Column="1" Classes="mini" Content="Log scale" IsChecked="{Binding LuminanceLogScale}" AutomationProperties.Name="Luminance log scale" />
             </Grid>
-            <c:LineChart Data="{Binding LuminanceChart}" />
+            <c:LineChart Data="{Binding LuminanceChart}" FocusX="{Binding FocusStimulus}" PointClicked="OnChartPoint" />
           </DockPanel>
         </Border>
         <Border Grid.Column="1" Classes="chart">
           <DockPanel>
             <TextBlock DockPanel.Dock="Top" Classes="label" Text="RGB balance (%)" Margin="0,0,0,4" />
-            <c:LineChart Data="{Binding BalanceChart}" />
+            <c:LineChart Data="{Binding BalanceChart}" FocusX="{Binding FocusStimulus}" PointClicked="OnChartPoint" />
           </DockPanel>
         </Border>
         <Border Grid.Row="1" Classes="chart">
@@ -400,15 +400,15 @@
               </StackPanel>
             </Grid>
             <Panel>
-              <c:LineChart Data="{Binding GammaChart}" IsVisible="{Binding ShowGammaChart}" />
-              <c:LineChart Data="{Binding EotfChart}" IsVisible="{Binding ShowEotfChart}" />
+              <c:LineChart Data="{Binding GammaChart}" IsVisible="{Binding ShowGammaChart}" FocusX="{Binding FocusStimulus}" PointClicked="OnChartPoint" />
+              <c:LineChart Data="{Binding EotfChart}" IsVisible="{Binding ShowEotfChart}" FocusX="{Binding FocusStimulus}" PointClicked="OnChartPoint" />
             </Panel>
           </DockPanel>
         </Border>
         <Border Grid.Row="1" Grid.Column="1" Classes="chart">
           <DockPanel>
             <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding GreyDeltaELabel}" Margin="0,0,0,4" />
-            <c:BarChart Data="{Binding ErrorChart}" />
+            <c:BarChart Data="{Binding ErrorChart}" FocusLabel="{Binding FocusBar}" BarClicked="OnChartLabel" />
           </DockPanel>
         </Border>
       </Grid>
@@ -417,14 +417,25 @@
       <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="6" IsVisible="{Binding IsColorTab}">
         <Border Classes="chart">
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Classes="label" Text="Chromaticity (CIE 1931)" Margin="0,0,0,4" />
-            <c:CieChart Data="{Binding CieData}" />
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+              <TextBlock Classes="label" Text="Chromaticity (CIE 1931)" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                <CheckBox Classes="mini" Content="Targets" IsChecked="{Binding CieShowTargets}" AutomationProperties.Name="CIE targets"
+                          ToolTip.Tip="Target squares, also for patches not measured yet" />
+                <CheckBox Classes="mini" Content="Gamut" IsChecked="{Binding CieShowGamut}" AutomationProperties.Name="CIE gamut"
+                          ToolTip.Tip="Dashed target gamut with R, G, B labels, and the measured gamut outline" />
+                <CheckBox Classes="mini" Content="Locus" IsChecked="{Binding CieShowLocus}" AutomationProperties.Name="CIE locus"
+                          ToolTip.Tip="Spectral locus outline and colour fill" />
+              </StackPanel>
+            </Grid>
+            <c:CieChart Data="{Binding CieData}" FocusName="{Binding FocusPatch}" PointClicked="OnChartLabel"
+                        ShowTargets="{Binding CieShowTargets}" ShowGamut="{Binding CieShowGamut}" ShowLocus="{Binding CieShowLocus}" />
           </DockPanel>
         </Border>
         <Border Grid.Column="1" Classes="chart">
           <DockPanel>
             <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding ColorDeltaELabel}" Margin="0,0,0,4" />
-            <c:BarChart Data="{Binding DeltaEBars}" />
+            <c:BarChart Data="{Binding DeltaEBars}" FocusLabel="{Binding FocusBar}" BarClicked="OnChartLabel" />
           </DockPanel>
         </Border>
       </Grid>
