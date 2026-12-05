@@ -42,9 +42,12 @@ public class ColorAnalysisTests
         var shifted = new Chromaticity(step.TargetChromaticity!.Value.X + 0.02, step.TargetChromaticity.Value.Y);
         readings[at] = new ColorInput(step, shifted.ToXyz(readings[at].Measured.Y * 0.9));
 
-        var report = ColorAnalysis.Analyze(readings, hdr: false);
+        var report = ColorAnalysis.Analyze(readings, hdr: false, options: new ColorDeltaEOptions { IncludeLuminance = true });
         var point = report.Points.Single(p => p.Name == step.Name);
         Assert.True(point.DeltaE > 2, $"dE {point.DeltaE}");
+        // By default only the colour is scored.
+        Assert.Equal(point.DeltaEChroma, ColorAnalysis.Analyze(readings, hdr: false).Points.Single(p => p.Name == step.Name).DeltaE);
+        Assert.EndsWith("Chroma Only)", ColorAnalysis.Analyze(readings, hdr: false).DeltaELabel);
         Assert.True(point.DeltaEChroma > 1 && point.DeltaEChroma < point.DeltaE);
         Assert.Equal(-10, point.LuminanceErrorPercent!.Value, 6);
         Assert.Equal(point.DeltaE, report.MaxDeltaE);
@@ -62,7 +65,8 @@ public class ColorAnalysisTests
             Range = SignalRange.Limited,
             BitDepth = 10,
         });
-        var perfect = ColorAnalysis.Analyze(Perfect(series, 100), hdr: true);
+        var itp = new ColorDeltaEOptions { Formula = DeltaEFormula.Itp, IncludeLuminance = true };
+        var perfect = ColorAnalysis.Analyze(Perfect(series, 100), hdr: true, options: itp);
         Assert.Equal("ΔE ITP", perfect.DeltaEName);
         Assert.True(perfect.MaxDeltaE < 1e-6, $"max {perfect.MaxDeltaE}");
 

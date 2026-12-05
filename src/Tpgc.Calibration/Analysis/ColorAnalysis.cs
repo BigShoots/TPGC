@@ -24,11 +24,30 @@ public sealed record ColorPoint
     /// <summary>Measured luminance against the target, in percent.</summary>
     public double? LuminanceErrorPercent { get; init; }
 
-    /// <summary>Colour error, luminance included; null without a white to scale from.</summary>
+    /// <summary>
+    /// Colour error with the chosen formula: luminance included when the options ask for it,
+    /// otherwise chroma only. Null without a white to scale from.
+    /// </summary>
     public double? DeltaE { get; init; }
 
     /// <summary>Colour error with the luminance difference left out.</summary>
     public double? DeltaEChroma { get; init; }
+
+    /// <summary>Colour error with the luminance difference included.</summary>
+    public double? DeltaELuminance { get; init; }
+}
+
+/// <summary>How colour patches are scored.</summary>
+public sealed record ColorDeltaEOptions
+{
+    /// <summary>The formula; ΔE 2000 by default.</summary>
+    public DeltaEFormula Formula { get; init; } = DeltaEFormula.De2000;
+
+    /// <summary>Include the luminance error (off by default: chroma only).</summary>
+    public bool IncludeLuminance { get; init; }
+
+    /// <summary>The target white point, the u′v′ origin of L*u*v*.</summary>
+    public Chromaticity TargetWhite { get; init; } = Illuminants.D65;
 }
 
 /// <summary>Every colour patch of a run with the summary figures.</summary>
@@ -43,7 +62,12 @@ public sealed record ColorReport
     public double? MaxDeltaE { get; init; }
     public bool Hdr { get; init; }
 
-    public string DeltaEName => Hdr ? "ΔE ITP" : "ΔE 2000";
+    public ColorDeltaEOptions Options { get; init; } = new();
+
+    public string DeltaEName => DeltaEFormulas.Name(Options.Formula);
+
+    /// <summary>The chart label, for example "ΔE 2000 (Color Accuracy, Chroma Only)".</summary>
+    public string DeltaELabel => DeltaEName + (Options.IncludeLuminance ? " (Color Accuracy + Luminance)" : " (Color Accuracy, Chroma Only)");
 }
 
 /// <summary>
@@ -54,9 +78,10 @@ public sealed record ColorReport
 /// </summary>
 public static class ColorAnalysis
 {
-    public static ColorReport Analyze(IEnumerable<ColorInput> readings, bool hdr, CieXyz? white = null)
+    public static ColorReport Analyze(IEnumerable<ColorInput> readings, bool hdr, CieXyz? white = null, ColorDeltaEOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(readings);
+        options ??= new ColorDeltaEOptions();
         var all = readings.ToList();
         white ??= FindWhite(all);
         var whiteY = white?.Y ?? 0;
@@ -67,22 +92,14 @@ public static class ColorAnalysis
             if (!IsColor(step) || step.IsWhiteReference || step.IsBlackReference || step.TargetChromaticity is not { } target) continue;
             double? targetY = step.TargetLuminance ?? (whiteY > 0 && step.TargetRelativeLuminance is { } relative ? relative * whiteY : null);
             var lit = measured.Y > 0 && measured.X + measured.Y + measured.Z > 0;
-            double? deltaE = null, chroma = null;
+            double? withLuminance = null, chroma = null;
             if (lit && targetY is > 0 && white is { } w)
             {
-                var targetXyz = target.ToXyz(targetY.Value);
-                if (hdr)
-                {
-                    deltaE = ColorDifference.DeltaEItp(measured, targetXyz);
-                    chroma = ColorDifference.DeltaEItpChromaOnly(measured, targetXyz);
-                }
-                else
-                {
-                    deltaE = ColorDifference.DeltaE2000(measured, targetXyz, w);
-                    // Same comparison at the measured luminance: only the colour is left.
-                    chroma = ColorDifference.DeltaE2000(measured, target.ToXyz(measured.Y), w);
-                }
+                withLuminance = DeltaEFormulas.Compute(options.Formula, measured, target.ToXyz(targetY.Value), w, options.TargetWhite);
+                // Same comparison at the measured luminance: only the colour is left.
+                chroma = DeltaEFormulas.Compute(options.Formula, measured, target.ToXyz(measured.Y), w, options.TargetWhite);
             }
+            var deltaE = options.IncludeLuminance ? withLuminance : chroma;
             points.Add(new ColorPoint
             {
                 Name = step.Name,
@@ -95,6 +112,7 @@ public static class ColorAnalysis
                 LuminanceErrorPercent = targetY is > 0 ? (measured.Y - targetY.Value) / targetY.Value * 100 : null,
                 DeltaE = deltaE,
                 DeltaEChroma = chroma,
+                DeltaELuminance = withLuminance,
             });
         }
 
@@ -104,6 +122,7 @@ public static class ColorAnalysis
             Points = points,
             White = white,
             Hdr = hdr,
+            Options = options,
             AverageDeltaE = errors.Count > 0 ? errors.Average() : null,
             MaxDeltaE = errors.Count > 0 ? errors.Max() : null,
         };
