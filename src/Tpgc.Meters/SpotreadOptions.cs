@@ -132,6 +132,12 @@ public sealed record SpotreadOptions
     /// <summary>Which instruments have had their start-up calibration check.</summary>
     public StartupCalibrationRegistry CalibrationRegistry { get; init; } = StartupCalibrationRegistry.Shared;
 
+    /// <summary>
+    /// Further arguments added at the end of the command line, for example "-s" to print the
+    /// spectrum of each reading or "-H" for high-resolution spectral mode.
+    /// </summary>
+    public IReadOnlyList<string> ExtraArguments { get; init; } = [];
+
     /// <summary>Longest silence allowed while spotread starts. The clock restarts after each handled prompt.</summary>
     public TimeSpan StartupTimeout { get; init; } = TimeSpan.FromSeconds(90);
 
@@ -323,6 +329,7 @@ public static class SpotreadCommandLine
             arguments.Add("R:" + FormatRefreshRate(rate));
         }
 
+        arguments.AddRange(options.ExtraArguments);
         return arguments;
     }
 
