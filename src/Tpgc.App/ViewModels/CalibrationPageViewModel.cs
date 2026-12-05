@@ -544,6 +544,7 @@ public partial class CalibrationPageViewModel : PageViewModel
                 ErrorText = $"The settings could not be saved: {error.Message}";
             }
             IsConnected = true;
+            MeterCanCalibrate = _meters.CanCalibrate;
             if (correction is not null) MeterStatus = $"Connected: {choice.Label}, correction {System.IO.Path.GetFileNameWithoutExtension(correction)}";
             else MeterStatus = $"Connected: {choice.Label}";
 
@@ -561,11 +562,43 @@ public partial class CalibrationPageViewModel : PageViewModel
 
     private bool CanUseMeter() => IsConnected && !IsBusy;
 
+    /// <summary>True when the connected meter has a calibration of its own (white tile or covered sensor).</summary>
+    [ObservableProperty]
+    public partial bool MeterCanCalibrate { get; set; }
+
+    /// <summary>Runs the meter's own calibration; the meter setup strip asks for each step.</summary>
+    [RelayCommand(CanExecute = nameof(CanUseMeter))]
+    private async Task CalibrateMeterAsync()
+    {
+        ErrorText = "";
+        IsBusy = true;
+        ProgressText = "Calibrating the meter…";
+        try
+        {
+            await _meters.CalibrateAsync();
+            ProgressText = "Meter calibrated.";
+        }
+        catch (OperationCanceledException)
+        {
+            ProgressText = "Meter calibration cancelled.";
+        }
+        catch (Exception error)
+        {
+            ErrorText = error.Message;
+            ProgressText = "";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(CanUseMeter))]
     private async Task DisconnectAsync()
     {
         await _meters.CloseAsync();
         IsConnected = false;
+        MeterCanCalibrate = false;
         MeterStatus = "Not connected";
     }
 
