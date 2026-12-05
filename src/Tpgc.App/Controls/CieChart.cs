@@ -56,6 +56,9 @@ public sealed class CieChart : Control
         new(0.7260, 0.2740), new(0.7300, 0.2700), new(0.7334, 0.2666), new(0.7347, 0.2653),
     ];
 
+    /// <summary>The CIE 1931 2° spectral locus in xy, 380 to 700 nm.</summary>
+    public static IReadOnlyList<Point> LocusPoints => Locus;
+
     private static IPen LocusPen => new Pen(new SolidColorBrush(ChartTheme.Locus), 1.2);
     private static IPen GamutPen => new Pen(new SolidColorBrush(ChartTheme.Gamut), 1.2, new DashStyle([5, 3], 0));
     private static IPen WhitePen => new Pen(new SolidColorBrush(ChartTheme.Gamut), 1);

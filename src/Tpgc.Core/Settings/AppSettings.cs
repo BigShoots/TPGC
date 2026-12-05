@@ -212,6 +212,13 @@ public sealed class AppSettings
 
     /// <summary>Luminance-error rings on the chromaticity chart (drawn when the colour ΔE includes luminance).</summary>
     public bool CieShowRings { get; set; } = true;
+
+    /// <summary>3D chromaticity view, its xyY axes and the drop lines to the floor.</summary>
+    public bool Cie3D { get; set; }
+
+    public bool Cie3DXyY { get; set; }
+
+    public bool CieDropLines { get; set; } = true;
 }
 
 /// <summary>Loads and saves <see cref="AppSettings"/>. Saving replaces the file in one step.</summary>
