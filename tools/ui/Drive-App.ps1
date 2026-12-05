@@ -7,11 +7,13 @@
 #   select:<name>   select the list item or tab that contains a text with that name
 #   menu:<a>/<b>    open menu a and invoke its item b (for example menu:Devices/Output Signal...)
 #   window:<title>  work in the application window whose title contains this text (window:main for the main window)
-#   toggle:<name>   flip the check box with that name
+#   toggle:<name>   flip the check box with that name, or select the radio button with that name
 #   click:<name>[+ctrl|+shift]  left-click the element with that name, holding Ctrl or Shift if asked
 #   mouse:<fx>,<fy> move the mouse to that fraction of the window (0..1), to show hover read-outs
 #   wait:<ms>       pause
 #   until:<name>:<ms>  wait until the button with that name is enabled
+#   type:<name>=<text>  set the text of the edit box with that name (also the edit inside a combo box)
+#   keys:<text>     send key strokes (SendKeys syntax) to the current window, for native dialogs
 #   text            print every visible text
 #   scroll:<pct>    scroll the page to that vertical position
 #   shot:<path>     save a picture of the window
@@ -24,7 +26,7 @@ param(
     [switch]$KeepOpen
 )
 
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
@@ -167,6 +169,14 @@ foreach ($step in $Steps) {
         }
         "toggle" {
             $box = Find-Named $value ([System.Windows.Automation.ControlType]::CheckBox)
+            if ($null -eq $box) {
+                $radio = Find-Named $value ([System.Windows.Automation.ControlType]::RadioButton)
+                if ($null -ne $radio) {
+                    $radio.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+                    Write-Output "selected radio $value"
+                    break
+                }
+            }
             if ($null -eq $box) { Write-Output "No check box named '$value'."; $failed = $true; break }
             $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
             Write-Output "toggled $value"
@@ -226,6 +236,27 @@ foreach ($step in $Steps) {
             if (-not $done) { Write-Output "Nothing to scroll."; $failed = $true; break }
             Start-Sleep -Milliseconds 400
             Write-Output "scrolled $value"
+        }
+        "type" {
+            # type:<edit name>=<text>  sets the text of an edit box, such as "File name:" in a save dialog.
+            $name, $text = $value -split "=", 2
+            $edit = Find-Named $name ([System.Windows.Automation.ControlType]::Edit)
+            if ($null -eq $edit) {
+                $box = Find-Named $name ([System.Windows.Automation.ControlType]::ComboBox)
+                if ($null -ne $box) { $edit = $box.FindFirst($tree, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit))) }
+            }
+            if ($null -eq $edit) { Write-Output "No edit box named '$name'."; $failed = $true; break }
+            $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($text)
+            Write-Output "typed $name"
+        }
+        "keys" {
+            # keys:<text>  sends key strokes to the current window (SendKeys syntax), for native dialogs
+            # whose edit boxes UI Automation cannot reach, for example keys:%n then keys:C:\out.html{ENTER}.
+            [TpgcWin]::SetForegroundWindow($handle) | Out-Null
+            Start-Sleep -Milliseconds 300
+            [System.Windows.Forms.SendKeys]::SendWait($value)
+            Start-Sleep -Milliseconds 200
+            Write-Output "keys sent"
         }
         "text" {
             # Prints every visible text, to read status lines.

@@ -110,7 +110,7 @@ public partial class CalibrationPageViewModel : PageViewModel
     public partial bool IsConnected { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(ReadCommand), nameof(MeasureGreyscaleCommand), nameof(MeasureTargetWhiteCommand), nameof(MeasureTargetBlackCommand), nameof(DetectCommand), nameof(UseSimulatedMeterCommand), nameof(StopRunCommand), nameof(ContinuousCommand), nameof(ClearChartDataCommand), nameof(ExportCsvCommand), nameof(ReadSelectionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(ReadCommand), nameof(MeasureGreyscaleCommand), nameof(MeasureTargetWhiteCommand), nameof(MeasureTargetBlackCommand), nameof(DetectCommand), nameof(UseSimulatedMeterCommand), nameof(StopRunCommand), nameof(ContinuousCommand), nameof(ClearChartDataCommand), nameof(ExportCsvCommand), nameof(ReadSelectionCommand), nameof(GenerateReportCommand))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -227,6 +227,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         ColorSummaryText = report.AverageDeltaE is { } average
             ? FormattableString.Invariant($"{report.Points.Count} patches, {report.DeltaEName} average {average:0.00}, highest {report.MaxDeltaE:0.00}.")
             : $"{report.Points.Count} patches. Colour errors need a white reading first.";
+        CaptureColorSnapshot(report);
 
         static Point Pt(Chromaticity c) => new(c.X, c.Y);
     }
@@ -376,6 +377,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         if (report.AverageGamma is { } gamma) parts.Add($"average gamma {gamma:F2}");
         if (report.AverageDeltaE is { } average && report.MaxDeltaE is { } max) parts.Add($"{report.DeltaEName} average {average:F2}, highest {max:F2}");
         SummaryText = string.Join(", ", parts) + ".";
+        CaptureGreySnapshot(report);
     }
 
     private readonly LgService? _lg;
@@ -607,6 +609,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         }
         _run = new CancellationTokenSource();
         var (seriesOptions, seriesLabel) = CurrentSeries();
+        _runKey = CurrentSeriesKey();
+        _runLabel = seriesLabel;
         MeasurementSeries series;
         try
         {
@@ -684,6 +688,7 @@ public partial class CalibrationPageViewModel : PageViewModel
                 _sessionSaved?.Invoke();
             }
             if (result.Completed && _settings.SeriesBeep) Beep();
+            GenerateReportCommand.NotifyCanExecuteChanged();
             ProgressText = result.Completed
                 ? $"Done: {result.Readings.Count} patches in {result.Duration.TotalSeconds:F0} s."
                 : result.Cancelled ? $"Stopped after {result.Readings.Count} of {series.Steps.Count} patches." : "Stopped.";
