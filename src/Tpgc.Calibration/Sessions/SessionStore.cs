@@ -62,6 +62,9 @@ public sealed record SessionRecord
 
     public string Title { get; init; } = "";
 
+    /// <summary>The calibration session the run belongs to (runs between two "new session" choices); empty in older files.</summary>
+    public string Session { get; init; } = "";
+
     /// <summary>Series type: greyscale, colors, saturations, colorchecker or custom.</summary>
     public string Type { get; init; } = "";
 
@@ -80,6 +83,23 @@ public sealed record SessionRecord
     public string Notes { get; init; } = "";
 
     public IReadOnlyList<SessionReading> Readings { get; init; } = [];
+
+    /// <summary>
+    /// This run with the readings of a partial re-read merged in: a patch read again replaces its old
+    /// reading (matched by name), and a patch the run did not have is added.
+    /// </summary>
+    public SessionRecord Merge(IEnumerable<SessionReading> reread)
+    {
+        ArgumentNullException.ThrowIfNull(reread);
+        var merged = Readings.ToList();
+        foreach (var reading in reread)
+        {
+            var at = merged.FindIndex(r => r.Name == reading.Name);
+            if (at >= 0) merged[at] = reading;
+            else merged.Add(reading);
+        }
+        return this with { Readings = merged };
+    }
 
     /// <summary>Builds a record from a finished or stopped run.</summary>
     public static SessionRecord FromResult(SeriesResult result, string generator, string meter) => new()

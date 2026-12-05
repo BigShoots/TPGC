@@ -116,6 +116,22 @@ public class SessionStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_partial_reread_replaces_its_patches_and_keeps_the_rest()
+    {
+        var run = SessionRecord.FromResult(Result(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero)), "g", "m") with { Session = "s1" };
+        var reread = new[]
+        {
+            run.Readings[1] with { Y = 61.0 },
+            new SessionReading { Name = "75%", Kind = SeriesStepKind.Greyscale, StimulusPercent = 75, Y = 80 },
+        };
+        var merged = run.Merge(reread);
+        Assert.Equal(["0%", "50%", "100%", "75%"], merged.Readings.Select(r => r.Name));
+        Assert.Equal(61.0, merged.Readings[1].Y);
+        Assert.Equal(100.0, merged.Readings[2].Y);
+        Assert.Equal(("s1", run.Started, run.Title), (merged.Session, merged.Started, merged.Title));
+    }
+
+    [Fact]
     public void Ids_come_from_start_time_and_type_and_do_not_collide()
     {
         var store = new SessionStore(_folder);

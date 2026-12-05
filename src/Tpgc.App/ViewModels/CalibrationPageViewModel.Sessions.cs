@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Globalization;
 using Tpgc.Calibration.Analysis;
+using Tpgc.Calibration.Runner;
 using Tpgc.Calibration.Series;
 using Tpgc.Calibration.Sessions;
 using Tpgc.Core.Color;
@@ -44,11 +45,75 @@ public partial class CalibrationPageViewModel
         _ => "SDR",
     };
 
+    /// <summary>The saved run on the charts, which a partial re-read is merged into.</summary>
+    private string? _currentRunId;
+
+    /// <summary>The calibration session new runs are saved under, started on first use.</summary>
+    private string CurrentSession()
+    {
+        if (_settings.CurrentSession.Length == 0) SetCurrentSession(NewSessionId());
+        return _settings.CurrentSession;
+    }
+
+    private static string NewSessionId() => DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
+
+    private void SetCurrentSession(string id)
+    {
+        if (_settings.CurrentSession == id) return;
+        _settings.CurrentSession = id;
+        try
+        {
+            _store?.Save(_settings);
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+        {
+            // The session id only groups runs; the runs themselves are saved.
+        }
+    }
+
+    /// <summary>Saves a finished run under the current session; a partial re-read updates the run on the charts instead.</summary>
+    private void SaveRun(SeriesResult result, bool partial)
+    {
+        try
+        {
+            var record = SessionRecord.FromResult(result, _generators.Current?.Info.DisplayName ?? "", _meters.CurrentChoice?.Label ?? "")
+                with { Session = CurrentSession() };
+            if (partial && _currentRunId is { } id && _sessions!.Load(id) is { } current)
+                record = current.Merge(record.Readings);
+            else if (partial)
+                return;
+            _currentRunId = _sessions!.Save(record).Id;
+            _sessionSaved?.Invoke();
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "The run could not be saved: " + error.Message;
+        }
+    }
+
     [RelayCommand]
     private void SessionPromptContinue()
     {
         SessionPromptVisible = false;
-        if (_promptSessionId is { } id && _sessions?.Load(id) is { } record && OpenSession(record)) SessionOpened?.Invoke(record);
+        if (_promptSessionId is not { } id || _sessions?.Load(id) is not { } last) return;
+        // Every run of the last session, oldest first: each becomes a report section, the newest stays on the charts.
+        var runs = new List<SessionRecord> { last };
+        if (last.Session.Length > 0)
+        {
+            foreach (var summary in _sessions.List().Skip(1).Take(200))
+            {
+                if (_sessions.Load(summary.Id) is not { } older || older.Session != last.Session) break;
+                runs.Insert(0, older);
+            }
+            SetCurrentSession(last.Session);
+        }
+        foreach (var run in runs)
+        {
+            if (!OpenSession(run)) return;
+        }
+        SessionOpened?.Invoke(last);
+        if (runs.Count > 1)
+            ProgressText = string.Create(CultureInfo.CurrentCulture, $"Continued the session: {runs.Count} runs restored, \"{last.Title}\" on the charts; every run is in the report.");
     }
 
     [RelayCommand]
@@ -66,6 +131,8 @@ public partial class CalibrationPageViewModel
     {
         if (IsBusy || IsRunningSeries) return false;
         if (ClearChartDataCommand.CanExecute(null)) ClearChartDataCommand.Execute(null);
+        SetCurrentSession(NewSessionId());
+        _currentRunId = null;
         ProgressText = "New session: the charts are empty. Every run is saved to the Sessions list as it finishes.";
         SessionOpened?.Invoke(null);
         return true;
@@ -101,6 +168,7 @@ public partial class CalibrationPageViewModel
         _runKey = "saved-" + (record.Id.Length > 0 ? record.Id : record.Started.ToString("O", CultureInfo.InvariantCulture));
         _runMeasured = record.Started.LocalDateTime;
         _runMeter = record.Meter;
+        _currentRunId = record.Id.Length > 0 ? record.Id : null;
         int index = 0;
         var seen = new Dictionary<string, int>();
         foreach (var r in record.Readings)
