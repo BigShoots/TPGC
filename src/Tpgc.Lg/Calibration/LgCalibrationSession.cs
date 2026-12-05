@@ -285,7 +285,26 @@ public sealed partial class LgCalibrationSession
     /// Vision modes is retried up to three times, but only while the TV
     /// still reports the same picture mode (when it can report one).
     /// </summary>
-    public async Task<LgCalibrationResult> StartAsync(CancellationToken cancellationToken = default)
+    public Task<LgCalibrationResult> StartAsync(CancellationToken cancellationToken = default) => StartAsync(null, cancellationToken);
+
+    /// <summary>The CAL_START payload a 1D DPG session opens with: zero for SDR, the HDR block otherwise.</summary>
+    public LgCalibrationData UploadSessionBlock => SignalMode == "sdr" ? LgCalibrationData.ZeroSessionBlock() : LgCalibrationData.HdrSessionBlock();
+
+    /// <summary>
+    /// Turns the TV's de-gamma (2.2) and re-gamma (0.45) stages off inside an open session, as the
+    /// first upload of a run does, so every 1D DPG move works on the same transfer. Rejections are
+    /// tolerated; returns false when either write was refused.
+    /// </summary>
+    public async Task<bool> DisableGammaStagesAsync(CancellationToken cancellationToken = default)
+    {
+        var t4 = _session.Timeout(4);
+        var degamma = await SendAsync("1d_dpg_upload_disable_degamma", LgCalibrationCommands.DeGammaEnable, LgCalibrationData.UInt16([0.0]), 1, t4, true, cancellationToken).ConfigureAwait(false);
+        var regamma = await SendAsync("1d_dpg_upload_disable_regamma", LgCalibrationCommands.ReGammaEnable, LgCalibrationData.UInt16([0.0]), 1, t4, true, cancellationToken).ConfigureAwait(false);
+        return !LgResponses.FailureOrMissing(degamma).Failed && !LgResponses.FailureOrMissing(regamma).Failed;
+    }
+
+    /// <summary>Enters calibration mode, sending <paramref name="block"/> with CAL_START when given.</summary>
+    public async Task<LgCalibrationResult> StartAsync(LgCalibrationData? block, CancellationToken cancellationToken = default)
     {
         var guard = Guard("session");
         if (guard is not null)
@@ -301,7 +320,7 @@ public sealed partial class LgCalibrationSession
         var attempt = 0;
         while (++attempt <= 3)
         {
-            response = await SendAsync("calibration_mode_start_" + attempt.ToString(CultureInfo.InvariantCulture), LgCalibrationCommands.Start, null, 1, timeout, true, cancellationToken).ConfigureAwait(false);
+            response = await SendAsync("calibration_mode_start_" + attempt.ToString(CultureInfo.InvariantCulture), LgCalibrationCommands.Start, block, 1, timeout, true, cancellationToken).ConfigureAwait(false);
             if (LgResponses.IsCalibrationStartConfirmed(response) || attempt == 3)
             {
                 break;

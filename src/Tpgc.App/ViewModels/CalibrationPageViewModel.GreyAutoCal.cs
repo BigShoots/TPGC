@@ -474,9 +474,13 @@ public partial class CalibrationPageViewModel
                     var zeros = new JsonArray(Enumerable.Range(0, 22).Select(_ => (JsonNode?)JsonValue.Create(0)).ToArray());
                     var settings = new JsonObject
                     {
+                        ["whiteBalanceMethod"] = "22",
+                        ["whiteBalanceIre"] = "109",
                         ["whiteBalanceRed"] = zeros.DeepClone(),
                         ["whiteBalanceGreen"] = zeros.DeepClone(),
                         ["whiteBalanceBlue"] = zeros.DeepClone(),
+                        // Per-point luminance offsets from an earlier session would skew every reading.
+                        ["adjustingLuminance"] = zeros.DeepClone(),
                     };
                     await _lg.RunAsync("Clearing LG white balance", c => c.SetPictureSettingsAsync(settings, WizardScope()));
                 }
@@ -494,14 +498,18 @@ public partial class CalibrationPageViewModel
             var result = await _lg.RunAsync("Resetting LG calibration data", async _ =>
             {
                 var calibration = await AutoCalSessionAsync(SignalToken);
-                var start = await calibration.StartAsync();
+                var start = await calibration.StartAsync(calibration.UploadSessionBlock);
                 if (!start.Ok) return start;
                 try
                 {
+                    if (!await calibration.DisableGammaStagesAsync()) notes.Add("The TV did not confirm turning its de-gamma/re-gamma stages off.");
                     if (Signal == SignalMode.Sdr)
                     {
+                        // The reference SDR picture defaults, written inside the session.
                         await calibration.SetMenuValueAsync(LgCalibrationCommands.BrightnessUi, 50);
                         await calibration.SetMenuValueAsync(LgCalibrationCommands.ContrastUi, 85);
+                        await calibration.SetMenuValueAsync(LgCalibrationCommands.BacklightUi, 80);
+                        await calibration.SetMenuValueAsync(LgCalibrationCommands.ColorUi, 50);
                         await calibration.SetColorMatrixAsync(false, [1, 0, 0, 0, 1, 0, 0, 0, 1], 0);
                     }
                     else
@@ -859,8 +867,10 @@ public partial class CalibrationPageViewModel
             calibration = await _lg!.RunAsync("Entering LG calibration mode", async _ =>
             {
                 var c = await AutoCalSessionAsync(SignalToken);
-                var start = await c.StartAsync(ct);
+                var start = await c.StartAsync(c.UploadSessionBlock, ct);
                 if (!start.Ok) throw new InvalidOperationException(start.Message);
+                // Every upload of the run keeps the session open, so the gamma stages are turned off once here.
+                await c.DisableGammaStagesAsync(ct);
                 return c;
             }, ct);
             var device = new WizardDevice(this, calibration, options);

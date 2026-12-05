@@ -285,6 +285,23 @@ public class CalibrationSessionTests
     }
 
     [Fact]
+    public async Task A_dpg_session_opens_with_its_block_and_turns_the_gamma_stages_off()
+    {
+        var (tv, session) = await OpenAsync();
+        await using var _ = tv;
+        await using var __ = session;
+        var cal = await LgCalibrationSession.ForPictureModeAsync(session);
+        Assert.Equal("sdr", cal.SignalMode);
+        Assert.True((await cal.StartAsync(cal.UploadSessionBlock)).Ok);
+        Assert.True(await cal.DisableGammaStagesAsync());
+
+        var writes = tv.CalibrationWrites.ToArray();
+        Assert.Equal("CAL_START", (string)writes[0]["command"]!);
+        Assert.Equal(Convert.ToBase64String(LgCalibrationData.ZeroSessionBlock().Bytes), (string)writes[0]["data"]!);
+        Assert.Equal(["CAL_START", LgCalibrationCommands.DeGammaEnable, LgCalibrationCommands.ReGammaEnable], Commands(tv));
+    }
+
+    [Fact]
     public async Task Transient_dolby_vision_driver_rejection_of_start_is_retried()
     {
         var (tv, session) = await OpenAsync("dolbyHdrCinema");
