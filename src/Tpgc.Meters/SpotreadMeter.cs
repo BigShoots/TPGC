@@ -52,6 +52,9 @@ public sealed class SpotreadMeter : IMeter
     /// <summary>Raised with each piece of cleaned spotread output, for logs.</summary>
     public event Action<string>? OutputReceived;
 
+    /// <summary>Raised when a reading fails because the link to the instrument was lost (see <see cref="MeterLinkMonitor.IsLinkFailure"/>).</summary>
+    public event Action<Exception>? LinkFailed;
+
     /// <inheritdoc />
     public async Task OpenAsync(MeterSettings settings, CancellationToken cancellationToken = default)
     {
@@ -167,7 +170,10 @@ public sealed class SpotreadMeter : IMeter
         catch (Exception ex)
         {
             Retire(session);
-            throw Translate(ex, cancellationToken, "reading");
+            var translated = Translate(ex, cancellationToken, "reading");
+            if (!cancellationToken.IsCancellationRequested && MeterLinkMonitor.IsLinkFailure(translated))
+                LinkFailed?.Invoke(translated);
+            throw translated;
         }
         finally
         {

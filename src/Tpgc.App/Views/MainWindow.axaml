@@ -99,6 +99,10 @@
             <TextBlock Text="{Binding MeterStatus}" />
           </StackPanel>
         </Button>
+        <Border IsVisible="{Binding MeterUnstable}" CornerRadius="9" Padding="7,1" Margin="2,0" VerticalAlignment="Center"
+                Background="#A8641B" ToolTip.Tip="{Binding MeterUnstableTip}" AutomationProperties.Name="USB unstable">
+          <TextBlock Text="⚠ USB unstable" FontSize="11" FontWeight="SemiBold" Foreground="White" />
+        </Border>
         <Rectangle Classes="divider" />
         <Button Classes="status" Command="{Binding OpenWindowCommand}" CommandParameter="LG TV" ToolTip.Tip="Display control">
           <StackPanel Orientation="Horizontal" Spacing="6">
