@@ -21,7 +21,7 @@
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="10,8,10,8" />
     </Style>
-    <Style Selector="Border.chart > DockPanel > TextBlock.label">
+    <Style Selector="Border.chart > DockPanel > TextBlock.label, Border.chart > DockPanel > Grid > TextBlock.label">
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource BrightTextBrush}" />
     </Style>
