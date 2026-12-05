@@ -55,7 +55,16 @@ public partial class LutPageViewModel
             ? "Resets the TV's 3D LUT to unity, measures the series, solves a LUT and uploads it to the current picture mode. The LUT is also saved to the library.\n\n" + (s.Method == "matrix" ? "Matrix (5-point): white, red, green, blue and black." : s.Explanation)
             : "");
 
-    public string AutoCalCount => AutoCalIsImported ? "" : AutoCalSeries() is { } s ? $"Profile measurements: {s.PatchCount.ToString("N0", CultureInfo.InvariantCulture)} patches" : "";
+    public string AutoCalCount
+    {
+        get
+        {
+            int grid = _lg?.Session?.Capabilities.LutGrid ?? 0;
+            string output = grid is 17 or 33 ? $" · Output: full {grid}³ LUT upload" : "";
+            if (AutoCalIsImported) return "Profile measurements: none" + output;
+            return AutoCalSeries() is { } s ? $"Profile measurements: {s.PatchCount.ToString("N0", CultureInfo.InvariantCulture)} patches" + output : "";
+        }
+    }
 
     /// <summary>The TV status line of the AutoCal modal.</summary>
     public string AutoCalTvText => _lg is null ? "LG TV control is not available."
