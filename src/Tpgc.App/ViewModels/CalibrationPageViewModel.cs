@@ -223,6 +223,8 @@ public partial class CalibrationPageViewModel : PageViewModel
                 p.TargetLuminance, p.MeasuredChromaticity is null ? null : p.Measured.Y)).ToList(),
             MeasuredGamut = MeasuredPrimaries(report),
         };
+        BuildCie3D();
+        BuildCube();
         DeltaEBars = new BarChartData
         {
             Bars = report.Points

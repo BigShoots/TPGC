@@ -84,6 +84,7 @@ public partial class CalibrationPageViewModel
         {
             // The signal settings give no series; the strip stays empty.
         }
+        BuildCube();
         SelectionChanged();
     }
 

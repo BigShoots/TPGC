@@ -102,6 +102,7 @@ public partial class CalibrationPageViewModel
         CieShowLocus = _settings.CieShowLocus;
         CieShowRings = _settings.CieShowRings;
         SelectedCieDiagram = CieDiagramChoices.FirstOrDefault(c => c.Key == _settings.CieDiagram) ?? CieDiagramChoices[0];
+        LoadThreeDOptions();
     }
 
     private void OnUiPreferencesChanged() => ChartFocus = _settings.ChartFocus;
@@ -119,18 +120,21 @@ public partial class CalibrationPageViewModel
     {
         _settings.CieShowTargets = value;
         SaveSettingsQuietly();
+        BuildCie3D();
     }
 
     partial void OnCieShowGamutChanged(bool value)
     {
         _settings.CieShowGamut = value;
         SaveSettingsQuietly();
+        BuildCie3D();
     }
 
     partial void OnCieShowLocusChanged(bool value)
     {
         _settings.CieShowLocus = value;
         SaveSettingsQuietly();
+        BuildCie3D();
     }
 
     /// <summary>Focuses the charts on the one patch selected by hand, or clears the focus.</summary>

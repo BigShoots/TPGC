@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 559**, **Partial 16**, **Missing 33**, **N/A 246** (854 rows).
+Rows per status: **Done in TPGC 564**, **Partial 16**, **Missing 28**, **N/A 246** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 15 | 0 | 1 | 11 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 238 | 2 | 6 | 8 |
+| 3. Calibration | 243 | 2 | 1 | 8 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 65 | 7 | 19 | 7 |
@@ -528,15 +528,15 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
 | Chart title (chartCIELabel) | dynamic text | Follows the chromaticity diagram mode (select meterChromaticityChart, set elsewhere): cie1931_2 "CIE 1931 Chromaticity (2°)" (default); cie1964_10; cie1976_2/_10 "CIE 1976 UCS" (u′,v′); cie2015_2/_10 "CIE 170-2:2015" (xF,yF); ciemb_2/_10 MacLeod-Boynton L/(L+M) vs S/(L+M); cieopp_2 cone-opponent polar | 3D titles e.g. "CIE 1931 XYZ (2°, 3D)" or "CIE 1931 xyY (2°, 3D)" | Done in TPGC | |
-| 3D View (meterCie3dView) | checkbox | Default off | meterOnCie3dViewChange(): switches chartCIE to a 3D view. Left-drag rotates, right-drag pans, wheel zooms, double-click resets the camera, left-click selects a point | Missing | |
-| xyY axes (meterCie3dXyY) | checkbox | Default off. Shown only in 3D when the mode supports it | meterOnCie3dXyYChange(): floor = chromaticity, vertical = Y cd/m². Off = native tristimulus axes (X, Z floor, Y up) | Missing | |
+| 3D View (meterCie3dView) | checkbox | Default off | meterOnCie3dViewChange(): switches chartCIE to a 3D view. Left-drag rotates, right-drag pans, wheel zooms, double-click resets the camera, left-click selects a point | Done | Calibration Color chart header 3D toggle: orbit camera (left-drag rotate, right-drag pan, wheel zoom, double-click reset), click a mark to focus that patch; persisted (Scatter3DChart). |
+| xyY axes (meterCie3dXyY) | checkbox | Default off. Shown only in 3D when the mode supports it | meterOnCie3dXyYChange(): floor = chromaticity, vertical = Y cd/m². Off = native tristimulus axes (X, Z floor, Y up) | Done | 3D toggle 'xyY axes': floor = chromaticity with locus and gamut, vertical = Y; off shows XYZ (X/Z floor, Y up). Persisted. |
 | Targets (meterCieOptTargets) | checkbox | Default ON | meterCieViewOptChange(): target squares, including unmeasured targets | Done | CIE header switch; hides target squares and the target-to-measured lines |
-| Drop lines (meterCieOptDropLines) | checkbox | Default ON (3D only) | Vertical lines from each point to the floor | Missing | |
+| Drop lines (meterCieOptDropLines) | checkbox | Default ON (3D only) | Vertical lines from each point to the floor | Done | 3D-only 'Drop lines' toggle, default on: dashed verticals from each mark to the floor. Persisted. |
 | Gamut (meterCieOptGamut) | checkbox | Default ON | Dashed target gamut triangle (R/G/B labels) plus the measured gamut outline | Done | Dashed target gamut with R/G/B labels plus the measured gamut outline (from the full primaries when the series has them) |
 | Locus (meterCieOptLocus) | checkbox | Default ON | Spectral locus outline and chromaticity gradient fill | Done | CIE header switch; hides the locus outline and colour fill |
 | ΔY rings (meterCieOptLumRings) | checkbox | Default ON | Luminance-error gauge rings/stems (only when Include luminance error is on) | Done | ΔY rings header switch (default on): ring sized by |ΔY| %, green under 1 %, orange under 3 %, red beyond, ▲ brighter / ▼ dimmer; drawn when Include luminance error (color) is on. Corner label Ring = |ΔY|% or Chroma only |
-| RGB Cube view (chartCubeView, in meterCubeViewWrap) | canvas 3D scatter 640x480 (shown 600x450) | Shown only for lattice/cube series. Axes are signal R/G/B, with cube corners labelled R/G/B/W | meterDrawCubeViewNow: lattice nodes at their signal RGB, in the patch colour. Hollow square = not measured, filled = measured. Footer "N nodes · M measured · filled = measured". Drag rotates, wheel zooms, double-click resets | Missing | engine exists (Tpgc.Calibration lattice series) |
-| Cube expand button (chartCubeExpandBtn) | button | Toggle | meterToggleChartExpand('cube'): full width / collapse | Missing | |
+| RGB Cube view (chartCubeView, in meterCubeViewWrap) | canvas 3D scatter 640x480 (shown 600x450) | Shown only for lattice/cube series. Axes are signal R/G/B, with cube corners labelled R/G/B/W | meterDrawCubeViewNow: lattice nodes at their signal RGB, in the patch colour. Hollow square = not measured, filled = measured. Footer "N nodes · M measured · filled = measured". Drag rotates, wheel zooms, double-click resets | Done | Shown for full N^3 lattice series: nodes coloured by signal, filled = measured, hollow = pending, cube edges and R/G/B/W corner labels, live during a run, click to focus. |
+| Cube expand button (chartCubeExpandBtn) | button | Toggle | meterToggleChartExpand('cube'): full width / collapse | Done | Expand button on the cube card toggles full width / collapse. |
 | CIE chart (chartCIE) | canvas scatter 640x600 (shown 450 px tall) | X/Y: chromaticity coordinates per mode (x,y default). Auto-framed on the gamut, with a grid. Wheel zoom, drag pan, double-click reset; zoom text "n.n× · wheel zoom · drag pan · dbl-click reset" | drawCIEChart: locus, target gamut triangle, D65 dot, target squares (stroked in the target colour), dashed target→measured connector, measured dots filled in the measured colour, ΔY rings (green <1, orange <3, red beyond; ▲ brighter / ▼ dimmer). Corner label: gamut name, "Ring = \|ΔY\|%" or "Chroma only". Zoomed inset top-right for the focused patch (hidden on phones). MacLeod-Boynton full-locus inset when zoomed | Done | CIE 1931 xy or 1976 u′v′ (header choice), auto-framed with a round-step grid, wheel zoom about the pointer, drag pan, double-click reset, zoom text; locus fill, target gamut, white point, target squares, dashed target→measured lines, measured dots, ΔY rings, corner label, zoomed inset for the focused patch |
 | CIE hover / click | tooltip / click | - | Tooltip: name, Target (x,y), Measured (x,y), Δx Δy, Target Y, Measured Y, ΔY cd/m² (%). Click selects the patch (meterSelectPatchFromInteraction, pin) | Done | Tooltip: name, target and measured xy, Δx Δy, target/measured Y and ΔY cd/m² (%). Click selects the patch |
 | CIE expand button (chartCIEExpandBtn) | button | Toggle | meterToggleChartExpand('cie') | Done | ⤢ in the CIE header: full width of the chart row (ΔE bars hidden) / collapse |
