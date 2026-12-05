@@ -176,6 +176,32 @@ public class SeriesBuilderTests
     }
 
     [Fact]
+    public void Greyscale_steps_are_judged_at_the_signal_their_code_carries()
+    {
+        // 8-bit full: 10 % is code 26, which carries 26/255 = 10.196 %.
+        var full = SeriesBuilder.Build(Grey(GreyscaleSet.Points11)).Steps;
+        Assert.Equal(26 / 255.0 * 100, full.Single(s => s.Name == "10%").SignalPercent!.Value, 9);
+        Assert.Equal(100, full.Single(s => s.Name == "100%").SignalPercent!.Value, 9);
+        Assert.Equal(0, full.Single(s => s.Name == "0%").SignalPercent!.Value, 9);
+        // 8-bit limited: 10 % is code 38, (38 - 16) / 219.
+        var limited = SeriesBuilder.Build(Grey(GreyscaleSet.Points11, range: SignalRange.Limited)).Steps;
+        Assert.Equal(22 / 219.0 * 100, limited.Single(s => s.Name == "10%").SignalPercent!.Value, 9);
+        // 10-bit limited: 10 % is code 152, (152 - 64) / 876.
+        var ten = SeriesBuilder.Build(Grey(GreyscaleSet.Points11, range: SignalRange.Limited, bits: 10)).Steps;
+        Assert.Equal(88 / 876.0 * 100, ten.Single(s => s.Name == "10%").SignalPercent!.Value, 9);
+        // The LG ladders keep their own stimulus.
+        Assert.All(SeriesBuilder.Build(Grey(GreyscaleSet.Lg26)).Steps, s => Assert.Null(s.SignalPercent));
+    }
+
+    [Fact]
+    public void A_custom_greyscale_is_judged_on_its_slot()
+    {
+        var custom = SeriesBuilder.Build(Grey(GreyscaleSet.Points11) with { CustomStimulus = [0, 12, 21, 33, 40, 52, 60, 71, 80, 90, 100] }).Steps;
+        Assert.Equal(12, custom.Single(s => s.Name == "10%").StimulusPercent!.Value, 9);
+        Assert.All(custom, s => Assert.Equal(s.NominalPercent, s.SignalPercent));
+    }
+
+    [Fact]
     public void A_custom_list_of_the_wrong_length_leaves_the_codes_alone()
     {
         var plain = SeriesBuilder.Build(Grey(GreyscaleSet.Points11)).Steps;

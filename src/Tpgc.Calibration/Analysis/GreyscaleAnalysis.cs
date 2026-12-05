@@ -4,7 +4,10 @@ using Tpgc.Core.Patterns;
 namespace Tpgc.Calibration.Analysis;
 
 /// <summary>One measured grey level going into the analysis.</summary>
-public readonly record struct GreyscaleInput(double StimulusPercent, CieXyz Measured);
+/// <param name="StimulusPercent">The step's place on the scale (its slot), which orders and labels it.</param>
+/// <param name="Measured">The reading.</param>
+/// <param name="SignalPercent">The level its target and gamma are judged at, when not the stimulus (see SeriesStep.SignalPercent).</param>
+public readonly record struct GreyscaleInput(double StimulusPercent, CieXyz Measured, double? SignalPercent = null);
 
 /// <summary>The curve a greyscale is judged against.</summary>
 public enum GreyscaleCurve
@@ -266,7 +269,7 @@ public static class GreyscaleAnalysis
         var points = new List<GreyscalePoint>(ordered.Count);
         foreach (var reading in ordered)
         {
-            var level = Math.Clamp(reading.StimulusPercent / 100.0, 0, 1);
+            var level = Math.Clamp((reading.SignalPercent ?? reading.StimulusPercent) / 100.0, 0, 1);
             var targetY = TargetAt(level);
             var measured = reading.Measured;
             var lit = measured.Y > 0 && measured.X + measured.Y + measured.Z > 0;

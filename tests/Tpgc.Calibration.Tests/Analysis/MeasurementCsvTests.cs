@@ -17,7 +17,8 @@ public class MeasurementCsvTests
         var white = new Chromaticity(0.3170, 0.3290);
         var readings = series.Steps.Select(step =>
         {
-            var level = (step.StimulusPercent ?? 100) / 100;
+            // The display responds to the signal the code carries (8-bit 50 % is code 128).
+            var level = (step.SignalPercent ?? step.StimulusPercent ?? 100) / 100;
             return new ColorInput(step, white.ToXyz(Math.Max(1e-4, 100 * Math.Pow(level, 2.2))));
         }).ToList();
 
@@ -31,7 +32,7 @@ public class MeasurementCsvTests
         double Value(string column) => double.Parse(fifty[Array.IndexOf(header, column)], CultureInfo.InvariantCulture);
 
         Assert.Equal(2.2, Value("Gamma"), 2);
-        Assert.Equal(100 * Math.Pow(0.5, 2.2), Value("Luminance"), 3);
+        Assert.Equal(100 * Math.Pow(128 / 255.0, 2.2), Value("Luminance"), 3);
         // A warm white: more red than blue.
         Assert.True(Value("R_bal") > Value("B_bal"));
         // At gamma 2.2 there is no luminance error, so both variants agree.

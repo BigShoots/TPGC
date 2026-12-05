@@ -173,6 +173,7 @@ public static partial class SeriesBuilder
                 Kind = SeriesStepKind.Greyscale,
                 Stimulus = stimulus[i],
                 Nominal = slot,
+                Signal = AnalysisSignal(strategy, custom, slot, g, inputMax, policy.PatternRange == SignalRange.Limited),
                 IsWhite = Math.Abs(slot - 100) < 0.001,
                 IsBlack = slot == 0,
             };
@@ -215,6 +216,23 @@ public static partial class SeriesBuilder
     {
         if (list is null || list.Count != channel.Length) return;
         for (int i = 0; i < channel.Length; i++) channel[i] = Math.Max(0, Math.Min(100, list[i]));
+    }
+
+    /// <summary>
+    /// The level a standard greyscale step is judged at: the signal of its code, unless that is more
+    /// than 0.5% from the slot (a code on another scale). A custom greyscale stays on its slot;
+    /// the LG ladders, headroom and Dolby Vision series keep their own stimulus (null).
+    /// </summary>
+    private static double? AnalysisSignal(CodeStrategy strategy, bool custom, double slot, double code, int inputMax, bool limited)
+    {
+        if (custom) return slot;
+        if (strategy != CodeStrategy.Standard) return null;
+        double steps = inputMax + 1.0;
+        double min = limited ? 16 * steps / 256 : 0;
+        double span = limited ? 219 * steps / 256 : inputMax;
+        if (!(span > 0)) return null;
+        double signal = Math.Clamp((code - min) / span * 100, 0, 100);
+        return Math.Abs(signal - slot) <= 0.5 ? signal : slot;
     }
 
     private static double Code(SignalCodePolicy policy, double stimulus)

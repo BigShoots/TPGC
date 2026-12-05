@@ -31,6 +31,23 @@ public class GreyscaleGammaTests
     }
 
     [Fact]
+    public void Target_and_gamma_follow_the_signal_the_step_carried()
+    {
+        // A display exactly on 2.2, read at 8-bit code 26 (10.196 %) for the 10 % step.
+        double signal = 26 / 255.0;
+        var inputs = new[]
+        {
+            Grey(0, 0),
+            new GreyscaleInput(10, Illuminants.D65.ToXyz(100 * Math.Pow(signal, 2.2)), signal * 100),
+            Grey(100, 100),
+        };
+        var report = GreyscaleAnalysis.Analyze(inputs, GreyscaleTarget.ForEotf(SignalMode.Sdr, TargetGamma.Gamma22));
+        var point = report.Points.Single(p => p.StimulusPercent == 10);
+        Assert.Equal(2.2, point.Gamma!.Value, 9);
+        Assert.True(point.DeltaE!.Value < 0.01, "on-target step scored " + point.DeltaE);
+    }
+
+    [Fact]
     public void Sdr_has_no_clip()
     {
         var inputs = new[] { Grey(0, 0), Grey(50, 99), Grey(90, 99.5), Grey(100, 100) };

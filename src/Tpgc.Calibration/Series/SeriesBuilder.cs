@@ -188,6 +188,7 @@ public static partial class SeriesBuilder
         public SeriesStepKind Kind { get; init; } = SeriesStepKind.Custom;
         public double? Stimulus { get; init; }
         public double? Nominal { get; init; }
+        public double? Signal { get; init; }
         public double? Saturation { get; init; }
         public Chromaticity? Target { get; set; }
         public double? RelativeLuminance { get; set; }
@@ -209,6 +210,7 @@ public static partial class SeriesBuilder
             Kind = Kind,
             StimulusPercent = Stimulus,
             NominalPercent = Nominal,
+            SignalPercent = Signal,
             SaturationPercent = Saturation,
             TargetChromaticity = Target,
             TargetRelativeLuminance = RelativeLuminance,
