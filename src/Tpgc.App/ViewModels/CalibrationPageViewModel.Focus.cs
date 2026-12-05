@@ -17,6 +17,14 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial double? FocusStimulus { get; set; }
 
+    /// <summary>The grey level being read right now, marked on the charts; null between reads.</summary>
+    [ObservableProperty]
+    public partial double? LiveStimulus { get; set; }
+
+    /// <summary>The bar label of the patch being read right now; null between reads.</summary>
+    [ObservableProperty]
+    public partial string? LiveBar { get; set; }
+
     /// <summary>The bar the error charts focus on (a greyscale level or a colour patch name); null for none.</summary>
     [ObservableProperty]
     public partial string? FocusBar { get; set; }

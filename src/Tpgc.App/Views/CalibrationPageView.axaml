@@ -435,13 +435,13 @@
               <TextBlock Classes="label" Text="Luminance" VerticalAlignment="Center" />
               <CheckBox Grid.Column="1" Classes="mini" Content="Log scale" IsChecked="{Binding LuminanceLogScale}" AutomationProperties.Name="Luminance log scale" />
             </Grid>
-            <c:LineChart Data="{Binding LuminanceChart}" FocusX="{Binding FocusStimulus}" PointClicked="OnChartPoint" />
+            <c:LineChart Data="{Binding LuminanceChart}" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
           </DockPanel>
         </Border>
         <Border Grid.Column="1" Classes="chart">
           <DockPanel>
             <TextBlock DockPanel.Dock="Top" Classes="label" Text="RGB balance (%)" Margin="0,0,0,4" />
-            <c:LineChart Data="{Binding BalanceChart}" FocusX="{Binding FocusStimulus}" PointClicked="OnChartPoint" />
+            <c:LineChart Data="{Binding BalanceChart}" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
           </DockPanel>
         </Border>
         <Border Grid.Row="1" Classes="chart">
@@ -466,15 +466,15 @@
               </StackPanel>
             </Grid>
             <Panel>
-              <c:LineChart Data="{Binding GammaChart}" IsVisible="{Binding ShowGammaChart}" FocusX="{Binding FocusStimulus}" PointClicked="OnChartPoint" />
-              <c:LineChart Data="{Binding EotfChart}" IsVisible="{Binding ShowEotfChart}" FocusX="{Binding FocusStimulus}" PointClicked="OnChartPoint" />
+              <c:LineChart Data="{Binding GammaChart}" IsVisible="{Binding ShowGammaChart}" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
+              <c:LineChart Data="{Binding EotfChart}" IsVisible="{Binding ShowEotfChart}" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
             </Panel>
           </DockPanel>
         </Border>
         <Border Grid.Row="1" Grid.Column="1" Classes="chart">
           <DockPanel>
             <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding GreyDeltaELabel}" Margin="0,0,0,4" />
-            <c:BarChart Data="{Binding ErrorChart}" FocusLabel="{Binding FocusBar}" BarClicked="OnChartLabel" />
+            <c:BarChart Data="{Binding ErrorChart}" FocusLabel="{Binding FocusBar}" LiveLabel="{Binding LiveBar}" BarClicked="OnChartLabel" />
           </DockPanel>
         </Border>
       </Grid>
@@ -501,7 +501,7 @@
         <Border Grid.Column="1" Classes="chart">
           <DockPanel>
             <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding ColorDeltaELabel}" Margin="0,0,0,4" />
-            <c:BarChart Data="{Binding DeltaEBars}" FocusLabel="{Binding FocusBar}" BarClicked="OnChartLabel" />
+            <c:BarChart Data="{Binding DeltaEBars}" FocusLabel="{Binding FocusBar}" LiveLabel="{Binding LiveBar}" BarClicked="OnChartLabel" />
           </DockPanel>
         </Border>
       </Grid>

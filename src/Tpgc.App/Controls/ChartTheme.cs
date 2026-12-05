@@ -104,4 +104,27 @@ public static class ChartTheme
     /// <summary>The box being dragged out for a zoom.</summary>
     public static void DrawZoomBox(DrawingContext context, Avalonia.Rect box) =>
         context.DrawRectangle(new SolidColorBrush(Color.FromArgb(0x2E, 0x42, 0x85, 0xF4)), new Pen(new SolidColorBrush(Color.Parse("#66A3FF")), 1), box);
+
+    /// <summary>
+    /// The marker of the patch being read: an accent band over the plot height with a tab above
+    /// it, its strength following <paramref name="pulse"/> (0..1) so it breathes while the meter reads.
+    /// </summary>
+    public static void DrawLiveMarker(DrawingContext context, Avalonia.Rect plot, double x, double halfWidth, double pulse)
+    {
+        if (x < plot.Left - 1 || x > plot.Right + 1) return;
+        var alpha = (byte)(0x20 + 0x30 * pulse);
+        var band = new Avalonia.Rect(x - halfWidth, plot.Top, halfWidth * 2, plot.Height).Intersect(plot);
+        context.DrawRectangle(new SolidColorBrush(Color.FromArgb(alpha, Accent.R, Accent.G, Accent.B)), null, band);
+        var line = new Pen(new SolidColorBrush(Color.FromArgb((byte)(0x90 + 0x6F * pulse), Accent.R, Accent.G, Accent.B)), 1.5);
+        context.DrawLine(line, new Avalonia.Point(x, plot.Top), new Avalonia.Point(x, plot.Bottom));
+        var tab = new StreamGeometry();
+        using (var g = tab.Open())
+        {
+            g.BeginFigure(new Avalonia.Point(x - 5, plot.Top - 7), true);
+            g.LineTo(new Avalonia.Point(x + 5, plot.Top - 7));
+            g.LineTo(new Avalonia.Point(x, plot.Top - 1));
+            g.EndFigure(true);
+        }
+        context.DrawGeometry(AccentBrush, null, tab);
+    }
 }
