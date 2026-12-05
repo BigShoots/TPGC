@@ -35,7 +35,8 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WizardIsDisplayType), nameof(WizardIsUseCase), nameof(WizardIsGamma), nameof(WizardIsOptions),
         nameof(WizardIsReset), nameof(WizardIsLuminance), nameof(WizardIsConfirm), nameof(WizardIsRunning), nameof(WizardIsResults),
-        nameof(WizardShowsBack), nameof(WizardStepText), nameof(WizardShowsResetContinue))]
+        nameof(WizardShowsBack), nameof(WizardStepText), nameof(WizardShowsResetContinue), nameof(WizardIsFullConfirm), nameof(WizardIsPreCal),
+        nameof(WizardShowsGreyResults))]
     public partial string WizardPhase { get; set; } = "";
 
     public bool WizardIsDisplayType => WizardPhase == "displaytype";
@@ -60,7 +61,7 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial bool WizardStatusIsError { get; set; }
 
-    public string WizardStepText => WizardPhase switch
+    public string WizardStepText => _wizardFull ? FullStepText() : WizardPhase switch
     {
         "displaytype" => "Step 1 · Display type",
         "usecase" => "Step 2 · Use case",
@@ -223,7 +224,9 @@ public partial class CalibrationPageViewModel
 
     /// <summary>▶ Auto Cal on the Greyscale choice: checks the setup, then opens the wizard on Display Type.</summary>
     [RelayCommand]
-    private async Task StartGreyAutoCalAsync()
+    private Task StartGreyAutoCalAsync() => BeginWizardAsync(false);
+
+    private async Task BeginWizardAsync(bool full)
     {
         if (!AutoCalSignalSupported)
         {
@@ -266,6 +269,8 @@ public partial class CalibrationPageViewModel
                 // The output is described as unknown; the run then assumes the signal's usual format.
             }
         }
+        _wizardFull = full;
+        ResetFullState();
         WizardRows.Clear();
         WizardResultSummary = "";
         WizardToneMapOffered = false;
@@ -306,6 +311,16 @@ public partial class CalibrationPageViewModel
             _settings.TimeInsertLevel = 25;
         }
         SaveSettingsQuietly();
+        if (_wizardFull && !_fullConfigured)
+        {
+            ShowFullConfirm();
+            return;
+        }
+        GoToUseCase();
+    }
+
+    private void GoToUseCase()
+    {
         if (Signal == SignalMode.DolbyVision)
         {
             GoToOptions();
@@ -377,6 +392,12 @@ public partial class CalibrationPageViewModel
 
     private void GoToOptions()
     {
+        // Full Auto Cal has no options step: Dark Detail comes from its confirm dialog.
+        if (_wizardFull)
+        {
+            WizardOptionsContinue();
+            return;
+        }
         WizardTitle = "Greyscale Auto Cal options";
         SetWizardStatus("Choose post-cal cleanup before reset.");
         WizardPhase = "options";
@@ -754,7 +775,8 @@ public partial class CalibrationPageViewModel
             Ycc = ycc,
             TargetGamma = Signal == SignalMode.Sdr ? WizardGamma : "2.2",
             TargetDeltaE = Math.Round(Math.Clamp(double.IsFinite(WizardTargetDe) && WizardTargetDe > 0 ? WizardTargetDe : 0.5, 0.1, 10), 1),
-            DarkDetail = WizardDarkDetail,
+            DarkDetail = _wizardFull ? FullDarkDetail : WizardDarkDetail,
+            FullWorkflow = _wizardFull,
             WhiteX = 0.3127,
             WhiteY = 0.3290,
             FallbackWhiteLuminance = Signal == SignalMode.Sdr && _wizardSetupY > 0 ? _wizardSetupY : null,
@@ -804,7 +826,9 @@ public partial class CalibrationPageViewModel
             {
                 var demo = new LgGreyscaleAutoCal(options, new DemoPanel(this)) { Progress = new Progress<LgGreyscaleProgress>(OnGreyProgress), RetryDelayUnit = TimeSpan.Zero };
                 var result = await Task.Run(() => demo.RunAsync(ct), CancellationToken.None);
-                ShowWizardResults(result, "Demo run: nothing was written to a TV.");
+                _wizardResult = result;
+                if (_wizardFull && result.Completed) await RunFullStagesAsync(result, "Demo run: nothing was written to a TV.", true, ct);
+                else ShowWizardResults(result, "Demo run: nothing was written to a TV.");
             }
             finally
             {
@@ -841,11 +865,13 @@ public partial class CalibrationPageViewModel
 
             // Commit: the final curve and CAL_END on the same connection.
             string commit;
+            bool committed = false;
             if (result.Completed)
             {
                 SetWizardStatus("Committing the calibrated 1D LUT to the picture mode...");
                 var final = await _lg.RunAsync("Saving the LG calibration", _ =>
                     calibration.Upload1dLutAsync(result.Dpg.Select(v => (double)v).ToArray(), new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = false }), CancellationToken.None);
+                committed = final.Ok;
                 commit = final.Ok ? "The calibrated 1D LUT was saved to the picture mode." : "The final save was not confirmed: " + final.Message;
                 if (!final.Ok && calibration.IsActive) await _lg.RunAsync("Leaving LG calibration mode", _ => calibration.EndAsync(), CancellationToken.None);
             }
@@ -854,7 +880,8 @@ public partial class CalibrationPageViewModel
                 var end = await _lg.RunAsync("Leaving LG calibration mode", _ => calibration.EndAsync(), CancellationToken.None);
                 commit = end.Ok ? "Calibration mode ended." : "The TV did not confirm leaving calibration mode. Restart the TV before another calibration.";
             }
-            ShowWizardResults(result, commit);
+            if (_wizardFull && committed) await RunFullStagesAsync(result, commit, false, ct);
+            else ShowWizardResults(result, commit);
         }
         catch (Exception error)
         {
@@ -944,6 +971,12 @@ public partial class CalibrationPageViewModel
     private void WizardStop()
     {
         _luminanceCts?.Cancel();
+        if (_fullSeriesRunning)
+        {
+            _fullStopRequested = true;
+            _run?.Cancel();
+            return;
+        }
         if (_wizardCts is { } cts)
         {
             SetWizardStatus("Stopping Auto Cal…");
@@ -952,6 +985,8 @@ public partial class CalibrationPageViewModel
         }
         GreyWizardOpen = false;
         WizardPhase = "";
+        _wizardFull = false;
+        ResetFullState();
         _ = ClearPanelQuietlyAsync();
     }
 

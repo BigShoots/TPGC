@@ -726,6 +726,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             HasColors = false;
             SummaryText = "";
         }
+        _lastSeriesCompleted = false;
         _run = new CancellationTokenSource();
         var (seriesOptions, seriesLabel) = CurrentSeries();
         _runKey = CurrentSeriesKey();
@@ -812,6 +813,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             var result = await Task.Run(() => runner.RunAsync(series, runOptions, progress, _run.Token));
             // Progress reports are queued to this thread; let them arrive before the summary replaces them.
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            _lastSeriesCompleted = result.Completed;
             if (result.Error is not null) ErrorText = result.Error;
             if (only is null && result.Readings.Count > 0 && _sessions is not null)
             {

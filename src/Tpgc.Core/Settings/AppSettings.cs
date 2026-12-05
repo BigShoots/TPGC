@@ -31,6 +31,9 @@ public sealed class AppSettings
 
     public int PatchWindowPercent { get; set; } = 10;
 
+    /// <summary>The last 3D LUT profiling method chosen for Full Auto Cal (hybrid3 by default).</summary>
+    public string? FullAutoCalProfiling { get; set; }
+
     /// <summary>
     /// The APL patch preset (PGenerator+ apl_N): 0 for a plain window; 5 and 10 are that window on
     /// black; 18, 25 and 50 are a 10 % window on a grey surround that holds the frame at that APL.
