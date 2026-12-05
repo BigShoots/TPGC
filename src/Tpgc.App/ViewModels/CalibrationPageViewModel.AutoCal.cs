@@ -9,6 +9,7 @@ using Tpgc.App.Services;
 using Tpgc.Calibration.Runner;
 using Tpgc.Core.Color;
 using Tpgc.Core.Patterns;
+using Tpgc.Generators.PGenerator;
 using Tpgc.Lg.Calibration;
 
 namespace Tpgc.App.ViewModels;
@@ -182,6 +183,17 @@ public partial class CalibrationPageViewModel
         var readings = new Dictionary<string, LgAutoCalReading>();
         bool ok = false;
         string message;
+        // The reference measures the profile with the DV engine in Relative map mode and switches back afterwards.
+        string? restoreMapMode;
+        try
+        {
+            status("Switching the Dolby Vision map mode to Relative...");
+            restoreMapMode = await SetDvMapModeAsync("2", ct);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            return (false, "Failed to switch the Dolby Vision map mode: " + error.Message);
+        }
         try
         {
             int index = 0;
@@ -249,7 +261,32 @@ public partial class CalibrationPageViewModel
                 // Clearing the panel is best effort after a failure.
             }
         }
+        if (restoreMapMode is not null)
+        {
+            try
+            {
+                await SetDvMapModeAsync(restoreMapMode, CancellationToken.None);
+            }
+            catch (Exception error)
+            {
+                message += " The Dolby Vision map mode could not be switched back: " + error.Message;
+            }
+        }
         return (ok, message);
+    }
+
+    /// <summary>
+    /// Sets the PGenerator's Dolby Vision map mode (1 Absolute, 2 Relative) and waits for its renderer.
+    /// Returns the mode to restore afterwards, or null when nothing changed or the generator is not a PGenerator.
+    /// </summary>
+    private async Task<string?> SetDvMapModeAsync(string mode, CancellationToken ct)
+    {
+        if (_generators.Current is not PGeneratorRemoteGenerator device) return null;
+        var config = device.CurrentConfig ?? await device.GetConfigAsync(ct);
+        var current = config.Raw.TryGetValue("dv_map_mode", out var value) && value == "1" ? "1" : "2";
+        if (current == mode) return null;
+        await device.SetConfigAsync(new PGeneratorConfigChange { Extra = new Dictionary<string, string> { ["dv_map_mode"] = mode } }, ct);
+        return current;
     }
 
     [RelayCommand]
@@ -309,7 +346,8 @@ public partial class CalibrationPageViewModel
             {
                 var calibration = await AutoCalSessionAsync("hdr10");
                 uploadMode = calibration.ActivePictureMode;
-                return await calibration.UploadToneMapAsync(peak, null, AutoCalStepOptions());
+                var dpg = _sessionHdrDpg?.Select(v => (double)v).ToArray();
+                return await calibration.UploadToneMapAsync(peak, dpg, AutoCalStepOptions());
             });
             if (result.Ok)
             {

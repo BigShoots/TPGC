@@ -192,6 +192,9 @@ public partial class CalibrationPageViewModel
     private LgTvStatus? _wizardTv;
     private LgGreyscaleOptions? _wizardOptions;
     private LgGreyscaleResult? _wizardResult;
+
+    /// <summary>The HDR10 curve of the last real greyscale run this session, or null.</summary>
+    private int[]? _sessionHdrDpg;
     private double _wizardSetupY;
     private PGeneratorConfig? _wizardOutput;
     private readonly SemaphoreSlim _panelLightLane = new(1, 1);
@@ -881,6 +884,8 @@ public partial class CalibrationPageViewModel
             };
             var result = await Task.Run(() => run.RunAsync(ct), CancellationToken.None);
             _wizardResult = result;
+            // A standalone Tone Map later in this session sends this curve with the peak, as the reference does.
+            if (Signal == SignalMode.Hdr10 && result.Completed && result.Dpg.Length == 3072) _sessionHdrDpg = result.Dpg;
             try
             {
                 await _generators.ClearAsync();
