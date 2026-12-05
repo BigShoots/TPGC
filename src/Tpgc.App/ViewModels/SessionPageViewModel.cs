@@ -164,18 +164,25 @@ public partial class SessionPageViewModel : PageViewModel
     }
 
     /// <summary>
-    /// Writes the newest greyscale, saturation and colour runs of the selected run's signal mode to
-    /// an HCFR .chc file (SDR full range, HDR limited, as TPGC measures them).
+    /// Writes the greyscale, saturation and colour runs of the selected run's calibration session (or
+    /// HCFR import) in its signal mode to an HCFR .chc file (SDR full range, HDR limited, as TPGC
+    /// measures them, unless the runs say otherwise). A run from before sessions is written alone.
     /// </summary>
     [RelayCommand]
     private async Task ExportHcfr()
     {
         if (PickSaveFile is null) return;
-        var signal = Selected is { } row && _store.Load(row.Id) is { } sel ? sel.Signal : SignalMode.Sdr;
+        if (Selected is not { } row || _store.Load(row.Id) is not { } selected)
+        {
+            FormatNote = "Select a run of the session to export to HCFR.";
+            return;
+        }
+        var signal = selected.Signal;
         try
         {
-            var records = _store.List().Where(s => s.Signal == signal).Select(s => _store.Load(s.Id)).Where(r => r is not null).Select(r => r!).ToList();
-            var export = HcfrSessionMap.Export(records, signal, signal == SignalMode.Sdr ? "full" : "limited", DateTimeOffset.Now);
+            var records = selected.Session.Length == 0 ? []
+                : _store.List().Where(s => s.Signal == signal).Select(s => _store.Load(s.Id)).Where(r => r is not null).Select(r => r!).ToList();
+            var export = HcfrSessionMap.Export(HcfrSessionMap.SessionRuns(records, selected), signal, signal == SignalMode.Sdr ? "full" : "limited", DateTimeOffset.Now);
             var path = await PickSaveFile($"tpgc_{signal.ToString().ToLowerInvariant()}_{DateTime.Now:yyyyMMdd-HHmm}.chc", ".chc");
             if (path is null) return;
             await File.WriteAllBytesAsync(path, HcfrChc.Serialize(export.Document));
