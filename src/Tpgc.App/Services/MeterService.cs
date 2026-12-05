@@ -49,6 +49,11 @@ public sealed class MeterService : IAsyncDisposable
     /// <summary>Raised when a meter is opened or closed.</summary>
     public event Action? Changed;
 
+    /// <summary>Dropped links of the open meter; the status bar warns when they repeat.</summary>
+    public MeterLinkMonitor Link { get; } = new();
+
+    private string _linkKey = "";
+
     /// <summary>
     /// Lists the instruments connected to this computer. The simulated meter is always
     /// last, so the application can be tried without hardware. The second value is a
@@ -100,6 +105,12 @@ public sealed class MeterService : IAsyncDisposable
                 await meter.DisposeAsync();
                 throw;
             }
+            // Reopening the same instrument (the usual answer to a drop) keeps its count; another meter starts afresh.
+            var key = choice.Instrument is { } i ? $"{i.UsbId}|{i.Port}" : "simulated";
+            if (key != _linkKey) Link.Reset();
+            _linkKey = key;
+            if (meter is SpotreadMeter spotread)
+                spotread.LinkFailed += error => Link.Record(error.Message.TrimEnd('.'), DateTimeOffset.Now);
             Current = meter;
             CurrentChoice = choice;
             Changed?.Invoke();

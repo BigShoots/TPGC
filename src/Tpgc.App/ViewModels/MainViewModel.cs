@@ -115,6 +115,7 @@ public partial class MainViewModel : ViewModelBase
 
         Generators.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
         Meters.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
+        Meters.Link.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
         Lg.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
         Lg.CommandChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
         RefreshStatus();
@@ -126,6 +127,10 @@ public partial class MainViewModel : ViewModelBase
 
         // A development run can show a notification (TPGC_DEMO_TOAST holds its text) to check the corner box.
         if (Environment.GetEnvironmentVariable("TPGC_DEMO_TOAST") is { Length: > 0 } toast) Toasts.Show(toast);
+
+        // A development run can show the USB warning (TPGC_DEMO_USB_DROPS dropped links) to check the badge.
+        if (int.TryParse(Environment.GetEnvironmentVariable("TPGC_DEMO_USB_DROPS"), out var drops))
+            for (int d = 0; d < drops; d++) Meters.Link.Record("The measurement tool stopped accepting input while reading", DateTimeOffset.Now);
 
         // A development run can show a meter setup step (TPGC_DEMO_METER_PROMPT names the kind) to check the strip.
         if (Enum.TryParse<Tpgc.Meters.MeterPromptKind>(Environment.GetEnvironmentVariable("TPGC_DEMO_METER_PROMPT"), out var demo))
@@ -175,6 +180,13 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool MeterReady { get; set; }
 
+    /// <summary>The meter link has dropped repeatedly: the status bar shows a USB warning.</summary>
+    [ObservableProperty]
+    public partial bool MeterUnstable { get; set; }
+
+    [ObservableProperty]
+    public partial string MeterUnstableTip { get; set; } = "";
+
     [ObservableProperty]
     public partial string DisplayStatus { get; set; } = "";
 
@@ -212,6 +224,8 @@ public partial class MainViewModel : ViewModelBase
         GeneratorStatus = generator is null ? "No pattern generator" : generator.Info.DisplayName;
         MeterReady = Meters.Current is not null;
         MeterStatus = Meters.CurrentChoice?.Label ?? "No meter";
+        MeterUnstable = Meters.Link.IsUnstable(DateTimeOffset.Now);
+        MeterUnstableTip = Meters.Link.Describe(DateTimeOffset.Now);
         DisplayReady = Lg.IsConnected;
         DisplayStatus = Lg.Session is { } tv
             ? (tv.Name.Length > 0 ? tv.Name : tv.ModelName.Length > 0 ? tv.ModelName : "LG TV")
