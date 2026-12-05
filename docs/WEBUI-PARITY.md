@@ -45,11 +45,11 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 531**, **Partial 26**, **Missing 56**, **N/A 241** (854 rows).
+Rows per status: **Done in TPGC 532**, **Partial 26**, **Missing 55**, **N/A 241** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
-| 0. Application shell (header, navigation, global overlays) | 10 | 2 | 6 | 9 |
+| 0. Application shell (header, navigation, global overlays) | 11 | 2 | 5 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
 | 3. Calibration | 228 | 5 | 14 | 7 |
@@ -82,7 +82,7 @@ Rows per status: **Done in TPGC 531**, **Partial 26**, **Missing 56**, **N/A 241
 | Display (LG) status `lgTopStatusWrap` | Dot + text | Hidden until an LG TV is configured; connected/disconnected | LG status poll | Done in TPGC | Status bar, every page: TV name (model), "calibration mode" while held, or "No TV control"; click opens the LG TV window |
 | Patch Companion status `iccCompanionTopStatusWrap` | Dot + text | Hidden unless a Companion is connected | Companion status poll | N/A (Pi only) | TPGC runs the patch generator locally |
 | Wrong HDMI Port badge `hdmiWarnBadge` | Warning badge | Shown when the cable is on the secondary HDMI port | Opens the Wrong HDMI Port overlay | N/A (Pi only) | |
-| USB Unstable badge `meterUsbWarnBadge` | Warning badge | Shown when the meter USB link drops repeatedly | Info | Missing | TPGC should warn when spotread loses the instrument |
+| USB Unstable badge `meterUsbWarnBadge` | Warning badge | Shown when the meter USB link drops repeatedly | Info | Done | Status bar badge "USB unstable" after 2 dropped meter links within 10 minutes (tool exit, no answer, instrument lost); the tooltip gives the count, last error and cabling advice |
 
 ### Workspace navigation (desktop sidebar)
 
