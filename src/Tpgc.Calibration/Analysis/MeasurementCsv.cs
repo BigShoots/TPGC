@@ -108,7 +108,7 @@ public static class MeasurementCsv
                 F(y, "0.######"),
                 F(xyz.Y, "0.####"),
                 F(cct, "0"),
-                F(grey?.Gamma, "0.####"),
+                F(grey is { AtClip: false } ? grey.Gamma : null, "0.####"),
                 F(grey?.Red, "0.###"),
                 F(grey?.Green, "0.###"),
                 F(grey?.Blue, "0.###"),

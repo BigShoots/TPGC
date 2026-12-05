@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 415**, **Partial 46**, **Missing 115**, **N/A 278** (854 rows).
+Rows per status: **Done in TPGC 416**, **Partial 46**, **Missing 114**, **N/A 278** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 2 | 6 | 9 | 10 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 149 | 18 | 41 | 46 |
+| 3. Calibration | 150 | 18 | 40 | 46 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -504,10 +504,10 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 #### Gamma block (meterGammaBlock)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Gamma label (chartGammaValueLabel) | dynamic text | "Gamma" / "Gamma (PQ-equivalent)" / "Gamma (HLG-equivalent)" | Set by the signal mode | Done in TPGC | Average and target gamma shown in the chart. TPGC shows gamma for SDR only |
+| Gamma label (chartGammaValueLabel) | dynamic text | "Gamma" / "Gamma (PQ-equivalent)" / "Gamma (HLG-equivalent)" | Set by the signal mode | Done | 'Gamma', 'Gamma (PQ-equivalent)' or 'Gamma (HLG-equivalent)' by signal mode |
 | Per-channel Y (meterPerChannelGamma) | checkbox | Default off | Redraws all charts. Overlays per-channel gamma lines R #ff5555, G #55dd55, B #5588ff (1.5 px) | Done | "Per-channel Y" on the Gamma chart header: red, green and blue gamma, each channel against the same channel of white in the analysis gamut (ChannelResponse). Saved setting |
-| Show above peak (meterGammaShowAbovePeak) | checkbox | Default off. Hidden unless the readings roll off into the panel's peak (clip detected) | Plots steps above the clip onset. They are still left out of the Avg | Missing | |
-| Gamma chart (chartGammaValue) | canvas line chart 800x180, scroll-synced | X: category per step (or a fixed 0-100 axis in steps of 10 for the LG AutoCal 26-pt view); 100 % excluded. Y: point gamma, axis centred on the target (meterGammaAxisCenteredOnTarget), 4 grid steps, 2 dp, Y-zoomable | drawGammaValueChart: measured point gamma line + dots #7ecbff (2 px). Target gamma dashed #ffb74d (per-step target, e.g. BT.1886 or PQ/HLG-equivalent). Legend (drawGammaLegend) shows the target label and "Avg: x.xx (panel clip from N% excluded / shown, not averaged)" | Done in TPGC | TPGC has a gamma chart against a fixed 2.2 target only |
+| Show above peak (meterGammaShowAbovePeak) | checkbox | Default off. Hidden unless the readings roll off into the panel's peak (clip detected) | Plots steps above the clip onset. They are still left out of the Avg | Done | Gamma chart header: shown only when an HDR clip onset is found (a step below 100 % within 2 % of white); plots the clipped steps, the average still leaves them out; annotation 'panel clip from N% excluded / shown, not averaged'; table shows 'clip', CSV leaves the gamma out; saved |
+| Gamma chart (chartGammaValue) | canvas line chart 800x180, scroll-synced | X: category per step (or a fixed 0-100 axis in steps of 10 for the LG AutoCal 26-pt view); 100 % excluded. Y: point gamma, axis centred on the target (meterGammaAxisCenteredOnTarget), 4 grid steps, 2 dp, Y-zoomable | drawGammaValueChart: measured point gamma line + dots #7ecbff (2 px). Target gamma dashed #ffb74d (per-step target, e.g. BT.1886 or PQ/HLG-equivalent). Legend (drawGammaLegend) shows the target label and "Avg: x.xx (panel clip from N% excluded / shown, not averaged)" | Done | Log-ratio gamma ln(Y/Yw)/ln(V) against measured white in SDR and HDR; dashed per-step target (BT.1886 with raised black droops, PQ/HLG-equivalent in HDR); HDR axis fitted to the data, SDR centred on the target, round grid steps |
 
 #### EOTF block (meterEotfBlock)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |

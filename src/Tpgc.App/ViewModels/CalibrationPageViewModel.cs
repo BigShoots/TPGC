@@ -282,8 +282,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         GreyDeltaELabel = greySplit ? report.DeltaELabel.Replace(")", " + luminance split)") : report.DeltaELabel;
         var pq = target.IsPq;
         HasCharts = report.Points.Count > 1;
-        SecondChartLabel = pq ? "Luminance error (%)" : "Gamma";
-        GammaIsExponent = !pq;
+        SecondChartLabel = _runSignal == SignalMode.Hlg ? "Gamma (HLG-equivalent)" : pq || _runSignal != SignalMode.Sdr ? "Gamma (PQ-equivalent)" : "Gamma";
+        GammaIsExponent = true;
         if (!HasCharts) return;
 
         static IReadOnlyList<Point> Line(GreyscaleReport report, Func<GreyscalePoint, double?> value) =>
@@ -338,39 +338,61 @@ public partial class CalibrationPageViewModel : PageViewModel
                 new ChartLine("Blue", ChartTheme.Blue, Line(report, p => p.StimulusPercent > 0 ? p.Blue : null), Tag: "B"),
             ],
         };
-        if (pq)
         {
-            // Below 1 percent stimulus the target is a fraction of a cd/m2, so percentages there mean little.
-            var lumErrors = report.Points.Where(p => p.StimulusPercent >= 10 && p.LuminanceErrorPercent is not null).Select(p => Math.Abs(p.LuminanceErrorPercent!.Value)).DefaultIfEmpty(0).Max();
-            var lumSpan = lumErrors <= 10 ? 10 : lumErrors <= 25 ? 25 : 50;
-            GammaChart = new ChartData
-            {
-                YMin = -lumSpan,
-                YMax = lumSpan,
-                YStep = lumSpan / 2.0,
-                XTicks = steps,
-                Reference = 0,
-                Lines = [new ChartLine("Measured against target", ChartTheme.Gamma, Line(report, p => p.StimulusPercent >= 5 ? p.LuminanceErrorPercent : null))],
-            };
-        }
-        else
-        {
-            var gammas = report.Points.Where(p => p.Gamma is not null).Select(p => p.Gamma!.Value).ToList();
-            var channelGamma = ChannelGammaLines(report);
+            // Gamma as the log-ratio exponent against the measured white, in HDR the PQ- or
+            // HLG-equivalent; the dashed line is the same exponent of the target curve per step.
+            // Steps at the panel clip are hidden unless Show above peak is on, and never averaged.
+            var clip = report.ClipOnsetPercent;
+            HasPanelClip = clip is not null;
+            bool Hidden(double stimulus) => !ShowAbovePeak && clip is { } c && stimulus >= c && stimulus < 100;
+            var measuredLine = Line(report, p => Hidden(p.StimulusPercent) ? null : p.Gamma);
+            var targetLine = Line(report, p => Hidden(p.StimulusPercent) ? null : p.TargetGamma);
+            var channelGamma = ChannelGammaLines(report)
+                .Select(l => l with { Points = l.Points.Where(q => !Hidden(q.X)).ToList() }).ToList();
+            var measured = measuredLine.Select(q => q.Y).ToList();
+            var targets = targetLine.Select(q => q.Y).ToList();
             // Keep a stray channel near black from stretching the axis beyond a readable range.
-            gammas.AddRange(channelGamma.SelectMany(l => l.Points).Select(p => p.Y).Where(y => y > 1 && y < 4));
-            var gLow = Math.Floor(Math.Min(report.TargetGamma - 0.3, gammas.DefaultIfEmpty(report.TargetGamma).Min() - 0.1) * 10) / 10;
-            var gHigh = Math.Ceiling(Math.Max(report.TargetGamma + 0.3, gammas.DefaultIfEmpty(report.TargetGamma).Max() + 0.1) * 10) / 10;
+            var all = measured.Concat(targets).Concat(channelGamma.SelectMany(l => l.Points).Select(q => q.Y).Where(y => y > 1 && y < 4)).ToList();
+            double gLow, gHigh;
+            if (pq || _runSignal != SignalMode.Sdr)
+            {
+                // HDR gamma spans far more than SDR (0.3 to 4 and beyond): fit the axis to the data.
+                gLow = Math.Max(0, Math.Floor((all.DefaultIfEmpty(0.8).Min() - 0.2) * 10) / 10);
+                gHigh = Math.Ceiling((all.DefaultIfEmpty(3.2).Max() + 0.2) * 10) / 10;
+                if (gHigh - gLow < 0.8) gHigh = gLow + 0.8;
+            }
+            else
+            {
+                var center = targets.Count > 0 ? targets.Average() : report.TargetGamma;
+                var half = 0.3;
+                foreach (var v in all) half = Math.Max(half, Math.Abs(v - center) + 0.08);
+                half = Math.Ceiling(half * 20) / 20;
+                gLow = Math.Max(0, center - half);
+                gHigh = center + half;
+            }
+            // Round grid lines: a step of 0.05, 0.1, 0.2, 0.25, 0.5 or 1 giving about four divisions.
+            var gStep = new[] { 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2 }.FirstOrDefault(v => v >= (gHigh - gLow) / 5, 2);
+            gLow = Math.Max(0, Math.Floor(gLow / gStep + 1e-9) * gStep);
+            gHigh = Math.Ceiling(gHigh / gStep - 1e-9) * gStep;
+            var constantTarget = targets.Count > 0 && targets.Max() - targets.Min() < 1e-6;
+            var annotation = report.AverageGamma is { } avgGamma ? FormattableString.Invariant($"Average {avgGamma:0.00}") : "";
+            if (annotation.Length > 0 && constantTarget) annotation += FormattableString.Invariant($"   Target {targets[0]:0.00}");
+            if (annotation.Length > 0 && clip is { } onset)
+                annotation += FormattableString.Invariant($"   (panel clip from {onset:0.#}% {(ShowAbovePeak ? "shown, not averaged" : "excluded")})");
             GammaChart = new ChartData
             {
                 YMin = gLow,
                 YMax = gHigh,
-                YStep = 0.1 * Math.Max(1, Math.Round((gHigh - gLow) * 10 / 6)),
+                YStep = gStep,
                 YFormat = "0.00",
                 XTicks = steps,
-                Reference = report.TargetGamma,
-                Annotation = report.AverageGamma is { } avgGamma ? FormattableString.Invariant($"Average {avgGamma:0.00}   Target {report.TargetGamma:0.00}") : "",
-                Lines = [new ChartLine("Gamma", ChartTheme.Gamma, Line(report, p => p.Gamma)), .. channelGamma],
+                Annotation = annotation,
+                Lines =
+                [
+                    new ChartLine("Target", ChartTheme.Target, targetLine, Dashed: true, Markers: false),
+                    new ChartLine("Gamma", ChartTheme.Gamma, measuredLine),
+                    .. channelGamma,
+                ],
             };
         }
         var whitePoint = report.Points.LastOrDefault(p => p.StimulusPercent >= 100) ?? report.Points.LastOrDefault();
@@ -398,7 +420,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             var c = p.Measured.Y > 0 ? p.Measured.ToChromaticity() : (Chromaticity?)null;
             GreyRows.Add(new GreyResultRow(p.StimulusPercent.ToString("0.#", CultureInfo.InvariantCulture),
                 F(p.Measured.Y, p.Measured.Y < 1 ? "0.0000" : "0.000"), F(p.TargetLuminance, p.TargetLuminance < 1 ? "0.0000" : "0.000"),
-                F(c?.X, "0.0000"), F(c?.Y, "0.0000"), F(p.Cct, "0"), F(p.Gamma, "0.00"),
+                F(c?.X, "0.0000"), F(c?.Y, "0.0000"), F(p.Cct, "0"), p.AtClip ? "clip" : F(p.Gamma, "0.00"),
                 F(p.Red, "0.0"), F(p.Green, "0.0"), F(p.Blue, "0.0"),
                 p.StimulusPercent > 0 ? F(p.DeltaE, "0.00") : "",
                 p.StimulusPercent > 0 && p.DeltaE is { } de ? new SolidColorBrush(ChartTheme.ErrorColor(de)) : Brushes.Transparent));

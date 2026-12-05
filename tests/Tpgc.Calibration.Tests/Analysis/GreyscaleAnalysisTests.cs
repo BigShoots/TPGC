@@ -169,7 +169,9 @@ public class PqGreyscaleAnalysisTests
     {
         var report = GreyscaleAnalysis.Analyze(Display(700, rollOff: true), GreyscaleTarget.Hdr10());
         Assert.Equal("ΔE ITP", report.DeltaEName);
-        Assert.Null(report.AverageGamma);
+        // PQ-equivalent gamma: an on-target display reads the target's own exponent at every step.
+        Assert.NotNull(report.AverageGamma);
+        Assert.All(report.Points.Where(p => p.Gamma is not null && !p.AtClip), p => Assert.Equal(p.TargetGamma!.Value, p.Gamma!.Value, 6));
         Assert.True(report.MaxDeltaE < 1e-6, $"max {report.MaxDeltaE}");
         Assert.All(report.Points.Where(p => p.LuminanceErrorPercent is not null), p => Assert.Equal(0, p.LuminanceErrorPercent!.Value, 6));
         Assert.Equal(100, report.Points[10].Red!.Value, 6);
