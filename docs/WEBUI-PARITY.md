@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 569**, **Partial 12**, **Missing 27**, **N/A 246** (854 rows).
+Rows per status: **Done in TPGC 570**, **Partial 11**, **Missing 27**, **N/A 246** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -54,7 +54,7 @@ Rows per status: **Done in TPGC 569**, **Partial 12**, **Missing 27**, **N/A 246
 | 2. Patterns | 10 | 2 | 7 | 0 |
 | 3. Calibration | 246 | 0 | 0 | 8 |
 | 4. Automation | 0 | 0 | 0 | 162 |
-| 5. 3D LUT | 69 | 2 | 0 | 1 |
+| 5. 3D LUT | 70 | 1 | 0 | 1 |
 | 6. Display Profiler | 65 | 7 | 19 | 7 |
 | 7. Meter Profiler | 32 | 1 | 0 | 0 |
 | 8. LG Display | 83 | 0 | 0 | 5 |
@@ -854,7 +854,7 @@ Desktop layout: workspace card `meter3dLutWorkspaceCard` (nav target `3d-lut`, a
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
 | Body text | Text | "Measure N patches for "<series>" (SDR/HDR10), then solve a corrective 3D LUT for download. Nothing is uploaded to the display..." | Info | Done | |
-| Patches from | Radio | local=PGenerator+ output (Pi HDMI) (default unless the current provider is companion/madTPG); companion=PGenerator+ Patch Companion on the connected computer (disabled if not connected); madtpg=madTPG through madVR with its 3D LUT bypassed (disabled if not connected) | Sets the calibration Patch Generator (`meterPatternProvider`) and saves meter settings; for companion it forces the Companion correction mode to OS handling | Partial | Shows the generator in use (built-in, PGenerator or madTPG, chosen from the Devices menu); no per-build switch |
+| Patches from | Radio | local=PGenerator+ output (Pi HDMI) (default unless the current provider is companion/madTPG); companion=PGenerator+ Patch Companion on the connected computer (disabled if not connected); madtpg=madTPG through madVR with its 3D LUT bypassed (disabled if not connected) | Sets the calibration Patch Generator (`meterPatternProvider`) and saves meter settings; for companion it forces the Companion correction mode to OS handling | Done | Build dialog radios: built-in patch generator on this computer, PGenerator at the saved address, madTPG on the saved host with madVR's 3D LUT bypassed (disabled until an address is set), plus Keep <current> when another generator such as the LG TV is running. Defaults to the running generator; Start Measurement starts the chosen one if it is not running (the Pattern Generator window follows). TPGC has no Patch Companion. |
 | Export cube size | Radio | 17=17³ (4,913 nodes) faster; 33=33³ (35,937 nodes) denser (default 33; last choice remembered in localStorage `pgen.meter.solveCubeSize`; 65 also accepted internally) | Sent as `solve_cube_size` | Done | 17/33, default 33, last choice remembered in lut-workspace.json |
 | Include greyscale / white in 3D LUT | Checkbox | Default checked | Sent as `include_greyscale` 1/0 (0 = force identity greys) | Done | Default checked; sent as IncludeGreyscale of the solve |
 | Start measurement / Cancel | Buttons | | Start runs the series through the meter worker, then auto-solves | Done | Measures with SeriesRunner, then solves automatically |

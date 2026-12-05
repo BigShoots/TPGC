@@ -261,7 +261,14 @@
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Build 3D LUT" />
           <TextBlock Text="{Binding BuildConfirmText}" TextWrapping="Wrap" />
-          <TextBlock Classes="muted" Text="{Binding PatchSourceText}" />
+          <StackPanel Spacing="3">
+            <TextBlock Classes="label" Text="{Binding PatchSourceText}" />
+            <RadioButton GroupName="LutPatchSource" Content="{Binding PatchFromCurrentLabel}" IsChecked="{Binding PatchFromCurrent}" IsVisible="{Binding ShowPatchFromCurrent}" />
+            <RadioButton GroupName="LutPatchSource" Content="{Binding PatchFromBuiltInLabel}" IsChecked="{Binding PatchFromBuiltIn}" />
+            <RadioButton GroupName="LutPatchSource" Content="{Binding PatchFromPGeneratorLabel}" IsChecked="{Binding PatchFromPGenerator}" IsEnabled="{Binding PGeneratorConfigured}" />
+            <RadioButton GroupName="LutPatchSource" Content="{Binding PatchFromMadTpgLabel}" IsChecked="{Binding PatchFromMadTpg}" IsEnabled="{Binding MadTpgConfigured}"
+                         ToolTip.Tip="madTPG shows the patches with madVR's own 3D LUT switched off, so the profile measures the uncorrected display" />
+          </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="12">
             <TextBlock Classes="label" Text="Cube size" VerticalAlignment="Center" />
             <RadioButton GroupName="LutBuildSize" Content="17³" IsChecked="{Binding CubeSize17}" />

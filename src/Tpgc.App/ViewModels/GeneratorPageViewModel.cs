@@ -354,6 +354,20 @@ public partial class GeneratorPageViewModel : PageViewModel
             MadTpgFullscreenCommand.NotifyCanExecuteChanged();
             MadTpgWindowCommand.NotifyCanExecuteChanged();
         }
+        // A generator started elsewhere (the 3D LUT build's Patches from) shows as running here.
+        if (_generators.Current is not null && !IsRunning && !IsBusy)
+        {
+            var id = _generators.Current switch
+            {
+                BuiltInPatchGenerator => "builtin",
+                PGeneratorRemoteGenerator => "pgenerator",
+                MadTpgGenerator => "madtpg",
+                LgTvPatternGenerator => "lg",
+                _ => SelectedKind.Id,
+            };
+            if (id != SelectedKind.Id && Kinds.FirstOrDefault(k => k.Id == id) is { } kind) SelectedKind = kind;
+            IsRunning = true;
+        }
         switch (_generators.Current)
         {
             case null:
