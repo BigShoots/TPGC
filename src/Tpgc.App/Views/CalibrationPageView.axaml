@@ -185,6 +185,14 @@
               <NumericUpDown Grid.Column="1" Value="{Binding MasteringPeakNits}" Minimum="100" Maximum="10000" Increment="100" FormatString="0"
                              Width="96" IsEnabled="{Binding HdrRollOff}" ShowButtonSpinner="False" />
             </Grid>
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" IsVisible="{Binding IsPqTarget}">
+              <TextBlock Classes="label" Text="Diffuse white (cd/m²)" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Column="1" Value="{Binding HdrDiffuseWhiteNits}" Minimum="1" Maximum="200" Increment="0.1" FormatString="0.0###"
+                             IsEnabled="{Binding HdrDiffuseWhiteFixed}" ShowButtonSpinner="False" AutomationProperties.Name="Diffuse white"
+                             ToolTip.Tip="HDR reference white the PQ targets are scaled to (greyscale, ColorChecker and saturation luminance)" />
+              <CheckBox Grid.Column="2" Content="Auto" IsChecked="{Binding HdrDiffuseWhiteAuto}" AutomationProperties.Name="Diffuse white auto"
+                        ToolTip.Tip="The luminance of the 50 % PQ patch as it is sent (about 92.25 cd/m² for 10-bit limited). Off: every PQ target is scaled by the set value over this one" />
+            </Grid>
             <Grid ColumnDefinitions="88,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="6">
               <TextBlock Classes="label" Text="White (cd/m²)" VerticalAlignment="Center" />
               <NumericUpDown Grid.Column="1" Value="{Binding TargetWhiteNits}" Minimum="0" Maximum="10000" Increment="1" FormatString="0.##"

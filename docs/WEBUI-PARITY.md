@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 400**, **Partial 50**, **Missing 169**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 403**, **Partial 49**, **Missing 167**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 1 | 6 | 11 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 135 | 22 | 93 | 4 |
+| 3. Calibration | 138 | 21 | 91 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -298,9 +298,9 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 | Target White x `meterTargetWhiteX` | Number | Empty (placeholder 0.3127); 0.001-0.999 step 0.0001 | Custom white x for the CIE target, greyscale white and colour analysis | Done in TPGC | |
 | Target White y `meterTargetWhiteY` | Number | Empty (placeholder 0.3290); 0.001-0.999 step 0.0001 | Custom white y | Done in TPGC | |
 | Use measured values | Button | | Copies the measured white chromaticity into x/y (`meterUseMeasuredWhiteTarget`, local) | Done in TPGC | Use measured button. |
-| HDR Roll-off: BT.2390 `meterHdrApplyBT2390` | Checkbox | Default on. Visible only for a PQ chart or the ST 2084 target | Applies BT.2390 tone mapping to PQ targets instead of a hard clip. Saved as hdr_bt2390 | Partial | TPGC's PQ target always has roll-off; there is no switch |
-| Diffuse White `meterHdrDiffuseWhite` | Number | Default 92.2457 cd/m²; 1-200 step 0.1; disabled while Auto is on | HDR reference white used to scale PQ chart targets (ColorChecker and saturation luminance). Saved as hdr_diffuse_white | Missing | |
-| Diffuse White Auto `meterHdrDiffuseWhiteAuto` | Checkbox | Default on | Auto = target luminance of the encoded 50% PQ patch at the active bit depth and range (e.g. about 92.25 for 10-bit Limited, about 94.38 for 8-bit Limited) | Missing | |
+| HDR Roll-off: BT.2390 `meterHdrApplyBT2390` | Checkbox | Default on. Visible only for a PQ chart or the ST 2084 target | Applies BT.2390 tone mapping to PQ targets instead of a hard clip. Saved as hdr_bt2390 | Done | Targets card: HDR roll-off (BT.2390) check box with the mastering peak; off clips at the display peak. Saved |
+| Diffuse White `meterHdrDiffuseWhite` | Number | Default 92.2457 cd/m²; 1-200 step 0.1; disabled while Auto is on | HDR reference white used to scale PQ chart targets (ColorChecker and saturation luminance). Saved as hdr_diffuse_white | Done | Targets card, PQ only: Diffuse white (cd/m², 1-200), disabled while Auto is on. A set value scales every PQ target (greyscale curve before roll-off, ColorChecker and saturation luminance) by its ratio to the native value. Saved |
+| Diffuse White Auto `meterHdrDiffuseWhiteAuto` | Checkbox | Default on | Auto = target luminance of the encoded 50% PQ patch at the active bit depth and range (e.g. about 92.25 for 10-bit Limited, about 94.38 for 8-bit Limited) | Done | Auto check box: shows the luminance of the 50 % PQ code as sent (92.2457 cd/m² at 10-bit limited); targets unscaled. Saved |
 | Target White `meterTargetWhite` | Number | Empty; min 0 step 0.01 cd/m²; disabled while Use measured is on | Peak luminance that anchors the top of the target EOTF (`meterSetTargetLevels`, localStorage) | Done in TPGC | White (cd/m²) with a Measured check box. |
 | Target White Measure | Button | | Shows white, takes one reading (POST /api/meter/read, polls /api/meter/read/result) and stores its luminance as a fixed Target White | Done in TPGC | |
 | Target White Use measured | Checkbox | Default on | Follow the series white reading | Done in TPGC | |

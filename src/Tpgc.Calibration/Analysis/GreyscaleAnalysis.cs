@@ -39,6 +39,9 @@ public sealed record GreyscaleTarget
     /// <summary>PQ only: roll off to the measured peak (true) or follow PQ and clip at the peak (false).</summary>
     public bool RollOff { get; init; } = true;
 
+    /// <summary>PQ only: gain on the PQ targets from an HDR diffuse white override; 1 is off.</summary>
+    public double PqScale { get; init; } = 1;
+
     public RgbColorSpace? Gamut { get; init; }
     public Chromaticity? WhitePoint { get; init; }
 
@@ -188,6 +191,7 @@ public static class GreyscaleAnalysis
                 Mode = target.Mode,
                 Gamma = target.Eotf,
                 TargetGamut = target.Gamut?.Key ?? "auto",
+                PqScale = target.PqScale,
             }) ?? throw new ArgumentException("The target curve does not fit the signal mode.", nameof(target));
         }
         // In PQ the brightest reading is the display's peak, which the roll-off aims at.
@@ -287,7 +291,7 @@ public static class GreyscaleAnalysis
     /// <summary>PQ luminance of a signal level, rolled off or clipped at the display peak.</summary>
     public static double PqTarget(double signal, GreyscaleTarget target, double displayPeakNits)
     {
-        var nits = TransferFunctions.PqDecode(Math.Clamp(signal, 0, 1));
+        var nits = TransferFunctions.PqDecode(Math.Clamp(signal, 0, 1)) * (target.PqScale is > 0 ? target.PqScale : 1);
         if (!(displayPeakNits > 0)) return nits;
         return target.RollOff
             ? TransferFunctions.Bt2390ToneMap(nits, target.MasteringPeakNits, displayPeakNits)

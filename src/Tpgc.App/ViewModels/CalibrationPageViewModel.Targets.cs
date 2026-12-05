@@ -102,6 +102,22 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial double MasteringPeakNits { get; set; } = 1000;
 
+    /// <summary>HDR diffuse white: the reference white the PQ targets are scaled to.</summary>
+    [ObservableProperty]
+    public partial double? HdrDiffuseWhiteNits { get; set; } = HdrDiffuseWhite.Default;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HdrDiffuseWhiteFixed))]
+    public partial bool HdrDiffuseWhiteAuto { get; set; } = true;
+
+    public bool HdrDiffuseWhiteFixed => !HdrDiffuseWhiteAuto;
+
+    /// <summary>The diffuse white of the 50 % PQ code as HDR series send it (10-bit limited).</summary>
+    private static double NativeDiffuseWhite => HdrDiffuseWhite.Native(10, limited: true);
+
+    /// <summary>The gain on PQ targets from the diffuse white; 1 outside PQ or in Auto.</summary>
+    private double DiffuseScale => IsPqTarget ? HdrDiffuseWhite.Scale(HdrDiffuseWhiteAuto, HdrDiffuseWhiteNits, 10, limited: true) : 1;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TargetWhiteFixed))]
     public partial bool TargetWhiteFollowsMeasured { get; set; } = true;
@@ -177,6 +193,8 @@ public partial class CalibrationPageViewModel
             CustomWhiteY = _settings.CustomWhiteY;
             HdrRollOff = _settings.HdrRollOff;
             MasteringPeakNits = _settings.HdrMasteringPeakNits;
+            HdrDiffuseWhiteAuto = _settings.HdrDiffuseWhiteAuto;
+            HdrDiffuseWhiteNits = HdrDiffuseWhiteAuto || !(_settings.HdrDiffuseWhite > 0) ? NativeDiffuseWhite : _settings.HdrDiffuseWhite;
             TargetWhiteNits = _settings.TargetWhiteNits;
             TargetWhiteFollowsMeasured = _settings.TargetWhiteNits is null;
             TargetBlackNits = _settings.TargetBlackNits;
@@ -272,6 +290,14 @@ public partial class CalibrationPageViewModel
     partial void OnCustomWhiteYChanged(double? value) => TargetsChanged();
     partial void OnHdrRollOffChanged(bool value) => TargetsChanged();
     partial void OnMasteringPeakNitsChanged(double value) => TargetsChanged();
+    partial void OnHdrDiffuseWhiteNitsChanged(double? value) => TargetsChanged();
+
+    partial void OnHdrDiffuseWhiteAutoChanged(bool value)
+    {
+        // Auto shows the native value; switching it off starts from there.
+        if (value || !(HdrDiffuseWhiteNits > 0)) HdrDiffuseWhiteNits = NativeDiffuseWhite;
+        TargetsChanged();
+    }
     partial void OnTargetWhiteNitsChanged(double? value) => TargetsChanged();
     partial void OnTargetBlackNitsChanged(double? value) => TargetsChanged();
 
@@ -308,6 +334,8 @@ public partial class CalibrationPageViewModel
         _settings.CustomWhiteX = CustomWhiteX;
         _settings.CustomWhiteY = CustomWhiteY;
         _settings.HdrRollOff = HdrRollOff;
+        _settings.HdrDiffuseWhiteAuto = HdrDiffuseWhiteAuto;
+        if (HdrDiffuseWhiteNits is > 0) _settings.HdrDiffuseWhite = HdrDiffuseWhiteNits.Value;
         if (MasteringPeakNits is >= 100 and <= 10000) _settings.HdrMasteringPeakNits = MasteringPeakNits;
         _settings.TargetWhiteNits = TargetWhiteFollowsMeasured ? null : TargetWhiteNits;
         _settings.TargetBlackNits = TargetBlackFollowsMeasured ? null : TargetBlackNits;
@@ -330,7 +358,7 @@ public partial class CalibrationPageViewModel
         TargetWhiteFollowsMeasured ? null : TargetWhiteNits,
         TargetBlackFollowsMeasured ? null : TargetBlackNits,
         HdrRollOff,
-        MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000);
+        MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000) with { PqScale = DiffuseScale };
 
     /// <summary>Signal settings shared by every series: code range and depth of the signal mode.</summary>
     private SeriesOptions SignalOptions() => new()

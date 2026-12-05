@@ -34,14 +34,17 @@ public class MeasuredSignalTests
     }
 
     [Fact]
-    public void Pq_channels_use_the_pq_encoding()
+    public void A_pq_reading_on_a_rolled_off_target_gives_back_its_code()
     {
-        var measured = Space.ToXyz(new LinearRgb(100, 100, 100));
-        var patch = new PatchRequest { R = 0, G = 0, B = 0, InputMax = 1023, Range = SignalRange.Full };
-        var codes = MeasuredSignal.Codes(measured, Space, SignalMode.Hdr10, _ => 0, 1000, 0, patch)!.Value;
-        var expected = (int)Math.Round(TransferFunctions.PqEncode(100) * 1023);
-        Assert.Equal(expected, codes.R);
-        Assert.Equal(expected, codes.B);
+        // A 750 cd/m² display with BT.2390 roll-off from 1000: 90 % is far above the display peak.
+        double Curve(double s) => TransferFunctions.Bt2390ToneMap(Math.Min(TransferFunctions.PqDecode(s), 1000), 1000, 750);
+        var signal = 0.70;
+        var nits = Curve(signal);
+        var measured = Space.ToXyz(new LinearRgb(nits, nits, nits));
+        var patch = new PatchRequest { R = 64 + signal * 876, G = 64 + signal * 876, B = 64 + signal * 876, InputMax = 1023, Range = SignalRange.Limited };
+        var codes = MeasuredSignal.Codes(measured, Space, SignalMode.Hdr10, Curve, 750, 0, patch)!.Value;
+        Assert.Equal((int)Math.Round(patch.R), codes.R);
+        Assert.Equal((int)Math.Round(patch.B), codes.B);
     }
 
     [Fact]
