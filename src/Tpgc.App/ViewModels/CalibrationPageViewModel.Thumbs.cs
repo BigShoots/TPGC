@@ -101,6 +101,26 @@ public partial class CalibrationPageViewModel
         return Color.FromRgb(C(patch.R), C(patch.G), C(patch.B));
     }
 
+    /// <summary>
+    /// A drag across the strip: selects the run from the tile pressed to the tile under the
+    /// pointer, on top of <paramref name="baseSelection"/> (the selection kept with Ctrl).
+    /// </summary>
+    public void DragSelectThumbs(PatchThumb anchor, PatchThumb current, IReadOnlyCollection<PatchThumb> baseSelection)
+    {
+        if (IsBusy || !Thumbs.Contains(anchor)) return;
+        var (from, to) = anchor.Index <= current.Index ? (anchor.Index, current.Index) : (current.Index, anchor.Index);
+        foreach (var t in Thumbs) t.IsSelected = (t.Index >= from && t.Index <= to) || baseSelection.Contains(t);
+        _thumbAnchor = anchor;
+        OnPropertyChanged(nameof(SelectedThumbCount));
+    }
+
+    /// <summary>The drag is over: the selection is final.</summary>
+    public void EndThumbDrag()
+    {
+        SelectionChanged();
+        if (SelectedThumbCount == 1 && Thumbs.FirstOrDefault(t => t.IsSelected) is { } only) ShowStoredReading(only.Step);
+    }
+
     /// <summary>A click on a tile: plain, with Ctrl (toggle) or with Shift (range).</summary>
     public async Task ClickThumbAsync(PatchThumb thumb, bool toggle, bool range)
     {

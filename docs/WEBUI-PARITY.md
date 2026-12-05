@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 555**, **Partial 18**, **Missing 35**, **N/A 246** (854 rows).
+Rows per status: **Done in TPGC 556**, **Partial 17**, **Missing 35**, **N/A 246** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 15 | 0 | 1 | 11 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 234 | 4 | 8 | 8 |
+| 3. Calibration | 235 | 3 | 8 | 8 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 65 | 7 | 19 | 7 |
@@ -384,7 +384,7 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
 | Scroll left / right | Buttons | | Pages the thumbnail strip (`meterThumbsPage`) | Done | The strip scrolls horizontally |
-| Patch thumbnail strip `meterPatchThumbs` | Swatch strip | One coloured tile per series step, labelled (e.g. "50%" or the patch name). States: idle, selected (blue ring), reading (pulsing), done (green ring) | Click = select and show that patch (POST /api/pattern, /api/icc/companion/pattern or /api/madtpg/pattern); click again = deselect; Ctrl/Cmd-click = add/remove from selection; Shift-click = range; drag = marquee range select with auto-scroll. Disabled while a series or AutoCal runs | Partial | Above the charts: click shows the patch on the generator, Ctrl-click toggles, Shift-click selects a range; selected, reading and done states. No marquee drag yet |
+| Patch thumbnail strip `meterPatchThumbs` | Swatch strip | One coloured tile per series step, labelled (e.g. "50%" or the patch name). States: idle, selected (blue ring), reading (pulsing), done (green ring) | Click = select and show that patch (POST /api/pattern, /api/icc/companion/pattern or /api/madtpg/pattern); click again = deselect; Ctrl/Cmd-click = add/remove from selection; Shift-click = range; drag = marquee range select with auto-scroll. Disabled while a series or AutoCal runs | Done | Above the charts: click shows the patch, Ctrl-click toggles, Shift-click selects a range, drag selects the run from the pressed tile to the pointer (Ctrl-drag adds) with edge auto-scroll; selected, reading and done states |
 
 #### Live reading (`meterLiveReading`)
 

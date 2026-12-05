@@ -1,9 +1,12 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Tpgc.App.Controls;
 using Tpgc.Calibration.Reports;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using Avalonia.Platform.Storage;
 using Tpgc.App.ViewModels;
 
@@ -54,15 +57,80 @@ public partial class CalibrationPageView : UserControl
         if (DataContext is CalibrationPageViewModel model) await model.SelectChartLabelAsync(label);
     }
 
-    private async void OnThumbPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
+    // Thumb strip: a press then release is a click; a press then drag selects the run of
+    // patches between the press and the pointer (Ctrl adds to the selection already made).
+    private PatchThumb? _dragAnchor;
+    private Avalonia.Point _dragStart;
+    private bool _dragging;
+    private Avalonia.Input.KeyModifiers _dragMods;
+    private List<PatchThumb> _dragBase = [];
+
+    private void OnThumbPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
     {
-        if (sender is not Control { DataContext: PatchThumb thumb } || DataContext is not CalibrationPageViewModel model) return;
+        if (sender is not Control { DataContext: PatchThumb thumb } control || DataContext is not CalibrationPageViewModel) return;
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         e.Handled = true;
-        var mods = e.KeyModifiers;
-        await model.ClickThumbAsync(thumb,
-            mods.HasFlag(Avalonia.Input.KeyModifiers.Control) || mods.HasFlag(Avalonia.Input.KeyModifiers.Meta),
-            mods.HasFlag(Avalonia.Input.KeyModifiers.Shift));
+        _dragAnchor = thumb;
+        _dragStart = e.GetPosition(ThumbStrip);
+        _dragging = false;
+        _dragMods = e.KeyModifiers;
+        e.Pointer.Capture(control);
+    }
+
+    private void OnThumbMoved(object? sender, Avalonia.Input.PointerEventArgs e)
+    {
+        if (_dragAnchor is null || DataContext is not CalibrationPageViewModel model) return;
+        var at = e.GetPosition(ThumbStrip);
+        if (!_dragging)
+        {
+            if (Math.Abs(at.X - _dragStart.X) < 6 && Math.Abs(at.Y - _dragStart.Y) < 6) return;
+            _dragging = true;
+            _dragBase = HasToggle(_dragMods) ? model.Thumbs.Where(t => t.IsSelected).ToList() : [];
+        }
+        // Scroll the strip when the pointer is held past either edge.
+        var view = e.GetPosition(ThumbScroll);
+        if (view.X < 16) ThumbScroll.Offset = ThumbScroll.Offset.WithX(Math.Max(0, ThumbScroll.Offset.X - 24));
+        else if (view.X > ThumbScroll.Bounds.Width - 16) ThumbScroll.Offset = ThumbScroll.Offset.WithX(ThumbScroll.Offset.X + 24);
+        if (ThumbAt(e.GetPosition(ThumbStrip).X) is { } current) model.DragSelectThumbs(_dragAnchor, current, _dragBase);
+    }
+
+    private async void OnThumbReleased(object? sender, Avalonia.Input.PointerReleasedEventArgs e)
+    {
+        var anchor = _dragAnchor;
+        _dragAnchor = null;
+        e.Pointer.Capture(null);
+        if (anchor is null || DataContext is not CalibrationPageViewModel model) return;
+        if (_dragging)
+        {
+            _dragging = false;
+            model.EndThumbDrag();
+            return;
+        }
+        await model.ClickThumbAsync(anchor, HasToggle(_dragMods), _dragMods.HasFlag(Avalonia.Input.KeyModifiers.Shift));
+    }
+
+    private static bool HasToggle(Avalonia.Input.KeyModifiers mods) =>
+        mods.HasFlag(Avalonia.Input.KeyModifiers.Control) || mods.HasFlag(Avalonia.Input.KeyModifiers.Meta);
+
+    /// <summary>The tile under (or nearest to) a horizontal position on the strip.</summary>
+    private PatchThumb? ThumbAt(double x)
+    {
+        PatchThumb? best = null;
+        var bestDistance = double.MaxValue;
+        foreach (var container in ThumbStrip.GetRealizedContainers())
+        {
+            if (container.DataContext is not PatchThumb thumb || container.TranslatePoint(default, ThumbStrip) is not { } origin) continue;
+            var left = origin.X;
+            var right = left + container.Bounds.Width;
+            if (x >= left && x <= right) return thumb;
+            var distance = Math.Min(Math.Abs(x - left), Math.Abs(x - right));
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = thumb;
+            }
+        }
+        return best;
     }
 
     private async Task<string?> PickOpenFileAsync(string title, string[] patterns)
