@@ -317,6 +317,8 @@
                   <c:BalanceBars Height="96"
                                  Red="{Binding Live.Red}" Green="{Binding Live.Green}" Blue="{Binding Live.Blue}"
                                  IsVisible="{Binding Live.HasBalance}" ToolTip.Tip="RGB balance: 100 is neutral at the target white" />
+                  <TextBlock Classes="muted small" Text="{Binding Live.NoiseNote}" IsVisible="{Binding Live.HasNoiseNote}" TextWrapping="Wrap"
+                             AutomationProperties.Name="Live meter noise" />
                   <Grid ColumnDefinitions="4*,3*" ColumnSpacing="6" IsVisible="{Binding Live.IsColor}">
                     <c:BalanceBars Height="128" Bars="{Binding Live.RgbBars}" AutomationProperties.Name="Colour RGB bars"
                                    ToolTip.Tip="RGB balance of the patch against its target, 100 on target (chroma only unless Include luminance is on), and the colour error" />
@@ -356,7 +358,7 @@
         <Border Classes="card">
           <StackPanel Spacing="6">
             <TextBlock Classes="h2" Text="Analysis" />
-            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
               <TextBlock Classes="label" Text="Grey ref" />
               <ComboBox Grid.Column="1" ItemsSource="{Binding GreyReferenceChoices}" SelectedItem="{Binding SelectedGreyReference}" AutomationProperties.Name="Grey ref" />
               <TextBlock Grid.Row="1" Classes="label" Text="Grey World" />
@@ -364,6 +366,11 @@
               <TextBlock Grid.Row="7" Classes="label" Text="RGB bal" />
               <ComboBox Grid.Row="7" Grid.Column="1" ItemsSource="{Binding BalanceFormulaChoices}" SelectedItem="{Binding SelectedBalanceFormula}" AutomationProperties.Name="RGB balance formula"
                         ToolTip.Tip="Absolute: L* difference per channel. Perceptual: the same, magnified up to 20 times near black and 1 times at 100 %. Chromaticity: linear RGB of the measured colour at unit luminance against the target white" />
+              <TextBlock Grid.Row="8" Classes="label" Text="Meter noise" />
+              <ComboBox Grid.Row="8" Grid.Column="1" ItemsSource="{Binding MeterNoiseChoices}" SelectedItem="{Binding SelectedMeterNoise}" AutomationProperties.Name="Meter noise"
+                        ToolTip.Tip="Whiskers on the RGB balance chart for the meter's repeatability (±2σ). Auto: the connected meter's model. Measured: the spread of 4 or more consecutive reads of a step where there are enough, never below the model. Off: none" />
+              <TextBlock Grid.Row="9" Grid.Column="1" Classes="muted small" Text="{Binding MeterNoiseStatus}" ToolTip.Tip="{Binding MeterNoiseStatusTip}"
+                         IsVisible="{Binding HasMeterNoiseStatus}" TextTrimming="CharacterEllipsis" AutomationProperties.Name="Meter noise status" />
               <TextBlock Grid.Row="2" Classes="label" Text="Grey ΔE" />
               <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding GreyFormulaChoices}" SelectedItem="{Binding SelectedGreyFormula}" AutomationProperties.Name="Grey delta E" />
               <CheckBox Grid.Row="3" Grid.Column="1" Content="Separate luminance error (grey)" IsChecked="{Binding GreySeparateLuminance}"
