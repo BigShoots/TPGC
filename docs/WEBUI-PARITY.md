@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 535**, **Partial 25**, **Missing 51**, **N/A 243** (854 rows).
+Rows per status: **Done in TPGC 537**, **Partial 25**, **Missing 49**, **N/A 243** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -62,7 +62,7 @@ Rows per status: **Done in TPGC 535**, **Partial 25**, **Missing 51**, **N/A 243
 | 10. UI Settings | 3 | 0 | 0 | 1 |
 | 11. Session | 12 | 0 | 0 | 1 |
 | 12. System | 4 | 0 | 0 | 16 |
-| 13. Live Information drawer and secondary cards | 0 | 0 | 2 | 10 |
+| 13. Live Information drawer and secondary cards | 2 | 0 | 0 | 10 |
 
 ## 0. Application shell (header, navigation, global overlays)
 
@@ -1467,8 +1467,8 @@ The desktop layout has a right-hand "Live Information" drawer. The HDMI-CEC and 
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Drawer toggle / close | Edge button | Collapsed by default | Local | Missing | TPGC could show a status side panel |
-| Display Output grid | Key/value grid | Resolution, signal mode, bit depth, format, colorimetry, range; Metadata subgrid (EOTF, primaries, luma, CLL, FALL or DV values) | From config and info polls | Missing | Remote PGenerator; built-in: OS-reported mode |
+| Drawer toggle / close | Edge button | Collapsed by default | Local | Done | Right-hand Live Information panel in the main window, closed by default; View > Live Information (F9), the status bar button or its close button; the state is remembered |
+| Display Output grid | Key/value grid | Resolution, signal mode, bit depth, format, colorimetry, range; Metadata subgrid (EOTF, primaries, luma, CLL, FALL or DV values) | From config and info polls | Done | Display Output: generator, resolution, signal mode (DV transport), bit depth, format, colorimetry, range and an HDR metadata block (EOTF, primaries, mastering peak/min, MaxCLL, MaxFALL) for a PGenerator; display, HDR, bit depth, swap chain and peak for the built-in window; madVR levels; plus the correction LUT, the patch on screen, the meter and display control, refreshed every second |
 | HDMI Infoframes (AVI, DRM/HDR) | Text | Decoded infoframes or "No data" | GET /api/infoframes | N/A (Pi only) | Remote PGenerator could still show them |
 | HDMI-CEC section | Status + buttons | Power On, Standby, Volume +, Volume -, Mute, Scan, device list | See HDMI-CEC | N/A (Pi only) | |
 | Device Info grid | Key/value grid | As Device Info | GET /api/info | N/A (Pi only) | |
