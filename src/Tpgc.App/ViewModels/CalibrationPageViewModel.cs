@@ -61,7 +61,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         _store = store;
         SettleMilliseconds = settings.SettleMilliseconds;
         LoadTargets();
-        SelectedCorrection = CorrectionChoices.FirstOrDefault(c => c.Key == (settings.MeterDisplayType ?? "")) ?? CorrectionChoices[0];
+        LoadCorrectionChoices(settings.MeterDisplayType ?? "");
+        CorrectionCatalog.Shared.Changed += () => Dispatcher.UIThread.Post(() => LoadCorrectionChoices(SelectedCorrection?.Key ?? ""));
         DetectCommand.Execute(null);
     }
 
@@ -80,17 +81,21 @@ public partial class CalibrationPageViewModel : PageViewModel
     private static string F(double? value, string format) =>
         value is { } v && double.IsFinite(v) ? v.ToString(format, CultureInfo.InvariantCulture) : "";
 
-    /// <summary>Display types the meter can be set up for, with the correction each one uses.</summary>
-    public IReadOnlyList<CorrectionChoice> CorrectionChoices { get; } =
-    [
-        new("No correction (meter default)", ""),
-        new("LG WRGB OLED", "oled_generic"),
-        new("QD-OLED", "qdoled"),
-        new("LCD, white LED backlight", "lcd_wled"),
-        new("LCD, RGB LED backlight", "lcd_rgbled"),
-        new("LCD, KSF phosphor backlight", "lcd_pfsphosphor"),
-        new("Projector", "projector"),
-    ];
+    /// <summary>
+    /// Display types the meter can be set up for, with the correction each one uses: the
+    /// technology presets and every correction file (see <see cref="CorrectionCatalog"/>).
+    /// </summary>
+    public ObservableCollection<CorrectionChoice> CorrectionChoices { get; } = [];
+
+    /// <summary>Fills the display types from the shared catalogue, keeping or taking the selection.</summary>
+    private void LoadCorrectionChoices(string keep)
+    {
+        var catalog = CorrectionCatalog.Shared;
+        var wanted = catalog.TakePendingSelection() ?? keep;
+        CorrectionChoices.Clear();
+        foreach (var option in catalog.DisplayTypeOptions()) CorrectionChoices.Add(new CorrectionChoice(option.Label, option.Key));
+        SelectedCorrection = CorrectionChoices.FirstOrDefault(c => c.Key == wanted) ?? CorrectionChoices[0];
+    }
 
     [ObservableProperty]
     public partial CorrectionChoice? SelectedCorrection { get; set; }
@@ -461,10 +466,9 @@ public partial class CalibrationPageViewModel : PageViewModel
         {
             var key = SelectedCorrection?.Key ?? "";
             string? displayType = null, correction = null;
-            if (key.Length > 0 && AppPaths.ArgyllDirectory is { } tools)
+            if (key.Length > 0)
             {
-                var library = new CorrectionLibrary(System.IO.Path.Combine(tools, "ccss"));
-                (displayType, correction) = library.ResolveDisplayType(key);
+                (displayType, correction) = CorrectionCatalog.Shared.Library.ResolveDisplayType(key);
             }
             await _meters.OpenAsync(choice, new MeterSettings
             {
