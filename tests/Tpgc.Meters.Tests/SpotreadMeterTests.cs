@@ -194,7 +194,7 @@ public class SpotreadMeterTests
             });
 
         FakeProcessHost first = NewHost(needsTile: true);
-        var settings = new MeterSettings { DisplayType = "c", CorrectionFile = "ignored.ccss", Observer = "1964_10", LowLightMode = true };
+        var settings = new MeterSettings { DisplayType = "c", CorrectionFile = "ignored.ccss", Observer = "1964_10", Integration = IntegrationMode.Aa };
         await using (SpotreadMeter meter = await OpenAsync(first, options, settings))
         {
             Assert.Equal([MeterPromptKind.WhiteTileCalibration, MeterPromptKind.PositionOnScreen], handler.Kinds);
@@ -462,6 +462,44 @@ public class SpotreadMeterTests
     }
 
     [Fact]
+    public async Task A_series_time_limit_ends_the_reading_and_the_session_reopens_with_a_new_integration()
+    {
+        var answers = 0;
+        var host = new FakeProcessHost(p => p.Emit(Transcript.Banner + Transcript.Prompt), (p, key) =>
+        {
+            if (key is 'Q' or 'q')
+            {
+                p.Exit(0);
+                return;
+            }
+
+            // The first process never answers; the restarted one reads at once.
+            if (key == ' ' && answers++ > 0) p.Emit(Transcript.White + Transcript.Prompt);
+        });
+        await using SpotreadMeter meter = await OpenAsync(host);
+        ISeriesMeter series = meter;
+
+        Assert.True(series.CanRestartUnattended);
+        await Assert.ThrowsAsync<MeterTimeoutException>(() => series.ReadAsync(TimeSpan.FromMilliseconds(150)).WaitAsync(TestLimit));
+        Assert.False(meter.IsOpen);
+        Assert.Equal("l", series.Settings!.DisplayType);
+
+        await meter.CloseAsync().WaitAsync(TestLimit);
+        await meter.OpenAsync(series.Settings with { Integration = IntegrationMode.Aaa }).WaitAsync(TestLimit);
+
+        Assert.Equal(["-e", "-y", "l", "-c", "1", "-x", "-Y", "aaa"], host.Requests[^1].Arguments);
+        Assert.Equal(IntegrationMode.Aaa, series.Settings!.Integration);
+        Assert.Equal(100.0, (await series.ReadAsync(TimeSpan.FromSeconds(5)).WaitAsync(TestLimit)).Y, 6);
+    }
+
+    [Fact]
+    public void A_spectrometer_cannot_be_restarted_unattended()
+    {
+        Assert.False(new SpotreadMeter(Options() with { Kind = MeterKind.Spectrometer }, FakeProcessHost.Replaying()).CanRestartUnattended);
+        Assert.True(new SpotreadMeter(Options(), FakeProcessHost.Replaying()).CanRestartUnattended);
+    }
+
+    [Fact]
     public async Task Cancelling_a_read_throws_and_closes_the_session()
     {
         var host = new FakeProcessHost(p => p.Emit(Transcript.Banner + Transcript.Prompt), (p, key) =>
@@ -626,7 +664,7 @@ public class SpotreadCommandLineTests
         {
             var settings = new MeterSettings
             {
-                DisplayType = "l", CorrectionFile = path, Observer = "1964_10", RefreshRate = 59.94, LowLightMode = true,
+                DisplayType = "l", CorrectionFile = path, Observer = "1964_10", RefreshRate = 59.94, Integration = IntegrationMode.Aa,
             };
             IReadOnlyList<string> arguments = SpotreadCommandLine.BuildArguments(
                 new SpotreadOptions { UsbId = "0765:5020" }, settings, 2, skipInitialCalibration: true);
@@ -675,7 +713,7 @@ public class SpotreadCommandLineTests
         try
         {
             var options = new SpotreadOptions { Kind = MeterKind.Spectrometer };
-            var settings = new MeterSettings { DisplayType = "c", CorrectionFile = ccss, Observer = "2015_10", LowLightMode = true, RefreshRate = 120 };
+            var settings = new MeterSettings { DisplayType = "c", CorrectionFile = ccss, Observer = "2015_10", Integration = IntegrationMode.Aa, RefreshRate = 120 };
             Assert.Equal(
                 ["-N", "-e", "-c", "3", "-Q", "2015_10", "-x", "-Y", "R:120"],
                 SpotreadCommandLine.BuildArguments(options, settings, 3, true));
@@ -691,12 +729,20 @@ public class SpotreadCommandLineTests
 
     [Theory]
     [InlineData(IntegrationMode.A, "a")]
+    [InlineData(IntegrationMode.Aa, "aa")]
     [InlineData(IntegrationMode.Aaa, "aaa")]
     public void Low_light_mode_selects_the_integration_flag(IntegrationMode mode, string flag)
     {
         IReadOnlyList<string> arguments = SpotreadCommandLine.BuildArguments(
-            new SpotreadOptions { LowLightIntegration = mode }, new MeterSettings { LowLightMode = true }, 1, false);
+            new SpotreadOptions(), new MeterSettings { Integration = mode }, 1, false);
         Assert.Equal(["-e", "-y", "l", "-c", "1", "-x", "-Y", flag], arguments);
+    }
+
+    [Fact]
+    public void Normal_integration_adds_no_low_light_flag()
+    {
+        IReadOnlyList<string> arguments = SpotreadCommandLine.BuildArguments(new SpotreadOptions(), new MeterSettings(), 1, false);
+        Assert.Equal(["-e", "-y", "l", "-c", "1", "-x"], arguments);
     }
 
     [Fact]

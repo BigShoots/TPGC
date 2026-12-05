@@ -194,11 +194,11 @@ public class CorrectionLibraryReferenceTests
         Assert.Equal("i", library.Select("lcd_gbled_tft", null, MeterKind.Colorimeter, "085c:0a00").DisplayType);
         Assert.Equal("l", library.Select("plasma", null, MeterKind.Colorimeter, "085c:0a00").DisplayType);
 
-        MeterSettings settings = library.Select("plasma", null, MeterKind.Colorimeter, null, null, 59.94).ToMeterSettings(lowLightMode: true);
+        MeterSettings settings = library.Select("plasma", null, MeterKind.Colorimeter, null, null, 59.94).ToMeterSettings(IntegrationMode.Aa);
         Assert.Equal("c", settings.DisplayType);
         Assert.Equal(plasma, settings.CorrectionFile);
         Assert.Equal(59.94, settings.RefreshRate);
-        Assert.True(settings.LowLightMode);
+        Assert.Equal(IntegrationMode.Aa, settings.Integration);
         Assert.Equal(
             ["-e", "-y", "c", "-X", plasma, "-c", "1", "-x", "-Y", "aa", "-Y", "R:59.94"],
             SpotreadCommandLine.BuildArguments(new SpotreadOptions(), settings, 1, false));
