@@ -30,6 +30,15 @@ public sealed class CubeLut
     /// <summary>The node values, three per node; empty unless <see cref="Ok"/>.</summary>
     public double[][] Values { get; internal set; } = [];
 
+    /// <summary>madVR only: true for a PQ (HDR) LUT, false for SDR; null for a .cube, which does not say.</summary>
+    public bool? Pq { get; internal set; }
+
+    /// <summary>
+    /// madVR only: the non-identity cal1 calibration ramps (256 entries per channel, red first, 0..65535)
+    /// applied to every full-range output value; null when the file has none.
+    /// </summary>
+    public ushort[]? Calibration { get; internal set; }
+
     /// <summary>The output of node (r, g, b).</summary>
     public double[] At(int r, int g, int b) => Values[r + g * Size + b * Size * Size];
 }
@@ -333,24 +342,59 @@ public static class CubeFile
     }
 
     /// <summary>
-    /// Resamples a madVR .3dlut (RGB, 16-bit, uncompressed, video-range in and out) to a cube of
-    /// <paramref name="size"/> points on video black..white, so it can be used like a .cube. Throws
-    /// <see cref="InvalidDataException"/> with the Validate3dlut reason when the file cannot be used.
+    /// Resamples a madVR .3dlut (RGB, 16-bit, uncompressed) to a cube of <paramref name="size"/> points
+    /// on signal black..white, so it can be used like a .cube. The Input_Range and Output_Range
+    /// parameters (default 16-235) map signal to the lattice and back, a full-range output is read
+    /// as raw·255/65535, and the cal1 ramps and PQ flag are kept on the cube. Throws
+    /// <see cref="InvalidDataException"/> with the reason when the file cannot be used.
     /// </summary>
-    public static CubeLut From3dlut(ReadOnlySpan<byte> file, int size = 33)
+    public static CubeLut From3dlut(ReadOnlySpan<byte> file, int size = 65)
     {
         if (Validate3dlut(file) is { } reason) throw new InvalidDataException(reason);
         if (size < 2) throw new ArgumentOutOfRangeException(nameof(size));
         int bits = (int)BinaryPrimitives.ReadUInt32LittleEndian(file[48..]);
+        int paramOffset = (int)BinaryPrimitives.ReadUInt32LittleEndian(file[72..]);
+        int paramSize = (int)BinaryPrimitives.ReadUInt32LittleEndian(file[76..]);
         int lutOffset = (int)BinaryPrimitives.ReadUInt32LittleEndian(file[80..]);
         int res = 1 << bits;
-        var lut = file.Slice(lutOffset, res * res * res * 6).ToArray();
-        // Lattice index of a fraction of video black..white (index = 8-bit code scaled to res).
-        double Index(double f) => Math.Clamp((16 + 219 * f) / 255.0 * (res - 1), 0, res - 1);
+        int lutBytes = res * res * res * 6;
+        var lut = file.Slice(lutOffset, lutBytes).ToArray();
+
+        string parameters = "";
+        if (paramSize > 0 && paramOffset >= 96 && paramOffset < file.Length)
+        {
+            parameters = Encoding.ASCII.GetString(file.Slice(paramOffset, Math.Min(Math.Min(paramSize, 2048), file.Length - paramOffset)));
+            int nul = parameters.IndexOf('\0', StringComparison.Ordinal);
+            if (nul >= 0) parameters = parameters[..nul];
+        }
+        var (inLo, inHi) = MadvrRange(parameters, "Input_Range");
+        var (outLo, outHi) = MadvrRange(parameters, "Output_Range");
+        if (!(inHi > inLo) || !(outHi > outLo)) throw new InvalidDataException("The madVR .3dlut has an invalid Input_Range or Output_Range");
+        bool outTv = !(outLo == 0 && outHi == 255);
+        bool pq = MadvrParameter(parameters, "Input_Transfer_Function") is { } transfer && transfer.StartsWith("PQ", StringComparison.Ordinal);
+
+        ushort[]? calibration = null;
+        int calOffset = lutOffset + lutBytes;
+        if (file.Length - calOffset >= 16 + 1536 && Encoding.ASCII.GetString(file.Slice(calOffset, 4)) == "cal1"
+            && BinaryPrimitives.ReadUInt32LittleEndian(file[(calOffset + 8)..]) == 256 && BinaryPrimitives.ReadUInt32LittleEndian(file[(calOffset + 12)..]) == 2)
+        {
+            var ramp = new ushort[768];
+            bool identity = true;
+            for (int i = 0; i < 768; i++)
+            {
+                ramp[i] = BinaryPrimitives.ReadUInt16LittleEndian(file[(calOffset + 16 + i * 2)..]);
+                if (Math.Abs(ramp[i] - i % 256 * 257) > 1) identity = false;
+            }
+            if (!identity) calibration = ramp;
+        }
+
+        // Lattice index of a signal fraction (index = 8-bit code scaled to res).
+        double Index(double f) => Math.Clamp(inLo + f * (inHi - inLo), 0, 255) * (res - 1) / 255.0;
         double Channel(int r, int g, int b, int c)
         {
             int u = ((r * res + g) * res + b) * 6 + (2 - c) * 2;
-            return BinaryPrimitives.ReadUInt16LittleEndian(lut.AsSpan(u)) / 256.0;
+            int raw = BinaryPrimitives.ReadUInt16LittleEndian(lut.AsSpan(u));
+            return outTv ? raw / 256.0 : raw * 255.0 / 65535.0;
         }
         var values = new double[size * size * size][];
         var pos = Enumerable.Range(0, size).Select(i => Index(i / (double)(size - 1))).ToArray();
@@ -372,13 +416,34 @@ public static class CubeFile
                     double w = (dr == 1 ? tr : 1 - tr) * (dg == 1 ? tg : 1 - tg) * (db == 1 ? tb : 1 - tb);
                     if (w > 0) acc += w * Channel(r0 + dr, g0 + dg, b0 + db, c);
                 }
-                o[c] = (acc - 16) / 219.0;
+                o[c] = (acc - outLo) / (outHi - outLo);
             }
             values[r + g * size + b * size * size] = o;
         }
-        var cube = new CubeLut { Ok = true, Title = "madVR 3DLUT", Size = size, Nodes = values.Length, Values = values };
+        var cube = new CubeLut { Ok = true, Title = "madVR 3DLUT", Size = size, Nodes = values.Length, Values = values, Pq = pq, Calibration = calibration };
         cube.Neutral = Enumerable.Range(0, size).Select(i => cube.At(i, i, i)).ToArray();
         return cube;
+    }
+
+    /// <summary>A madVR parameter: the text after "key" at the start of a line, or null.</summary>
+    private static string? MadvrParameter(string parameters, string key)
+    {
+        var match = Regex.Match(parameters, @"(?:^|[\r\n])" + Regex.Escape(key) + @"[ \t]+([^\r\n]*)");
+        return match.Success ? match.Groups[1].Value : null;
+    }
+
+    /// <summary>A madVR range parameter ("16 235"), 16-235 when absent.</summary>
+    private static (double Lo, double Hi) MadvrRange(string parameters, string key)
+    {
+        if (MadvrParameter(parameters, key) is { } value)
+        {
+            var match = Regex.Match(value, @"^\s*([\d.]+)\s+([\d.]+)");
+            if (match.Success
+                && double.TryParse(match.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var lo)
+                && double.TryParse(match.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var hi))
+                return (lo, hi);
+        }
+        return (16, 235);
     }
 
     /// <summary>Reads the header of a madVR .3dlut and returns why it cannot be used, or null when it can.</summary>
