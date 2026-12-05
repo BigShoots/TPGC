@@ -35,7 +35,7 @@ public partial class DisplayProfilingPageViewModel
         {
             saved = null;
         }
-        if (saved is null) return Mhc2ClosedLoop.MeasurementProblem([], [], 1023);
+        if (saved is null) return "This profile has no saved characterization.";
         return Mhc2ClosedLoop.MeasurementProblem(saved.Readings, saved.Mhc2Readings ?? [], IccCatalog.Category("windows-hdr").InputMax);
     }
 
@@ -56,7 +56,9 @@ public partial class DisplayProfilingPageViewModel
             return;
         }
         var saved = Library.ReadMeasurements(item.Name);
-        var problem = saved is null ? "This profile has no saved characterization." : Mhc2ClosedLoop.MeasurementProblem(saved.Readings, saved.Mhc2Readings ?? [], 1023);
+        var problem = saved is null
+            ? "This profile has no saved characterization."
+            : Mhc2ClosedLoop.MeasurementProblem(saved.Readings, saved.Mhc2Readings ?? [], IccCatalog.Category("windows-hdr").InputMax);
         if (saved is null || problem.Length > 0)
         {
             ErrorText = problem;
