@@ -156,6 +156,9 @@ public partial class GeneratorPageViewModel
         {
             if (_generators.Current is PGeneratorRemoteGenerator device && device.CurrentConfig?.Signal != signal)
                 await device.SetSignalModeAsync(signal, cancellationToken);
+            // Like PGenerator, follow the bit depth the software states (an 8-bit output would round 10-bit codes).
+            if (_generators.Current is PGeneratorRemoteGenerator output && ResolveProtocol.OutputBitDepth(pattern, output.CurrentConfig) is { } bits)
+                await output.SetConfigAsync(new PGeneratorConfigChange { BitDepth = bits }, cancellationToken);
             var patch = ResolveProtocol.ToPatch(pattern, ResolveSize?.Size, signal);
             await _generators.ShowPatchAsync(patch, cancellationToken);
             var size = patch.WindowPercent >= 100 ? "full field" : $"{patch.WindowPercent}% window";

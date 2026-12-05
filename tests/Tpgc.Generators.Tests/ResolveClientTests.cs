@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Tpgc.Core.Patterns;
+using Tpgc.Generators.PGenerator;
 using Tpgc.Generators.Resolve;
 using Xunit;
 
@@ -8,6 +9,19 @@ namespace Tpgc.Generators.Tests;
 
 public class ResolveClientTests
 {
+    [Fact]
+    public void The_output_follows_the_bit_depth_the_software_states()
+    {
+        static ResolvePattern Pattern(int bits) => new(512, 512, 512, 0, 0, 0, bits, 0.45, 0.45, 0.1, 0.1);
+        var rgb8 = new PGeneratorConfig { BitDepth = 8, ColorFormat = PGeneratorColorFormat.Rgb, Signal = SignalMode.Sdr };
+        Assert.Equal(10, ResolveProtocol.OutputBitDepth(Pattern(10), rgb8));
+        Assert.Null(ResolveProtocol.OutputBitDepth(Pattern(8), rgb8));
+        Assert.Null(ResolveProtocol.OutputBitDepth(Pattern(16), rgb8));
+        Assert.Null(ResolveProtocol.OutputBitDepth(Pattern(10), null));
+        Assert.Null(ResolveProtocol.OutputBitDepth(Pattern(8), rgb8 with { BitDepth = 10, ColorFormat = PGeneratorColorFormat.YCbCr422 }));
+        Assert.Null(ResolveProtocol.OutputBitDepth(Pattern(10), rgb8 with { Signal = SignalMode.DolbyVision }));
+    }
+
     [Fact]
     public void Parses_the_standard_message()
     {
