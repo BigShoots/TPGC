@@ -124,7 +124,12 @@
 
         <Border Classes="card">
           <StackPanel Spacing="6">
-            <TextBlock Classes="h2" Text="Measure" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="h2" Text="Measure" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Content="Options..." Padding="8,2" FontSize="12"
+                      Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenWindowCommand}" CommandParameter="Measurement Options"
+                      ToolTip.Tip="Patch size, delays, meter, pattern insertion and stabilization" AutomationProperties.Name="Measurement options" />
+            </Grid>
             <TabStrip SelectedIndex="{Binding SeriesTab}">
               <TabStripItem Content="Greyscale" />
               <TabStripItem Content="Color" />

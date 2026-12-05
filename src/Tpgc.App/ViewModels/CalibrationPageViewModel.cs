@@ -472,6 +472,8 @@ public partial class CalibrationPageViewModel : PageViewModel
             {
                 DisplayType = displayType,
                 CorrectionFile = correction,
+                Observer = _settings.MeterObserver,
+                RefreshRate = double.TryParse(_settings.MeterRefreshRate, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var hz) && hz > 0 ? hz : null,
             });
             _settings.MeterDisplayType = key.Length > 0 ? key : null;
             try
@@ -584,6 +586,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             {
                 SeriesPhase.StepDone => $"{update.Step.Name} measured ({update.Index + 1} of {update.Count})",
                 SeriesPhase.Reading => $"Reading {update.Step.Name} ({update.Index + 1} of {update.Count})",
+                SeriesPhase.Inserting => $"Inserted grey before {update.Step.Name} ({update.Index + 1} of {update.Count})",
                 _ => $"Showing {update.Step.Name} ({update.Index + 1} of {update.Count})",
             };
             if (update.Reading is { } reading)
@@ -607,10 +610,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         try
         {
             var runner = new SeriesRunner(_generators.Selected, meter);
-            var result = await Task.Run(() => runner.RunAsync(series, new SeriesRunOptions
-            {
-                SettleDelay = TimeSpan.FromMilliseconds(Math.Clamp(_settings.SettleMilliseconds, 0, 30000)),
-            }, progress, _run.Token));
+            var runOptions = RunOptions(series.Signal != SignalMode.Sdr);
+            var result = await Task.Run(() => runner.RunAsync(series, runOptions, progress, _run.Token));
             // Progress reports are queued to this thread; let them arrive before the summary replaces them.
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             if (result.Error is not null) ErrorText = result.Error;
@@ -619,6 +620,7 @@ public partial class CalibrationPageViewModel : PageViewModel
                 _sessions.Save(SessionRecord.FromResult(result, _generators.Current?.Info.DisplayName ?? "", _meters.CurrentChoice?.Label ?? ""));
                 _sessionSaved?.Invoke();
             }
+            if (result.Completed && _settings.SeriesBeep) Beep();
             ProgressText = result.Completed
                 ? $"Done: {result.Readings.Count} patches in {result.Duration.TotalSeconds:F0} s."
                 : result.Cancelled ? $"Stopped after {result.Readings.Count} of {series.Steps.Count} patches." : "Stopped.";
@@ -638,6 +640,43 @@ public partial class CalibrationPageViewModel : PageViewModel
 
     [RelayCommand(CanExecute = nameof(IsRunningSeries))]
     private void StopRun() => _run?.Cancel();
+
+    /// <summary>How a series is shown and read, from the Measurement Options.</summary>
+    private SeriesRunOptions RunOptions(bool hdr)
+    {
+        var insert = _settings.PatternInsertion;
+        var patchInsert = insert && (hdr ? _settings.PatchInsertEnabledHdr : _settings.PatchInsertEnabledSdr);
+        return new SeriesRunOptions
+        {
+            SettleDelay = TimeSpan.FromMilliseconds(Math.Clamp(_settings.SettleMilliseconds, 0, 30000)),
+            PatternDelay = TimeSpan.FromMilliseconds(Math.Clamp(_settings.PatternDelayMilliseconds, 0, 30000)),
+            TimeInsertion = insert && _settings.TimeInsertEnabled
+                ? new PatchInsertion(TimeSpan.FromSeconds(hdr ? _settings.TimeInsertSecondsHdr : _settings.TimeInsertSecondsSdr), 0,
+                    TimeSpan.FromSeconds(_settings.TimeInsertDurationSeconds), _settings.TimeInsertLevel)
+                : null,
+            PatchInsertion = patchInsert
+                ? new PatchInsertion(TimeSpan.Zero, Math.Max(1, _settings.PatchInsertEvery),
+                    TimeSpan.FromSeconds(_settings.PatchInsertDurationSeconds), _settings.PatchInsertLevel)
+                : null,
+            LowLightSamples = _settings.LowLightEnabled ? Math.Clamp(_settings.LowLightSamples, 2, 5) : 1,
+            LowLightTrigger = _settings.LowLightTrigger,
+            IdlePatch = _settings.StabilizationEnabled
+                ? like => SeriesRunner.Grey(like, _settings.StabilizationStimulus) with { WindowPercent = Math.Clamp(_settings.StabilizationWindowPercent, 1, 100), AplPercent = null, Name = "Stabilization" }
+                : null,
+        };
+    }
+
+    private static void Beep()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows()) Console.Beep(880, 250);
+        }
+        catch (Exception)
+        {
+            // No sound device; the status line still says the run is done.
+        }
+    }
 
     private void Show(Measurement measurement)
     {

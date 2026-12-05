@@ -200,6 +200,67 @@ public class SeriesRunnerTests
         Assert.All(seen, p => Assert.Equal(2, p.Count));
     }
 
+    [Fact]
+    public async Task A_grey_patch_is_inserted_after_every_so_many_patches()
+    {
+        var (runner, generator, _, _) = Create();
+        await runner.RunAsync(Greys(100, 110, 120), new SeriesRunOptions
+        {
+            SettleDelay = TimeSpan.Zero,
+            ClearWhenDone = false,
+            PatchInsertion = new PatchInsertion(TimeSpan.Zero, 2, TimeSpan.FromSeconds(1), 50),
+        });
+        // 50 percent of 0..255 is code 128; it comes before the third patch only.
+        Assert.Equal(
+            ["show 100,100,100", "read", "show 110,110,110", "read", "show 128,128,128", "wait", "show 120,120,120", "read"],
+            generator.Log);
+    }
+
+    [Fact]
+    public async Task Dark_patches_are_read_several_times_and_averaged()
+    {
+        var (runner, generator, _, _) = Create();
+        var result = await runner.RunAsync(Greys(2, 200), new SeriesRunOptions
+        {
+            SettleDelay = TimeSpan.Zero,
+            ClearWhenDone = false,
+            LowLightSamples = 3,
+            LowLightTrigger = 5,
+        });
+        Assert.Equal(["show 2,2,2", "read", "read", "read", "show 200,200,200", "read"], generator.Log);
+        Assert.Equal(2, result.Readings[0].Measurement.Y, 9);
+        Assert.Equal(3, result.Readings[0].Attempts);
+    }
+
+    [Fact]
+    public async Task The_pattern_delay_adds_to_the_settle_time()
+    {
+        var (runner, _, _, delays) = Create();
+        await runner.RunAsync(Greys(10), new SeriesRunOptions { SettleDelay = TimeSpan.FromSeconds(1), PatternDelay = TimeSpan.FromSeconds(2) });
+        Assert.Equal([TimeSpan.FromSeconds(3)], delays);
+    }
+
+    [Fact]
+    public async Task A_stabilization_patch_stays_up_after_the_run()
+    {
+        var (runner, generator, _, _) = Create();
+        await runner.RunAsync(Greys(10), new SeriesRunOptions
+        {
+            SettleDelay = TimeSpan.Zero,
+            IdlePatch = like => SeriesRunner.Grey(like, 25) with { WindowPercent = 100 },
+        });
+        Assert.Equal(["show 10,10,10", "read", "show 64,64,64"], generator.Log);
+    }
+
+    [Fact]
+    public void Grey_levels_follow_the_code_range()
+    {
+        var limited10 = new PatchRequest { R = 0, G = 0, B = 0, InputMax = 1023, Range = SignalRange.Limited };
+        Assert.Equal(64, SeriesRunner.Grey(limited10, 0).R);
+        Assert.Equal(940, SeriesRunner.Grey(limited10, 100).R);
+        Assert.Equal(255, SeriesRunner.Grey(new PatchRequest { R = 0, G = 0, B = 0 }, 100).R);
+    }
+
     private sealed class Immediate(Action<SeriesProgress> action) : IProgress<SeriesProgress>
     {
         public void Report(SeriesProgress value) => action(value);

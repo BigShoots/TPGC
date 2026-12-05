@@ -32,6 +32,7 @@ public partial class MainViewModel : ViewModelBase
         OutputPage = new OutputPageViewModel(generators);
         LgPage = new LgPageViewModel(Lg, store, Settings);
         PreferencesPage = new SettingsPageViewModel(store, Settings);
+        MeasurementOptionsPage = new MeasurementOptionsViewModel(store, Settings);
         Calibration = new CalibrationPageViewModel(generators, Meters, Settings, Sessions, SessionsPage.Refresh, store, Lg);
         Patterns = new PatternsPageViewModel(generators, Settings, Lg);
 
@@ -69,12 +70,13 @@ public partial class MainViewModel : ViewModelBase
     public OutputPageViewModel OutputPage { get; }
     public LgPageViewModel LgPage { get; }
     public SettingsPageViewModel PreferencesPage { get; }
+    public MeasurementOptionsViewModel MeasurementOptionsPage { get; }
 
     /// <summary>The work sections on the main window's tabs.</summary>
     public ObservableCollection<PageViewModel> Sections { get; }
 
     /// <summary>The pages that open in their own windows.</summary>
-    public PageViewModel[] WindowPages => [GeneratorPage, OutputPage, LgPage, SessionsPage, PreferencesPage];
+    public PageViewModel[] WindowPages => [GeneratorPage, OutputPage, LgPage, SessionsPage, PreferencesPage, MeasurementOptionsPage];
 
     /// <summary>A window to open when the application starts, for development runs.</summary>
     public PageViewModel? StartWindow { get; }

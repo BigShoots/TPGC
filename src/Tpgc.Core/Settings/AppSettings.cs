@@ -70,6 +70,50 @@ public sealed class AppSettings
     /// <summary>Colour analysis: formula key and whether the luminance error is included.</summary>
     public string ColorDeltaE { get; set; } = "de2000";
     public bool ColorIncludeLuminance { get; set; }
+
+    /// <summary>Wait after a new patch appears, before the meter delay starts.</summary>
+    public int PatternDelayMilliseconds { get; set; }
+
+    /// <summary>Refresh rate handed to the meter in Hz; empty or "auto" lets the meter work it out.</summary>
+    public string MeterRefreshRate { get; set; } = "";
+
+    /// <summary>ArgyllCMS observer for spectrometer readings (1931_2 is the standard observer).</summary>
+    public string MeterObserver { get; set; } = "1931_2";
+
+    /// <summary>Average several readings for patches darker than <see cref="LowLightTrigger"/>.</summary>
+    public bool LowLightEnabled { get; set; }
+
+    /// <summary>Readings averaged in low light: 2, 3 or 5.</summary>
+    public int LowLightSamples { get; set; } = 3;
+
+    /// <summary>Luminance in cd/m² below which low-light averaging applies.</summary>
+    public double LowLightTrigger { get; set; } = 5;
+
+    /// <summary>Insert neutral patches between measurement patches.</summary>
+    public bool PatternInsertion { get; set; } = true;
+
+    public bool TimeInsertEnabled { get; set; } = true;
+
+    /// <summary>How often a timed insert is shown, in seconds, in SDR and in HDR.</summary>
+    public double TimeInsertSecondsSdr { get; set; } = 45;
+    public double TimeInsertSecondsHdr { get; set; } = 5;
+    public double TimeInsertDurationSeconds { get; set; } = 5;
+    public double TimeInsertLevel { get; set; } = 25;
+
+    /// <summary>Insert after every so many patches; off in SDR and on in HDR by default.</summary>
+    public bool PatchInsertEnabledSdr { get; set; }
+    public bool PatchInsertEnabledHdr { get; set; } = true;
+    public int PatchInsertEvery { get; set; } = 1;
+    public double PatchInsertDurationSeconds { get; set; } = 1;
+    public double PatchInsertLevel { get; set; } = 10;
+
+    /// <summary>Leave a neutral patch on screen while no measurement patch is shown.</summary>
+    public bool StabilizationEnabled { get; set; }
+    public double StabilizationStimulus { get; set; } = 25;
+    public int StabilizationWindowPercent { get; set; } = 100;
+
+    /// <summary>Beep when a measured series finishes.</summary>
+    public bool SeriesBeep { get; set; }
 }
 
 /// <summary>Loads and saves <see cref="AppSettings"/>. Saving replaces the file in one step.</summary>
