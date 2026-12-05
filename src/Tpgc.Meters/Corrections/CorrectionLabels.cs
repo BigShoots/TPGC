@@ -84,6 +84,18 @@ public static partial class CorrectionLabels
         return technology;
     }
 
+    /// <summary>
+    /// A reference instrument name tidied for display. Some converted files carry the tail of
+    /// the file name, such as "LED IPS) - Colorimetry Research CR-250 4nm"; only the
+    /// instrument after the bracket is kept.
+    /// </summary>
+    public static string Reference(string? text)
+    {
+        string reference = SpacesRegex().Replace(text ?? string.Empty, " ").Trim();
+        Match fragment = ReferenceFragmentRegex().Match(reference);
+        return fragment.Success ? fragment.Groups[1].Value.Trim() : reference;
+    }
+
     private static string CleanPart(string? text)
     {
         string cleaned = ExtensionRegex().Replace(text ?? string.Empty, string.Empty).Replace('_', ' ');
@@ -134,6 +146,9 @@ public static partial class CorrectionLabels
 
     [GeneratedRegex(@"(?:^|\s)(?:generic|family)(?:\s|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex GenericWordRegex();
+
+    [GeneratedRegex(@"^[^()]*(?:\([^()]*)?\)\s+-\s+(.+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex ReferenceFragmentRegex();
 
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex SpacesRegex();
