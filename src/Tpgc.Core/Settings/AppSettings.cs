@@ -172,6 +172,9 @@ public sealed class AppSettings
     /// </summary>
     public Dictionary<string, int> LgShadowSeeds { get; set; } = [];
 
+    /// <summary>The calibration session new runs are saved under; a new one starts with "Start new session".</summary>
+    public string CurrentSession { get; set; } = "";
+
     /// <summary>Insert neutral patches between measurement patches.</summary>
     public bool PatternInsertion { get; set; } = true;
 

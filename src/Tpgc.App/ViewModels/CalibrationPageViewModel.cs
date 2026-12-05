@@ -841,11 +841,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             _lastSeriesCompleted = result.Completed;
             if (result.Error is not null) ErrorText = result.Error;
-            if (only is null && result.Readings.Count > 0 && _sessions is not null)
-            {
-                _sessions.Save(SessionRecord.FromResult(result, _generators.Current?.Info.DisplayName ?? "", _meters.CurrentChoice?.Label ?? ""));
-                _sessionSaved?.Invoke();
-            }
+            if (result.Readings.Count > 0 && _sessions is not null) SaveRun(result, only is not null);
             if (result.Completed && _settings.SeriesBeep) Beep();
             GenerateReportCommand.NotifyCanExecuteChanged();
             ProgressText = result.Completed
