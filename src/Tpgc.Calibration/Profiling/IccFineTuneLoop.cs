@@ -352,7 +352,11 @@ public sealed class IccFineTuneLoop
                 Passes = marked,
             };
         }
+        // Every failure a run can meet restores the best checkpoint: hardware, files, the profile
+        // itself, and the profile check's process failing to start.
         catch (Exception error) when (error is OperationCanceledException or FineTuneStopException or IOException or InvalidOperationException
+                                      or UnauthorizedAccessException or IccProfileException or TimeoutException
+                                      or System.ComponentModel.Win32Exception
                                       or Tpgc.Core.Patterns.PatternGeneratorException or Tpgc.Core.Meters.MeterException)
         {
             bool cancelled = error is OperationCanceledException;

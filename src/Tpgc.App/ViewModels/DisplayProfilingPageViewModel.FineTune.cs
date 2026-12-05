@@ -307,12 +307,14 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
         var options = new FineTuneLoopOptions { Hdr = hdr, TuneColor = capability.TuneColor };
         OpenFineTuneProgress(item.Name, capability.TuneColor, options.MaxPasses);
         // Measure through the applied profile only: no calibration LUT of TPGC's own, and the OS
-        // applies the display profile. Windows MHC2 is graded on a fullscreen HDR swapchain.
+        // applies the display profile (an HDR cLUT-only profile goes through the patch window's own
+        // cLUT instead). Windows MHC2 is graded on a fullscreen HDR swapchain.
         var suspended = _generators.SuspendCorrections();
         bool wasFullscreen = generator.IsFullscreen;
-        generator.SetCorrection(ProfileCorrection.System);
+        var correction = capability.MeasuresThroughOwnClut ? ProfileCorrection.Clut : ProfileCorrection.System;
+        generator.SetCorrection(correction);
         if (capability.HasMhc2) generator.SetFullscreen(true);
-        var host = new FineTuneHost(generator, meter, hdr, SelectedPatchSize.Key, _settings.SettleMilliseconds,
+        var host = new FineTuneHost(generator, meter, correction, hdr, SelectedPatchSize.Key, _settings.SettleMilliseconds,
             CalibrationTargetContext.ParseTargetGamma(_settings.TargetEotf) ?? TargetGamma.Bt1886,
             _settings.TargetGamut is { Length: > 0 } gamut && gamut != "auto" ? gamut : null);
         var check = RunnerFactory() is { } runner ? IccFineTune.ArgyllProfileCheck(runner) : null;
@@ -350,7 +352,7 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
     }
 
     /// <summary>Applies profiles and measures through them with the built-in patch generator.</summary>
-    private sealed class FineTuneHost(BuiltInPatchGenerator generator, IMeter meter, bool hdr, string patchSize, int settleMilliseconds, TargetGamma sdrGamma, string? targetGamut) : IFineTuneHost
+    private sealed class FineTuneHost(BuiltInPatchGenerator generator, IMeter meter, ProfileCorrection correction, bool hdr, string patchSize, int settleMilliseconds, TargetGamma sdrGamma, string? targetGamut) : IFineTuneHost
     {
         private const double MasterNits = 1000;
         private MeasurementSeries? _colours;
@@ -360,7 +362,10 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
         public async Task InstallAsync(string profilePath, CancellationToken cancellationToken)
         {
             var bytes = await File.ReadAllBytesAsync(profilePath, cancellationToken);
+            generator.SetCorrection(correction);
             await generator.InstallProfileAsync(Path.GetFileName(profilePath), bytes, cancellationToken);
+            // Installing hands the display to system handling; ask for the cLUT again when it is measured.
+            generator.SetCorrection(correction);
         }
 
         private (int Window, int? Apl) Window()

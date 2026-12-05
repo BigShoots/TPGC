@@ -12,13 +12,16 @@ public class IccFineTuneLoopTests
         public bool FailColours { get; set; }
         public Func<int, bool>? CancelBeforeGrey { get; set; }
         public CancellationTokenSource? Cancel { get; set; }
+        public Func<int, Exception?>? InstallFault { get; set; }
         private int _greyCalls;
+        private int _installs;
 
         public int ColorPatchCount => 30;
 
         public Task InstallAsync(string profilePath, CancellationToken cancellationToken)
         {
             Log.Add("install " + Path.GetFileName(profilePath));
+            if (InstallFault?.Invoke(++_installs) is { } fault) throw fault;
             return Task.CompletedTask;
         }
 
@@ -192,6 +195,18 @@ public class IccFineTuneLoopTests
         var result = await loop.RunAsync("Panel.icc", new FineTuneLoopOptions(), cts.Token);
         Assert.True(result.Cancelled);
         Assert.Equal("Fine-tune cancelled", result.Error);
+        Assert.Equal(["finalize"], log);
+    }
+
+    [Fact]
+    public async Task A_refused_profile_file_after_a_measured_pass_restores_the_checkpoint()
+    {
+        var host = new Host { InstallFault = n => n == 2 ? new UnauthorizedAccessException("access denied") : null };
+        var log = new List<string>();
+        var loop = new IccFineTuneLoop(host, new Observer(), "out", tune: Engine([], (3, null, false), (2, null, false)), finalize: (_, _) => Keep(1, log));
+        var result = await loop.RunAsync("Panel.icc", new FineTuneLoopOptions(), CancellationToken.None);
+        Assert.False(result.Ok);
+        Assert.Equal("access denied", result.Error);
         Assert.Equal(["finalize"], log);
     }
 
