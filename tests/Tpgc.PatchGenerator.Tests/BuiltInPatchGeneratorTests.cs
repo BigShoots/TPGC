@@ -175,8 +175,10 @@ public class BuiltInPatchGeneratorTests
         });
         var sent = Assert.Single(program.Received);
         Assert.Equal(125, sent.GetProperty("size").GetInt32());
-        Assert.Equal(64, sent.GetProperty("code_min").GetDouble());
-        Assert.Equal(940, sent.GetProperty("code_max").GetDouble());
+        // Limited codes are expanded to full range: the companion divides by input_max only.
+        Assert.Equal(0, sent.GetProperty("code_min").GetDouble());
+        Assert.Equal(1023, sent.GetProperty("code_max").GetDouble());
+        Assert.Equal((520 - 64.0) / (940 - 64.0) * 1023, sent.GetProperty("r").GetDouble(), 6);
         Assert.Equal("hdr10", sent.GetProperty("signal_mode").GetString());
         Assert.Equal(4000, sent.GetProperty("max_luma").GetDouble());
         Assert.Equal(0.0005, sent.GetProperty("min_luma").GetDouble());
@@ -192,6 +194,25 @@ public class BuiltInPatchGeneratorTests
         await using var __ = program;
         await generator.ShowPatchAsync(new PatchRequest { R = 128, G = 128, B = 128, AplPercent = 0 });
         Assert.Equal(10, Assert.Single(program.Received).GetProperty("size").GetInt32());
+    }
+
+    [Fact]
+    public async Task Clearing_keeps_the_hdr_signal_of_the_last_patch()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        await generator.ShowPatchAsync(new PatchRequest
+        {
+            R = 600, G = 600, B = 600, InputMax = 1023, WindowPercent = 10, Signal = SignalMode.Hdr10,
+            Range = SignalRange.Limited, MaxLuminance = 1000, MaxCll = 1000, MaxFall = 400,
+        });
+        await generator.ClearAsync();
+        var black = program.Received[^1];
+        Assert.Equal("hdr10", black.GetProperty("signal_mode").GetString());
+        Assert.Equal(0, black.GetProperty("r").GetDouble());
+        Assert.Equal(100, black.GetProperty("size").GetInt32());
+        Assert.Equal(1000, black.GetProperty("max_luma").GetDouble());
     }
 
     [Fact]

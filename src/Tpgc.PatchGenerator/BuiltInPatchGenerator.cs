@@ -83,6 +83,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     private ProfileCorrection _correction;
     private PendingPatch? _pending;
     private InstallJob? _install;
+    private PatchRequest? _lastPatch;
     private TaskCompletionSource _firstPoll = NewSignal();
     private TaskCompletionSource _commandArrived = NewSignal();
     private PatchGeneratorStatus _status = new();
@@ -241,11 +242,22 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     {
         if (patch.Signal is SignalMode.DolbyVision or SignalMode.Hlg)
             throw new PatternGeneratorException("The built-in patch generator shows SDR and HDR10 patches only.");
-        return SendAsync(BuildPatchCommand(patch), cancellationToken);
+        var command = BuildPatchCommand(patch);
+        lock (_gate) _lastPatch = patch;
+        return SendAsync(command, cancellationToken);
     }
 
-    public Task ClearAsync(CancellationToken cancellationToken = default) =>
-        ShowPatchAsync(new PatchRequest { R = 0, G = 0, B = 0, WindowPercent = 100, Name = "black" }, cancellationToken);
+    /// <summary>Shows full-field black in the signal mode and HDR metadata of the last patch, so an HDR session stays in HDR.</summary>
+    public Task ClearAsync(CancellationToken cancellationToken = default)
+    {
+        PatchRequest? last;
+        lock (_gate) last = _lastPatch;
+        var black = (last ?? new PatchRequest { R = 0, G = 0, B = 0 }) with
+        {
+            R = 0, G = 0, B = 0, Range = SignalRange.Full, WindowPercent = 100, AplPercent = null, Name = "black",
+        };
+        return ShowPatchAsync(black, cancellationToken);
+    }
 
     /// <summary>Shows the alignment crosshair used to place the meter.</summary>
     public Task ShowAlignmentAsync(CancellationToken cancellationToken = default) =>
@@ -258,13 +270,23 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         var size = patch.AplPercent is { } apl
             ? apl <= 0 ? 10 : 100 + Math.Clamp(apl, 1, 98)
             : Math.Clamp(patch.WindowPercent, 1, 100);
-        // Black and white of the range the codes were authored in.
+        // The companion shows each code as code / input_max on a full-range desktop, so codes authored in
+        // limited range are expanded to full range here (limited black and white become 0 and input_max).
         double max = patch.InputMax;
-        var codeMin = patch.Range == SignalRange.Limited ? Math.Round(16.0 * (max + 1) / 256.0) : 0;
-        var codeMax = patch.Range == SignalRange.Limited ? Math.Round(235.0 * (max + 1) / 256.0) : max;
+        var (r, g, b) = (FullRangeCode(patch, patch.R), FullRangeCode(patch, patch.G), FullRangeCode(patch, patch.B));
         var mode = patch.Signal == SignalMode.Hdr10 ? "hdr10" : "sdr";
         return sequence => string.Create(CultureInfo.InvariantCulture,
-            $"{{\"status\":\"patch\",\"sequence\":{sequence},\"r\":{patch.R:R},\"g\":{patch.G:R},\"b\":{patch.B:R},\"size\":{size},\"input_max\":{patch.InputMax},\"code_min\":{codeMin:R},\"code_max\":{codeMax:R},\"signal_mode\":\"{mode}\",\"max_luma\":{patch.MaxLuminance:R},\"min_luma\":{patch.MinLuminance:R},\"max_cll\":{patch.MaxCll},\"max_fall\":{patch.MaxFall}");
+            $"{{\"status\":\"patch\",\"sequence\":{sequence},\"r\":{r:R},\"g\":{g:R},\"b\":{b:R},\"size\":{size},\"input_max\":{patch.InputMax},\"code_min\":0,\"code_max\":{max:R},\"signal_mode\":\"{mode}\",\"max_luma\":{patch.MaxLuminance:R},\"min_luma\":{patch.MinLuminance:R},\"max_cll\":{patch.MaxCll},\"max_fall\":{patch.MaxFall}");
+    }
+
+    /// <summary>A code of <paramref name="patch"/> in full range of the same bit depth.</summary>
+    public static double FullRangeCode(PatchRequest patch, double code)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
+        if (patch.Range != SignalRange.Limited) return code;
+        double max = patch.InputMax;
+        double lo = 16.0 * (max + 1) / 256.0, hi = 235.0 * (max + 1) / 256.0;
+        return Math.Clamp((code - lo) / (hi - lo) * max, 0, max);
     }
 
     private async Task SendAsync(Func<long, string> buildCommand, CancellationToken cancellationToken)
