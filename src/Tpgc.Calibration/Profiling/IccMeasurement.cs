@@ -120,6 +120,56 @@ public static class IccMeasurement
         return (reused, pending);
     }
 
+    /// <summary>
+    /// Symmetric +/-12-code probes around HDR greys (5 to 70 %), one channel at a time: the local response
+    /// the HDR calibration uses to decide which channel to trim at each grey level. Only HDR cLUT charts get them.
+    /// </summary>
+    public static List<ProfilePatch> HdrNeutralProbes(string profileType, string profileModel)
+    {
+        var probes = new List<ProfilePatch>();
+        if (profileType is not ("kde-hdr" or "windows-hdr") || !IccCatalog.Models.Any(m => m.Key == profileModel && m.IsClut)) return probes;
+        const int delta = 12;
+        foreach (var percent in new[] { 5, 10, 15, 20, 25, 30, 35, 40, 50, 60, 70 })
+        {
+            var center = (int)Math.Round(percent * 1023.0 / 100.0, MidpointRounding.ToEven);
+            for (var channel = 0; channel < 3; channel++)
+            {
+                foreach (var (direction, suffix) in new[] { (-1, "-"), (1, "+") })
+                {
+                    var codes = new[] { center, center, center };
+                    codes[channel] = Math.Clamp(center + direction * delta, 0, 1023);
+                    probes.Add(new ProfilePatch(codes[0] / 1023.0, codes[1] / 1023.0, codes[2] / 1023.0,
+                        string.Create(CultureInfo.InvariantCulture, $"ICC Neutral Jacobian {center:0000} {"RGB"[channel]}{suffix}")));
+                }
+            }
+        }
+        return probes;
+    }
+
+    /// <summary>
+    /// Replaces the last optimized rows of an HDR cLUT chart with the neutral probes, in whole six-probe
+    /// groups and never adding rows, so the patch count the user asked for is kept.
+    /// </summary>
+    public static List<ProfilePatch> WithHdrNeutralProbes(IReadOnlyList<ProfilePatch> patches, string profileType, string profileModel, int total)
+    {
+        ArgumentNullException.ThrowIfNull(patches);
+        var requested = HdrNeutralProbes(profileType, profileModel);
+        if (requested.Count == 0) return [.. patches];
+        static (int, int, int) Key(ProfilePatch p) =>
+            (Q(p.R), Q(p.G), Q(p.B));
+        static int Q(double v) => (int)Math.Round(Math.Clamp(double.IsFinite(v) ? v : 0, 0, 1) * 1023.0, MidpointRounding.ToEven);
+        var existing = patches.Select(Key).ToHashSet();
+        var additions = requested.Where(p => existing.Add(Key(p))).ToList();
+        var optimized = patches.Select((p, i) => (p, i)).Where(x => x.p.Name.StartsWith("ICC Optimized ", StringComparison.Ordinal)).Select(x => x.i).ToList();
+        var replace = Math.Min(additions.Count, optimized.Count);
+        replace -= replace % 6;
+        if (replace == 0) return [.. patches];
+        var remove = optimized.Skip(optimized.Count - replace).ToHashSet();
+        var result = patches.Where((_, i) => !remove.Contains(i)).ToList();
+        result.AddRange(additions.Take(replace));
+        return total > 0 && result.Count > total ? result.Take(total).ToList() : result;
+    }
+
     /// <summary>Appends the Windows HDR metadata white patch.</summary>
     public static List<ProfilePatch> WithMetadataWhite(IReadOnlyList<ProfilePatch> patches, IccCategory category)
     {

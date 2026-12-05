@@ -667,6 +667,10 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     private void Stop() => _run?.Cancel();
 
     /// <summary>The build configuration of the form.</summary>
+    /// <summary>An HDR cLUT chart with its neutral probes, as the device builds it.</summary>
+    private static List<ProfilePatch> WithProbes(IReadOnlyList<ProfilePatch> chart, IccBuildConfig config) =>
+        IccMeasurement.WithHdrNeutralProbes(chart, config.ProfileType, config.ProfileModel, config.PatchSettings.Clamped().PatchCount);
+
     public IccBuildConfig CurrentConfig()
     {
         var s = CurrentPatchSettings();
@@ -872,7 +876,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
                 var savedChart = config.PatchSettings.UsesPreRead
                     ? await builder.GeneratePreconditionedPatchesAsync(saved.Readings, config, token)
                     : await builder.GeneratePatchesAsync(config.PatchSettings, null, token);
-                savedChart = WithMhc2Tail(IccMeasurement.WithMetadataWhite(savedChart, category), config);
+                savedChart = WithMhc2Tail(IccMeasurement.WithMetadataWhite(WithProbes(savedChart, config), category), config);
                 var (matches, rest) = IccMeasurement.Match(savedChart, saved.Readings, category.InputMax);
                 var choice = await AskReuseAsync(config.PatchSettings.UsesPreRead, matches.Count, rest.Count, saved.Readings.Count);
                 if (choice == ReuseChoice.Cancel)
@@ -904,7 +908,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
                     ShowProgress("Generating patches", "", indeterminate: true);
                     chart = await builder.GeneratePatchesAsync(config.PatchSettings, null, token);
                 }
-                chart = WithMhc2Tail(IccMeasurement.WithMetadataWhite(chart, category), config);
+                chart = WithMhc2Tail(IccMeasurement.WithMetadataWhite(WithProbes(chart, config), category), config);
                 pending = chart;
             }
 
