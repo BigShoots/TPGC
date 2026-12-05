@@ -25,7 +25,7 @@ public partial class CustomSeriesEditorWindow : Window
         base.OnDataContextChanged(e);
         if (DataContext is not CustomSeriesEditorViewModel model) return;
         // Wide enough for every column of the series without a scroll bar.
-        Width = model.IsColor ? (model.IsHdr ? 1010 : 900) : (model.IsHdr ? 640 : 520);
+        Width = model.IsColor ? (model.IsHdr ? 1010 : 900) : 760;
         model.PickSaveFile = (name, extension) => DialogFiles.SaveAsync(this, name, extension);
         model.CloseRequested += result =>
         {
