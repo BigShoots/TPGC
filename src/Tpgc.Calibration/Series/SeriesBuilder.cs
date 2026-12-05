@@ -291,6 +291,14 @@ public static partial class SeriesBuilder
             policy.InputMax, policy.PatternRange);
     }
 
+    /// <summary>The gamut a series with these options scores its colour patches against
+    /// (its "Auto" rule: P3 for HDR10 and Dolby Vision, the container for HLG, BT.709 for SDR).</summary>
+    public static RgbColorSpace TargetGamut(SeriesOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return new GamutSetup(new BuildContext(options)).Target;
+    }
+
     /// <summary>The gamuts a colour series works in.</summary>
     private sealed class GamutSetup
     {
