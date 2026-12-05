@@ -238,6 +238,24 @@ public class SeriesRunnerTests
     }
 
     [Fact]
+    public async Task Black_between_limited_range_patches_is_the_limited_black_code()
+    {
+        var (runner, generator, _, _) = Create();
+        var greys = Greys(50, 60);
+        var series = new MeasurementSeries
+        {
+            Type = greys.Type,
+            Steps = greys.Steps.Select(step => new SeriesStep
+            {
+                Name = step.Name, Kind = step.Kind, Patch = step.Patch with { Range = SignalRange.Limited },
+            }).ToList(),
+        };
+        await runner.RunAsync(series, new SeriesRunOptions { BlackInsertion = TimeSpan.FromSeconds(2), ClearWhenDone = false });
+        Assert.Contains("show 16,16,16", generator.Log);
+        Assert.DoesNotContain("show 0,0,0", generator.Log);
+    }
+
+    [Fact]
     public async Task A_failed_reading_of_an_open_meter_is_shown_and_read_again()
     {
         var (runner, generator, meter, _) = Create();

@@ -720,7 +720,8 @@ public sealed class SeriesRunner
         return new AnchorReading(label, run.Clock.Elapsed, values);
     }
 
-    private static PatchRequest Black(PatchRequest like) => like with { R = 0, G = 0, B = 0, Name = "Black" };
+    // The black code of the patch's range (16 in 8-bit limited), not code 0, which is below black in limited range.
+    private static PatchRequest Black(PatchRequest like) => Grey(like, 0) with { Name = "Black" };
 
     /// <summary>The black after an insert: code 0, or the limited-range black of a Dolby Vision signal (256 of 4095).</summary>
     public static PatchRequest InsertionBlackPatch(PatchRequest like) =>
