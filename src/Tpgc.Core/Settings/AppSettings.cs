@@ -79,6 +79,9 @@ public sealed class AppSettings
     /// <summary>Split each ΔE bar into a colour-only base and a luminance cap (grey with w/gamma, colour with luminance).</summary>
     public bool GreySeparateLuminance { get; set; }
 
+    /// <summary>Greyscale RGB balance view: absolute, perceptual or hcfr (chromaticity).</summary>
+    public string RgbBalanceFormula { get; set; } = "absolute";
+
     public bool ColorSeparateLuminance { get; set; }
 
     /// <summary>Low and high levels of the 2-point greyscale, in percent.</summary>

@@ -10,6 +10,19 @@ public enum BalanceReference
     TargetCurve,
 }
 
+/// <summary>How the greyscale RGB balance is shown.</summary>
+public enum RgbBalanceFormula
+{
+    /// <summary>Unweighted L* difference per channel (the default).</summary>
+    Absolute,
+
+    /// <summary>L* difference with the shadow gain: up to 20 times near black, 1 at 100 %.</summary>
+    Perceptual,
+
+    /// <summary>Linear RGB of a unit-luminance colour with the measured chromaticity, against the target white.</summary>
+    Chromaticity,
+}
+
 /// <summary>
 /// Per-channel balance figures. 100 means on target. <see cref="HasChroma"/> is false when the
 /// reading carries no usable chromaticity, in which case the channels are 100 or NaN placeholders.

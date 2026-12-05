@@ -39,6 +39,9 @@ public sealed record GreyscaleTarget
     /// <summary>PQ only: roll off to the measured peak (true) or follow PQ and clip at the peak (false).</summary>
     public bool RollOff { get; init; } = true;
 
+    /// <summary>How the RGB balance is figured; Absolute L* by default.</summary>
+    public RgbBalanceFormula BalanceFormula { get; init; } = RgbBalanceFormula.Absolute;
+
     /// <summary>PQ only: gain on the PQ targets from an HDR diffuse white override; 1 is off.</summary>
     public double PqScale { get; init; } = 1;
 
@@ -228,7 +231,16 @@ public static class GreyscaleAnalysis
             double? red = null, green = null, blue = null, cct = null, deltaE = GreyDeltaE(measured, targetY, white, labWhite, target);
             if (lit && whiteY > 0)
             {
-                var balance = RgbBalance.UnitLuminance(measured, whiteXyz, null, BalanceReference.ChromaOnly, gamut);
+                var reference = target.Reference == GreyReference.AbsoluteWithGamma ? BalanceReference.TargetCurve : BalanceReference.ChromaOnly;
+                if (target.BalanceFormula != RgbBalanceFormula.Chromaticity)
+                {
+                    var lstar = RgbBalance.Lstar(measured, whiteXyz, targetY, targetWhite, reference, gamut, white,
+                        target.BalanceFormula == RgbBalanceFormula.Perceptual ? RgbBalance.ShadowGain(reading.StimulusPercent) : 1);
+                    if (lstar.HasChroma) (red, green, blue) = (lstar.R, lstar.G, lstar.B);
+                }
+                var balance = target.BalanceFormula == RgbBalanceFormula.Chromaticity
+                    ? RgbBalance.UnitLuminance(measured, whiteXyz, targetY, reference, gamut)
+                    : RgbBalanceResult.NoChroma;
                 if (balance.HasChroma)
                 {
                     // The balance is against a neutral grey at the target white point.
