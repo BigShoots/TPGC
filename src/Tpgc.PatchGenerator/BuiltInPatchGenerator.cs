@@ -15,6 +15,11 @@ public enum ProfileCorrection
     System,
     /// <summary>Code values go to the display with no profile correction.</summary>
     None,
+    /// <summary>
+    /// HDR10 code values are converted through the applied profile's B2A cLUT by the patch window
+    /// itself, with the operating system's profile stage set aside: measures the cLUT on its own.
+    /// </summary>
+    Clut,
 }
 
 /// <summary>Settings for the built-in patch generator.</summary>
@@ -437,8 +442,9 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
 
     private string SettingsFragment()
     {
-        var correction = _correction == ProfileCorrection.None ? "none" : "system";
-        return $"\"window_mode\":\"{(_fullscreen ? "fullscreen" : "window")}\",\"display_size\":100,\"settings_revision\":{_settingsRevision},\"correction_mode\":\"{correction}\",\"correction_signal_mode\":\"sdr\",\"correction_lut\":\"\",\"correction_lut_id\":\"\"";
+        var correction = _correction switch { ProfileCorrection.None => "none", ProfileCorrection.Clut => "clut", _ => "system" };
+        var signal = _correction == ProfileCorrection.Clut ? "hdr10" : "sdr";
+        return $"\"window_mode\":\"{(_fullscreen ? "fullscreen" : "window")}\",\"display_size\":100,\"settings_revision\":{_settingsRevision},\"correction_mode\":\"{correction}\",\"correction_signal_mode\":\"{signal}\",\"correction_lut\":\"\",\"correction_lut_id\":\"\"";
     }
 
     private string Acknowledge(string body)

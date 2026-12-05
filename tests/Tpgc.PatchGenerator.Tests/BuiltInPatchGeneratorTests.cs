@@ -255,6 +255,11 @@ public class BuiltInPatchGeneratorTests
         await generator.ClearAsync();
         Assert.Equal("none", program.Received[^1].GetProperty("correction_mode").GetString());
         Assert.True(program.Received[^1].GetProperty("settings_revision").GetInt64() > before);
+        // The profile's own cLUT is an HDR10 conversion done by the patch window.
+        generator.SetCorrection(ProfileCorrection.Clut);
+        await generator.ClearAsync();
+        Assert.Equal("clut", program.Received[^1].GetProperty("correction_mode").GetString());
+        Assert.Equal("hdr10", program.Received[^1].GetProperty("correction_signal_mode").GetString());
     }
 
     private static byte[] FakeProfile()
