@@ -17,8 +17,11 @@ public static class LgPatternCommands
     /// <summary>The service path the requests are sent to.</summary>
     public const string Uri = "externalpq/setExternalPqData";
 
+    /// <summary>Smallest box the TV draws, in pixels.</summary>
     public const int MinWidth = 100;
+    /// <summary>Smallest box height the TV draws, in pixels.</summary>
     public const int MinHeight = 56;
+    /// <summary>Most boxes the TV draws at once.</summary>
     public const int MaxBoxes = 10;
 
     /// <summary>Sets the colour and place of one box. Colour components are 10-bit codes, 0 to 1023.</summary>
@@ -99,8 +102,10 @@ public sealed record LgTvPatternOptions
 {
     /// <summary>Panel size in pixels. 8K models are 7680 by 4320.</summary>
     public int PanelWidth { get; init; } = 3840;
+    /// <summary>Panel height in pixels.</summary>
     public int PanelHeight { get; init; } = 2160;
 
+    /// <summary>How long to wait for the TV to answer one request.</summary>
     public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(6);
 
     /// <summary>Closes the connection to the TV when the generator is disposed.</summary>
@@ -124,6 +129,7 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
     private bool _switchAsText = true;
     private bool _disposed;
 
+    /// <summary>Uses an open connection to the TV.</summary>
     public LgTvPatternGenerator(LgSession session, LgTvPatternOptions? options = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -133,8 +139,10 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
             GeneratorCapabilities.WindowSize | GeneratorCapabilities.Hdr10 | GeneratorCapabilities.DolbyVision | GeneratorCapabilities.TenBit);
     }
 
+    /// <summary>Name and abilities of this generator.</summary>
     public GeneratorInfo Info { get; }
 
+    /// <summary>True between connecting and disconnecting.</summary>
     public bool IsConnected => _connected && !_disposed;
 
     /// <summary>The session is opened by the caller, so there is nothing to connect here.</summary>
@@ -145,6 +153,7 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
         return Task.CompletedTask;
     }
 
+    /// <summary>Switches the pattern off; closes the connection too when the generator owns it.</summary>
     public async Task DisconnectAsync(CancellationToken cancellationToken = default)
     {
         if (!_connected) return;
@@ -256,6 +265,7 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
             throw new PatternGeneratorException($"The TV refused the request to {doing}: {failure.Message}. Its internal pattern generator may not be available on this model or firmware.");
     }
 
+    /// <summary>Disconnects.</summary>
     public async ValueTask DisposeAsync()
     {
         if (_disposed) return;

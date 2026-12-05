@@ -79,6 +79,19 @@
         </StackPanel>
       </Border>
 
+      <Border Classes="card" IsVisible="{Binding HasColors}">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="h2" Text="Colours" />
+          <TextBlock Classes="muted" Text="{Binding ColorSummaryText}" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="20" RowSpacing="6">
+            <TextBlock Classes="label" Text="CHROMATICITY (CIE 1931)" />
+            <TextBlock Grid.Column="1" Classes="label" Text="COLOUR ERROR PER PATCH" />
+            <c:CieChart Grid.Row="1" Height="360" Data="{Binding CieData}" />
+            <c:BarChart Grid.Row="1" Grid.Column="1" Height="360" Data="{Binding DeltaEBars}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
       <Border Classes="card">
         <StackPanel Spacing="10">
           <TextBlock Classes="h2" Text="Readings" />

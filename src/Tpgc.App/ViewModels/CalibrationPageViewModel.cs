@@ -169,6 +169,60 @@ public partial class CalibrationPageViewModel : PageViewModel
     [ObservableProperty]
     public partial bool HasCharts { get; set; }
 
+    [ObservableProperty]
+    public partial CieChartData? CieData { get; set; }
+
+    [ObservableProperty]
+    public partial BarChartData? DeltaEBars { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasColors { get; set; }
+
+    [ObservableProperty]
+    public partial string ColorSummaryText { get; set; } = "";
+
+    private readonly List<ColorInput> _colorReadings = [];
+    private RgbColorSpace _runGamut = RgbColorSpace.Bt709;
+
+    /// <summary>Rebuilds the chromaticity and colour error charts from the patches measured so far.</summary>
+    private void UpdateColorCharts()
+    {
+        var hdr = _runSignal != SignalMode.Sdr;
+        var report = ColorAnalysis.Analyze(_colorReadings, hdr);
+        HasColors = report.Points.Count > 0;
+        if (!HasColors) return;
+        CieData = new CieChartData
+        {
+            Gamut = [Pt(_runGamut.Red), Pt(_runGamut.Green), Pt(_runGamut.Blue)],
+            GamutName = _runGamut.Label,
+            WhitePoint = Pt(_runGamut.White),
+            Points = report.Points.Select(p => new CiePoint(p.Name, p.Target.X, p.Target.Y,
+                p.MeasuredChromaticity?.X, p.MeasuredChromaticity?.Y, Swatch(p.Target))).ToList(),
+        };
+        DeltaEBars = new BarChartData
+        {
+            Bars = report.Points.Where(p => p.DeltaE is not null)
+                .Select(p => new ChartBar(p.Name, p.DeltaE!.Value, BarChart.ErrorColor(p.DeltaE!.Value))).ToList(),
+            Guides = [1, 3],
+        };
+        ColorSummaryText = report.AverageDeltaE is { } average
+            ? FormattableString.Invariant($"{report.Points.Count} patches, {report.DeltaEName} average {average:0.00}, highest {report.MaxDeltaE:0.00}.")
+            : $"{report.Points.Count} patches. Colour errors need a white reading first.";
+
+        static Point Pt(Chromaticity c) => new(c.X, c.Y);
+    }
+
+    /// <summary>A colour to draw a patch with: the target chromaticity shown as bright as sRGB allows.</summary>
+    private static Color Swatch(Chromaticity target)
+    {
+        var rgb = RgbColorSpace.Bt709.FromXyz(target.ToXyz(1));
+        var r = Math.Max(0, rgb.R); var g = Math.Max(0, rgb.G); var b = Math.Max(0, rgb.B);
+        var peak = Math.Max(r, Math.Max(g, b));
+        if (!(peak > 0)) return Colors.Gray;
+        byte Encode(double v) => (byte)Math.Round(255 * TransferFunctions.SrgbEncodeBounded(v / peak));
+        return Color.FromRgb(Encode(r), Encode(g), Encode(b));
+    }
+
     private readonly List<GreyscaleInput> _greys = [];
     private SignalMode _runSignal = SignalMode.Sdr;
 
@@ -415,12 +469,17 @@ public partial class CalibrationPageViewModel : PageViewModel
         IsRunningSeries = true;
         Readings.Clear();
         _greys.Clear();
+        _colorReadings.Clear();
         HasCharts = false;
+        HasColors = false;
         SummaryText = "";
         _run = new CancellationTokenSource();
         var choice = SelectedSeries ?? SeriesChoices[0];
         var series = SeriesBuilder.Build(choice.Options with { WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100) });
         _runSignal = series.Signal;
+        _runGamut = series.Signal == SignalMode.Sdr
+            ? (choice.Options.TargetGamut is { } gamutKey ? RgbColorSpace.FromKey(gamutKey) ?? RgbColorSpace.Bt709 : RgbColorSpace.Bt709)
+            : RgbColorSpace.Bt2020;
         if (series.Title.Length == 0) series = series with { Title = choice.Label };
         var rowKeys = new List<double>();
         var progress = new Progress<SeriesProgress>(update =>
@@ -446,6 +505,8 @@ public partial class CalibrationPageViewModel : PageViewModel
                     _greys.Add(new GreyscaleInput(stimulus, new CieXyz(reading.Measurement.X, reading.Measurement.Y, reading.Measurement.Z)));
                     UpdateCharts();
                 }
+                _colorReadings.Add(new ColorInput(reading.Step, new CieXyz(reading.Measurement.X, reading.Measurement.Y, reading.Measurement.Z)));
+                if (ColorAnalysis.IsColor(reading.Step)) UpdateColorCharts();
             }
         });
         try
