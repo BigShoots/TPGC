@@ -129,7 +129,8 @@ public partial class CalibrationPageViewModel
                     // Its own HDR session each bind, as the reference's DPG upload helper does: CAL_START
                     // with the HDR block, the de-gamma and re-gamma stages off, the curve, then CAL_END.
                     var calibration = await owner.AutoCalSessionAsync("hdr10");
-                    return await calibration.Upload1dLutAsync(values, new LgCalibrationStepOptions { CalibrationModeActive = false, KeepCalibrationMode = false }, cancellationToken);
+                    // Inside Full Auto Cal's held session the curve is written without its own CAL_START/CAL_END.
+                    return await calibration.Upload1dLutAsync(values, owner.CurveBindOptions(), cancellationToken);
                 }, cancellationToken);
                 return (result.Ok, result.Message.Length > 0 ? result.Message : result.Ok ? "ok" : "no response");
             }
@@ -333,19 +334,24 @@ public partial class CalibrationPageViewModel
             var commit = await _lg!.RunAsync("Saving the HDR calibration", async _ =>
             {
                 var calibration = await AutoCalSessionAsync("hdr10");
-                var start = await calibration.StartAsync(ct);
-                if (!start.Ok) return start;
+                // Full Auto Cal's held session is already open; a second CAL_START would close it.
+                var held = InHeldSession;
+                if (!held)
+                {
+                    var start = await calibration.StartAsync(ct);
+                    if (!start.Ok) return start;
+                }
                 var active = new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true };
                 if (lut3d is { Length: > 0 })
                 {
                     var lut = await calibration.Upload3dLutAsync(lut3d, options: active);
                     if (!lut.Ok || !lut.Verified)
                     {
-                        await calibration.EndAsync();
+                        if (!held) await calibration.EndAsync();
                         return new LgCalibrationResult { Ok = false, Message = "The 3D LUT upload was not verified: " + lut.Message };
                     }
                 }
-                return await calibration.UploadToneMapAsync(peak, dpg.Select(v => (double)v).ToArray(), new LgCalibrationStepOptions { CalibrationModeActive = true });
+                return await calibration.UploadToneMapAsync(peak, dpg.Select(v => (double)v).ToArray(), new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = held });
             }, ct);
             return (commit.Ok, commit.Message);
         }

@@ -24,6 +24,37 @@ namespace Tpgc.App.ViewModels;
 public partial class CalibrationPageViewModel
 {
     private bool _wizardFull;
+
+    /// <summary>
+    /// True while Full Auto Cal holds one LG calibration session from the greyscale commit through the
+    /// 3D LUT, tone map, shadow fix and smoothing; it ends once, when the stages finish.
+    /// </summary>
+    private bool _fullHoldSession;
+
+    /// <summary>True when the stages write into the session Full Auto Cal holds open.</summary>
+    private bool InHeldSession => _fullHoldSession && _lg?.CalibrationModeActive == true;
+
+    /// <summary>A 1D curve bind: inside the held session (no CAL_START or CAL_END), or a session of its own.</summary>
+    private Tpgc.Lg.Calibration.LgCalibrationStepOptions CurveBindOptions() => InHeldSession
+        ? new Tpgc.Lg.Calibration.LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true }
+        : new Tpgc.Lg.Calibration.LgCalibrationStepOptions { CalibrationModeActive = false, KeepCalibrationMode = false };
+
+    /// <summary>Ends the session Full Auto Cal held, once. Returns a note for the results when the TV did not confirm.</summary>
+    private async Task<string> EndHeldSessionAsync()
+    {
+        var held = _fullHoldSession;
+        _fullHoldSession = false;
+        if (!held || _lg is null || !_lg.CalibrationModeActive) return "";
+        try
+        {
+            var end = await _lg.RunAsync("Leaving LG calibration mode", async _ => await (await AutoCalSessionAsync(SignalToken)).EndAsync(), CancellationToken.None);
+            return end.Ok ? "" : " The TV did not confirm leaving calibration mode; restart the TV before another calibration.";
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            return " Leaving calibration mode failed (" + error.Message + "); restart the TV before another calibration.";
+        }
+    }
     private bool _fullConfigured;
     private bool _fullPreCalSkipped;
     private bool _fullSeriesRunning;
@@ -503,6 +534,20 @@ public partial class CalibrationPageViewModel
     /// </summary>
     private async Task RunFullStagesAsync(LgGreyscaleResult grey, string commit, bool demo, CancellationToken ct)
     {
+        try
+        {
+            await RunFullStagesCoreAsync(grey, commit, demo, ct);
+        }
+        finally
+        {
+            // One CAL_END for the whole run, whatever the stages did.
+            var note = await EndHeldSessionAsync();
+            if (note.Length > 0) WizardResultSummary += note;
+        }
+    }
+
+    private async Task RunFullStagesCoreAsync(LgGreyscaleResult grey, string commit, bool demo, CancellationToken ct)
+    {
         ShowWizardResults(grey, commit);
         WizardToneMapOffered = false;
         WizardPhase = "running";
@@ -639,8 +684,7 @@ public partial class CalibrationPageViewModel
             var result = await _lg!.RunAsync("Smoothing the low end of the tone curve", async _ =>
             {
                 var calibration = await AutoCalSessionAsync(SignalToken);
-                return await calibration.Upload1dLutAsync(smoothed.Select(v => (double)v).ToArray(),
-                    new Tpgc.Lg.Calibration.LgCalibrationStepOptions { CalibrationModeActive = false, KeepCalibrationMode = false });
+                return await calibration.Upload1dLutAsync(smoothed.Select(v => (double)v).ToArray(), CurveBindOptions());
             });
             if (!result.Ok) return " The smoothed tone curve was not accepted, so the unsmoothed curve stays: " + result.Message;
             ArchiveCalibration("smoothed", smoothed, grey.WhiteReference, lut3d, "Full Auto Cal, low end smoothed");
@@ -668,7 +712,8 @@ public partial class CalibrationPageViewModel
                     var start = await calibration.StartAsync(calibration.UploadSessionBlock);
                     if (!start.Ok) return start;
                 }
-                return await calibration.UploadToneMapAsync(grey.WhiteReference, dpg, new Tpgc.Lg.Calibration.LgCalibrationStepOptions { CalibrationModeActive = true });
+                return await calibration.UploadToneMapAsync(grey.WhiteReference, dpg,
+                    new Tpgc.Lg.Calibration.LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = _fullHoldSession });
             });
             if (result.Ok) ToneMapLiveY = grey.WhiteReference;
             return result.Ok
