@@ -115,6 +115,9 @@ public sealed class LgGreyscaleAutoCal
     private int _stepNumber;
     private int _totalSteps;
     private bool _sawValidRead;
+
+    // Every valid read of the current anchor with the LUT values it was taken at.
+    private readonly List<(double Y, double[] Lut)> _anchorReads = [];
     private readonly List<LgGreyscaleAnchorResult> _anchors = [];
     private readonly List<string> _skipped = [];
     private int[] _seeds = [];
@@ -184,6 +187,7 @@ public sealed class LgGreyscaleAutoCal
                 _stepNumber = n + 1;
                 bool white = step.IsPeak;
                 var snapshot = (Curve: (int[])_cur.Clone(), Done: _done.ToList());
+                _anchorReads.Clear();
                 AnchorOutcome outcome;
                 try
                 {
@@ -307,9 +311,19 @@ public sealed class LgGreyscaleAutoCal
 
     private double ExpectedY(LgGreyscaleStep step) => LgGreyscaleMath.TargetLuminance(_options, step, _whiteRef);
 
-    private bool CanSkip(LgGreyscaleStep step, LgGreyscaleReadException error) =>
-        _sawValidRead && error.BelowFloor && step.Ire > 0 && step.Ire <= 2.5
-        && ExpectedY(step) <= LgGreyscaleMath.MeterFloor * 2.0;
+    private bool CanSkip(LgGreyscaleStep step, LgGreyscaleReadException error)
+    {
+        if (!(_sawValidRead && error.BelowFloor && step.Ire > 0 && step.Ire <= 2.5
+              && ExpectedY(step) <= LgGreyscaleMath.MeterFloor * 2.0)) return false;
+        // A patch that stayed flat while its LUT moved is not showing the code being corrected:
+        // that is a signal fault, so the run stops instead of hiding it as "left uncorrected".
+        if (LgGreyscaleMath.Unresponsive(_anchorReads) is { } fault)
+        {
+            Log?.Invoke($"{step.Label}: {fault}.");
+            return false;
+        }
+        return true;
+    }
 
     private void Report(string phase, string message, LgGreyscaleStep? step, CieXyz? reading, int attempt = 0, double? target = null, double? de = null, double? best = null) =>
         Progress?.Report(new LgGreyscaleProgress
@@ -413,7 +427,9 @@ public sealed class LgGreyscaleAutoCal
                     : new LgGreyscaleReadException($"No usable meter reading at {step.Label}: check meter alignment: {lastError}", belowFloor: false);
             }
             _sawValidRead = true;
-            return Median(valid);
+            var median = Median(valid);
+            _anchorReads.Add((median.Y, DpgAt(step.DpgIndex)));
+            return median;
         }
 
         for (int attempt = 1; ; attempt++)
@@ -425,6 +441,7 @@ public sealed class LgGreyscaleAutoCal
                 if (xyz.Y > 0 && double.IsFinite(xyz.X + xyz.Y + xyz.Z))
                 {
                     _sawValidRead = true;
+                    _anchorReads.Add((xyz.Y, DpgAt(step.DpgIndex)));
                     return xyz;
                 }
                 if (attempt >= 5) throw new LgGreyscaleReadException($"Meter returned an unusable all-zero reading at {step.Label}; check the meter is aimed at the patch, awake, and still connected.", belowFloor: false);
@@ -711,6 +728,10 @@ public sealed class LgGreyscaleAutoCal
     }
 
     // HDR10 and Dolby Vision anchor loop.
+    // HDR white is graded with the full Delta E ITP against the target white at its own measured
+    // luminance; only the SDR peak uses the chroma-only form.
+    private double WhiteDeltaE(CieXyz reading) => LgGreyscaleMath.DeltaE(_options, reading, reading.Y);
+
     private async Task<AnchorOutcome> HdrAnchorAsync(LgGreyscaleStep step, int budget, bool isWhite, CancellationToken ct)
     {
         var o = new AnchorOutcome();
@@ -806,14 +827,14 @@ public sealed class LgGreyscaleAutoCal
             if (i == 1 && reuse is { } pr)
             {
                 double ptl = isWhite ? pr.Y : LgGreyscaleMath.TargetLuminance(_options, step, _whiteRef);
-                double pde = isWhite ? LgGreyscaleMath.ChromaDeltaE(_options, pr) : LgGreyscaleMath.DeltaE(_options, pr, ptl);
+                double pde = isWhite ? WhiteDeltaE(pr) : LgGreyscaleMath.DeltaE(_options, pr, ptl);
                 reading = pde > limits.Target ? pr : await ReadStepAsync(step, ct).ConfigureAwait(false);
             }
             else reading = await ReadStepAsync(step, ct).ConfigureAwait(false);
             double y = reading.Y;
             tl = isWhite ? y : LgGreyscaleMath.TargetLuminance(_options, step, _whiteRef);
             if (!(tl > 0)) tl = _whiteRef;
-            double de = isWhite ? LgGreyscaleMath.ChromaDeltaE(_options, reading) : LgGreyscaleMath.DeltaE(_options, reading, tl);
+            double de = isWhite ? WhiteDeltaE(reading) : LgGreyscaleMath.DeltaE(_options, reading, tl);
             Report("reading", $"{step.Label} | Attempt {i}/{budget} | ΔE {de:0.000}", step, reading, i, tl, de, bestDe);
 
             if (yPrev is > 0 && dpgPrev is not null && dpgPrev.All(v => v > 0))
@@ -915,7 +936,7 @@ public sealed class LgGreyscaleAutoCal
                     if (await TryUploadAsync(_cur, ct).ConfigureAwait(false))
                     {
                         var again = await ReadStepAsync(step, ct).ConfigureAwait(false);
-                        bestDe = isWhite ? LgGreyscaleMath.ChromaDeltaE(_options, again) : LgGreyscaleMath.DeltaE(_options, again, tl);
+                        bestDe = isWhite ? WhiteDeltaE(again) : LgGreyscaleMath.DeltaE(_options, again, tl);
                         bestReading = again;
                     }
                     else bestDe = acceptedDe;

@@ -790,8 +790,11 @@ public partial class CalibrationPageViewModel
             TargetDeltaE = Math.Round(Math.Clamp(double.IsFinite(WizardTargetDe) && WizardTargetDe > 0 ? WizardTargetDe : 0.5, 0.1, 10), 1),
             DarkDetail = _wizardFull ? FullDarkDetail : WizardDarkDetail,
             FullWorkflow = _wizardFull,
-            WhiteX = 0.3127,
-            WhiteY = 0.3290,
+            // The Targets card: a custom white point, and manual white/black levels when not following the meter.
+            WhiteX = TargetWhitePoint.X,
+            WhiteY = TargetWhitePoint.Y,
+            TargetWhiteLuminance = !TargetWhiteFollowsMeasured && TargetWhiteNits is > 0 ? TargetWhiteNits : null,
+            TargetBlackLuminance = !TargetBlackFollowsMeasured && TargetBlackNits is >= 0 ? TargetBlackNits : null,
             FallbackWhiteLuminance = Signal == SignalMode.Sdr && _wizardSetupY > 0 ? _wizardSetupY : null,
         };
     }

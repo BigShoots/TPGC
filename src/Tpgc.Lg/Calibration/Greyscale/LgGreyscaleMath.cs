@@ -11,6 +11,51 @@ public static class LgGreyscaleMath
     /// <summary>The noise floor of the meter in cd/m².</summary>
     public const double MeterFloor = 0.003;
 
+    /// <summary>A LUT move at least this large (relative) should change the light.</summary>
+    public const double ResponseMinLutMove = 0.10;
+
+    /// <summary>A luminance change below this fraction counts as no response.</summary>
+    public const double ResponseMaxFlatY = 0.05;
+
+    /// <summary>
+    /// Positive evidence that a patch is not receiving the code the solver adjusts: every pair of
+    /// valid reads straddling a LUT move of at least 10% moved less than 5% in luminance, and at
+    /// least one such pair exists. One pair that did respond clears the patch, as near black the
+    /// panel's output is quantized. Returns a description, or null when the patch responded or
+    /// there is too little evidence.
+    /// </summary>
+    public static string? Unresponsive(IReadOnlyList<(double Y, double[] Lut)> history)
+    {
+        if (history is null || history.Count < 2) return null;
+        (int First, int Later, double YRel, double Move, int Channel)? flat = null;
+        for (int i = 0; i < history.Count - 1; i++)
+        {
+            for (int j = i + 1; j < history.Count; j++)
+            {
+                var (first, later) = (history[i], history[j]);
+                double move = 0;
+                int channel = -1;
+                for (int c = 0; c < 3; c++)
+                {
+                    double va = first.Lut[c], vb = later.Lut[c];
+                    if (!(va > 0)) continue;
+                    double rel = Math.Abs(vb - va) / va;
+                    if (rel > move) (move, channel) = (rel, c);
+                }
+                if (move < ResponseMinLutMove) continue;
+                double ymax = Math.Max(first.Y, later.Y);
+                double yrel = ymax > 0 ? Math.Abs(later.Y - first.Y) / ymax : 0;
+                if (yrel >= ResponseMaxFlatY) return null;
+                if (flat is null || move > flat.Value.Move) flat = (i, j, yrel, move, channel);
+            }
+        }
+        if (flat is not { } f) return null;
+        var (a, b) = (history[f.First], history[f.Later]);
+        return string.Format(System.Globalization.CultureInfo.InvariantCulture,
+            "valid reads did not respond to a LUT change: Y {0:0.0000} -> {1:0.0000} cd/m2 ({2:0.0}%) while {3} moved {4:0} -> {5:0} ({6:0}%)",
+            a.Y, b.Y, f.YRel * 100, "RGB"[f.Channel], a.Lut[f.Channel], b.Lut[f.Channel], f.Move * 100);
+    }
+
     /// <summary>
     /// The target luminance of a step. SDR follows the chosen curve under the white reference
     /// (BT.1886 with zero black is a pure 2.4 power); HDR and Dolby Vision follow a relative 2.2

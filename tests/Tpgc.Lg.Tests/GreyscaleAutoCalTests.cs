@@ -108,6 +108,20 @@ public class GreyscaleAutoCalTests
     }
 
     [Fact]
+    public void A_patch_that_stays_flat_while_its_lut_moves_is_unresponsive()
+    {
+        Assert.Null(LgGreyscaleMath.Unresponsive([(0.005, [672.0, 672, 672])]));
+        // Flat light across a 25% red move: the panel is not showing the corrected code.
+        var flat = LgGreyscaleMath.Unresponsive([(0.0057, [672.0, 672, 672]), (0.0058, [840.0, 672, 672])]);
+        Assert.NotNull(flat);
+        Assert.Contains("R moved 672 -> 840 (25%)", flat);
+        // Small LUT moves are no evidence either way.
+        Assert.Null(LgGreyscaleMath.Unresponsive([(0.0057, [672.0, 672, 672]), (0.0057, [700.0, 672, 672])]));
+        // One responding pair clears the patch even when another pair is flat (quantized output).
+        Assert.Null(LgGreyscaleMath.Unresponsive([(0.0057, [672.0, 672, 672]), (0.0057, [840.0, 672, 672]), (0.0108, [1000.0, 672, 672])]));
+    }
+
+    [Fact]
     public void Eight_bit_ycc_dark_detail_keeps_the_2_percent_filler_off_the_2_3_anchor()
     {
         var anchors = LgGreyscaleLadder.Anchors(new LgGreyscaleOptions { DarkDetail = true, Bits = 8 });
