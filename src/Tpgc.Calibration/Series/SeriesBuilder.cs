@@ -35,7 +35,14 @@ public static partial class SeriesBuilder
                 if (context.Mode == SignalMode.Hlg) RetargetHlg(context, drafts);
                 AddReferenceSteps(context, drafts);
                 type = "colors";
-                title = options.Colors == ColorSet.HcfrGcdClassic ? "HCFR GCD Classic" : "ColorChecker";
+                title = options.Colors switch
+                {
+                    ColorSet.HcfrGcdClassic => "HCFR GCD Classic",
+                    ColorSet.MbHueCircle => "MacLeod-Boynton hue circle",
+                    ColorSet.MbFocal => "MacLeod-Boynton focal colours",
+                    ColorSet.MbOsaUcs => "MacLeod-Boynton OSA-UCS map",
+                    _ => "ColorChecker",
+                };
                 break;
             case SeriesType.Saturations:
                 drafts = BuildSaturations(context);

@@ -47,14 +47,55 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial bool CieShowLocus { get; set; } = true;
 
-    public IReadOnlyList<KeyChoice> CieDiagramChoices { get; } = [new("CIE 1931 xy", "xy"), new("CIE 1976 u′v′", "uv")];
+    public IReadOnlyList<KeyChoice> CieDiagramChoices { get; } =
+    [
+        new("CIE 1931 xy", "xy"),
+        new("CIE 1976 u′v′", "uv"),
+        new("MacLeod-Boynton lMB sMB (2°)", "mb"),
+        new("MacLeod-Boynton lMB sMB (10°)", "mb10"),
+        new("Cone-opponent (2°)", "opp"),
+    ];
 
     [ObservableProperty]
     public partial KeyChoice? SelectedCieDiagram { get; set; }
 
     public string CieDiagram => SelectedCieDiagram?.Key ?? "xy";
 
-    public string CieChartLabel => CieDiagram == "uv" ? "Chromaticity (CIE 1976 u′v′)" : "Chromaticity (CIE 1931 xy)";
+    public string CieChartLabel => CieDiagram switch
+    {
+        "uv" => "Chromaticity (CIE 1976 u′v′)",
+        "mb" => "MacLeod-Boynton cone chromaticity (CIE 170-2 2°)",
+        "mb10" => "MacLeod-Boynton cone chromaticity (CIE 170-2 10°)",
+        "opp" => "Cone-opponent chromaticity (CIE 170-2 2°)",
+        _ => "Chromaticity (CIE 1931 xy)",
+    };
+
+    /// <summary>True for the MacLeod-Boynton and cone-opponent diagrams.</summary>
+    public bool CieIsCone => CieDiagram is "mb" or "mb10" or "opp";
+
+    /// <summary>
+    /// The cone diagrams are defined on CIE 170-2 cone fundamentals. Readings taken with another
+    /// observer are projected as if they were 170-2 values, which is only an approximation.
+    /// </summary>
+    public string CieConeNote
+    {
+        get
+        {
+            if (!CieIsCone) return "";
+            var wanted = CieDiagram == "mb10" ? "2015_10" : "2015_2";
+            return _settings.MeterObserver == wanted
+                ? ""
+                : $"Readings use the {ObserverName(_settings.MeterObserver)} observer and are projected approximately. For true cone chromaticity, measure with a spectrometer set to CIE 170-2 {(wanted == "2015_10" ? "10°" : "2°")} (Options, Measurement Options).";
+        }
+    }
+
+    private static string ObserverName(string key) => key switch
+    {
+        "1964_10" => "CIE 1964 10°",
+        "2015_2" => "CIE 170-2 2°",
+        "2015_10" => "CIE 170-2 10°",
+        _ => "CIE 1931 2°",
+    };
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CieRingsActive))]
@@ -79,6 +120,8 @@ public partial class CalibrationPageViewModel
     {
         OnPropertyChanged(nameof(CieDiagram));
         OnPropertyChanged(nameof(CieChartLabel));
+        OnPropertyChanged(nameof(CieIsCone));
+        OnPropertyChanged(nameof(CieConeNote));
         if (value is null || value.Key == _settings.CieDiagram) return;
         _settings.CieDiagram = value.Key;
         SaveSettingsQuietly();

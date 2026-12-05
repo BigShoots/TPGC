@@ -66,6 +66,9 @@ public partial class CalibrationPageViewModel
         new("SG skin tones (up to 19)", "sgskin"),
         new("Saturation sweep (24)", "sat"),
         new("HCFR constant luminance saturation sweep (30)", "satcl"),
+        new("MacLeod-Boynton hue circle (37)", "mbhue"),
+        new("MacLeod-Boynton focal colours (8)", "mbfocal"),
+        new("MacLeod-Boynton OSA-UCS map (64)", "mbosa"),
     ];
 
     [ObservableProperty]
@@ -293,8 +296,19 @@ public partial class CalibrationPageViewModel
         if (InterceptCustomManager(value, color: true)) return;
         UpdateLoadedCustomNames();
         SaveTargets();
-        if (!_loadingTargets) RebuildThumbs();
+        if (!_loadingTargets)
+        {
+            // The MacLeod-Boynton series read best on their own diagrams: the hue circle on the
+            // cone-opponent axes, where it is round, the paper sets on the MacLeod-Boynton chart.
+            if (value?.Key == "mbhue" && CieDiagram != "opp") SelectCieDiagram("opp");
+            else if (value?.Key is "mbfocal" or "mbosa" && !CieIsCone) SelectCieDiagram("mb");
+            RebuildThumbs();
+        }
     }
+
+    private void SelectCieDiagram(string key) =>
+        SelectedCieDiagram = CieDiagramChoices.FirstOrDefault(c => c.Key == key) ?? SelectedCieDiagram;
+
     partial void OnCustomWhiteEnabledChanged(bool value) => TargetsChanged();
     partial void OnCustomWhiteXChanged(double? value) => TargetsChanged();
     partial void OnCustomWhiteYChanged(double? value) => TargetsChanged();
@@ -399,6 +413,9 @@ public partial class CalibrationPageViewModel
                 "sgskin" => options with { Type = SeriesType.Colors, Colors = ColorSet.ColorCheckerSgSkin },
                 "sat" => options with { Type = SeriesType.Saturations, Saturations = SaturationSet.Sweep },
                 "satcl" => options with { Type = SeriesType.Saturations, Saturations = SaturationSet.ConstantLuminance },
+                "mbhue" => options with { Type = SeriesType.Colors, Colors = ColorSet.MbHueCircle, ConeTenDegree = CieDiagram == "mb10" },
+                "mbfocal" => options with { Type = SeriesType.Colors, Colors = ColorSet.MbFocal, ConeTenDegree = CieDiagram == "mb10" },
+                "mbosa" => options with { Type = SeriesType.Colors, Colors = ColorSet.MbOsaUcs, ConeTenDegree = CieDiagram == "mb10" },
                 _ => options with { Type = SeriesType.Colors, Colors = ColorSet.ColorCheckerClassic },
             };
             return (options, $"{SelectedSignal?.Label} {color.Label}");
