@@ -61,7 +61,9 @@ public partial class CalibrationPageViewModel
         double Target(GreyscalePoint p) => EotfAbsolute ? p.TargetLuminance : 100 * p.TargetLuminance / targetWhite;
 
         var top = EotfAbsolute ? NiceCeiling(Math.Max(measuredWhite, targetWhite)) : 100;
-        var positives = report.Points.SelectMany(p => new[] { Measured(p), Target(p) }).Where(v => v > 0).ToList();
+        var channels = ChannelEotfLines(report, EotfAbsolute);
+        var positives = report.Points.SelectMany(p => new[] { Measured(p), Target(p) })
+            .Concat(channels.SelectMany(l => l.Points).Select(p => p.Y)).Where(v => v > 0).ToList();
         var floor = positives.Count == 0 ? top / 1000 : Math.Pow(10, Math.Floor(Math.Log10(positives.Min())));
         EotfChart = new ChartData
         {
@@ -76,6 +78,7 @@ public partial class CalibrationPageViewModel
             [
                 new ChartLine("Target", ChartTheme.Target, report.Points.Select(p => new Point(p.StimulusPercent, Target(p))).ToList(), Dashed: true, Markers: false),
                 new ChartLine("Measured", ChartTheme.Measured, report.Points.Select(p => new Point(p.StimulusPercent, Measured(p))).ToList()),
+                .. channels,
             ],
         };
 
