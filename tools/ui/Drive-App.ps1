@@ -7,6 +7,8 @@
 #   select:<name>   select the list item or tab that contains a text with that name
 #   menu:<a>/<b>    open menu a and invoke its item b (for example menu:Devices/Output Signal...)
 #   window:<title>  work in the application window whose title contains this text (window:main for the main window)
+#   toggle:<name>   flip the check box with that name
+#   mouse:<fx>,<fy> move the mouse to that fraction of the window (0..1), to show hover read-outs
 #   wait:<ms>       pause
 #   until:<name>:<ms>  wait until the button with that name is enabled
 #   text            print every visible text
@@ -30,6 +32,7 @@ public class TpgcWin {
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     public struct RECT { public int L, T, R, B; }
 }
 '@
@@ -158,6 +161,25 @@ foreach ($step in $Steps) {
             $root = $found
             $handle = [IntPtr]$found.Current.NativeWindowHandle
             Write-Output ("window " + $found.Current.Name)
+        }
+        "toggle" {
+            $box = Find-Named $value ([System.Windows.Automation.ControlType]::CheckBox)
+            if ($null -eq $box) { Write-Output "No check box named '$value'."; $failed = $true; break }
+            $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+            Write-Output "toggled $value"
+        }
+        "mouse" {
+            $fx, $fy = $value -split ",", 2
+            $rect = New-Object TpgcWin+RECT
+            [TpgcWin]::GetWindowRect($handle, [ref]$rect) | Out-Null
+            [TpgcWin]::SetForegroundWindow($handle) | Out-Null
+            $mx = [int]($rect.L + ($rect.R - $rect.L) * [double]$fx)
+            $my = [int]($rect.T + ($rect.B - $rect.T) * [double]$fy)
+            [TpgcWin]::SetCursorPos($mx - 3, $my) | Out-Null
+            Start-Sleep -Milliseconds 100
+            [TpgcWin]::SetCursorPos($mx, $my) | Out-Null
+            Start-Sleep -Milliseconds 300
+            Write-Output "mouse $value"
         }
         "wait" { Start-Sleep -Milliseconds ([int]$value) }
         "until" {
