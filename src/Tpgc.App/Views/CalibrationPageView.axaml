@@ -90,13 +90,6 @@
     <Style Selector="Border.thumb.selected">
       <Setter Property="BorderBrush" Value="#3994BC" />
     </Style>
-    <Style Selector="Border.info">
-      <Setter Property="Background" Value="#1B2A33" />
-      <Setter Property="BorderBrush" Value="#297AA0" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="Padding" Value="10,8" />
-    </Style>
     <Style Selector="Border.sub">
       <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
@@ -170,6 +163,8 @@
               <TextBlock Grid.Row="1" Classes="label" Text="Display type" />
               <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding CorrectionChoices}" SelectedItem="{Binding SelectedCorrection}" IsEnabled="{Binding IsDisconnected}" />
             </Grid>
+            <TextBlock Classes="muted small" Text="{Binding MeterCapabilityNote}" TextWrapping="Wrap" AutomationProperties.Name="Meter capability note"
+                       IsVisible="{Binding MeterCapabilityNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <StackPanel Orientation="Horizontal" Spacing="6">
               <Button Classes="accent" Content="Connect" Command="{Binding ConnectCommand}" />
               <Button Content="Disconnect" Command="{Binding DisconnectCommand}" />
@@ -185,6 +180,15 @@
               </StackPanel>
             </Border>
             <TextBlock Classes="muted small" Text="{Binding MeterStatus}" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="88,*,Auto" ColumnSpacing="8">
+              <TextBlock Classes="label" Text="Patches" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding PatchGeneratorText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                         Classes.error="{Binding PatchGeneratorMissing}" AutomationProperties.Name="Patch generator"
+                         ToolTip.Tip="The generator that shows calibration patches. Start one in the Pattern Generator window." />
+              <Button Grid.Column="2" Content="Change..." Command="{Binding ChangePatchGeneratorCommand}" Padding="8,0" MinHeight="22"
+                      ToolTip.Tip="Choose where calibration patches go: this computer's display, a PGenerator, madTPG or the TV's own generator"
+                      AutomationProperties.Name="Change patch generator" />
+            </Grid>
             <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
                        IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>

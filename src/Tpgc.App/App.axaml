@@ -144,6 +144,14 @@
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="12,10" />
     </Style>
+    <!-- Info boxes: setup notes and hints. -->
+    <Style Selector="Border.info">
+      <Setter Property="Background" Value="#1B2A33" />
+      <Setter Property="BorderBrush" Value="#297AA0" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
     <Style Selector="TextBlock.h2">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="FontWeight" Value="SemiBold" />

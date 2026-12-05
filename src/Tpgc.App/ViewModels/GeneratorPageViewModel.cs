@@ -72,7 +72,13 @@ public partial class GeneratorPageViewModel : PageViewModel
     public partial DisplayChoice? SelectedDisplay { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BuiltInModeNote))]
     public partial bool Fullscreen { get; set; } = true;
+
+    /// <summary>How the built-in window shows a patch in the chosen mode.</summary>
+    public string BuiltInModeNote => Fullscreen
+        ? "Borderless fullscreen on the chosen display. The patch is drawn at the window size set for the measurement (or as a constant-APL pattern) on black, with no ICC profile conversion (a video card calibration curve, if one is loaded, still applies)."
+        : "A movable window that each patch fills. Place it under the meter; the values go out with no ICC profile conversion.";
 
     [ObservableProperty]
     public partial string PGeneratorAddress { get; set; } = "";
@@ -241,6 +247,30 @@ public partial class GeneratorPageViewModel : PageViewModel
         return address;
     }
 
+    /// <summary>True while madTPG is the connected generator (its Fullscreen and Window buttons work).</summary>
+    public bool MadTpgConnected => _generators.Current is MadTpgGenerator;
+
+    [RelayCommand(CanExecute = nameof(MadTpgConnected))]
+    private Task MadTpgFullscreenAsync() => MadTpgFullscreenCoreAsync(true);
+
+    [RelayCommand(CanExecute = nameof(MadTpgConnected))]
+    private Task MadTpgWindowAsync() => MadTpgFullscreenCoreAsync(false);
+
+    private async Task MadTpgFullscreenCoreAsync(bool fullscreen)
+    {
+        if (_generators.Current is not MadTpgGenerator madTpg) return;
+        ErrorText = "";
+        try
+        {
+            await madTpg.SetFullscreenAsync(fullscreen);
+            DetailText = fullscreen ? "madTPG is fullscreen." : "madTPG is in a window.";
+        }
+        catch (Exception error)
+        {
+            ErrorText = error.Message;
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(IsRunning))]
     private async Task StopAsync()
     {
@@ -317,6 +347,12 @@ public partial class GeneratorPageViewModel : PageViewModel
 
     private void RefreshStatus()
     {
+        if (MadTpgConnected != _generators.Current is MadTpgGenerator)
+        {
+            OnPropertyChanged(nameof(MadTpgConnected));
+            MadTpgFullscreenCommand.NotifyCanExecuteChanged();
+            MadTpgWindowCommand.NotifyCanExecuteChanged();
+        }
         switch (_generators.Current)
         {
             case null:
