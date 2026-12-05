@@ -312,7 +312,13 @@ public sealed partial class IccProfileBuilder
                 TargetTransfer = category.Hdr ? null : transfer,
                 CalibrationMode = config.CalibrationMode,
                 IccVersion = iccVersion,
-                Mhc2 = mhc2Tag is not null ? DisplayCalibration.CheckMhc2(mhc2Tag, mhc2!) : null,
+                // The finished profile: tags, curves, the matrix undoing the measured primaries, and lumi.
+                Mhc2 = mhc2Tag is not null
+                    ? WindowsHdrMhc2.ValidateProfile(profile, mhc2Tag,
+                        WindowsHdrMhc2.MeasuredPrimaryMatrix(WindowsHdrMhc2.Summarize(rows.Select(Mhc2Row.From).ToList())),
+                        WindowsHdrMhc2.WireMatrix(category.Hdr), mhc2!.PeakLuminance, config.ProfileType,
+                        expectCalibration: config.CalibrationMode != "none")
+                    : null,
             };
             if (validation.Mhc2 is not null)
             {
