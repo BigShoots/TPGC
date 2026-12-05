@@ -57,6 +57,7 @@
     </Style>
     <Style Selector="ListBox.table > ListBoxItem">
       <Setter Property="Padding" Value="6,2" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="MinHeight" Value="0" />
     </Style>
     <Style Selector="ListBox.history">
@@ -65,6 +66,7 @@
     </Style>
     <Style Selector="ListBox.history > ListBoxItem">
       <Setter Property="Padding" Value="6,5" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="CornerRadius" Value="3" />
     </Style>
     <Style Selector="ListBox.history Button">
@@ -91,7 +93,7 @@
             <TextBlock Classes="h2" Text="Profile" />
             <TextBlock Classes="muted small" TextWrapping="Wrap"
                        Text="Create an ICC display profile from patches measured on the pattern generator. ArgyllCMS builds and checks it on this computer." />
-            <Grid Classes="form" ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+            <Grid Classes="form" ColumnDefinitions="160,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
               <TextBlock Classes="label" Text="Profile name" />
               <TextBox Grid.Column="1" Text="{Binding ProfileName}" MaxLength="80" PlaceholderText="Living Room Display"
                        AutomationProperties.Name="Profile name" />
@@ -136,7 +138,7 @@
             <TextBlock Classes="muted small" Text="{Binding CalibrationNote}" TextWrapping="Wrap" />
             <Expander Header="ICC format and CICP" IsExpanded="{Binding IsIccFormatOpen}" HorizontalAlignment="Stretch" Padding="8,6">
               <StackPanel Spacing="6">
-                <Grid Classes="form" ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+                <Grid Classes="form" ColumnDefinitions="160,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
                   <TextBlock Classes="label" Text="ICC profile version" />
                   <ComboBox Grid.Column="1" ItemsSource="{Binding VersionChoices}" SelectedItem="{Binding SelectedVersion}" AutomationProperties.Name="ICC profile version" />
                   <TextBlock Grid.Row="1" Classes="label" Text="Colour primaries" IsVisible="{Binding ShowCicp}" />
@@ -163,7 +165,7 @@
             <TextBlock Classes="h2" Text="Patch generator" />
             <TextBlock Classes="small" Text="{Binding GeneratorStatus}" TextWrapping="Wrap" />
             <TextBlock Classes="muted small" Text="{Binding CorrectionNote}" TextWrapping="Wrap" />
-            <Grid Classes="form" ColumnDefinitions="140,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+            <Grid Classes="form" ColumnDefinitions="160,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
               <TextBlock Classes="label" Text="Patch size" />
               <ComboBox Grid.Column="1" ItemsSource="{Binding PatchSizeChoices}" SelectedItem="{Binding SelectedPatchSize}" AutomationProperties.Name="Patch size" />
               <TextBlock Grid.Row="1" Classes="label" Text="Input-switch delay (s)" />
@@ -176,7 +178,7 @@
         <Border Classes="card">
           <StackPanel Spacing="6">
             <TextBlock Classes="h2" Text="Profiling test targets" />
-            <Grid Classes="form" ColumnDefinitions="140,*" ColumnSpacing="8">
+            <Grid Classes="form" ColumnDefinitions="160,*" ColumnSpacing="8">
               <TextBlock Classes="label" Text="Preset" />
               <ComboBox Grid.Column="1" ItemsSource="{Binding PresetChoices}" SelectedItem="{Binding SelectedPreset}" AutomationProperties.Name="Patch preset" />
             </Grid>
