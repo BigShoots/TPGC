@@ -50,6 +50,9 @@ public static partial class SeriesBuilder
                 AddReferenceSteps(context, drafts);
                 type = "lattice";
                 break;
+            case SeriesType.Custom:
+                drafts = BuildCustom(context, out title, out type);
+                break;
             default:
                 throw new ArgumentException("Unknown series type.", nameof(options));
         }
