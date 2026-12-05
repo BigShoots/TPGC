@@ -155,6 +155,52 @@ public partial class CalibrationPageViewModel
         return null;
     }
 
+    /// <summary>
+    /// Loads a 3D LUT profiling series into the Color tab: its patches become the custom colour
+    /// series "3D LUT &lt;name&gt;" (replaced on the next load), so the thumbnails, charts and the
+    /// RGB cube view show it. Nothing is measured, solved or uploaded. Returns an error, or null.
+    /// </summary>
+    public string? LoadLutSeries(MeasurementSeries series, string name)
+    {
+        if (IsRunningSeries || IsBusy) return "Stop the running measurement first.";
+        if (series.Steps.Count == 0) return "The series has no patches.";
+        if (series.Steps.Count > CustomSeriesLibrary.MaxPatches)
+            return $"{series.Steps.Count:N0} patches is more than the Calibration workspace holds ({CustomSeriesLibrary.MaxPatches:N0}).";
+        var patches = series.Steps.Select((step, i) =>
+        {
+            var p = step.Patch;
+            var scale = p.InputMax > 0 ? 1023.0 / p.InputMax : 1;
+            var patch = p.InputMax == 255
+                ? CustomSeriesPatch.From8(step.Name, p.R, p.G, p.B)
+                : CustomSeriesPatch.From10(step.Name, p.R * scale, p.G * scale, p.B * scale);
+            return step.TargetChromaticity is { } t ? patch with { TargetX = t.X, TargetY = t.Y } : patch;
+        }).Select((p, i) => p.Sanitized(i)).ToList();
+        var title = CustomSeriesLibrary.CleanSeriesName("3D LUT " + name, "3D LUT series");
+        var existing = CustomLibrary.Series.FirstOrDefault(s => s.Category == CustomSeriesCategory.Color && s.Name == title);
+        var entry = new CustomPatchSeries
+        {
+            Name = title,
+            Category = CustomSeriesCategory.Color,
+            Mode = CustomModeKey,
+            Range = CustomRangeKey,
+            Patches = patches,
+        };
+        int id;
+        if (existing is not null)
+        {
+            id = existing.Id;
+            CustomLibrary.Update(entry with { Id = id });
+        }
+        else
+        {
+            id = CustomLibrary.Add(entry).Id;
+        }
+        SaveCustomSeries();
+        if (LoadCustomSeries(id) is { } error) return error;
+        RebuildThumbs();
+        return null;
+    }
+
     /// <summary>Rebuilds both series lists, keeping the selections that still exist.</summary>
     private void RefreshSeriesChoices()
     {

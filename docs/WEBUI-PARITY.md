@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 568**, **Partial 13**, **Missing 27**, **N/A 246** (854 rows).
+Rows per status: **Done in TPGC 569**, **Partial 12**, **Missing 27**, **N/A 246** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -54,7 +54,7 @@ Rows per status: **Done in TPGC 568**, **Partial 13**, **Missing 27**, **N/A 246
 | 2. Patterns | 10 | 2 | 7 | 0 |
 | 3. Calibration | 246 | 0 | 0 | 8 |
 | 4. Automation | 0 | 0 | 0 | 162 |
-| 5. 3D LUT | 68 | 3 | 0 | 1 |
+| 5. 3D LUT | 69 | 2 | 0 | 1 |
 | 6. Display Profiler | 65 | 7 | 19 | 7 |
 | 7. Meter Profiler | 32 | 1 | 0 | 0 |
 | 8. LG Display | 83 | 0 | 0 | 5 |
@@ -936,7 +936,7 @@ Desktop layout: workspace card `meter3dLutWorkspaceCard` (nav target `3d-lut`, a
 | Explanation | Text box | | Per-method description | Done | |
 | Count | Text | | "N patches" / "5 patches (matrix)" | Done | |
 | Cancel | Button | | Close | Done | |
-| Load series | Button (primary) | | Loads the series into Calibration charts/thumbnails (local, no solve/upload); matrix -> toast "use Build 3D LUT" | Partial | Selects the series for Build 3D LUT; it is not loaded into the Calibration charts |
+| Load series | Button (primary) | | Loads the series into Calibration charts/thumbnails (local, no solve/upload); matrix -> toast "use Build 3D LUT" | Done | Load Series selects the series for Build 3D LUT and loads its patches into the Calibration Color tab as the custom colour series "3D LUT <name>" (replaced on the next load): thumbnails, charts and, for full lattices, the RGB cube view. Nothing is measured, solved or uploaded. Matrix shows the "use Build 3D LUT" toast; series above 3,000 patches or a running measurement are reported instead. |
 
 ### Generate Lattice Series modal (meterLatticeGenModal)
 

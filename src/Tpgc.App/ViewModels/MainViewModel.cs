@@ -88,6 +88,7 @@ public partial class MainViewModel : ViewModelBase
         Calibration.RunFull3dLut = lutPage.RunWorkflowAutoCalAsync;
         Calibration.RetryFull3dUpload = lutPage.UploadWorkflowPayloadAsync;
         Calibration.FullLatticeSeries = lutPage.WorkflowLatticeChoices;
+        lutPage.LoadIntoCalibration = Calibration.LoadLutSeries;
         Calibration.OpenLutWorkspace = what =>
         {
             SelectedSection = lutPage;

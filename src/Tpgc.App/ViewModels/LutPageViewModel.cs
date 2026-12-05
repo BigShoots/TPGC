@@ -76,6 +76,9 @@ public partial class LutPageViewModel : PageViewModel
     /// <summary>Set by the view: asks for a file to open. Arguments: title, patterns. Returns the path or null.</summary>
     public Func<string, string[], Task<string?>>? PickOpenFile { get; set; }
 
+    /// <summary>Loads a profiling series into the Calibration charts and thumbnails; returns an error, or null.</summary>
+    public Func<MeasurementSeries, string, string?>? LoadIntoCalibration { get; set; }
+
     /// <summary>Set by the view: asks where to save. Arguments: suggested name, extension. Returns the path or null.</summary>
     public Func<string, string, Task<string?>>? PickSaveFile { get; set; }
 
@@ -261,9 +264,19 @@ public partial class LutPageViewModel : PageViewModel
         SelectedSeries = series;
         IsSelectOpen = false;
         ErrorText = "";
-        StatusText = series.Method == "matrix"
-            ? "Matrix 5-point series loaded. Use Build 3D LUT to measure and solve."
-            : $"{series.Name} loaded ({series.PatchCount.ToString("N0", CultureInfo.InvariantCulture)} patches).";
+        if (series.Method == "matrix")
+        {
+            StatusText = "Matrix 5-point series loaded. Use Build 3D LUT to measure and solve.";
+            Tpgc.App.Services.Toasts.Show(StatusText);
+            return;
+        }
+        StatusText = $"{series.Name} loaded ({series.PatchCount.ToString("N0", CultureInfo.InvariantCulture)} patches).";
+        // As in the WebUI, the series also goes to the Calibration charts and thumbnails.
+        if (LoadIntoCalibration is { } load)
+        {
+            var error = load(series.Build(SignalOptions()), series.Name);
+            StatusText += error is null ? " It is also on the Calibration Color tab." : " Not loaded into Calibration: " + error;
+        }
     }
 
     // ---- Custom series manager and lattice generator ----
