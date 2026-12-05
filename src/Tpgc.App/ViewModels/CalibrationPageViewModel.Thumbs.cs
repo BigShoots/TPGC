@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Tpgc.Calibration.Runner;
 using Tpgc.Calibration.Series;
 using Tpgc.Core.Patterns;
 
@@ -130,11 +131,42 @@ public partial class CalibrationPageViewModel
         if (thumb.IsSelected) await ShowThumbAsync(thumb);
     }
 
+    /// <summary>True when the stabilization patch stays up and patches are shown only while read.</summary>
+    private bool MeasurementPatchOnlyWhileRead => _settings.StabilizationEnabled && _settings.StabilizationMeasurementOnly;
+
+    /// <summary>The neutral idle patch in the signal of <paramref name="like"/>.</summary>
+    private PatchRequest StabilizationPatch(PatchRequest like) =>
+        SeriesRunner.Grey(like, _settings.StabilizationStimulus) with
+        {
+            WindowPercent = Math.Clamp(_settings.StabilizationWindowPercent, 1, 100),
+            AplPercent = null,
+            Name = "Stabilization",
+        };
+
+    private async Task ShowStabilizationAsync(PatchRequest like)
+    {
+        if (_generators.Current is null) return;
+        try
+        {
+            await _generators.Selected.ShowPatchAsync(StabilizationPatch(like));
+        }
+        catch (Exception error)
+        {
+            ErrorText = error.Message;
+        }
+    }
+
     private async Task ShowThumbAsync(PatchThumb thumb)
     {
         if (_generators.Current is null) return;
         try
         {
+            if (MeasurementPatchOnlyWhileRead)
+            {
+                await _generators.Selected.ShowPatchAsync(StabilizationPatch(thumb.Step.Patch));
+                ProgressText = $"{thumb.Label} selected. The stabilization patch stays up until it is read.";
+                return;
+            }
             await _generators.Selected.ShowPatchAsync(thumb.Step.Patch);
             ProgressText = $"Showing {thumb.Label}.";
         }

@@ -127,6 +127,12 @@ public sealed class AppSettings
     public double StabilizationStimulus { get; set; } = 25;
     public int StabilizationWindowPercent { get; set; } = 100;
 
+    /// <summary>
+    /// With the stabilization pattern on: selecting a patch leaves the stabilization patch up and
+    /// the measurement patch is shown only while it is being read.
+    /// </summary>
+    public bool StabilizationMeasurementOnly { get; set; }
+
     /// <summary>Beep when a measured series finishes.</summary>
     public bool SeriesBeep { get; set; }
 

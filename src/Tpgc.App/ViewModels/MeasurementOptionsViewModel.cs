@@ -45,6 +45,7 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         PatchInsertLevel = settings.PatchInsertLevel;
         StabilizationEnabled = settings.StabilizationEnabled;
         StabilizationStimulus = settings.StabilizationStimulus;
+        StabilizationMeasurementOnly = settings.StabilizationMeasurementOnly;
         StabilizationWindow = WindowChoices.FirstOrDefault(c => c.Value == settings.StabilizationWindowPercent) ?? WindowChoices[^1];
         SeriesBeep = settings.SeriesBeep;
         _loading = false;
@@ -96,6 +97,7 @@ public partial class MeasurementOptionsViewModel : PageViewModel
     [ObservableProperty] public partial double PatchInsertLevel { get; set; }
     [ObservableProperty] public partial bool StabilizationEnabled { get; set; }
     [ObservableProperty] public partial double StabilizationStimulus { get; set; }
+    [ObservableProperty] public partial bool StabilizationMeasurementOnly { get; set; }
     [ObservableProperty] public partial IntChoice? StabilizationWindow { get; set; }
     [ObservableProperty] public partial bool SeriesBeep { get; set; }
     [ObservableProperty] public partial string SavedText { get; set; } = "";
@@ -131,6 +133,7 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         _settings.StabilizationEnabled = StabilizationEnabled;
         _settings.StabilizationStimulus = Math.Clamp(StabilizationStimulus, 0, 100);
         _settings.StabilizationWindowPercent = StabilizationWindow?.Value ?? 100;
+        _settings.StabilizationMeasurementOnly = StabilizationMeasurementOnly;
         _settings.SeriesBeep = SeriesBeep;
         try
         {
