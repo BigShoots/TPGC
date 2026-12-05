@@ -720,13 +720,17 @@
               <TextBlock Classes="label" Text="Luminance" VerticalAlignment="Center" />
               <CheckBox Grid.Column="1" Classes="mini" Content="Log scale" IsChecked="{Binding LuminanceLogScale}" AutomationProperties.Name="Luminance log scale" />
             </Grid>
-            <c:LineChart Data="{Binding LuminanceChart}" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
+            <ScrollViewer Classes="greysync" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" ScrollChanged="OnGreySyncScroll">
+              <c:LineChart Data="{Binding LuminanceChart}" MinWidth="{Binding GreyChartMinWidth}" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
+            </ScrollViewer>
           </DockPanel>
         </Border>
         <Border Grid.Column="1" Classes="chart">
           <DockPanel>
             <TextBlock DockPanel.Dock="Top" Classes="label" Text="RGB balance (%)" Margin="0,0,0,4" />
-            <c:LineChart Data="{Binding BalanceChart}" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
+            <ScrollViewer Classes="greysync" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" ScrollChanged="OnGreySyncScroll">
+              <c:LineChart Data="{Binding BalanceChart}" MinWidth="{Binding GreyChartMinWidth}" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
+            </ScrollViewer>
           </DockPanel>
         </Border>
         <Border Grid.Row="1" Classes="chart">
@@ -750,16 +754,20 @@
                 <CheckBox Classes="mini" Content="Log scale" IsChecked="{Binding EotfLogScale}" AutomationProperties.Name="EOTF log scale" />
               </StackPanel>
             </Grid>
-            <Panel>
+            <ScrollViewer Classes="greysync" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" ScrollChanged="OnGreySyncScroll">
+            <Panel MinWidth="{Binding GreyChartMinWidth}">
               <c:LineChart Data="{Binding GammaChart}" IsVisible="{Binding ShowGammaChart}" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
               <c:LineChart Data="{Binding EotfChart}" IsVisible="{Binding ShowEotfChart}" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
             </Panel>
+            </ScrollViewer>
           </DockPanel>
         </Border>
         <Border Grid.Row="1" Grid.Column="1" Classes="chart">
           <DockPanel>
             <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding GreyDeltaELabel}" Margin="0,0,0,4" />
-            <c:BarChart Data="{Binding ErrorChart}" FocusLabel="{Binding FocusBar}" LiveLabel="{Binding LiveBar}" BarClicked="OnChartLabel" />
+            <ScrollViewer Classes="greysync" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" ScrollChanged="OnGreySyncScroll">
+              <c:BarChart Data="{Binding ErrorChart}" MinWidth="{Binding GreyChartMinWidth}" FocusLabel="{Binding FocusBar}" LiveLabel="{Binding LiveBar}" BarClicked="OnChartLabel" />
+            </ScrollViewer>
           </DockPanel>
         </Border>
       </Grid>

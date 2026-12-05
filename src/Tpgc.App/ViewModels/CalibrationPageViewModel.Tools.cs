@@ -106,6 +106,7 @@ public partial class CalibrationPageViewModel
         HasCharts = false;
         HasColors = false;
         LuminanceChart = BalanceChart = GammaChart = EotfChart = null;
+        GreyChartMinWidth = 0;
         ErrorChart = null;
         CieData = null;
         DeltaEBars = null;

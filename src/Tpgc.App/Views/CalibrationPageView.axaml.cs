@@ -30,6 +30,8 @@ public partial class CalibrationPageView : UserControl
             model.ShowCustomSeriesManager = ShowCustomSeriesManagerAsync;
             model.ShowReportDialog = ShowReportDialogAsync;
             model.RenderReportCharts = RenderReportCharts;
+            model.PropertyChanged -= OnModelPropertyChanged;
+            model.PropertyChanged += OnModelPropertyChanged;
         }
     }
 
@@ -50,6 +52,49 @@ public partial class CalibrationPageView : UserControl
     private async void OnChartPoint(object? sender, double stimulus)
     {
         if (DataContext is CalibrationPageViewModel model) await model.SelectChartStimulusAsync(stimulus);
+    }
+
+    // Dense greyscale ladders widen the four charts; scrolling one scrolls the others to the same
+    // horizontal offset, so a step stays lined up across luminance, balance, gamma and error.
+    private bool _syncingGreyScroll;
+
+    private void OnModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (sender is not CalibrationPageViewModel model) return;
+        if (e.PropertyName == nameof(CalibrationPageViewModel.LiveStimulus) && model.LiveStimulus is { } live) ScrollGreyChartsTo(live);
+        else if (e.PropertyName == nameof(CalibrationPageViewModel.FocusStimulus) && model.FocusStimulus is { } focus) ScrollGreyChartsTo(focus);
+    }
+
+    /// <summary>When dense charts are scrolled, brings a stimulus level back into view.</summary>
+    private void ScrollGreyChartsTo(double stimulus)
+    {
+        var viewer = this.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault(v => v.Classes.Contains("greysync") && v.IsEffectivelyVisible);
+        if (viewer is null || viewer.Extent.Width <= viewer.Viewport.Width + 1) return;
+        // The charts keep about 55 px of value axis on the left and 15 px on the right.
+        var x = 55 + Math.Clamp(stimulus / 100, 0, 1) * (viewer.Extent.Width - 70);
+        var left = viewer.Offset.X;
+        if (x >= left + 70 && x <= left + viewer.Viewport.Width - 30) return;
+        var max = viewer.Extent.Width - viewer.Viewport.Width;
+        viewer.Offset = new Vector(Math.Clamp(x - viewer.Viewport.Width / 2, 0, max), viewer.Offset.Y);
+    }
+
+    private void OnGreySyncScroll(object? sender, ScrollChangedEventArgs e)
+    {
+        if (_syncingGreyScroll || sender is not ScrollViewer source || e.OffsetDelta.X == 0) return;
+        _syncingGreyScroll = true;
+        try
+        {
+            foreach (var viewer in this.GetVisualDescendants().OfType<ScrollViewer>())
+            {
+                if (viewer == source || !viewer.Classes.Contains("greysync")) continue;
+                var max = Math.Max(0, viewer.Extent.Width - viewer.Viewport.Width);
+                viewer.Offset = new Vector(Math.Clamp(source.Offset.X, 0, max), viewer.Offset.Y);
+            }
+        }
+        finally
+        {
+            _syncingGreyScroll = false;
+        }
     }
 
     private async void OnChartLabel(object? sender, string label)
