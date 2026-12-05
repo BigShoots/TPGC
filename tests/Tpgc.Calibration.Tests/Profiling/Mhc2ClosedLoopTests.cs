@@ -9,13 +9,15 @@ public class Mhc2ClosedLoopTests
         public List<string> Log { get; } = [];
         public List<string> Deleted { get; } = [];
         public List<(string Stage, int Mhc2)> Builds { get; } = [];
+        public List<(string Stage, string? Contract)> Contracts { get; } = [];
         public string Contract { get; set; } = Mhc2ClosedLoop.FeedbackContract;
         public int DropFromMeasure { get; set; } = -1;
         private int _measures;
 
-        public Task<Mhc2StageBuild> BuildAsync(string stage, IReadOnlyList<ProfileReading> mhc2Readings, CancellationToken token)
+        public Task<Mhc2StageBuild> BuildAsync(string stage, IReadOnlyList<ProfileReading> mhc2Readings, string? feedbackContract, CancellationToken token)
         {
             Builds.Add((stage, mhc2Readings.Count));
+            Contracts.Add((stage, feedbackContract));
             Log.Add("build " + stage);
             return Task.FromResult(stage switch
             {
@@ -77,6 +79,8 @@ public class Mhc2ClosedLoopTests
         Assert.Equal(saved.Count, host.Builds[1].Mhc2);
         Assert.Equal(saved.Count + 14, host.Builds[2].Mhc2);
         Assert.Equal(result.Mhc2Readings.Count, host.Builds[3].Mhc2);
+        // Only the final build carries the provenance the feedback-provisional build returned.
+        Assert.Equal([null, null, null, Mhc2ClosedLoop.FeedbackContract], host.Contracts.Select(c => c.Contract));
 
         var installs = host.Log.Where(l => l.StartsWith("install ", StringComparison.Ordinal)).ToList();
         Assert.Equal(
@@ -118,9 +122,9 @@ public class Mhc2ClosedLoopTests
 
     private sealed class CancelAfterSeed(FakeHost inner, CancellationToken token) : IMhc2ClosedLoopHost
     {
-        public async Task<Mhc2StageBuild> BuildAsync(string stage, IReadOnlyList<ProfileReading> mhc2Readings, CancellationToken t)
+        public async Task<Mhc2StageBuild> BuildAsync(string stage, IReadOnlyList<ProfileReading> mhc2Readings, string? feedbackContract, CancellationToken t)
         {
-            var built = await inner.BuildAsync(stage, mhc2Readings, t);
+            var built = await inner.BuildAsync(stage, mhc2Readings, feedbackContract, t);
             if (stage != "mhc2-seed") token.ThrowIfCancellationRequested();
             return built;
         }
@@ -158,6 +162,68 @@ public class Mhc2ClosedLoopTests
     [InlineData("Panel-ClosedLoop-2.icc", "Panel-ClosedLoop")]
     public void The_output_name_drops_an_earlier_suffix(string parent, string expected) =>
         Assert.Equal(expected, Mhc2ClosedLoop.OutputName(parent));
+
+    private static async Task<(int Reads, int Waits)> SettleAsync(params double[] reads)
+    {
+        int index = 0, waits = 0;
+        var elapsed = TimeSpan.Zero;
+        await Mhc2ClosedLoop.VerifyTransformSettledAsync(
+            _ => Task.FromResult(reads[Math.Min(index++, reads.Length - 1)]),
+            (delay, _) => { waits++; elapsed += delay; return Task.CompletedTask; },
+            () => elapsed,
+            CancellationToken.None);
+        return (index, waits);
+    }
+
+    [Fact]
+    public async Task Three_agreeing_sentinel_reads_settle_the_transform()
+    {
+        var (reads, waits) = await SettleAsync(100, 101, 102.5);
+        Assert.Equal(3, reads);
+        Assert.Equal(2, waits);
+    }
+
+    [Fact]
+    public async Task A_moving_sentinel_restarts_the_count()
+    {
+        // 100 -> 190 is the near-2x lag; the count starts again from the new level.
+        var (reads, _) = await SettleAsync(100, 190, 191, 192);
+        Assert.Equal(4, reads);
+    }
+
+    [Fact]
+    public async Task A_sentinel_that_never_settles_stops_the_run()
+    {
+        var values = Enumerable.Range(0, 40).Select(i => i % 2 == 0 ? 100.0 : 150.0).ToArray();
+        var error = await Assert.ThrowsAsync<IccProfileException>(() => SettleAsync(values));
+        Assert.Contains("did not settle", error.Message);
+    }
+
+    [Fact]
+    public async Task A_dark_sentinel_read_stops_the_run() =>
+        await Assert.ThrowsAsync<IccProfileException>(() => SettleAsync(0));
+
+    [Fact]
+    public void Only_a_complete_closed_loop_run_rebuilds_as_the_final_stage()
+    {
+        var patches = new List<ProfilePatch>();
+        foreach (var label in new[] { Mhc2ActivePath.MhcCurveLabel, Mhc2ActivePath.ClutCurveLabel })
+            foreach (var variant in new[] { "", "R", "G", "B", "R-", "G-", "B-" })
+                patches.AddRange(Mhc2ActivePath.CurveFeedbackSteps(label, variant, label == Mhc2ActivePath.MhcCurveLabel && !variant.EndsWith('-')));
+        var rows = SavedActivePath().Concat(patches.Select(p =>
+        {
+            var (r, g, b) = p.Codes(1023);
+            return new ProfileReading { Name = p.Name, RCode = r, GCode = g, BCode = b, InputMax = 1023, X = 1, Y = 1, Z = 1 };
+        })).ToList();
+        var config = new IccBuildConfig { ProfileType = "windows-hdr", ProfileModel = "clut", CalibrationMode = "profile" };
+        var saved = new SavedMeasurements { BuildConfig = config with { Mhc2FeedbackContract = Mhc2ClosedLoop.FeedbackContract }, Mhc2Readings = rows };
+
+        Assert.True(Mhc2ClosedLoop.CanRebuildFinal(config, saved));
+        Assert.False(Mhc2ClosedLoop.CanRebuildFinal(config, saved with { BuildConfig = config }));
+        Assert.False(Mhc2ClosedLoop.CanRebuildFinal(config, saved with { Mhc2Readings = rows.Where(r => !r.Name.Contains(" B- ", StringComparison.Ordinal)).ToList() }));
+        Assert.False(Mhc2ClosedLoop.CanRebuildFinal(config with { CalibrationMode = "none" }, saved));
+        Assert.False(Mhc2ClosedLoop.CanRebuildFinal(config with { ProfileType = "hdr" }, saved));
+    }
 
     [Fact]
     public void Saved_measurements_need_anchors_and_active_path_rows()

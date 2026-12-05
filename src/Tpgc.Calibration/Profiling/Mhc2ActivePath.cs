@@ -100,6 +100,11 @@ public static class Mhc2ActivePath
     }
 
     /// <summary>Seven peak candidates: the centre and one step down and up per channel.</summary>
+    /// <summary>The neutral patch read after each install until the applied transform holds steady.</summary>
+    public const string InstallSentinelName = WindowsHdrMhc2.InstallSentinelPrefix + "153";
+
+    public static ProfilePatch InstallSentinelStep() => Patch(InstallSentinelName, 153, 153, 153);
+
     public static List<ProfilePatch> PeakCandidateSteps(IReadOnlyList<int> codes, int delta = 4)
     {
         if (codes.Count != 3) throw new IccProfileException("The provisional MHC2 profile did not return a peak probe");
