@@ -107,27 +107,19 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
     public partial string FineTuneModeFile { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFineTuneModeReason), nameof(CanClosedLoop))]
+    [NotifyPropertyChangedFor(nameof(HasFineTuneModeReason), nameof(CanClosedLoop), nameof(ClosedLoopTip))]
     public partial string FineTuneModeReason { get; set; } = "";
 
     public bool HasFineTuneModeReason => FineTuneModeReason.Length > 0;
 
     public bool CanClosedLoop => FineTuneModeReason.Length == 0;
 
+    public string ClosedLoopTip => CanClosedLoop
+        ? "Rebuild from the saved characterization and run the closed-loop peak and curve-feedback stages"
+        : FineTuneModeReason;
+
     public string FineTuneModeMessage =>
         "Grey and colour loop is the standard Fine Tune pass. Closed-loop MHC2 refine rebuilds from the saved characterization, then measures peak drive and curve-feedback patches through applied profiles.";
-
-    /// <summary>Why closed-loop refinement cannot run on a profile, or an empty string.</summary>
-    private string ClosedLoopReason(IccProfileItem item)
-    {
-        if (!(item.Entry.HasMhc2 && item.Entry.HasClut)) return "Closed-loop refinement is only available for Windows HDR cLUT profiles.";
-        if (_generators.Current is not BuiltInPatchGenerator)
-            return "Closed-loop refinement has to apply the profile and remeasure through the built-in patch generator.";
-        var saved = Library.ReadMeasurements(item.Name);
-        if (saved is null || saved.Readings.Count < 16)
-            return "This profile has no saved characterization. Closed-loop refinement rebuilds from the original measurements saved with the profile.";
-        return "This profile has no saved MHC2 path measurements (at least 48 are needed), so closed-loop refinement cannot rebuild it. Use the grey and colour loop.";
-    }
 
     [RelayCommand]
     private void CancelFineTuneMode()

@@ -417,7 +417,11 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
 
     private string Family => ModelOrDefault.IsClut ? "clut" : "matrix";
 
-    private int ExtraPatches => SelectedCategory.Key == "windows-hdr" ? 1 : 0;
+    private static readonly int Mhc2TailCount = Mhc2ActivePath.BaseTailSteps().Count;
+
+    /// <summary>Patches added to the targen set: the HDR metadata white and, for a Windows HDR cLUT, the active-path MHC2 tail.</summary>
+    private int ExtraPatches => (SelectedCategory.Key == "windows-hdr" ? 1 : 0)
+        + (Mhc2ActivePath.WantsBaseTail(SelectedCategory, ModelOrDefault) ? Mhc2TailCount : 0);
 
     /// <summary>The targen settings of the form.</summary>
     public PatchSetSettings CurrentPatchSettings() => new PatchSetSettings
@@ -784,6 +788,9 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
                 PatternProvider = saved.BuildConfig?.PatternProvider ?? "",
                 ReuseSignature = saved.ReuseSignature,
             };
+            // Saved active-path rows carry the Windows MHC2 fit over to the rebuilt cLUT.
+            if (saved.Mhc2Readings is { Count: > 0 } mhc2 && Mhc2ActivePath.WantsBaseTail(config.Category, config.Model))
+                config = config with { Mhc2Readings = mhc2.ToList() };
             await BuildProfileAsync(builder, config, saved.Readings.ToList(), _run.Token);
         }
         finally
@@ -843,7 +850,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
                 var savedChart = config.PatchSettings.UsesPreRead
                     ? await builder.GeneratePreconditionedPatchesAsync(saved.Readings, config, token)
                     : await builder.GeneratePatchesAsync(config.PatchSettings, null, token);
-                savedChart = IccMeasurement.WithMetadataWhite(savedChart, category);
+                savedChart = WithMhc2Tail(IccMeasurement.WithMetadataWhite(savedChart, category), config);
                 var (matches, rest) = IccMeasurement.Match(savedChart, saved.Readings, category.InputMax);
                 var choice = await AskReuseAsync(config.PatchSettings.UsesPreRead, matches.Count, rest.Count, saved.Readings.Count);
                 if (choice == ReuseChoice.Cancel)
@@ -875,7 +882,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
                     ShowProgress("Generating patches", "", indeterminate: true);
                     chart = await builder.GeneratePatchesAsync(config.PatchSettings, null, token);
                 }
-                chart = IccMeasurement.WithMetadataWhite(chart, category);
+                chart = WithMhc2Tail(IccMeasurement.WithMetadataWhite(chart, category), config);
                 pending = chart;
             }
 
@@ -887,7 +894,14 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
                 if (measured is null) return;
                 readings.AddRange(measured);
             }
-            await BuildProfileAsync(builder, config, readings, token);
+            // The active-path rows fit the Windows MHC2 tag; the rest characterize the display.
+            var (profileRows, mhc2Rows) = Mhc2ActivePath.Split(readings);
+            if (mhc2Rows.Count > 0)
+            {
+                if (mhc2Rows.Any(r => r.Name.StartsWith("ICC MHC2 Active Sentinel ", StringComparison.Ordinal))) Mhc2ActivePath.VerifySentinelDrift(mhc2Rows);
+                config = config with { Mhc2Readings = mhc2Rows };
+            }
+            await BuildProfileAsync(builder, config, profileRows, token);
         }
         catch (OperationCanceledException)
         {
@@ -906,6 +920,10 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
             EndRun();
         }
     }
+
+    /// <summary>A Windows HDR cLUT chart gains the active-path MHC2 tail measured after the characterization.</summary>
+    private static List<ProfilePatch> WithMhc2Tail(List<ProfilePatch> chart, IccBuildConfig config) =>
+        Mhc2ActivePath.WantsBaseTail(config.Category, config.Model) ? [.. chart, .. Mhc2ActivePath.BaseTailSteps()] : chart;
 
     private void EndRun()
     {
