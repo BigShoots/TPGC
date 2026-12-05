@@ -58,7 +58,7 @@ public static partial class SeriesBuilder
             Type = type,
             Title = title,
             Signal = options.Signal,
-            Steps = drafts.Select(d => d.ToStep(options)).ToList(),
+            Steps = drafts.Select(d => d.ToStep(options, context.PqCoded ? context.PqWhiteReference : null)).ToList(),
         };
     }
 
@@ -186,8 +186,15 @@ public static partial class SeriesBuilder
 
         public bool IsNeutral => R == G && G == B;
 
-        public SeriesStep ToStep(SeriesOptions options) => new()
+        /// <param name="pqWhiteReference">
+        /// PQ modes: the cd/m2 that relative colour targets are scaled to, so their absolute
+        /// target can be given. Greyscale steps are relative to the PQ peak instead and get none.
+        /// </param>
+        public SeriesStep ToStep(SeriesOptions options, double? pqWhiteReference = null) => new()
         {
+            TargetLuminance = pqWhiteReference is > 0 && RelativeLuminance is { } relative && !IsWhite && !IsBlack
+                && Kind is SeriesStepKind.Primary or SeriesStepKind.Secondary or SeriesStepKind.Saturation or SeriesStepKind.ColorChecker
+                ? relative * pqWhiteReference.Value : null,
             Name = Name,
             Kind = Kind,
             StimulusPercent = Stimulus,

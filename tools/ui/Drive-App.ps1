@@ -8,6 +8,7 @@
 #   wait:<ms>       pause
 #   until:<name>:<ms>  wait until the button with that name is enabled
 #   text            print every visible text
+#   scroll:<pct>    scroll the page to that vertical position
 #   shot:<path>     save a picture of the window
 #   list            print the names of the buttons in the window
 # The application is closed at the end unless -KeepOpen is given.
@@ -114,6 +115,18 @@ foreach ($step in $Steps) {
             }
             if (-not $ready) { Write-Output "Button '$name' was not enabled in time."; $failed = $true; break }
             Write-Output "ready $name"
+        }
+        "scroll" {
+            # scroll:<percent>  scrolls the page to that vertical position.
+            $viewers = $root.FindAll($tree, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::IsScrollPatternAvailableProperty, $true)))
+            $done = $false
+            foreach ($v in $viewers) {
+                $scroll = $v.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern)
+                if ($scroll.Current.VerticallyScrollable) { $scroll.SetScrollPercent(-1, [double]$value); $done = $true; break }
+            }
+            if (-not $done) { Write-Output "Nothing to scroll."; $failed = $true; break }
+            Start-Sleep -Milliseconds 400
+            Write-Output "scrolled $value"
         }
         "text" {
             # Prints every visible text, to read status lines.
