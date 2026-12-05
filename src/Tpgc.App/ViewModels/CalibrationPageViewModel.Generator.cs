@@ -43,8 +43,13 @@ public partial class CalibrationPageViewModel
     /// <summary>What the chosen meter cannot do with the display type list (SpyderX), or empty.</summary>
     public string MeterCapabilityNote =>
         Tpgc.Meters.SpotreadCommandLine.IsSpyderX(SelectedMeter?.Instrument?.UsbId)
-            ? "SpyderX supports matching CCMX profiles, but not CCSS profiles; a CCSS choice falls back to its built-in calibration. Refresh is automatic (SpyderX native); a manual refresh override is not supported."
+            ? "Refresh is automatic (SpyderX native); a manual refresh override is not supported."
             : "";
 
-    partial void OnSelectedMeterChanged(MeterChoice? value) => OnPropertyChanged(nameof(MeterCapabilityNote));
+    partial void OnSelectedMeterChanged(MeterChoice? value)
+    {
+        OnPropertyChanged(nameof(MeterCapabilityNote));
+        // The profile list depends on the meter (SpyderX: no CCSS; CCMX made for another meter).
+        if (DisplayTypeChoices.Count > 0) LoadCorrectionChoices(SelectedCorrection?.Key ?? "");
+    }
 }

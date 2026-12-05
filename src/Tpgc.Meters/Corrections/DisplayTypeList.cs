@@ -42,6 +42,56 @@ public static class DisplayTypeList
         return options;
     }
 
+    /// <summary>The display type a meter starts on: the non-refresh measurement mode.</summary>
+    public const string DefaultDisplayType = "non_refresh";
+
+    /// <summary>The Display type list: the two measurement modes, then every technology by group.</summary>
+    public static IReadOnlyList<DisplayTypeOption> DisplayTypes { get; } =
+    [
+        new("Mode: Non-refresh display", "non_refresh"),
+        new("Mode: Refresh display", "refresh"),
+        .. DisplayTechnologies.All.Select(t => new DisplayTypeOption(t.Group + ": " + t.Label, t.Key)),
+    ];
+
+    /// <summary>
+    /// Settings written when the display type and the correction were one list kept a correction
+    /// file (or a short preset) in the display type; they move to the profile with a matching mode.
+    /// </summary>
+    /// <param name="refreshOfFile">Whether a correction token was made on a refresh display, when known.</param>
+    public static (string Type, string? Profile) Migrate(string? type, string? profile, Func<string, bool?>? refreshOfFile = null)
+    {
+        type ??= string.Empty;
+        if (type.StartsWith("ccss_", StringComparison.Ordinal) || type.StartsWith("custom_", StringComparison.Ordinal))
+        {
+            return (refreshOfFile?.Invoke(type) == true ? "refresh" : DefaultDisplayType, string.IsNullOrEmpty(profile) ? type : profile);
+        }
+
+        if (type.Length == 0)
+        {
+            return (DefaultDisplayType, profile);
+        }
+
+        if (type == "projector")
+        {
+            return ("projector_rgb", profile);
+        }
+
+        return (DisplayTypes.Any(c => c.Key == type) ? type : DefaultDisplayType, profile);
+    }
+
+    /// <summary>
+    /// The patch size a technology measures best at: QD-OLED 2 %, OLED 10 %, LCD, projectors and
+    /// the measurement modes full field; null leaves it alone.
+    /// </summary>
+    public static int? DefaultPatchWindow(string? key) => key switch
+    {
+        "qdoled" => 2,
+        "oled" or "oled_generic" or "amoled" => 10,
+        "non_refresh" or "refresh" => 100,
+        not null when key.StartsWith("lcd", StringComparison.Ordinal) || key.StartsWith("projector", StringComparison.Ordinal) => 100,
+        _ => null,
+    };
+
     /// <summary>"CCMX" or "CCSS".</summary>
     public static string FormatTag(CorrectionFile file)
     {

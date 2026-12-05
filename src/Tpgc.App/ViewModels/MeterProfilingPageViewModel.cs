@@ -164,7 +164,7 @@ public partial class MeterProfilingPageViewModel : PageViewModel
             "ccmx" => files.Where(f => f.Format == CorrectionFormat.Ccmx),
             _ => files,
         };
-        string inUse = _requestedKey ?? _settings.MeterDisplayType ?? "";
+        string inUse = _requestedKey ?? _settings.MeterCorrection ?? _settings.MeterDisplayType ?? "";
         var rows = files
             .Select(f => ToRow(f, inUse))
             .Where(r => search.Length == 0
