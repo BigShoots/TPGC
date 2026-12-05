@@ -11,7 +11,12 @@ namespace Tpgc.App.Controls;
 /// <summary>One bar: a label, a value and its colour.</summary>
 /// <param name="Target">For a colour patch, the colour it should be; drawn as the left half of a swatch under the bar.</param>
 /// <param name="Actual">For a colour patch, the colour that was measured; drawn as the right half of the swatch.</param>
-public sealed record ChartBar(string Label, double? Value, Color Color, Color? Target = null, Color? Actual = null);
+/// <param name="Base">
+/// When set below <paramref name="Value"/>, the bar is drawn split: a base up to this value in
+/// <paramref name="BaseColor"/> (the colour-only error) and a luminance cap above it.
+/// </param>
+public sealed record ChartBar(string Label, double? Value, Color Color, Color? Target = null, Color? Actual = null,
+    double? Base = null, Color? BaseColor = null);
 
 /// <summary>A horizontal guide line, for example a colour error threshold.</summary>
 public sealed record ChartGuide(double Value, Color Color);
@@ -63,6 +68,18 @@ public sealed class BarChart : Control
 
     /// <summary>Colour of a bar for a colour error: green below 1, amber below 3, red above.</summary>
     public static Color ErrorColor(double deltaE) => ChartTheme.ErrorColor(deltaE);
+
+    /// <summary>The luminance part of a split bar: a light blue that brightens towards its top.</summary>
+    private static readonly IBrush LuminanceCap = new LinearGradientBrush
+    {
+        StartPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+        EndPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+        GradientStops =
+        {
+            new GradientStop(Color.FromArgb(0x70, 0x88, 0xDD, 0xFF), 0),
+            new GradientStop(Color.FromArgb(0xE0, 0xB8, 0xEC, 0xFF), 1),
+        },
+    };
 
     /// <summary>The label of the bar in focus; the other bars are dimmed. Null for none.</summary>
     public static readonly StyledProperty<string?> FocusLabelProperty =
@@ -164,7 +181,20 @@ public sealed class BarChart : Control
             {
                 var y = Y(Math.Max(0, value));
                 var rect = new Rect(cx - barWidth / 2, y, barWidth, Math.Max(1.5, plot.Bottom - y));
-                context.DrawRectangle(new SolidColorBrush(bar.Color), null, rect);
+                if (bar.Base is { } b && b >= 0 && b < value)
+                {
+                    // Colour-only base, then the luminance part as a lit cap on top of it.
+                    var by = Y(b);
+                    context.DrawRectangle(new SolidColorBrush(bar.BaseColor ?? bar.Color), null, new Rect(rect.X, by, rect.Width, Math.Max(1, plot.Bottom - by)));
+                    var cap = new Rect(rect.X, y, rect.Width, Math.Max(1, by - y));
+                    context.DrawRectangle(LuminanceCap, null, cap);
+                    context.DrawRectangle(null, new Pen(new SolidColorBrush(ChartTheme.DeltaLuminance), 1), cap.Deflate(0.5));
+                    context.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0x90, 0x12, 0x13, 0x14)), 1), new Point(rect.X, by), new Point(rect.Right, by));
+                }
+                else
+                {
+                    context.DrawRectangle(new SolidColorBrush(bar.Color), null, rect);
+                }
                 if (showValues)
                 {
                     var text = ChartTheme.Format(value.ToString(data.ValueFormat, CultureInfo.InvariantCulture), 10, ChartTheme.TextBrush);
@@ -224,7 +254,10 @@ public sealed class BarChart : Control
             var highlight = new Rect(cx - slot / 2 + 1, plot.Top, slot - 2, plot.Height);
             context.DrawRectangle(new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)), null, highlight);
             var title = ChartTheme.Format(bar.Label, 11, ChartTheme.TextBrush, bold: true);
-            var value = ChartTheme.Format(bar.Value is { } v ? v.ToString(data.ValueFormat, CultureInfo.InvariantCulture) : "not measured", 11, ChartTheme.TextBrush);
+            var valueText = bar.Value is { } v ? v.ToString(data.ValueFormat, CultureInfo.InvariantCulture) : "not measured";
+            if (bar.Value is { } tv && bar.Base is { } tb && tb < tv)
+                valueText += string.Create(CultureInfo.InvariantCulture, $"  (colour {tb.ToString(data.ValueFormat, CultureInfo.InvariantCulture)}, luminance +{(tv - tb).ToString(data.ValueFormat, CultureInfo.InvariantCulture)})");
+            var value = ChartTheme.Format(valueText, 11, ChartTheme.TextBrush);
             var boxWidth = Math.Max(title.Width, value.Width) + 16;
             var height = title.Height + value.Height + 10;
             var bx = cx + 12 + boxWidth > plot.Right ? cx - 12 - boxWidth : cx + 12;

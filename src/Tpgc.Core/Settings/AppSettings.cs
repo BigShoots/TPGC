@@ -76,6 +76,11 @@ public sealed class AppSettings
     public string ColorDeltaE { get; set; } = "de2000";
     public bool ColorIncludeLuminance { get; set; }
 
+    /// <summary>Split each ΔE bar into a colour-only base and a luminance cap (grey with w/gamma, colour with luminance).</summary>
+    public bool GreySeparateLuminance { get; set; }
+
+    public bool ColorSeparateLuminance { get; set; }
+
     /// <summary>Low and high levels of the 2-point greyscale, in percent.</summary>
     public double TwoPointLow { get; set; } = 30;
     public double TwoPointHigh { get; set; } = 100;

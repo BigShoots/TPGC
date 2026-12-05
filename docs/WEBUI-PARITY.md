@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 409**, **Partial 46**, **Missing 121**, **N/A 278** (854 rows).
+Rows per status: **Done in TPGC 411**, **Partial 46**, **Missing 119**, **N/A 278** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 2 | 6 | 9 | 10 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 143 | 18 | 47 | 46 |
+| 3. Calibration | 145 | 18 | 45 | 46 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -498,7 +498,7 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 | Meter noise status (meterNoiseFloorModeStatus) | status text | Hidden when Off | Shows the model family (Auto) or the number of measured steps (Measured) | Missing | |
 | Grey ΔE (meterDeltaEForm) | select | deitp=ΔE ITP (default); deluv76=ΔE76 (Luv); de2000=ΔE2000; de94=ΔE94; de76lab=ΔE76 (Lab); decmc=ΔE CMC(1:1); de2000_jnd=ΔE2000 JND | meterOnGreyRefChange(): changes the greyscale ΔE formula. At 0 % only black-level luminance is scored | Done in TPGC | Analysis card. TPGC uses one fixed dE |
 | ΔE chart label (chartDeltaELabel) | dynamic text | e.g. "ΔE ITP (Absolute Y w/o gamma + luminance split · GW 0.15)" | Shows the current form, grey ref, split and GW | Done in TPGC | Chart title follows the formula and Grey ref. |
-| Separate Luminance Error (meterSeparateLumError) | checkbox | Default off. Visible only when Grey ref = Absolute Y w/gamma | meterOnGreyRefChange(): splits each ΔE bar into a chroma-only base (coloured by its own dE) and a glowing luminance cap | Missing | |
+| Separate Luminance Error (meterSeparateLumError) | checkbox | Default off. Visible only when Grey ref = Absolute Y w/gamma | meterOnGreyRefChange(): splits each ΔE bar into a chroma-only base (coloured by its own dE) and a glowing luminance cap | Done | Analysis card, shown with Grey ref = Absolute Y w/gamma: each greyscale ΔE bar becomes a colour-only base (coloured by its own ΔE) with a light-blue luminance cap; the tooltip gives both parts and the chart title says "+ luminance split". Saved |
 | Greyscale ΔE chart (chartDeltaE) | canvas bar chart 800x180, scroll-synced | X: category per series step (IRE labels). Y: ΔE 0..yMax, yMax = max(2, ceil(max dE·1.2 to 0.5)), 5 when empty, ≤5 grid steps, top-zoomable | drawDeltaEChart: one bar per step coloured <1 green, <3 orange, else red, with the value (2 dp) above. Unmeasured steps get a small grey tick. Dashed dE=1 and dE=3 lines. Header "Min / Avg / Max" (0 % excluded, noted "excl. 0%"), plus top-left white point "CCT K  Δxy 0.xxxx" vs the target white | Done in TPGC | Bars per step coloured by threshold, values on top, 1 and 3 guides, CCT and Δxy of white, hover read-out. TPGC has "one Delta E line" (line, not bars; no thresholds or summary) |
 
 #### Gamma block (meterGammaBlock)
@@ -549,7 +549,7 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 |---|---|---|---|---|---|
 | Colour ΔE label (chartColorDELabel) | dynamic text | "<form> (Color Accuracy, Chroma Only)" or "<form> (Color Accuracy + Luminance[, separated])" | - | Done in TPGC | |
 | Include luminance error (meterColorIncludeLumError) | checkbox | Default off | meterOnColorIncludeLumChange(): Off = chroma-only ΔE (target Y matched to measured; colour ref mode 'absolute'). On = full ΔE with luminance (mode 'eotf'), ΔY rings in 2D/3D CIE, ΔY stems in 3D. Clears the dE cache and redraws | Done in TPGC | Analysis card. |
-| Separate Luminance Error (meterColorSeparateLumError) | checkbox | Default off. Visible only when Include luminance error is on | Splits each colour ΔE bar into a chroma base and a luminance cap | Missing | |
+| Separate Luminance Error (meterColorSeparateLumError) | checkbox | Default off. Visible only when Include luminance error is on | Splits each colour ΔE bar into a chroma base and a luminance cap | Done | Analysis card, shown with Include luminance error: colour ΔE bars split the same way; title "(Color Accuracy + Luminance, separated)". Saved |
 | Color ΔE (meterColorDeltaEForm) | select | de2000=ΔE2000 (default, first); de94=ΔE94; de76lab=ΔE76 (Lab); deluv76=ΔE76 (Luv); decmc=ΔE CMC(1:1); de2000_jnd=ΔE2000 JND; deitp=ΔE ITP | meterOnGreyRefChange(): formula for colour and saturation-sweep ΔE | Done in TPGC | Analysis card. |
 | Colour ΔE chart (chartColorDE) | canvas bar chart 800x180 | X: one category per patch name in series order (rotated labels; white reference excluded). Y: ΔE 0..max(2, ceil(max·1.2 to 0.5)), top-zoomable | drawColorDeltaE2000Chart: bars coloured <1 green, <3 orange, else red, value above. Dashed dE 1/3 lines. "Min / Avg / Max" summary. Hover tooltip and click-to-select (colorChartHandleClick) | Done in TPGC | Bars with values, threshold guides, target and measured swatches under each bar, average and max. TPGC working tree (uncommitted): per-patch ΔE bar chart with 1 and 3 guides; single ΔE formula |
 
