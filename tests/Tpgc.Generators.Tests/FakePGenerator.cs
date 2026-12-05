@@ -172,6 +172,12 @@ internal sealed class FakePGenerator : IAsyncDisposable
                 return new FakeResponse(200,
                     "[{\"idx\":0,\"resolution\":\"3840x2160\",\"refresh\":\"60.00\",\"clock\":594000,\"flags\":\"phsync, pvsync\"}," +
                     "{\"idx\":5,\"resolution\":\"1920x1080\",\"refresh\":\"23.98\",\"clock\":74176,\"flags\":\"phsync, pvsync\"}]");
+            case ("GET", "/api/capabilities"):
+                return new FakeResponse(200,
+                    "{\"dc_30bit\":true,\"dc_36bit\":true,\"dc_y444\":true,\"max_tmds\":600,\"has_ycbcr444\":true,\"has_ycbcr422\":true," +
+                    "\"has_hdr_st2084\":true,\"has_hdr_hlg\":true,\"has_dv\":true,\"kms_dovi_output_metadata\":true," +
+                    "\"dv_vsvdb\":{\"low_latency\":1,\"standard\":1,\"max_nits\":813,\"min_nits\":0.000784,\"interface\":\"standard + low latency\"}," +
+                    "\"edid_decode_available\":true,\"edid_parsed\":true}");
             case ("POST", "/api/pattern"):
                 var name = request.Json.GetProperty("name").GetString();
                 return new FakeResponse(200, $"{{\"status\":\"ok\",\"pattern\":\"{name}\"}}");

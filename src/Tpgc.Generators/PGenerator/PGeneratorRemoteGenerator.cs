@@ -190,6 +190,14 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
     public Task<PGeneratorConfig> SetSignalModeAsync(SignalMode signal, CancellationToken cancellationToken = default) =>
         SetConfigAsync(new PGeneratorConfigChange { Signal = signal }, cancellationToken);
 
+    /// <summary>Reads what the display connected to the device accepts, from its EDID.</summary>
+    public async Task<PGeneratorCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var reply = await SendAsync(HttpMethod.Get, "api/capabilities", null, "reading what the display accepts", cancellationToken).ConfigureAwait(false);
+        return PGeneratorCapabilities.FromJson(reply);
+    }
+
     /// <summary>Lists the output modes of the display connected to the device.</summary>
     public async Task<IReadOnlyList<PGeneratorDisplayMode>> GetModesAsync(CancellationToken cancellationToken = default)
     {
