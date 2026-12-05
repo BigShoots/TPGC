@@ -94,17 +94,105 @@ public sealed class LineChart : Control
 
     private Rect _plot;
     private Func<double, double>? _mapX;
+    private double _xMin, _xMax;
+
+    // Zoom, as in the PGenerator+ greyscale charts: drag a box inside the plot to show only that
+    // section, scroll on the vertical axis to zoom vertically, double-click to reset. The view is
+    // kept as fractions of the full axes so it survives new readings.
+    private (double X0, double X1, double Y0, double Y1) _view = (0, 1, 0, 1);
+    private double _yZoom = 1;
+    private Point? _dragStart;
+    private Point _dragEnd;
+
+    /// <summary>True when the plot shows less than the whole data range.</summary>
+    public bool IsZoomed => _view != (0, 1, 0, 1) || Math.Abs(_yZoom - 1) > 1e-9;
+
+    /// <summary>Shows the whole data range again.</summary>
+    public void ResetZoom()
+    {
+        _view = (0, 1, 0, 1);
+        _yZoom = 1;
+        InvalidateVisual();
+    }
+
+    private Rect HelpGlyph => new(_plot.Left - 40, _plot.Top - 19, 14, 14);
 
     protected override void OnPointerPressed(Avalonia.Input.PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Data is not { } data || _mapX is not { } mapX) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Data is null) return;
         var p = e.GetPosition(this);
+        var onAxis = p.X < _plot.Left && p.Y >= _plot.Top && p.Y <= _plot.Bottom;
+        if (e.ClickCount >= 2 && (onAxis || _plot.Contains(p)))
+        {
+            ResetZoom();
+            _dragStart = null;
+            e.Handled = true;
+            return;
+        }
         if (!_plot.Inflate(4).Contains(p)) return;
-        var xs = data.Lines.SelectMany(l => l.Points).Where(q => double.IsFinite(q.X) && double.IsFinite(q.Y)).Select(q => q.X).Distinct().ToList();
+        _dragStart = p;
+        _dragEnd = p;
+        e.Pointer.Capture(this);
+        e.Handled = true;
+    }
+
+    protected override void OnPointerReleased(Avalonia.Input.PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (_dragStart is not { } start) return;
+        _dragStart = null;
+        e.Pointer.Capture(null);
+        var end = Clamp(e.GetPosition(this));
+        start = Clamp(start);
+        if (Math.Abs(end.X - start.X) >= 8 && Math.Abs(end.Y - start.Y) >= 8)
+        {
+            // A box: zoom to it, within the current view.
+            var lx0 = (Math.Min(start.X, end.X) - _plot.Left) / _plot.Width;
+            var lx1 = (Math.Max(start.X, end.X) - _plot.Left) / _plot.Width;
+            var ly0 = 1 - (Math.Max(start.Y, end.Y) - _plot.Top) / _plot.Height;
+            var ly1 = 1 - (Math.Min(start.Y, end.Y) - _plot.Top) / _plot.Height;
+            var v = _view;
+            _view = (v.X0 + lx0 * (v.X1 - v.X0), v.X0 + lx1 * (v.X1 - v.X0), v.Y0 + ly0 * (v.Y1 - v.Y0), v.Y0 + ly1 * (v.Y1 - v.Y0));
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
+        InvalidateVisual();
+        // A click: the measured step nearest to it.
+        if (Data is not { } data || _mapX is not { } mapX) return;
+        var xs = VisibleXs(data);
         if (xs.Count == 0) return;
         e.Handled = true;
-        PointClicked?.Invoke(this, xs.MinBy(v => Math.Abs(mapX(v) - p.X)));
+        PointClicked?.Invoke(this, xs.MinBy(x => Math.Abs(mapX(x) - end.X)));
+    }
+
+    protected override void OnPointerCaptureLost(Avalonia.Input.PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        if (_dragStart is null) return;
+        _dragStart = null;
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerWheelChanged(Avalonia.Input.PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        var p = e.GetPosition(this);
+        if (Data is not { LogY: false } || p.X >= _plot.Left || p.Y < _plot.Top - 4 || p.Y > _plot.Bottom + 4) return;
+        // Up zooms in by 1.18 per notch, down zooms back out; never wider than the full range.
+        _yZoom = Math.Clamp(_yZoom * Math.Pow(1.18, e.Delta.Y), 1, 200);
+        InvalidateVisual();
+        e.Handled = true;
+    }
+
+    private Point Clamp(Point p) => new(Math.Clamp(p.X, _plot.Left, _plot.Right), Math.Clamp(p.Y, _plot.Top, _plot.Bottom));
+
+    private List<double> VisibleXs(ChartData data)
+    {
+        var tolerance = (_xMax - _xMin) * 1e-9;
+        return data.Lines.SelectMany(l => l.Points).Where(q => double.IsFinite(q.X) && double.IsFinite(q.Y))
+            .Select(q => q.X).Where(x => x >= _xMin - tolerance && x <= _xMax + tolerance).Distinct().ToList();
     }
 
     public ChartData? Data
@@ -119,6 +207,7 @@ public sealed class LineChart : Control
     {
         base.OnPointerMoved(e);
         _pointer = e.GetPosition(this);
+        if (_dragStart is not null) _dragEnd = Clamp(_pointer.Value);
         InvalidateVisual();
     }
 
@@ -132,19 +221,38 @@ public sealed class LineChart : Control
     public override void Render(DrawingContext context)
     {
         var data = Data ?? ChartData.Empty;
+        // Paint the whole control so the axis gutters take the wheel and double-clicks too.
+        context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
         const double left = 44, right = 22, top = 22, bottom = 22;
         var plot = new Rect(left, top, Math.Max(10, Bounds.Width - left - right), Math.Max(10, Bounds.Height - top - bottom));
-        var xSpan = data.XMax - data.XMin;
         var log = data.LogY && data.YMin > 0 && data.YMax > data.YMin;
         double Scale(double y) => log ? Math.Log10(Math.Max(y, data.YMin * 1e-3)) : y;
-        var yLow = Scale(data.YMin);
-        var ySpan = Scale(data.YMax) - yLow;
+        double Unscale(double v) => log ? Math.Pow(10, v) : v;
+        // The visible window: the vertical zoom about the middle, then the zoom box.
+        var fullLow = Scale(data.YMin);
+        var fullHigh = Scale(data.YMax);
+        if (!log && _yZoom > 1)
+        {
+            var mid = (fullLow + fullHigh) / 2;
+            var half = (fullHigh - fullLow) / 2 / _yZoom;
+            (fullLow, fullHigh) = (mid - half, mid + half);
+        }
+        var yLow = fullLow + _view.Y0 * (fullHigh - fullLow);
+        var ySpan = (_view.Y1 - _view.Y0) * (fullHigh - fullLow);
+        var xMin = data.XMin + _view.X0 * (data.XMax - data.XMin);
+        var xMax = data.XMin + _view.X1 * (data.XMax - data.XMin);
+        var xSpan = xMax - xMin;
         if (xSpan <= 0 || ySpan <= 0) return;
+        var yMin = Unscale(yLow);
+        var yMax = Unscale(yLow + ySpan);
+        var zoomed = IsZoomed;
 
-        double MapX(double x) => plot.Left + (x - data.XMin) / xSpan * plot.Width;
+        double MapX(double x) => plot.Left + (x - xMin) / xSpan * plot.Width;
         double MapY(double y) => plot.Bottom - (Scale(y) - yLow) / ySpan * plot.Height;
         _plot = plot;
         _mapX = MapX;
+        _xMin = xMin;
+        _xMax = xMax;
 
         context.DrawRectangle(ChartTheme.PlotBrush, null, plot);
         if (data.Lines.All(l => l.Points.Count == 0))
@@ -156,10 +264,11 @@ public sealed class LineChart : Control
 
         // Vertical grid and x labels; labels that would run into the previous one are skipped.
         var ticks = data.XTicks ?? Steps(data.XMin, data.XMax, data.XStep);
+        if (zoomed && data.XTicks is null) ticks = Steps(Math.Ceiling(xMin / NiceStep(xSpan)) * NiceStep(xSpan), xMax, NiceStep(xSpan));
         var lastLabelRight = double.NegativeInfinity;
         foreach (var x in ticks)
         {
-            if (x < data.XMin - xSpan * 1e-9 || x > data.XMax + xSpan * 1e-9) continue;
+            if (x < xMin - xSpan * 1e-9 || x > xMax + xSpan * 1e-9) continue;
             var px = Math.Round(MapX(x)) + 0.5;
             context.DrawLine(grid, new Point(px, plot.Top), new Point(px, plot.Bottom));
             var text = ChartTheme.Format(x.ToString("0.#", CultureInfo.InvariantCulture), 10);
@@ -170,16 +279,23 @@ public sealed class LineChart : Control
                 lastLabelRight = lx + text.Width;
             }
         }
-        foreach (var y in log ? Decades(data.YMin, data.YMax) : Steps(data.YMin, data.YMax, data.YStep))
+        // Zoomed in, the grid gets its own round step and enough decimals to tell the lines apart.
+        var yStep = zoomed && !log ? NiceStep(yMax - yMin) : data.YStep;
+        var yFormat = zoomed && !log ? "0." + new string('0', Math.Clamp((int)Math.Ceiling(-Math.Log10(yStep) - 1e-9), 0, 6)) : data.YFormat;
+        if (yFormat == "0.") yFormat = "0";
+        var yLines = log ? Decades(yMin, yMax)
+            : zoomed ? Steps(Math.Ceiling(yMin / yStep - 1e-9) * yStep, yMax, yStep)
+            : Steps(data.YMin, data.YMax, data.YStep);
+        foreach (var y in yLines)
         {
             var py = Math.Round(MapY(y)) + 0.5;
             context.DrawLine(grid, new Point(plot.Left, py), new Point(plot.Right, py));
-            var text = ChartTheme.Format(y.ToString(log ? "0.####" : data.YFormat, CultureInfo.InvariantCulture), 10);
+            var text = ChartTheme.Format(y.ToString(log ? "0.####" : yFormat, CultureInfo.InvariantCulture), 10);
             context.DrawText(text, new Point(plot.Left - 6 - text.Width, py - text.Height / 2));
         }
         context.DrawRectangle(null, new Pen(ChartTheme.AxisBrush, 1), plot);
 
-        if (data.Reference is { } reference && reference >= data.YMin && reference <= data.YMax)
+        if (data.Reference is { } reference && reference >= yMin && reference <= yMax)
         {
             var py = Math.Round(MapY(reference)) + 0.5;
             context.DrawLine(new Pen(ChartTheme.ReferenceBrush, 1, new DashStyle([4, 4], 0)), new Point(plot.Left, py), new Point(plot.Right, py));
@@ -187,10 +303,10 @@ public sealed class LineChart : Control
 
         if (data.ErrorBars is { Count: > 0 } errorBars && !log)
         {
-            DrawErrorBars(context, data, errorBars, plot, MapX, MapY);
+            DrawErrorBars(context, data, errorBars, plot, MapX, MapY, yMin, yMax);
         }
 
-        using (context.PushClip(plot.Inflate(4)))
+        using (context.PushClip(zoomed ? plot : plot.Inflate(4)))
         {
             foreach (var line in data.Lines)
             {
@@ -223,13 +339,21 @@ public sealed class LineChart : Control
             var points = Mapped(line);
             if (points.Count == 0) continue;
             var last = points[^1];
+            if (zoomed && (last.X < plot.Left - 1 || last.X > plot.Right + 1)) continue;
             var text = ChartTheme.Format(line.Tag, 11, new SolidColorBrush(line.Color), bold: true);
             context.DrawText(text, new Point(Math.Min(last.X + 5, Bounds.Width - text.Width), Math.Clamp(last.Y, plot.Top, plot.Bottom) - text.Height / 2));
         }
 
         if (FocusX is { } focus) DrawFocus(context, data, plot, MapX, MapY, focus);
-        DrawHover(context, data, plot, MapX, MapY);
-
+        if (_dragStart is { } dragStart)
+        {
+            ChartTheme.DrawZoomBox(context, new Rect(Clamp(dragStart), _dragEnd));
+        }
+        else
+        {
+            DrawHover(context, data, plot, MapX, MapY);
+        }
+        if (zoomed) ChartTheme.DrawZoomedHint(context, plot);
         // Legend, right aligned above the plot.
         var cursor = plot.Right;
         foreach (var line in data.Lines.Reverse())
@@ -246,10 +370,12 @@ public sealed class LineChart : Control
         {
             context.DrawText(ChartTheme.Format(data.Annotation, 11, ChartTheme.TextBrush), new Point(plot.Left, 3));
         }
+        // Last, so its help box is above everything else.
+        ChartTheme.DrawZoomHelp(context, HelpGlyph, _pointer, Bounds.Width);
 
         List<Point> Mapped(ChartLine line) => line.Points
             .Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y))
-            .Select(p => new Point(MapX(p.X), MapY(log ? Math.Max(p.Y, data.YMin * 0.5) : Math.Clamp(p.Y, data.YMin - ySpan, data.YMax + ySpan))))
+            .Select(p => new Point(MapX(p.X), MapY(log ? Math.Max(p.Y, yMin * 0.5) : Math.Clamp(p.Y, yMin - ySpan, yMax + ySpan))))
             .ToList();
     }
 
@@ -281,7 +407,7 @@ public sealed class LineChart : Control
     private void DrawHover(DrawingContext context, ChartData data, Rect plot, Func<double, double> mapX, Func<double, double> mapY)
     {
         if (_pointer is not { } pointer || !plot.Inflate(4).Contains(pointer)) return;
-        var xs = data.Lines.SelectMany(l => l.Points).Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y)).Select(p => p.X).Distinct().ToList();
+        var xs = VisibleXs(data);
         if (xs.Count == 0) return;
         var x = xs.MinBy(v => Math.Abs(mapX(v) - pointer.X));
         var px = Math.Round(mapX(x)) + 0.5;
@@ -329,9 +455,9 @@ public sealed class LineChart : Control
     /// (no cap), so a clipped bar never reads as its size.
     /// </summary>
     private static void DrawErrorBars(DrawingContext context, ChartData data, IReadOnlyList<ChartErrorBar> bars, Rect plot,
-        Func<double, double> mapX, Func<double, double> mapY)
+        Func<double, double> mapX, Func<double, double> mapY, double yMin, double yMax)
     {
-        var pxPerUnit = plot.Height / (data.YMax - data.YMin);
+        var pxPerUnit = plot.Height / (yMax - yMin);
         using (context.PushClip(plot))
         using (context.PushOpacity(0.55))
         {
@@ -352,8 +478,8 @@ public sealed class LineChart : Control
                     var yHi = mapY(hi);
                     var yLo = mapY(lo);
                     context.DrawLine(pen, new Point(x, yHi), new Point(x, yLo));
-                    if (hi <= data.YMax) context.DrawLine(pen, new Point(x - 3, yHi), new Point(x + 3, yHi));
-                    if (lo >= data.YMin) context.DrawLine(pen, new Point(x - 3, yLo), new Point(x + 3, yLo));
+                    if (hi <= yMax) context.DrawLine(pen, new Point(x - 3, yHi), new Point(x + 3, yHi));
+                    if (lo >= yMin) context.DrawLine(pen, new Point(x - 3, yLo), new Point(x + 3, yLo));
                 }
             }
         }
@@ -362,6 +488,17 @@ public sealed class LineChart : Control
             var text = ChartTheme.Format(data.ErrorBarLegend, 9, ChartTheme.MutedBrush);
             context.DrawText(text, new Point(plot.Right - 6 - text.Width, plot.Top + 4));
         }
+    }
+
+    /// <summary>A round grid step (1, 2, 2.5 or 5 times a power of ten) giving four to eight divisions.</summary>
+    internal static double NiceStep(double span)
+    {
+        if (!(span > 0) || !double.IsFinite(span)) return 1;
+        var raw = span / 8;
+        var magnitude = Math.Pow(10, Math.Floor(Math.Log10(raw)));
+        foreach (var m in new[] { 1, 2, 2.5, 5, 10 })
+            if (m * magnitude >= raw * 0.999) return m * magnitude;
+        return 10 * magnitude;
     }
 
     private static IEnumerable<double> Decades(double min, double max)

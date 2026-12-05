@@ -97,22 +97,100 @@ public sealed class BarChart : Control
     private Point? _pointer;
     private Rect _plot;
     private double _slot;
+    private int _first;
+    private int _shown;
+
+    // Zoom as on the line charts: a dragged box picks the bars and the value window, the wheel
+    // on the value axis lowers the top (zero stays the floor), a double-click resets.
+    private (double X0, double X1, double Y0, double Y1) _view = (0, 1, 0, 1);
+    private double _topZoom = 1;
+    private Point? _dragStart;
+    private Point _dragEnd;
+
+    public bool IsZoomed => _view != (0, 1, 0, 1) || Math.Abs(_topZoom - 1) > 1e-9;
+
+    public void ResetZoom()
+    {
+        _view = (0, 1, 0, 1);
+        _topZoom = 1;
+        InvalidateVisual();
+    }
+
+    private Rect HelpGlyph => new(_plot.Left - 36, _plot.Top - 19, 14, 14);
+
+    private Point Clamp(Point p) => new(Math.Clamp(p.X, _plot.Left, _plot.Right), Math.Clamp(p.Y, _plot.Top, _plot.Bottom));
 
     protected override void OnPointerPressed(Avalonia.Input.PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Data is not { Bars.Count: > 0 } data || _slot <= 0) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Data is not { Bars.Count: > 0 } || _slot <= 0) return;
         var p = e.GetPosition(this);
+        var onAxis = p.X < _plot.Left && p.Y >= _plot.Top && p.Y <= _plot.Bottom;
+        if (e.ClickCount >= 2 && (onAxis || _plot.Contains(p)))
+        {
+            ResetZoom();
+            _dragStart = null;
+            e.Handled = true;
+            return;
+        }
         if (p.X < _plot.Left || p.X >= _plot.Right || p.Y < _plot.Top || p.Y > Bounds.Height) return;
+        _dragStart = p;
+        _dragEnd = p;
+        e.Pointer.Capture(this);
         e.Handled = true;
-        var index = Math.Clamp((int)((p.X - _plot.Left) / _slot), 0, data.Bars.Count - 1);
-        BarClicked?.Invoke(this, data.Bars[index].Label);
+    }
+
+    protected override void OnPointerReleased(Avalonia.Input.PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (_dragStart is not { } start) return;
+        _dragStart = null;
+        e.Pointer.Capture(null);
+        var raw = e.GetPosition(this);
+        var end = Clamp(raw);
+        var from = Clamp(start);
+        InvalidateVisual();
+        if (Math.Abs(end.X - from.X) >= 8 && Math.Abs(end.Y - from.Y) >= 8)
+        {
+            var lx0 = (Math.Min(from.X, end.X) - _plot.Left) / _plot.Width;
+            var lx1 = (Math.Max(from.X, end.X) - _plot.Left) / _plot.Width;
+            var ly0 = 1 - (Math.Max(from.Y, end.Y) - _plot.Top) / _plot.Height;
+            var ly1 = 1 - (Math.Min(from.Y, end.Y) - _plot.Top) / _plot.Height;
+            var v = _view;
+            _view = (v.X0 + lx0 * (v.X1 - v.X0), v.X0 + lx1 * (v.X1 - v.X0), v.Y0 + ly0 * (v.Y1 - v.Y0), v.Y0 + ly1 * (v.Y1 - v.Y0));
+            e.Handled = true;
+            return;
+        }
+        if (Data is not { Bars.Count: > 0 } data || _shown <= 0) return;
+        if (raw.X < _plot.Left || raw.X >= _plot.Right) return;
+        e.Handled = true;
+        var index = _first + Math.Clamp((int)((raw.X - _plot.Left) / _slot), 0, _shown - 1);
+        if (index < data.Bars.Count) BarClicked?.Invoke(this, data.Bars[index].Label);
+    }
+
+    protected override void OnPointerCaptureLost(Avalonia.Input.PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        if (_dragStart is null) return;
+        _dragStart = null;
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerWheelChanged(Avalonia.Input.PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        var p = e.GetPosition(this);
+        if (p.X >= _plot.Left || p.Y < _plot.Top - 4 || p.Y > _plot.Bottom + 4) return;
+        _topZoom = Math.Clamp(_topZoom * Math.Pow(1.18, e.Delta.Y), 1, 200);
+        InvalidateVisual();
+        e.Handled = true;
     }
 
     protected override void OnPointerMoved(Avalonia.Input.PointerEventArgs e)
     {
         base.OnPointerMoved(e);
         _pointer = e.GetPosition(this);
+        if (_dragStart is not null) _dragEnd = Clamp(_pointer.Value);
         InvalidateVisual();
     }
 
@@ -126,7 +204,15 @@ public sealed class BarChart : Control
     public override void Render(DrawingContext context)
     {
         var data = Data ?? new BarChartData();
-        var bars = data.Bars;
+        context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
+        // The bars in view: the zoom box picks a run of them.
+        var all = data.Bars;
+        var first = Math.Clamp((int)Math.Floor(_view.X0 * all.Count + 1e-9), 0, Math.Max(0, all.Count - 1));
+        var last = Math.Clamp((int)Math.Ceiling(_view.X1 * all.Count - 1e-9) - 1, first, Math.Max(0, all.Count - 1));
+        var bars = all.Count == 0 ? all : all.Skip(first).Take(last - first + 1).ToList();
+        _first = first;
+        _shown = bars.Count;
+        var zoomed = IsZoomed;
         var swatches = bars.Any(b => b.Target is not null || b.Actual is not null);
         var n = Math.Max(1, bars.Count);
         const double left = 40, right = 10, top = 22;
@@ -151,21 +237,28 @@ public sealed class BarChart : Control
             return;
         }
 
-        var max = bars.Select(b => b.Value ?? 0).DefaultIfEmpty(0).Max();
+        var max = all.Select(b => b.Value ?? 0).DefaultIfEmpty(0).Max();
         var yMax = Math.Max(data.MinimumTop, Math.Ceiling(max * 1.2 * 2) / 2);
         var step = ChartTheme.NiceStep(yMax / 5);
         yMax = Math.Ceiling(yMax / step - 1e-9) * step;
-        double Y(double v) => plot.Bottom - Math.Clamp(v / yMax, 0, 1) * plot.Height;
+        // The value window: the wheel lowers the top, the zoom box picks a band of it.
+        var shownTop = yMax / _topZoom;
+        var yLo = _view.Y0 * shownTop;
+        var yHi = _view.Y1 * shownTop;
+        if (zoomed) step = ChartTheme.NiceStep((yHi - yLo) / 5);
+        double Y(double v) => plot.Bottom - Math.Clamp((v - yLo) / (yHi - yLo), 0, 1) * plot.Height;
 
         var grid = new Pen(ChartTheme.GridBrush, 1);
-        for (var v = 0.0; v <= yMax + 1e-9; v += step)
+        var decimals = Math.Clamp((int)Math.Ceiling(-Math.Log10(step) - 1e-9), 0, 4);
+        var format = decimals == 0 ? "0" : "0." + new string('0', decimals);
+        for (var v = Math.Ceiling(yLo / step - 1e-9) * step; v <= yHi + 1e-9; v += step)
         {
             var py = Math.Round(Y(v)) + 0.5;
             context.DrawLine(grid, new Point(plot.Left, py), new Point(plot.Right, py));
-            var text = ChartTheme.Format(v.ToString(step < 1 ? "0.0" : "0", CultureInfo.InvariantCulture), 10);
+            var text = ChartTheme.Format((Math.Abs(v) < step * 1e-6 ? 0 : v).ToString(format, CultureInfo.InvariantCulture), 10);
             context.DrawText(text, new Point(plot.Left - 6 - text.Width, py - text.Height / 2));
         }
-        foreach (var guide in data.Guides.Where(g => g.Value <= yMax))
+        foreach (var guide in data.Guides.Where(g => g.Value >= yLo && g.Value <= yHi))
         {
             var py = Math.Round(Y(guide.Value)) + 0.5;
             context.DrawLine(new Pen(new SolidColorBrush(guide.Color), 1, new DashStyle([5, 4], 0)), new Point(plot.Left, py), new Point(plot.Right, py));
@@ -245,8 +338,12 @@ public sealed class BarChart : Control
             context.DrawRectangle(ChartTheme.AccentBrush, null, new Rect(fx + 1, plot.Bottom + 1, slot - 2, 3));
         }
 
+        if (_dragStart is { } dragStart) ChartTheme.DrawZoomBox(context, new Rect(Clamp(dragStart), _dragEnd));
+        if (zoomed) ChartTheme.DrawZoomedHint(context, plot);
+        ChartTheme.DrawZoomHelp(context, HelpGlyph, _pointer, Bounds.Width);
+
         // Hover: outline the bar under the pointer and show its name and value.
-        if (_pointer is { } pointer && pointer.X >= plot.Left && pointer.X < plot.Right && pointer.Y >= plot.Top && pointer.Y <= Bounds.Height)
+        if (_dragStart is null && _pointer is { } pointer && pointer.X >= plot.Left && pointer.X < plot.Right && pointer.Y >= plot.Top && pointer.Y <= Bounds.Height)
         {
             var index = Math.Clamp((int)((pointer.X - plot.Left) / slot), 0, bars.Count - 1);
             var bar = bars[index];
