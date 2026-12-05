@@ -240,7 +240,7 @@ public partial class CalibrationPageViewModel
         }
         try
         {
-            _wizardTv = DemoAutoCal ? new LgTvStatus("OLED65C2", "Demo TV", "", "expert1", SignalToken, "HDMI 1", "hdmi1") : await _lg!.GetStatusAsync();
+            _wizardTv = DemoAutoCal ? new LgTvStatus("OLED65C2", "Demo TV", "", Signal switch { SignalMode.Hdr10 => "hdrCinema", SignalMode.DolbyVision => "dolbyVisionCinema", _ => "expert1" }, SignalToken, "HDMI 1", "hdmi1") : await _lg!.GetStatusAsync();
         }
         catch (Exception error)
         {
@@ -880,6 +880,7 @@ public partial class CalibrationPageViewModel
                 var end = await _lg.RunAsync("Leaving LG calibration mode", _ => calibration.EndAsync(), CancellationToken.None);
                 commit = end.Ok ? "Calibration mode ended." : "The TV did not confirm leaving calibration mode. Restart the TV before another calibration.";
             }
+            if (committed && !_wizardFull) ArchiveCalibration("greyscale", result.Dpg, result.WhiteReference, null, "Greyscale Auto Cal");
             if (_wizardFull && committed) await RunFullStagesAsync(result, commit, false, ct);
             else ShowWizardResults(result, commit);
         }
