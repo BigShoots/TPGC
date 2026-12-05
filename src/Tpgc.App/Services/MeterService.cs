@@ -34,6 +34,18 @@ public sealed class MeterService : IAsyncDisposable
 
     public MeterChoice? CurrentChoice { get; private set; }
 
+    /// <summary>Carries out the steps an instrument asks for (the refresh patch, the tile, a covered sensor).</summary>
+    public IMeterPromptHandler? PromptHandler { get; set; }
+
+    /// <summary>True when the meter in use can be asked to calibrate itself (a spectrometer or a Spyder).</summary>
+    public bool CanCalibrate => Current is SpotreadMeter && CurrentChoice?.Instrument?.NeedsOperatorCalibration == true;
+
+    /// <summary>Asks the meter in use to calibrate itself now; its prompts go to <see cref="PromptHandler"/>.</summary>
+    public Task CalibrateAsync(CancellationToken cancellationToken = default) =>
+        Current is SpotreadMeter spotread
+            ? spotread.CalibrateAsync(cancellationToken)
+            : throw new MeterException("This meter has no calibration of its own.");
+
     /// <summary>Raised when a meter is opened or closed.</summary>
     public event Action? Changed;
 
@@ -76,6 +88,7 @@ public sealed class MeterService : IAsyncDisposable
                     Kind = instrument.Kind ?? MeterKind.Colorimeter,
                     UsbId = instrument.UsbId,
                     Model = instrument.Model,
+                    PromptHandler = PromptHandler,
                 })
                 : new SimulatedMeter(() => _generators.LastPatch, options: SimulatedMeterOptions.Realistic with { ReadDelay = TimeSpan.FromMilliseconds(400) });
             try

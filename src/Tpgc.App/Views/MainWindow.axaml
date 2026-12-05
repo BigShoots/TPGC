@@ -51,6 +51,23 @@
       </MenuItem>
     </Menu>
 
+    <Border DockPanel.Dock="Top" Classes="prompt" DataContext="{Binding MeterPrompt}" IsVisible="{Binding IsOpen}"
+            Background="#1F3A52" BorderBrush="#4AA3D6" BorderThickness="0,0,0,1" Padding="14,8">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <Border Width="22" Height="22" CornerRadius="11" Background="#4AA3D6" VerticalAlignment="Center">
+          <TextBlock Text="i" FontWeight="Bold" Foreground="#121314" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="#E8E8E8" />
+          <TextBlock Text="{Binding Message}" Foreground="#CCCCCC" TextWrapping="Wrap" AutomationProperties.Name="Meter setup message" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="accent" Content="{Binding ContinueLabel}" Command="{Binding ContinueCommand}" AutomationProperties.Name="Continue meter setup" />
+          <Button Content="Cancel" Command="{Binding CancelCommand}" AutomationProperties.Name="Cancel meter setup" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
     <Border DockPanel.Dock="Bottom" Classes="statusbar">
       <StackPanel Orientation="Horizontal" Spacing="2">
         <Button Classes="status" Command="{Binding OpenWindowCommand}" CommandParameter="Pattern Generator" ToolTip.Tip="Pattern generator (Ctrl+G)">

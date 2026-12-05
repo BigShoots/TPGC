@@ -145,6 +145,8 @@
               <Button Classes="accent" Content="Connect" Command="{Binding ConnectCommand}" />
               <Button Content="Disconnect" Command="{Binding DisconnectCommand}" />
               <Button Content="Look for meters" Command="{Binding DetectCommand}" />
+              <Button Content="Calibrate meter" Command="{Binding CalibrateMeterCommand}" IsVisible="{Binding MeterCanCalibrate}"
+                      ToolTip.Tip="Run the meter's own calibration: the white tile for a spectrometer, a covered sensor for a Spyder" />
             </StackPanel>
             <Border Classes="info" IsVisible="{Binding NoMeterFound}">
               <StackPanel Spacing="6">

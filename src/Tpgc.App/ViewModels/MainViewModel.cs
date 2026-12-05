@@ -25,6 +25,8 @@ public partial class MainViewModel : ViewModelBase
         Settings = store.Load();
         UiPreferences.SetZoom(Settings.InterfaceZoom);
         Meters = new MeterService(generators);
+        MeterPrompt = new MeterPromptViewModel(generators, Settings);
+        Meters.PromptHandler = MeterPrompt;
         Lg = new LgService(AppPaths.DataDirectory);
         Sessions = new SessionStore(System.IO.Path.Combine(AppPaths.DataDirectory, "sessions"));
 
@@ -55,12 +57,19 @@ public partial class MainViewModel : ViewModelBase
         var start = Environment.GetEnvironmentVariable("TPGC_START_PAGE");
         SelectedSection = Sections.FirstOrDefault(page => page.Title == start) ?? Sections[0];
         StartWindow = WindowPages.FirstOrDefault(page => page.Title == start);
+
+        // A development run can show a meter setup step (TPGC_DEMO_METER_PROMPT names the kind) to check the strip.
+        if (Enum.TryParse<Tpgc.Meters.MeterPromptKind>(Environment.GetEnvironmentVariable("TPGC_DEMO_METER_PROMPT"), out var demo))
+            _ = MeterPrompt.AskAsync(new Tpgc.Meters.MeterPrompt(demo, ""), System.Threading.CancellationToken.None);
     }
 
     public GeneratorService Generators { get; }
     public SettingsStore Store { get; }
     public AppSettings Settings { get; }
     public MeterService Meters { get; }
+
+    /// <summary>The meter setup steps, shown in a strip under the menu.</summary>
+    public MeterPromptViewModel MeterPrompt { get; }
     public LgService Lg { get; }
     public SessionStore Sessions { get; }
 
