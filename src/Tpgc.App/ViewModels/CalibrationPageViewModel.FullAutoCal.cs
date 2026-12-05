@@ -567,8 +567,13 @@ public partial class CalibrationPageViewModel
             var result = await _lg!.RunAsync("Uploading the HDR tone map", async _ =>
             {
                 var calibration = await AutoCalSessionAsync("hdr10");
-                var start = await calibration.StartAsync();
-                if (!start.Ok) return start;
+                // The tone map belongs to the session the 3D LUT upload held open; a second
+                // CAL_START would close it. Open one only when nothing is held.
+                if (_lg.CalibrationModeActive != true)
+                {
+                    var start = await calibration.StartAsync(calibration.UploadSessionBlock);
+                    if (!start.Ok) return start;
+                }
                 return await calibration.UploadToneMapAsync(grey.WhiteReference, dpg, new Tpgc.Lg.Calibration.LgCalibrationStepOptions { CalibrationModeActive = true });
             });
             if (result.Ok) ToneMapLiveY = grey.WhiteReference;
