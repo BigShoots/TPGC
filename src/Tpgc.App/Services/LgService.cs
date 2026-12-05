@@ -248,12 +248,37 @@ public sealed class LgService : IAsyncDisposable
     private async Task CloseCoreAsync()
     {
         if (Session is null) return;
+        // A calibration session this app holds is ended before the link goes, so the TV is never left
+        // in calibration mode with no record of it (and Apply to All Inputs cannot copy a half-calibrated mode).
+        if (_calibration is { IsActive: true } held)
+        {
+            try
+            {
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                await held.EndAsync(limit.Token);
+            }
+            catch (Exception)
+            {
+                // Best effort: the link may already be gone.
+            }
+        }
         var old = Session;
         Session = null;
         Client = null;
         Address = "";
         _calibration = null;
         await old.DisposeAsync();
+    }
+
+    /// <summary>
+    /// Takes over a calibration session a workflow left open (Full Auto Cal holds one across its stages), so
+    /// <see cref="CalibrationModeActive"/> reports it and later stages write into it instead of opening their own.
+    /// </summary>
+    public void AdoptCalibration(LgCalibrationSession calibration)
+    {
+        ArgumentNullException.ThrowIfNull(calibration);
+        if (calibration.IsActive) _calibration = calibration;
+        Changed?.Invoke();
     }
 
     /// <summary>

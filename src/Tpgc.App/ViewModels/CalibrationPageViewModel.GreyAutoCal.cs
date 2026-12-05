@@ -906,7 +906,8 @@ public partial class CalibrationPageViewModel
                 var hold = _wizardFull && Signal != SignalMode.DolbyVision;
                 var final = await _lg.RunAsync("Saving the LG calibration", _ =>
                     calibration.Upload1dLutAsync(result.Dpg.Select(v => (double)v).ToArray(), new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = hold }), CancellationToken.None);
-                _fullHoldSession = hold && final.Ok;
+                _fullHoldSession = hold && final.Ok && calibration.IsActive;
+                if (_fullHoldSession) _lg.AdoptCalibration(calibration);
                 committed = final.Ok;
                 commit = final.Ok ? "The calibrated 1D LUT was saved to the picture mode." : "The final save was not confirmed: " + final.Message;
                 if (!final.Ok && calibration.IsActive) await _lg.RunAsync("Leaving LG calibration mode", _ => calibration.EndAsync(), CancellationToken.None);

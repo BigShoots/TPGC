@@ -274,7 +274,8 @@ public partial class LutPageViewModel
     }
 
     /// <summary>Told about every 3D LUT this page uploads (payload, signal, label), for the calibration history.</summary>
-    public Action<ushort[], string, string>? Lut3dUploaded { get; set; }
+    /// <remarks>The last argument is the picture mode the upload resolved to, so a restore lands in the same mode.</remarks>
+    public Action<ushort[], string, string, string>? Lut3dUploaded { get; set; }
 
     // A standalone run opens and ends its own calibration session, with the de-gamma/re-gamma
     // stages turned off, whatever an earlier run left behind; only Full Auto Cal reuses its session.
@@ -335,16 +336,18 @@ public partial class LutPageViewModel
         StatusText = label + "...";
         try
         {
+            var pictureMode = "";
             var result = await _lg!.RunAsync(label, async _ =>
             {
                 var calibration = await TvCalibrationAsync();
+                pictureMode = calibration.ActivePictureMode;
                 var (upload, get) = LutCommands();
                 return await calibration.Upload3dLutAsync(payload, upload, get);
             });
             if (result.Ok)
             {
                 StatusText = "3D LUT uploaded to the TV" + (result.Verified ? " and verified." : ".");
-                Lut3dUploaded?.Invoke(payload, SignalKey, label);
+                Lut3dUploaded?.Invoke(payload, SignalKey, label, pictureMode);
             }
             else
                 ErrorText = "The 3D LUT upload failed: " + result.Message;

@@ -120,6 +120,11 @@ public class RestoreAndCalibrationEndTests
         Assert.Contains("Absolute (1)", result.Message);
         Assert.Empty(tv.CalibrationWrites);
 
+        // An unknown map mode (no PGenerator state) is refused too, as the reference does.
+        var unknown = await LgCalibrationRestore.RestoreAsync(session, record, null);
+        Assert.Equal("dv-map-mode-not-relative", unknown.ErrorCode);
+        Assert.Empty(tv.CalibrationWrites);
+
         var ok = await LgCalibrationRestore.RestoreAsync(session, record, new LgRestoreGeneratorState("dv", 2));
         Assert.True(ok.Ok, ok.Message);
         Assert.Equal([LgCalibrationCommands.Start, LgCalibrationCommands.DolbyVisionConfig, LgCalibrationCommands.End], Commands(tv));
@@ -190,5 +195,19 @@ public class RestoreAndCalibrationEndTests
         Assert.Equal(LgCalibrationCommands.Start, commands.First());
         Assert.Equal(LgCalibrationCommands.End, commands.Last());
         Assert.Equal(1, commands.Count(c => c == LgCalibrationCommands.End));
+    }
+
+    [Fact]
+    public async Task An_hdr10_3d_restore_goes_to_the_bt2020_slot()
+    {
+        var (tv, session) = await OpenAsync("hdrCinema");
+        await using var _ = tv;
+        await using var __ = session;
+        var record = new LgCalibrationRecord { PictureMode = "hdrCinema", Signal = "hdr10", Kind = "3d_lut", Lut3d = LgLuts.Unity3d(33) };
+        var result = await LgCalibrationRestore.RestoreAsync(session, record, new LgRestoreGeneratorState("hdr10", null));
+        Assert.True(result.Ok, result.Message);
+        var commands = Commands(tv);
+        Assert.Contains(LgCalibrationCommands.Bt2020Lut3d, commands);
+        Assert.DoesNotContain(LgCalibrationCommands.Bt709Lut3d, commands);
     }
 }

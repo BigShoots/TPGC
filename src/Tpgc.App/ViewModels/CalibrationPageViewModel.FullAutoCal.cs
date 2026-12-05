@@ -47,7 +47,8 @@ public partial class CalibrationPageViewModel
         if (!held || _lg is null || !_lg.CalibrationModeActive) return "";
         try
         {
-            var end = await _lg.RunAsync("Leaving LG calibration mode", async _ => await (await AutoCalSessionAsync(SignalToken)).EndAsync(), CancellationToken.None);
+            // Ends the adopted session (the one the greyscale commit kept open) and clears the service's record of it.
+            var end = await _lg.EndCalibrationModeAsync(_lg.CalibrationPictureMode, SignalToken, CancellationToken.None);
             return end.Ok ? "" : " The TV did not confirm leaving calibration mode; restart the TV before another calibration.";
         }
         catch (Exception error) when (error is not OperationCanceledException)
