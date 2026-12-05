@@ -158,7 +158,7 @@ public partial class OutputPageViewModel : PageViewModel
                 Detach("The TV's own generator draws over the TV's input, so the signal is whatever the source connected to the TV sends.");
                 break;
             case null:
-                Detach("Start a PGenerator on the Pattern Generator page to set its output here.");
+                Detach("Start a PGenerator in Devices, Pattern Generator to set its output here.");
                 break;
             default:
                 Detach("This computer's own output is set by the operating system: resolution and refresh in the display settings, HDR with the Windows HDR switch.");

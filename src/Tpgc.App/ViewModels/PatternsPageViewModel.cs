@@ -223,7 +223,7 @@ public partial class PatternsPageViewModel : PageViewModel
         {
             ErrorText = _generators.Current is LgTvPatternGenerator
                 ? "The TV's own generator draws boxes only and cannot show images."
-                : "Sending your images to a PGenerator is not available yet. Stop the PGenerator on the Pattern Generator page to show them on this computer.";
+                : "Sending your images to a PGenerator is not available yet. Stop the PGenerator in Devices, Pattern Generator, to show them on this computer.";
             return;
         }
         try
