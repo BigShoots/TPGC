@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 564**, **Partial 16**, **Missing 28**, **N/A 246** (854 rows).
+Rows per status: **Done in TPGC 565**, **Partial 16**, **Missing 27**, **N/A 246** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 15 | 0 | 1 | 11 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 243 | 2 | 1 | 8 |
+| 3. Calibration | 244 | 2 | 0 | 8 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 65 | 7 | 19 | 7 |
@@ -580,7 +580,7 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 #### Shared chart chrome
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Scroll-synced chart strips (.meter-scroll-sync) | layout | Dense ladders (e.g. 101 pt) widen the canvases | meterUpdateGreyscaleChartScrollLayout: horizontal scroll kept in sync across RGB/ΔE/Gamma/EOTF/Luminance | Missing | |
+| Scroll-synced chart strips (.meter-scroll-sync) | layout | Dense ladders (e.g. 101 pt) widen the canvases | meterUpdateGreyscaleChartScrollLayout: horizontal scroll kept in sync across RGB/ΔE/Gamma/EOTF/Luminance | Done | Greyscale ladders over 33 steps widen the four charts (14 px per step); scrolling one scrolls the others to the same offset, and the live or focused step is scrolled into view during a run. |
 | Theme colours | CSS vars | --chart-bg, --chart-annotation, --chart-label, --chart-eotf-measured, --chart-gamut-line, --accent | All canvases read pgThemeColor; the light theme changes CIE marker strokes | Done in TPGC | Shared chart theme matching the application theme. |
 | Hidden anchor (meterBuild3dLutCieHome) | hidden span | - | Placeholder used when the 3D LUT builder borrows the CIE chart | N/A (Pi only) | Internal layout anchor, not a user control; nothing to port |
 

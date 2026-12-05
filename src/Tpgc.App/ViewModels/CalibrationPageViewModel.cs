@@ -282,6 +282,20 @@ public partial class CalibrationPageViewModel : PageViewModel
     [ObservableProperty]
     public partial string SecondChartLabel { get; set; } = "Gamma";
 
+    /// <summary>
+    /// Minimum width of each greyscale chart. Dense ladders (for example 101 steps) widen the
+    /// charts so every step keeps a readable slot; the four charts then scroll together.
+    /// Zero lets the charts fit their cells.
+    /// </summary>
+    [ObservableProperty]
+    public partial double GreyChartMinWidth { get; set; }
+
+    /// <summary>Steps above this count widen the greyscale charts.</summary>
+    public const int DenseChartSteps = 33;
+
+    /// <summary>The chart width that gives each of <paramref name="steps"/> a 14 px slot, or 0 when they fit.</summary>
+    public static double DenseChartWidth(int steps) => steps > DenseChartSteps ? steps * 14 + 70 : 0;
+
     /// <summary>Rebuilds the greyscale charts from the levels measured so far.</summary>
     private void UpdateCharts()
     {
@@ -308,6 +322,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         var steps = report.Points.Select(p => p.StimulusPercent)
             .Concat(Thumbs.Where(t => t.Step.Kind == SeriesStepKind.Greyscale && t.Step.StimulusPercent is not null).Select(t => t.Step.StimulusPercent!.Value))
             .Distinct().OrderBy(v => v).ToList();
+        GreyChartMinWidth = DenseChartWidth(steps.Count);
         LuminanceChart = new ChartData
         {
             HoverNotes = _greyHover,
