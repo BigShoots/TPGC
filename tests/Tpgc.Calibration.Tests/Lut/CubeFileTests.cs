@@ -126,7 +126,7 @@ public class CubeFileTests
         {
             var library = new LutLibrary(dir);
             var name = library.ImportCube("My LUT (v2).cube", Cube(2));
-            Assert.Matches(@"^imported_My_LUT_v2_\d+\.cube$", name);
+            Assert.Matches(@"^imported_My_LUT_v2__\d+\.cube$", name);
             Assert.Throws<InvalidDataException>(() => library.ImportCube("x.cube", "LUT_3D_SIZE 2\n0 0 0\n"));
             Assert.Throws<InvalidDataException>(() => library.ImportMadVr("x.3dlut", new byte[300]));
             var madvr = library.ImportMadVr("film.3dlut", CubeFile.ToMadVr3dlut(CubeFile.Parse(Cube(2))));
