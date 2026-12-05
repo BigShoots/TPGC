@@ -1198,10 +1198,10 @@ Sources: webui-lg-card.html (card + modals), webui-lg.js (behaviour), webui-body
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Status badge (`lgStatusBadge`) | Badge | Checking... / Enter PIN / Pairing (orange) / Connected (green) / Disconnected (grey) / Paired (green) / Ready to Pair (orange) / Detected (orange) / Needs IP (grey) | From `GET /api/lg/status` (8 s timeout). While a PIN is pending the badge is clickable and reopens PIN entry (lgConnect) | Partial | TPGC shows connected/disconnected text |
+| Status badge (`lgStatusBadge`) | Badge | Checking... / Enter PIN / Pairing (orange) / Connected (green) / Disconnected (grey) / Paired (green) / Ready to Pair (orange) / Detected (orange) / Needs IP (grey) | From `GET /api/lg/status` (8 s timeout). While a PIN is pending the badge is clickable and reopens PIN entry (lgConnect) | Done in TPGC | Connection badge: Checking..., Enter PIN, Pairing, Connected, Paired, Ready to Pair, Needs IP |
 | History | Button (tablet only; hidden on desktop) | | Opens Calibration History modal and loads history | Missing | |
-| Display Control | Button (title bar on tablet, under title on desktop) | | Opens Display Control modal, renders grid, refreshes values | Missing | engine exists (Tpgc.Lg capability database) |
-| Command banner (`lgCommandStatus`) | Spinner + text + elapsed | Hidden when idle | "Communicating with LG TV..." or the current command label (e.g. "Changing LG picture mode") with elapsed seconds while any LG command holds the TV lane | Missing | |
+| Display Control | Button (title bar on tablet, under title on desktop) | | Opens Display Control modal, renders grid, refreshes values | Done in TPGC | A section on the LG page rather than a modal |
+| Command banner (`lgCommandStatus`) | Spinner + text + elapsed | Hidden when idle | "Communicating with LG TV..." or the current command label (e.g. "Changing LG picture mode") with elapsed seconds while any LG command holds the TV lane | Done in TPGC | Shows the current LG command and elapsed seconds |
 | Status text (`lgStatusText`) | Text | "Checking current CEC state for an LG TV..." | `message` from `/api/lg/status` | Partial | |
 | Status meta (`lgStatusMeta`) | Text, " \| " separated | | CEC OSD name; CEC TV vendor; HDMI physical address; Manual/Stored/Auto IP; Host (mDNS); TV name or Model; SW version; Pairing mode; "Client key saved"; "Disconnected"; Transport (WS/WSS); Detect source | Partial | TPGC shows model + software; CEC/HDMI fields do not apply off-Pi |
 
@@ -1210,12 +1210,12 @@ Sources: webui-lg-card.html (card + modals), webui-lg.js (behaviour), webui-body
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
 | TV IP (`lgManualIp`) | Text | IPv4 placeholder; auto-filled with manual/stored/auto IP; validated as a dotted quad on Connect | Saved automatically on a successful connect (no Save button). Server also has `/api/lg/manual-ip` | Done in TPGC | TPGC address box |
-| Picture Mode (`lgPictureMode`) | Select | Disabled with "Connect display" until connected; first option "Select mode". Options follow the generator's OUTPUT signal mode (sdr/hdr10/hlg/dv; see the three list rows below). Selected = TV readback, else last remembered mode per signal (localStorage) | onchange lgSetPictureMode: `POST /api/lg/picture-settings/set` {settings:{pictureMode}, picture_mode, signal_mode, readback_keys:[pictureMode]} (50 s). Succeeds only if the TV reads the mode back; pre-2022 sets answer `manual_confirmation_required`/`virtual_picture_settings` (mode kept as DDC target only; toast says to select it with the remote). Clears meter step-noise history, refreshes grid. Auto-read via `POST /api/lg/picture-settings` {keys:[pictureMode]} on connect and after output changes | Partial | TPGC shows picture mode read-only; engine exists (picture modes) |
-| Picture mode list (current generation, C2 and later) | Option list | SDR: expert1=SDR Expert Bright; expert2=SDR Expert Dark; cinema=SDR Cinema; filmMaker=SDR Filmmaker; game=SDR Game Optimizer; normal=SDR Standard; eco=SDR Auto Power Save; sports=SDR Sports; vivid=SDR Vivid; personalized=SDR Personalised Picture. HDR10: hdrCinema=HDR Cinema; hdrCinemaBright=HDR Cinema Home; hdrFilmMaker=HDR Filmmaker; hdrGame=HDR Game Optimizer; hdrStandard=HDR Standard; hdrEco=HDR Auto Power Save; hdrVivid=HDR Vivid; hdrPersonalized=HDR Personalised Picture. HLG: same tokens as HDR10, labelled "HLG ...". DV: dolbyVisionCinemaBright=DV Cinema Home; dolbyVisionFilmMaker=DV Filmmaker; dolbyVisionGame=DV Game Optimizer; dolbyVisionVivid=DV Vivid; dolbyVisionStandard=DV Standard; dolbyVisionPersonalized=DV Personalised Picture | Precedence: (1) C8/C9 table; (2) catalogue from the TV's resolved capability profile (`generation_profile.picture_mode_catalogue`, rows with `offered`; cached per model); (3) CX/C1 table; (4) this default table. The stored and current modes are added if missing | Partial | engine exists |
-| Picture mode list (CX/C1) | Option list | As current generation without Personalised Picture and HDR/HLG Auto Power Save; DV: dolbyVisionFilmMaker=DV Cinema; dolbyVisionCinemaBright=DV Cinema Home; dolbyVisionGame=DV Game Optimizer; dolbyVisionStandard=DV Standard; dolbyVisionVivid=DV Vivid | Chosen by model-name pattern OLED..(A/B/C/E/G/R/W/Z)(X or 1) | Missing | engine exists |
-| Picture mode list (C8/C9) | Option list | SDR: expert1; expert2; cinema; technicolor=SDR Technicolor Expert; game=SDR Game; normal; eco; sports; vivid. HDR10/HLG: hdrCinema; hdrCinemaBright; hdrTechnicolor=Technicolor Expert; hdrGame=Game; hdrStandard; hdrVivid. DV: dolbyVisionFilmMaker=DV Cinema; dolbyVisionCinemaBright=DV Cinema Home; dolbyVisionGame=DV Game; dolbyVisionStandard=DV Standard; dolbyVisionVivid=DV Vivid | Model-name pattern ...(8 or 9) | Missing | engine exists |
-| Current Input (`lgCurrentInput`) | Read-only display | "Connect display" / "Checking..." / input name / "Not reported by TV" (orange) | From `current_input_display` in picture-settings replies (`include_current_input:true`); tooltip shows the webOS app id | Done in TPGC | TPGC "input" |
-| Calibration mode (`lgCalibrationMode`) | Checkbox | Unchecked and disabled until connected; mirrors `calibration_mode` from status | `POST /api/lg/calibration-mode` {enabled, picture_mode, signal_mode} (18 s); refused while PIN pending or disconnected; reverts on failure | Missing | engine exists |
+| Picture Mode (`lgPictureMode`) | Select | Disabled with "Connect display" until connected; first option "Select mode". Options follow the generator's OUTPUT signal mode (sdr/hdr10/hlg/dv; see the three list rows below). Selected = TV readback, else last remembered mode per signal (localStorage) | onchange lgSetPictureMode: `POST /api/lg/picture-settings/set` {settings:{pictureMode}, picture_mode, signal_mode, readback_keys:[pictureMode]} (50 s). Succeeds only if the TV reads the mode back; pre-2022 sets answer `manual_confirmation_required`/`virtual_picture_settings` (mode kept as DDC target only; toast says to select it with the remote). Clears meter step-noise history, refreshes grid. Auto-read via `POST /api/lg/picture-settings` {keys:[pictureMode]} on connect and after output changes | Done in TPGC | Options follow the signal the TV is in (TPGC cannot tell HDR10 from HLG and offers the HDR list); a selection counts only when the TV reads the mode back |
+| Picture mode list (current generation, C2 and later) | Option list | SDR: expert1=SDR Expert Bright; expert2=SDR Expert Dark; cinema=SDR Cinema; filmMaker=SDR Filmmaker; game=SDR Game Optimizer; normal=SDR Standard; eco=SDR Auto Power Save; sports=SDR Sports; vivid=SDR Vivid; personalized=SDR Personalised Picture. HDR10: hdrCinema=HDR Cinema; hdrCinemaBright=HDR Cinema Home; hdrFilmMaker=HDR Filmmaker; hdrGame=HDR Game Optimizer; hdrStandard=HDR Standard; hdrEco=HDR Auto Power Save; hdrVivid=HDR Vivid; hdrPersonalized=HDR Personalised Picture. HLG: same tokens as HDR10, labelled "HLG ...". DV: dolbyVisionCinemaBright=DV Cinema Home; dolbyVisionFilmMaker=DV Filmmaker; dolbyVisionGame=DV Game Optimizer; dolbyVisionVivid=DV Vivid; dolbyVisionStandard=DV Standard; dolbyVisionPersonalized=DV Personalised Picture | Precedence: (1) C8/C9 table; (2) catalogue from the TV's resolved capability profile (`generation_profile.picture_mode_catalogue`, rows with `offered`; cached per model); (3) CX/C1 table; (4) this default table. The stored and current modes are added if missing | Done in TPGC | Same precedence; Tpgc.Lg LgPictureModeMenu |
+| Picture mode list (CX/C1) | Option list | As current generation without Personalised Picture and HDR/HLG Auto Power Save; DV: dolbyVisionFilmMaker=DV Cinema; dolbyVisionCinemaBright=DV Cinema Home; dolbyVisionGame=DV Game Optimizer; dolbyVisionStandard=DV Standard; dolbyVisionVivid=DV Vivid | Chosen by model-name pattern OLED..(A/B/C/E/G/R/W/Z)(X or 1) | Done in TPGC | engine exists |
+| Picture mode list (C8/C9) | Option list | SDR: expert1; expert2; cinema; technicolor=SDR Technicolor Expert; game=SDR Game; normal; eco; sports; vivid. HDR10/HLG: hdrCinema; hdrCinemaBright; hdrTechnicolor=Technicolor Expert; hdrGame=Game; hdrStandard; hdrVivid. DV: dolbyVisionFilmMaker=DV Cinema; dolbyVisionCinemaBright=DV Cinema Home; dolbyVisionGame=DV Game; dolbyVisionStandard=DV Standard; dolbyVisionVivid=DV Vivid | Model-name pattern ...(8 or 9) | Done in TPGC | engine exists |
+| Current Input (`lgCurrentInput`) | Read-only display | "Connect display" / "Checking..." / input name / "Not reported by TV" (orange) | From `current_input_display` in picture-settings replies (`include_current_input:true`); tooltip shows the webOS app id | Done in TPGC | "Not reported by TV" in orange when missing |
+| Calibration mode (`lgCalibrationMode`) | Checkbox | Unchecked and disabled until connected; mirrors `calibration_mode` from status | `POST /api/lg/calibration-mode` {enabled, picture_mode, signal_mode} (18 s); refused while PIN pending or disconnected; reverts on failure | Done in TPGC | Reverts on failure; mirrors the calibration session this app holds |
 | Found LG TVs (`lgDeviceList`) | Clickable list (90 px, scrolls when more than 3) | Rows "name (address) — saved pairing"; first selected | Click copies the IP into TV IP. On page load `GET /api/lg/scan/startup` is polled every 0.6 s for up to 25 s | Done in TPGC | |
 | Scan status + Scan | Text + button | "N LG TVs found. Click one to use its IP." | Same as Scan Again. Server scan: mDNS lookup of `lgwebostv.local`, broadcast ping, ARP/neighbour table, TCP probe of webOS ports 3000/3001 | Done in TPGC | |
 
@@ -1223,26 +1223,26 @@ Sources: webui-lg-card.html (card + modals), webui-lg.js (behaviour), webui-body
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Connect / Pair With PIN / Finish Pairing / Enter PIN | Button | Label depends on state | lgConnect(): opens LG Connect modal at once; with a saved key `POST /api/lg/connect`; without one `POST /api/lg/pair-pin/start` {ip, pairing_mode} (15 s), then waits for a PIN | Partial | TPGC uses on-screen prompt pairing |
+| Connect / Pair With PIN / Finish Pairing / Enter PIN | Button | Label depends on state | lgConnect(): opens LG Connect modal at once; with a saved key `POST /api/lg/connect`; without one `POST /api/lg/pair-pin/start` {ip, pairing_mode} (15 s), then waits for a PIN | Done in TPGC | Separate Connect (accept prompt) and Pair With PIN buttons |
 | Disconnect | Button | Disabled unless connected with a saved key | `POST /api/lg/disconnect`; pairing kept | Done in TPGC | |
 | Refresh | Button | | loadLgStatus(): `GET /api/lg/status` | Done in TPGC | TPGC "Read again" |
-| Forget Pairing | Button (danger) | | `POST /api/lg/forget` {ip: selected list entry, or active TV}; then rescans | Missing | |
-| Workflow hint (`lgWorkflowHint`) | Text | | e.g. "Enter the PIN shown on the LG TV to finish pairing.", "Saved LG pairing is available...", "LG TV auto-detected via <host>.", "No LG TV IP is available yet." | Partial | |
+| Forget Pairing | Button (danger) | | `POST /api/lg/forget` {ip: selected list entry, or active TV}; then rescans | Done in TPGC | With confirmation |
+| Workflow hint (`lgWorkflowHint`) | Text | | e.g. "Enter the PIN shown on the LG TV to finish pairing.", "Saved LG pairing is available...", "LG TV auto-detected via <host>.", "No LG TV IP is available yet." | Done in TPGC | |
 
 ### LG Connect modal (`lgConnectOverlay`, webui-body.html)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Spinner / check + title + status | Progress display | "Connecting to LG TV" / "Contacting the LG TV..." | Green check on success; red with message on error. Handshake can take 5-70 s | Partial | TPGC has a pairing prompt |
-| PIN shown on TV (`lgConnectPinInput`) | Text (numeric) | 4-8 digits, maxlength 8; hidden until the TV shows a PIN | Enter or Submit: `POST /api/lg/pair-pin/submit` {pin, ...}, then connect | Partial | TPGC uses the TV's accept prompt; PIN-style pairing not offered |
-| Submit | Button | | Same as Enter | Partial | |
-| Cancel | Button | | lgConnectModalHide(): aborts the in-flight connect | Partial | |
+| Spinner / check + title + status | Progress display | "Connecting to LG TV" / "Contacting the LG TV..." | Green check on success; red with message on error. Handshake can take 5-70 s | Done in TPGC | Inline status, busy banner and result line on the page |
+| PIN shown on TV (`lgConnectPinInput`) | Text (numeric) | 4-8 digits, maxlength 8; hidden until the TV shows a PIN | Enter or Submit: `POST /api/lg/pair-pin/submit` {pin, ...}, then connect | Done in TPGC | PIN box appears on the page when the TV shows its PIN |
+| Submit | Button | | Same as Enter | Done in TPGC | |
+| Cancel | Button | | lgConnectModalHide(): aborts the in-flight connect | Done in TPGC | |
 
 ### Calibration History (desktop inline `lgCalHistoryDesktop`; tablet modal `lgCalHistoryModal`)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| History list | Grouped list | Sections "1D LUTs (n)", "3D LUTs (n)", "DV Configs (n)"; "None" / "No final uploaded AutoCal artifacts found yet." | `GET /api/lg/calibration-history` (120 s) + `GET /api/automation/artifact-links`. Loads on entering the workspace (desktop) or opening the modal | Missing | Final uploaded AutoCal artifacts only |
+| History list | Grouped list | Sections "1D LUTs (n)", "3D LUTs (n)", "DV Configs (n)"; "None" / "No final uploaded AutoCal artifacts found yet." | `GET /api/lg/calibration-history` (120 s) + `GET /api/automation/artifact-links`. Loads on entering the workspace (desktop) or opening the modal | Partial | Section on the LG page; shows "No final uploaded Auto Cal artifacts yet." until Auto Cal records its final uploads |
 | Item row | Text | | Type, label, local time, signal mode, picture mode, "best dE x.xxx", "From run <id> (job, date)" (optionally "matched by time and picture mode"), orange note | Missing | |
 | Reupload | Button per item (when reuploadable) | Confirm dialog | DV items first switch DV map mode to Relative; `POST /api/lg/calibration-history/reupload` {id, picture_mode, signal_mode, enable_calibration:true, disable_calibration:true} (180 s): enables calibration mode, uploads, disables | Missing | engine exists (LUT/DV upload) |
 | Download | Button per item | 3D: `.cube`; 1D: JSON | 3D: item.download or `GET /api/3d-lut/cube?file=<base>.cube`; 1D: `POST /api/lg/calibration-history/download` {id} -> saves `<model>_<run>_dpg.json` (dpg_data array) | Missing | |
@@ -1252,14 +1252,14 @@ Sources: webui-lg-card.html (card + modals), webui-lg.js (behaviour), webui-body
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Status badge + status line | Badge + text | "Idle"; "Connect display" / "Picture controls loaded." (+ "HDR modes share their settings with the SDR modes of the same name on this TV" when the profile says so) / cached-during-automation notes / error | Grid dims to 60 % opacity when values came from another input/signal/mode context | Missing | |
-| Refresh Settings | Button | Disabled while busy or disconnected | `POST /api/lg/picture-settings` {keys:[pictureMode + the 32 grid keys], picture_mode, signal_mode, include_current_input:true, category:"picture", ignore_calibration_picture_mode:true} (65 s). Reply: picture_settings, supported_picture_keys, unsupported_picture_keys, setting_contracts, logical_controls, generation_profile. During an automation run the daemon answers from cache and pollers pause 60 s | Missing | engine exists |
+| Status badge + status line | Badge + text | "Idle"; "Connect display" / "Picture controls loaded." (+ "HDR modes share their settings with the SDR modes of the same name on this TV" when the profile says so) / cached-during-automation notes / error | Grid dims to 60 % opacity when values came from another input/signal/mode context | Done in TPGC | Busy/Ready/Refresh/Connect badge and shared-settings note |
+| Refresh Settings | Button | Disabled while busy or disconnected | `POST /api/lg/picture-settings` {keys:[pictureMode + the 32 grid keys], picture_mode, signal_mode, include_current_input:true, category:"picture", ignore_calibration_picture_mode:true} (65 s). Reply: picture_settings, supported_picture_keys, unsupported_picture_keys, setting_contracts, logical_controls, generation_profile. During an automation run the daemon answers from cache and pollers pause 60 s | Done in TPGC | engine exists |
 | Verify this TV | Button | | Read-only scan: refresh, require `settings_matrix.context_confirmed`, then repeated `POST /api/lg/picture-settings` {tv_input, picture_mode, signal_mode, expected_tv_input, expected_profile_hash, keys:[pictureMode + 10 keys], verification_scan:true} over up to 128 keys (grid keys + profile read keys + wire keys). Aborts if input, mode or profile hash changes | Missing | |
 | Test panel-light write + restore | Button | Enabled only after a complete scan and when `logical_controls.panel_light.writable` | Confirm, then `POST /api/lg/verify-panel-light` {context, confirm_reversible_test:true} (240 s): steps panel brightness one step, reads back, restores, verifies; evidence saved server-side | Missing | |
-| Reset Picture Mode | Button (warning) | Confirm dialog | `POST /api/lg/picture-settings/reset` {picture_mode, signal_mode, require_white_balance_reset:false} (120 s): restores core picture defaults; does NOT wipe greyscale DDC calibration. Reports best-effort / partial / unverified outcomes | Missing | engine exists |
-| Apply to All Inputs | Button | Opens warning modal | First reads the live mode (`POST /api/lg/picture-settings` {keys:[pictureMode]}) to name it | Missing | |
+| Reset Picture Mode | Button (warning) | Confirm dialog | `POST /api/lg/picture-settings/reset` {picture_mode, signal_mode, require_white_balance_reset:false} (120 s): restores core picture defaults; does NOT wipe greyscale DDC calibration. Reports best-effort / partial / unverified outcomes | Done in TPGC | Confirmation dialog; white balance never reset; reports refused keys |
+| Apply to All Inputs | Button | Opens warning modal | First reads the live mode (`POST /api/lg/picture-settings` {keys:[pictureMode]}) to name it | Done in TPGC | Reads the live mode, then the warning dialog |
 | Verification report | Section + collapsible table | | "<model> · <input> · <picture mode> · <SIGNAL>"; "N readable · N write-verified · N API keys checked"; table API key / evidence (e.g. "Write + restoration verified", "Write verified by readback", "Readable; this TV refuses changes", "Refused by this TV in this picture mode", "Not offered by this TV", "Not applicable to this signal", "Alternate API name; uses <key>", "No value returned; write unverified") | Missing | |
-| Close | Button | | Closes modal | Missing | |
+| Close | Button | | Closes modal | N/A (Pi only) | A section on the page, nothing to close |
 
 ### Display Control grid (`lgDisplayControlGrid`): how it is generated
 
@@ -1272,47 +1272,47 @@ The grid starts from a fixed list of 32 controls (`LG_DISPLAY_CONTROL_ITEMS` in 
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Brightness (`brightness`) | Slider + number | 0-100 step 1 | Grid commit (set endpoint above) | Missing | engine exists |
-| Contrast (`contrast`) | Slider + number | 0-100 | Grid commit | Missing | engine exists |
-| Black Level / Range (`blackLevel`) | Select | JS fallback: auto; low; high; limited; full. DB: auto; low; high (enum_or_legacy_map; an object value reads its `unknown` member) | Grid commit | Missing | engine exists |
-| Black Level Adjust (`blackLevelAdjust`) | Slider + number | 0-100 | Grid commit | Missing | |
-| Backlight (`backlight`) / Panel brightness | Slider + number | 0-100 | Grid commit; becomes the merged "Panel brightness" cell when a panel_light binding exists | Missing | engine exists |
-| OLED Light (`oledLight`) | Slider + number | 0-100 | Grid commit; hidden when merged | Missing | |
-| OLED Pixel Brightness (`oledPixelBrightness`) | Slider + number | 0-100 | Grid commit; hidden when merged | Missing | |
-| Peak Brightness (`peakBrightness`) | Select | off; low; medium; high | Grid commit | Missing | |
-| Color (`color`) | Slider + number | 0-100 | Grid commit | Missing | |
-| Color Depth (`colorDepth`) | Slider + number | 0-100 | Grid commit | Missing | |
-| Tint (`tint`) | Slider + number | -50 to 50 | Grid commit | Missing | |
-| Sharpness (`sharpness`) | Slider + number | 0-50 | Grid commit | Missing | |
-| H Sharpness (`hSharpness`) | Slider + number | 0-50 | Grid commit | Missing | |
-| V Sharpness (`vSharpness`) | Slider + number | 0-50 | Grid commit | Missing | |
-| Gamma (`gamma`) | Select | JS fallback: 1.9; 2.2; 2.4; bt1886; BT.1886. DB (SDR only): low; medium; high1; high2 | Grid commit; not applicable in HDR/DV | Missing | |
-| Color Temperature (`colorTemperature`) | Select or slider | DB integer_or_enum: slider -50 to 50 when the TV reports a number, else cool; medium; warm; warm1; warm2; warm3; expert1; expert2 | Grid commit | Missing | |
-| Color Gamut (`colorGamut`) | Select | auto; native; extended; wide (not DV) | Grid commit | Missing | |
-| Energy Saving (`energySaving`) | Select | JS: off; minimum; medium; maximum; auto; screenOff. DB: off; min; med; max; auto; screenOff | Grid commit | Missing | |
-| Dynamic Contrast (`dynamicContrast`) | Select | off; low; medium; high | Grid commit | Missing | |
-| HDR Dynamic Tone Mapping (`hdrDynamicToneMapping`) | Select | JS: off; on; hGiG. DB: off; on; HGIG (not DV) | Grid commit | Missing | |
-| Dynamic Color (`dynamicColor`) | Select | off; low; medium; high | Grid commit | Missing | |
-| Local Dimming (`localDimming`) | Select | off; low; medium; high | Grid commit | Missing | |
-| Noise Reduction (`noiseReduction`) | Select | off; low; medium; high; auto | Grid commit | Missing | |
-| MPEG Noise Reduction (`mpegNoiseReduction`) | Select | off; low; medium; high; auto | Grid commit | Missing | |
-| Smooth Gradation (`smoothGradation`) | Select | off; low; medium; high | Grid commit | Missing | |
-| Super Resolution (`superResolution`) | Select | off; low; medium; high | Grid commit | Missing | |
-| Real Cinema (`realCinema`) | Select | off; on | Grid commit | Missing | |
-| Eye Comfort Mode (`eyeComfortMode`) | Select | off; on | Grid commit | Missing | |
-| Black Frame Insertion (`blackFrameInsertion`) | Select | off; low; medium; high | Grid commit | Missing | |
-| TruMotion Mode (`truMotionMode`) | Select | off; cinematicMovement; natural; smooth; user | Grid commit | Missing | |
-| De-Judder (`deJudder`) | Slider + number | 0-10 | Grid commit | Missing | |
-| De-Blur (`deBlur`) | Slider + number | 0-10 | Grid commit | Missing | |
+| Brightness (`brightness`) | Slider + number | 0-100 step 1 | Grid commit (set endpoint above) | Done in TPGC | engine exists |
+| Contrast (`contrast`) | Slider + number | 0-100 | Grid commit | Done in TPGC | engine exists |
+| Black Level / Range (`blackLevel`) | Select | JS fallback: auto; low; high; limited; full. DB: auto; low; high (enum_or_legacy_map; an object value reads its `unknown` member) | Grid commit | Done in TPGC | engine exists |
+| Black Level Adjust (`blackLevelAdjust`) | Slider + number | 0-100 | Grid commit | Done in TPGC | |
+| Backlight (`backlight`) / Panel brightness | Slider + number | 0-100 | Grid commit; becomes the merged "Panel brightness" cell when a panel_light binding exists | Done in TPGC | Becomes the merged "OLED Pixel Brightness" cell on OLED sets |
+| OLED Light (`oledLight`) | Slider + number | 0-100 | Grid commit; hidden when merged | Done in TPGC | |
+| OLED Pixel Brightness (`oledPixelBrightness`) | Slider + number | 0-100 | Grid commit; hidden when merged | Done in TPGC | |
+| Peak Brightness (`peakBrightness`) | Select | off; low; medium; high | Grid commit | Done in TPGC | |
+| Color (`color`) | Slider + number | 0-100 | Grid commit | Done in TPGC | |
+| Color Depth (`colorDepth`) | Slider + number | 0-100 | Grid commit | Done in TPGC | |
+| Tint (`tint`) | Slider + number | -50 to 50 | Grid commit | Done in TPGC | |
+| Sharpness (`sharpness`) | Slider + number | 0-50 | Grid commit | Done in TPGC | |
+| H Sharpness (`hSharpness`) | Slider + number | 0-50 | Grid commit | Done in TPGC | |
+| V Sharpness (`vSharpness`) | Slider + number | 0-50 | Grid commit | Done in TPGC | |
+| Gamma (`gamma`) | Select | JS fallback: 1.9; 2.2; 2.4; bt1886; BT.1886. DB (SDR only): low; medium; high1; high2 | Grid commit; not applicable in HDR/DV | Done in TPGC | |
+| Color Temperature (`colorTemperature`) | Select or slider | DB integer_or_enum: slider -50 to 50 when the TV reports a number, else cool; medium; warm; warm1; warm2; warm3; expert1; expert2 | Grid commit | Done in TPGC | |
+| Color Gamut (`colorGamut`) | Select | auto; native; extended; wide (not DV) | Grid commit | Done in TPGC | |
+| Energy Saving (`energySaving`) | Select | JS: off; minimum; medium; maximum; auto; screenOff. DB: off; min; med; max; auto; screenOff | Grid commit | Done in TPGC | |
+| Dynamic Contrast (`dynamicContrast`) | Select | off; low; medium; high | Grid commit | Done in TPGC | |
+| HDR Dynamic Tone Mapping (`hdrDynamicToneMapping`) | Select | JS: off; on; hGiG. DB: off; on; HGIG (not DV) | Grid commit | Done in TPGC | |
+| Dynamic Color (`dynamicColor`) | Select | off; low; medium; high | Grid commit | Done in TPGC | |
+| Local Dimming (`localDimming`) | Select | off; low; medium; high | Grid commit | Done in TPGC | |
+| Noise Reduction (`noiseReduction`) | Select | off; low; medium; high; auto | Grid commit | Done in TPGC | |
+| MPEG Noise Reduction (`mpegNoiseReduction`) | Select | off; low; medium; high; auto | Grid commit | Done in TPGC | |
+| Smooth Gradation (`smoothGradation`) | Select | off; low; medium; high | Grid commit | Done in TPGC | |
+| Super Resolution (`superResolution`) | Select | off; low; medium; high | Grid commit | Done in TPGC | |
+| Real Cinema (`realCinema`) | Select | off; on | Grid commit | Done in TPGC | |
+| Eye Comfort Mode (`eyeComfortMode`) | Select | off; on | Grid commit | Done in TPGC | |
+| Black Frame Insertion (`blackFrameInsertion`) | Select | off; low; medium; high | Grid commit | Done in TPGC | |
+| TruMotion Mode (`truMotionMode`) | Select | off; cinematicMovement; natural; smooth; user | Grid commit | Done in TPGC | |
+| De-Judder (`deJudder`) | Slider + number | 0-10 | Grid commit | Done in TPGC | |
+| De-Blur (`deBlur`) | Slider + number | 0-10 | Grid commit | Done in TPGC | |
 | DB-only keys (not grid cells) | n/a | pictureMode (string); whiteBalanceRed/Green/Blue (-50 to 50, int or array); whiteBalanceIre (0-109); whiteBalanceMethod (2; 10; 20; 22; 22code); adjustingLuminance (-50 to 50); DDC controls: the same WB keys + ddc_layout | Used by greyscale Auto Cal (2/10/20/22-point WB) and the Verify scan | Missing | engine exists |
 
 ### Apply to All Inputs warning modal (`lgApplyAllInputsModal`)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Warning text | Text | Names the live picture mode | Every other input's settings for that mode are overwritten irreversibly; the TV never reports which inputs changed | Missing | |
-| Cancel | Button | | Closes | Missing | |
-| Apply to All Inputs (confirm) | Button (warning) | | `POST /api/lg/picture-settings/apply-all-inputs` {} (75 s); green toast only if `confirmed`/`acknowledged`/`confirmation_unavailable` | Missing | Also offered without the modal (lgApplyAllInputsNow) in the Auto Cal "complete" results box |
+| Warning text | Text | Names the live picture mode | Every other input's settings for that mode are overwritten irreversibly; the TV never reports which inputs changed | Done in TPGC | |
+| Cancel | Button | | Closes | Done in TPGC | |
+| Apply to All Inputs (confirm) | Button (warning) | | `POST /api/lg/picture-settings/apply-all-inputs` {} (75 s); green toast only if `confirmed`/`acknowledged`/`confirmation_unavailable` | Done in TPGC | Success only when confirmed, acknowledged or confirmation unavailable |
 
 ### LG Auto Cal, LUT, DV and tone-map entry points (outside this card)
 
