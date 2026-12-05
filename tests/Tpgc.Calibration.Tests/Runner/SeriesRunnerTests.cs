@@ -261,6 +261,41 @@ public class SeriesRunnerTests
         Assert.Equal(255, SeriesRunner.Grey(new PatchRequest { R = 0, G = 0, B = 0 }, 100).R);
     }
 
+    private static DriftAnchorSchedule AnchorSteps(int everyPatches) => new(
+        [new SeriesStep { Name = "Anchor W", Patch = new PatchRequest { R = 900, G = 900, B = 900 } },
+         new SeriesStep { Name = "Anchor R", Patch = new PatchRequest { R = 901, G = 0, B = 0 } }],
+        TimeSpan.Zero, everyPatches);
+
+    [Fact]
+    public async Task Drift_anchors_are_read_at_the_start_when_due_and_at_the_end()
+    {
+        var (runner, generator, _, _) = Create();
+        var result = await runner.RunAsync(Greys(1, 2, 3, 4, 5), new SeriesRunOptions { Anchors = AnchorSteps(2) });
+
+        Assert.True(result.Completed);
+        Assert.Equal(["start", "mid", "mid", "end"], result.Anchors.Select(a => a.Label));
+        Assert.All(result.Anchors, a => Assert.Equal([900.0, 901.0], a.Readings.Select(m => m.Y)));
+        // Anchors after the 2nd and 4th patches, never after the last one (the end anchor follows).
+        var shows = generator.Log.Where(e => e.StartsWith("show ")).Select(e => e[5..].Split(',')[0]).ToList();
+        Assert.Equal(["900", "901", "1", "2", "900", "901", "3", "4", "900", "901", "5", "900", "901"], shows);
+        Assert.Equal([1.0, 2, 3, 4, 5], result.Readings.Select(r => r.Measurement.Y));
+        Assert.True(result.Readings.Zip(result.Readings.Skip(1)).All(p => p.First.At <= p.Second.At));
+    }
+
+    [Fact]
+    public async Task A_failed_anchor_is_skipped_without_ending_the_run()
+    {
+        var (runner, _, meter, _) = Create();
+        meter.Failures.Enqueue(true);
+        meter.Failures.Enqueue(true);
+        meter.Failures.Enqueue(true);
+
+        var result = await runner.RunAsync(Greys(1, 2), new SeriesRunOptions { Anchors = AnchorSteps(0) });
+
+        Assert.True(result.Completed);
+        Assert.Equal(["end"], result.Anchors.Select(a => a.Label));
+    }
+
     private sealed class Immediate(Action<SeriesProgress> action) : IProgress<SeriesProgress>
     {
         public void Report(SeriesProgress value) => action(value);
