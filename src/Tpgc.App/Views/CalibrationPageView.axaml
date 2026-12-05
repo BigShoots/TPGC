@@ -148,7 +148,7 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid ColumnDefinitions="400,5,*">
+  <Grid ColumnDefinitions="440,5,*">
 
     <!-- Settings and actions -->
     <ScrollViewer>
