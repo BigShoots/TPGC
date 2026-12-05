@@ -257,6 +257,9 @@ public partial class LutPageViewModel
         }
     }
 
+    /// <summary>Told about every 3D LUT this page uploads (payload, signal, label), for the calibration history.</summary>
+    public Action<ushort[], string, string>? Lut3dUploaded { get; set; }
+
     private LgCalibrationStepOptions? TvStepOptions() => _lg?.CalibrationModeActive == true
         ? new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true }
         : null;
@@ -309,7 +312,10 @@ public partial class LutPageViewModel
                 return await calibration.Upload3dLutAsync(payload, options: TvStepOptions());
             });
             if (result.Ok)
+            {
                 StatusText = "3D LUT uploaded to the TV" + (result.Verified ? " and verified." : ".");
+                Lut3dUploaded?.Invoke(payload, SignalKey, label);
+            }
             else
                 ErrorText = "The 3D LUT upload failed: " + result.Message;
         }

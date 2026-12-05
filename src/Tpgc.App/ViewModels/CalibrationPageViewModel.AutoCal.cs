@@ -214,8 +214,11 @@ public partial class CalibrationPageViewModel
             ok = result.Ok;
             message = ok ? "Dolby Vision configuration measured and uploaded" : result.Message.Length > 0 ? result.Message : "Dolby Vision profile upload failed";
             if (ok)
+            {
                 message += string.Create(CultureInfo.InvariantCulture,
                     $" (Tmax {measurements.WhiteLuminance:0.#} cd/m², Tmin {Math.Max(measurements.BlackLuminance, 0.0001):0.####} cd/m²).");
+                ArchiveDvConfig(measurements, model, message);
+            }
         }
         catch (Exception error)
         {

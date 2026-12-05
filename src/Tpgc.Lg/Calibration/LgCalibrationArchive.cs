@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 
-namespace Tpgc.App.Services;
+namespace Tpgc.Lg.Calibration;
 
 /// <summary>One calibration written to an LG TV: the 1D DPG and peak, and the 3D LUT when there was one.</summary>
 public sealed record LgCalibrationRecord
@@ -18,7 +18,7 @@ public sealed record LgCalibrationRecord
     /// <summary>sdr, hdr10 or dv.</summary>
     public string Signal { get; init; } = "";
 
-    /// <summary>greyscale, full, shadow_fix or 3d_lut.</summary>
+    /// <summary>greyscale, full, shadow_fix, 3d_lut or dv_config.</summary>
     public string Kind { get; init; } = "";
 
     /// <summary>The 3072-value DPG, or null.</summary>
@@ -29,6 +29,9 @@ public sealed record LgCalibrationRecord
 
     /// <summary>The 3D LUT payload as uploaded, or null.</summary>
     public ushort[]? Lut3d { get; init; }
+
+    /// <summary>The Dolby Vision configuration measurements, for a dv_config record.</summary>
+    public LgDolbyVisionMeasurements? DvConfig { get; init; }
 
     public string Note { get; init; } = "";
 }
@@ -43,12 +46,16 @@ public sealed class LgCalibrationArchive(string dataDirectory)
 
     public string Folder => Path.Combine(dataDirectory, "lg-calibrations");
 
+    /// <summary>Raised after a record is saved or deleted.</summary>
+    public event Action? Changed;
+
     public LgCalibrationRecord Save(LgCalibrationRecord record)
     {
         Directory.CreateDirectory(Folder);
         var id = record.Time.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + "-" + Safe(record.PictureMode) + "-" + Safe(record.Kind);
         var saved = record with { Id = id };
         File.WriteAllText(Path.Combine(Folder, id + ".json"), JsonSerializer.Serialize(saved, Json));
+        Changed?.Invoke();
         return saved;
     }
 
@@ -74,8 +81,47 @@ public sealed class LgCalibrationArchive(string dataDirectory)
     public void Delete(string id)
     {
         var path = Path.Combine(Folder, Safe(id) + ".json");
-        if (File.Exists(path)) File.Delete(path);
+        if (!File.Exists(path)) return;
+        File.Delete(path);
+        Changed?.Invoke();
     }
+
+    /// <summary>
+    /// The group a record is listed under: "dv" for a Dolby Vision configuration, "1d" for a
+    /// record with a DPG (a 3D LUT with it is re-sent too), "3d" for a 3D LUT on its own.
+    /// </summary>
+    public static string Group(LgCalibrationRecord record) =>
+        record.DvConfig is not null ? "dv" : record.Dpg is { Length: 3072 } ? "1d" : record.Lut3d is { Length: > 0 } ? "3d" : "";
+
+    /// <summary>A 3D LUT payload (12-bit, red fastest) as .cube text, or null when it is not a cube.</summary>
+    public static string? CubeText(ushort[] payload, string title)
+    {
+        int size = (int)Math.Round(Math.Cbrt(payload.Length / 3.0));
+        if (size < 2 || size * size * size * 3 != payload.Length) return null;
+        var text = new System.Text.StringBuilder(payload.Length * 12 + 128);
+        text.Append("TITLE \"").Append(title.Replace("\"", "'")).Append("\"\n");
+        text.Append("LUT_3D_SIZE ").Append(size.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        text.Append("DOMAIN_MIN 0.0 0.0 0.0\nDOMAIN_MAX 1.0 1.0 1.0\n");
+        for (int i = 0; i < payload.Length; i += 3)
+        {
+            text.Append((payload[i] / 4095.0).ToString("F6", CultureInfo.InvariantCulture)).Append(' ')
+                .Append((payload[i + 1] / 4095.0).ToString("F6", CultureInfo.InvariantCulture)).Append(' ')
+                .Append((payload[i + 2] / 4095.0).ToString("F6", CultureInfo.InvariantCulture)).Append('\n');
+        }
+        return text.ToString();
+    }
+
+    /// <summary>The DPG of a record as the PGenerator+ download JSON (dpg_data and where it came from).</summary>
+    public static string DpgJson(LgCalibrationRecord record) => JsonSerializer.Serialize(new
+    {
+        model = record.Model,
+        picture_mode = record.PictureMode,
+        signal_mode = record.Signal,
+        kind = record.Kind,
+        time = record.Time.ToString("s", CultureInfo.InvariantCulture),
+        peak = record.Peak,
+        dpg_data = record.Dpg ?? [],
+    }, new JsonSerializerOptions { WriteIndented = true });
 
     /// <summary>The newest record of a picture mode and signal that has a DPG (and a 3D LUT when asked).</summary>
     public LgCalibrationRecord? Latest(string pictureMode, string signal, bool needLut3d = false) =>

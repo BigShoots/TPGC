@@ -20,7 +20,6 @@ public sealed record LgFoundTv(string Name, string Address, bool Saved)
 }
 
 /// <summary>An entry of the calibration history.</summary>
-public sealed record LgCalibrationHistoryItem(string Title, string Detail);
 
 public partial class LgPageViewModel : PageViewModel
 {
@@ -72,10 +71,6 @@ public partial class LgPageViewModel : PageViewModel
 
     public ObservableCollection<LgPictureModeOption> PictureModes { get; } = [];
 
-    /// <summary>Final uploaded Auto Cal artifacts. Nothing records them yet, so the list stays empty.</summary>
-    public ObservableCollection<LgCalibrationHistoryItem> CalibrationHistory { get; } = [];
-
-    public bool HasCalibrationHistory => CalibrationHistory.Count > 0;
 
     [ObservableProperty]
     public partial string Address { get; set; } = "";
