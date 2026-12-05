@@ -305,14 +305,12 @@ public sealed class LgService : IAsyncDisposable
     /// <summary>The label for a mode.</summary>
     public string PictureModeLabel(string mode, string signal) => LgPictureModeMenu.Label(mode, signal, Session?.Capabilities);
 
-    /// <summary>Selects a picture mode and returns the TV's verified answer.</summary>
-    public Task<LgPictureModeSelection> SelectPictureModeAsync(string mode, string signal, string tvInput, CancellationToken cancellationToken = default)
-    {
-        var profile = Session?.Capabilities;
-        var settingsValue = LgPictureModes.SettingsValue(mode, signal, profile);
-        if (settingsValue.Length == 0) settingsValue = mode;
-        return RunAsync("Changing LG picture mode", c => c.SelectPictureModeAsync(settingsValue, tvInput, signal, cancellationToken), cancellationToken);
-    }
+    /// <summary>
+    /// Selects a picture mode and returns the TV's answer. A label that names no mode of this
+    /// signal is refused ("unknown-picture-mode-label") and nothing is sent.
+    /// </summary>
+    public Task<LgPictureModeSelection> SelectPictureModeAsync(string mode, string signal, string tvInput, CancellationToken cancellationToken = default) =>
+        RunAsync("Changing LG picture mode", c => c.SelectPictureModeByLabelAsync(mode, tvInput, signal, cancellationToken), cancellationToken);
 
     /// <summary>
     /// Enters calibration mode for a picture mode. The TV keeps calibration

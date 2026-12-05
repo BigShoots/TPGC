@@ -39,7 +39,7 @@ public sealed record LgInputInfo
 public sealed record LgExternalInput(string Id, string Label, string AppId, bool Connected);
 
 /// <summary>One route tried while selecting a picture mode.</summary>
-/// <param name="Route">"ssap", "luna" or "luna-scoped".</param>
+/// <param name="Route">"ssap", "luna", "luna-scoped", or on 2021-or-older sets "palm-bridge", "luna-bridge", "palm-bridge-scoped" or "luna-bridge-scoped".</param>
 /// <param name="Failed">True when the TV rejected the request or did not answer.</param>
 /// <param name="Error">The TV's error text, or empty.</param>
 /// <param name="Readback">The last picture mode the TV reported after the attempt, or empty.</param>
@@ -56,6 +56,15 @@ public sealed record LgPictureModeSelection
 
     /// <summary>The route that worked, "already-active", or empty.</summary>
     public string Route { get; init; } = string.Empty;
+
+    /// <summary>
+    /// True when the TV accepted the switch even though it could not prove it by readback
+    /// (2021-or-older sets, whose bridge write does switch the mode but which may never report it).
+    /// </summary>
+    public bool Switched { get; init; }
+
+    /// <summary>True when the switch was accepted but not verified: confirm the mode on the TV.</summary>
+    public bool ManualConfirmationRequired { get; init; }
 
     /// <summary>The mode before the request, or empty when the TV does not report it.</summary>
     public string Before { get; init; } = string.Empty;
@@ -75,7 +84,7 @@ public sealed record LgPictureModeSelection
     /// <summary>Every route tried, in order.</summary>
     public IReadOnlyList<LgPictureModeAttempt> Attempts { get; init; } = Array.Empty<LgPictureModeAttempt>();
 
-    /// <summary>"picture-mode-route-unproven", "picture-mode-readback-lost", "picture-mode-not-applied", or empty when verified.</summary>
+    /// <summary>"picture-mode-route-unproven", "picture-mode-readback-lost", "picture-mode-not-applied", "unknown-picture-mode-label", or empty when verified or switched.</summary>
     public string ErrorCode { get; init; } = string.Empty;
 
     /// <summary>An explanation for the operator when the mode was not verified, otherwise empty.</summary>
@@ -403,7 +412,11 @@ public sealed partial class LgTvClient
     /// public settings route is tried first, then the internal-service
     /// bridge. Dolby Vision modes on 2018 to 2022 platforms use only the
     /// bridge, scoped to the active HDMI input, and need
-    /// <paramref name="tvInput"/>.
+    /// <paramref name="tvInput"/>. Sets that take white balance only as a 1D
+    /// upload (2021 and older) use the bridge under palm:// then luna://, bare
+    /// then input-scoped; an accepted write there counts as switched
+    /// (<see cref="LgPictureModeSelection.Switched"/>) even when the set cannot
+    /// read the mode back.
     /// </summary>
     /// <param name="pictureMode">The settings value to select (see <see cref="LgPictureModes.SettingsValue"/>).</param>
     /// <param name="tvInput">The active input key, for example "hdmi2", or empty.</param>
@@ -415,6 +428,11 @@ public sealed partial class LgTvClient
         var timeout = _session.Timeout(2);
         var input = NormalizeTvInput(tvInput);
         var signal = (signalMode ?? string.Empty).ToLowerInvariant();
+        if (_session.Generation.DdcOnlyWhiteBalance)
+        {
+            return await SelectPictureModeOnBridgeAsync(pictureMode, input, timeout, cancellationToken).ConfigureAwait(false);
+        }
+
         var readbackTimeout = timeout < TimeSpan.FromSeconds(3) ? timeout : TimeSpan.FromSeconds(3);
         var deadline = DateTime.UtcNow + PictureModeDeadline;
         var before = await CurrentPictureModeAsync("get_picture_mode_before", readbackTimeout, cancellationToken).ConfigureAwait(false);
@@ -505,6 +523,133 @@ public sealed partial class LgTvClient
         }
 
         return Explain(result with { After = lastAfter, Polls = polls, Readbacks = readbacks });
+    }
+
+    /// <summary>The pause after an accepted bridge picture-mode write on a 2021-or-older set, before the readback.</summary>
+    public TimeSpan BridgeSwitchSettle { get; set; } = TimeSpan.FromMilliseconds(650);
+
+    /// <summary>
+    /// Selects a picture mode given any spelling of it (a menu label, a selection token or a
+    /// settings value). A label that does not name a mode available for the signal is refused
+    /// with "unknown-picture-mode-label" and nothing is sent.
+    /// </summary>
+    /// <param name="label">The mode as the caller names it.</param>
+    /// <param name="tvInput">The active input key, for example "hdmi2", or empty.</param>
+    /// <param name="signalMode">The signal type being shown, or empty when unknown.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    public Task<LgPictureModeSelection> SelectPictureModeByLabelAsync(string label, string? tvInput = null, string? signalMode = null, CancellationToken cancellationToken = default)
+    {
+        var signal = (signalMode ?? string.Empty).ToLowerInvariant();
+        if (signal is not ("sdr" or "hdr10" or "hlg" or "dv"))
+        {
+            signal = string.Empty;
+        }
+
+        var value = LgPictureModes.SettingsValue(label, signal, _session.Capabilities);
+        if (value.Length == 0)
+        {
+            var hint = signal.Length != 0
+                ? $"Switch the generator to the matching signal (for example SDR for ISF Dark Room) or pick a {signal} picture mode (for example {string.Join(", ", LgPictureModes.SignalExamples(signal))})."
+                : "Use one of the picture-mode list values (for example SDR Expert Dark, HDR Cinema, HDR Filmmaker).";
+            return Task.FromResult(new LgPictureModeSelection
+            {
+                Requested = label ?? string.Empty,
+                ErrorCode = "unknown-picture-mode-label",
+                Message = $"LG picture mode '{label}' is not available in the current signal mode{(signal.Length != 0 ? $" ({signal})" : string.Empty)}. {hint} Nothing was sent.",
+            });
+        }
+
+        return SelectPictureModeAsync(value, tvInput, signalMode, cancellationToken);
+    }
+
+    /// <summary>
+    /// Picture-mode switching on sets that take white balance only as a 1D upload (2021 and
+    /// older): the public settings route cannot switch or report the mode there, so the
+    /// internal-service bridge is used under the older palm:// scheme, then luna://, first
+    /// without and then with the input scope. An accepted bridge write does perform the
+    /// switch on these sets; the readback only upgrades it to verified where the set answers.
+    /// </summary>
+    private async Task<LgPictureModeSelection> SelectPictureModeOnBridgeAsync(string pictureMode, string input, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var before = await PalmPictureModeAsync("get_picture_mode_palm_pre", timeout, cancellationToken).ConfigureAwait(false);
+        var bare = new JsonObject { ["category"] = "picture", ["settings"] = new JsonObject { ["pictureMode"] = pictureMode } };
+        var routes = new List<(string Label, string Scheme, JsonObject Payload)> { ("palm-bridge", "palm", bare), ("luna-bridge", "luna", bare) };
+        if (input.Length != 0)
+        {
+            var scoped = new JsonObject
+            {
+                ["category"] = "picture",
+                ["settings"] = new JsonObject { ["pictureMode"] = pictureMode },
+                ["current_app"] = true,
+                ["dimension"] = new JsonObject { ["input"] = input, ["_3dStatus"] = "2d" },
+            };
+            routes.Add(("palm-bridge-scoped", "palm", scoped));
+            routes.Add(("luna-bridge-scoped", "luna", scoped));
+        }
+
+        var attempts = new List<LgPictureModeAttempt>();
+        var result = new LgPictureModeSelection { Requested = pictureMode, Before = before, Attempts = attempts };
+        var readbacks = 0;
+        foreach (var (label, scheme, payload) in routes)
+        {
+            var response = await _session.LunaRequestAsync("set_picture_mode_" + label.Replace('-', '_'), SettingsBridgePath, (JsonObject)payload.DeepClone(), timeout, scheme, cancellationToken).ConfigureAwait(false);
+            var failure = LgResponses.Failure(response);
+            var failed = failure.Failed || response is null;
+            if (!failed && BridgeSwitchSettle > TimeSpan.Zero)
+            {
+                await Task.Delay(BridgeSwitchSettle, cancellationToken).ConfigureAwait(false);
+            }
+
+            var after = await PalmPictureModeAsync("get_picture_mode_post_" + label.Replace('-', '_'), timeout, cancellationToken).ConfigureAwait(false);
+            if (after.Length == 0)
+            {
+                after = await CurrentPictureModeAsync("get_picture_mode_post_" + label.Replace('-', '_') + "_ssap", timeout, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (after.Length != 0)
+            {
+                readbacks++;
+            }
+
+            attempts.Add(new LgPictureModeAttempt(label, failed, failed ? (failure.Message.Length != 0 ? failure.Message : "no response from TV") : string.Empty, after));
+            if (failed)
+            {
+                continue;
+            }
+
+            var verified = after.Length != 0 && SameMode(after, pictureMode);
+            return result with
+            {
+                Verified = verified,
+                Switched = true,
+                ManualConfirmationRequired = !verified,
+                Route = label,
+                After = after,
+                Polls = attempts.Count,
+                Readbacks = readbacks,
+                Message = verified ? string.Empty : $"LG accepted the '{pictureMode}' picture-mode command but cannot report the active mode on this generation. Confirm the mode on the TV before calibration.",
+            };
+        }
+
+        return result with
+        {
+            Polls = attempts.Count,
+            Readbacks = readbacks,
+            After = attempts.LastOrDefault(a => a.Readback.Length != 0)?.Readback ?? string.Empty,
+            ErrorCode = "picture-mode-not-applied",
+            Message = $"This LG TV refused the '{pictureMode}' picture-mode command on every bridge route ({string.Join("; ", attempts.Select(a => $"{a.Route}: {a.Error}"))}). Select the mode with the TV remote, then continue.",
+        };
+    }
+
+    private async Task<string> PalmPictureModeAsync(string id, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var response = await _session.PalmRequestAsync(id, "com.webos.settingsservice/getSystemSettings", new JsonObject { ["category"] = "picture", ["keys"] = new JsonArray("pictureMode") }, timeout, cancellationToken).ConfigureAwait(false);
+        if (response is null || LgResponses.Failure(response).Failed)
+        {
+            return string.Empty;
+        }
+
+        return response.Payload?["settings"] is JsonObject settings ? LgJson.TextIfSet(settings, "pictureMode") : string.Empty;
     }
 
     /// <summary>

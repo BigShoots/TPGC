@@ -540,6 +540,11 @@ public partial class LgPageViewModel : PageViewModel
             {
                 NoticeText = $"LG picture mode set to {option.Label}.";
             }
+            else if (result.Switched)
+            {
+                // 2021-or-older sets switch on an accepted bridge write but cannot report the mode.
+                NoticeText = result.Message.Length > 0 ? result.Message : $"LG accepted {option.Label}; confirm the mode on the TV.";
+            }
             else
             {
                 var now = result.After.Length > 0 ? $" The TV is on {_lg.PictureModeLabel(result.After, Signal)}." : "";
