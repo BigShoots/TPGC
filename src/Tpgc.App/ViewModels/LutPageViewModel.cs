@@ -55,6 +55,7 @@ public partial class LutPageViewModel : PageViewModel
         _generators = generators;
         _meters = meters;
         _settings = settings;
+        PatchSource = new PatchSourceChooser(generators, settings);
         _lg = lg;
         Library = new LutLibrary(Path.Combine(dataDirectory, "luts"));
         _customStore = new CustomSeriesStore(Path.Combine(dataDirectory, "lut-series.json"));
@@ -487,77 +488,9 @@ public partial class LutPageViewModel : PageViewModel
     [ObservableProperty]
     public partial string BuildConfirmText { get; set; } = "";
 
-    [ObservableProperty]
-    public partial string PatchSourceText { get; set; } = "";
 
-    // Patches from: the build can switch the patch generator, as the WebUI's provider radio does.
-    // "current" keeps a generator that is none of the three (the LG TV's own patches).
-    [ObservableProperty] public partial bool PatchFromCurrent { get; set; }
-    [ObservableProperty] public partial bool PatchFromBuiltIn { get; set; }
-    [ObservableProperty] public partial bool PatchFromPGenerator { get; set; }
-    [ObservableProperty] public partial bool PatchFromMadTpg { get; set; }
-    [ObservableProperty] public partial bool ShowPatchFromCurrent { get; set; }
-    [ObservableProperty] public partial string PatchFromCurrentLabel { get; set; } = "";
-    public string PatchFromBuiltInLabel => "Built-in patch generator on this computer";
-    public string PatchFromPGeneratorLabel => _settings.PGeneratorAddress is { Length: > 0 } a ? $"PGenerator at {a}" : "PGenerator (set its address in the Pattern Generator window first)";
-    public string PatchFromMadTpgLabel => _settings.MadTpgAddress is { Length: > 0 } a ? $"madTPG on {a}, madVR 3D LUT bypassed" : "madTPG (set its address in the Pattern Generator window first)";
-    public bool PGeneratorConfigured => _settings.PGeneratorAddress is { Length: > 0 };
-    public bool MadTpgConfigured => _settings.MadTpgAddress is { Length: > 0 };
-
-    /// <summary>The kind of the running generator: builtin, pgenerator, madtpg, other, or none.</summary>
-    private string CurrentGeneratorKind() => _generators.Current switch
-    {
-        null => "none",
-        Tpgc.PatchGenerator.BuiltInPatchGenerator => "builtin",
-        Tpgc.Generators.PGenerator.PGeneratorRemoteGenerator => "pgenerator",
-        Tpgc.Generators.MadTpg.MadTpgGenerator => "madtpg",
-        _ => "other",
-    };
-
-    private void PreparePatchSource()
-    {
-        var kind = CurrentGeneratorKind();
-        ShowPatchFromCurrent = kind == "other";
-        PatchFromCurrentLabel = "Keep " + (_generators.Current?.Info.DisplayName ?? "the current generator");
-        PatchFromCurrent = kind == "other";
-        PatchFromPGenerator = kind == "pgenerator" || (kind == "none" && _settings.Generator == "pgenerator" && PGeneratorConfigured);
-        PatchFromMadTpg = kind == "madtpg" || (kind == "none" && _settings.Generator == "madtpg" && MadTpgConfigured);
-        PatchFromBuiltIn = !PatchFromCurrent && !PatchFromPGenerator && !PatchFromMadTpg;
-        OnPropertyChanged(nameof(PatchFromPGeneratorLabel));
-        OnPropertyChanged(nameof(PatchFromMadTpgLabel));
-        OnPropertyChanged(nameof(PGeneratorConfigured));
-        OnPropertyChanged(nameof(MadTpgConfigured));
-    }
-
-    /// <summary>Starts the generator the build asked for when it is not the one running. Returns an error, or null.</summary>
-    private async Task<string?> EnsurePatchSourceAsync()
-    {
-        var wanted = PatchFromCurrent ? CurrentGeneratorKind() : PatchFromPGenerator ? "pgenerator" : PatchFromMadTpg ? "madtpg" : "builtin";
-        if (wanted == CurrentGeneratorKind()) return null;
-        try
-        {
-            StatusText = "Starting the patch generator…";
-            switch (wanted)
-            {
-                case "pgenerator":
-                    await _generators.StartPGeneratorAsync(_settings.PGeneratorAddress!);
-                    break;
-                case "madtpg":
-                    await _generators.StartMadTpgAsync(_settings.MadTpgAddress!);
-                    break;
-                default:
-                    await _generators.StartBuiltInAsync(_settings.BuiltInDisplay, _settings.BuiltInFullscreen);
-                    break;
-            }
-            // Remembered with the rest of the settings the next time they are saved.
-            _settings.Generator = wanted;
-            return null;
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            return "The patch generator could not be started: " + error.Message;
-        }
-    }
+    /// <summary>Patches from: the build can switch the patch generator.</summary>
+    public PatchSourceChooser PatchSource { get; }
 
     [ObservableProperty]
     public partial bool CubeSize17 { get; set; }
@@ -636,8 +569,7 @@ public partial class LutPageViewModel : PageViewModel
         BuildConfirmText = $"Measure {n.ToString("N0", CultureInfo.InvariantCulture)} patches for \"{series.Name}\" ({SignalKey.ToUpperInvariant()}), then solve a corrective 3D LUT for download.\n\n"
             + "Nothing is uploaded to the display. When the solve finishes you can save a .cube or .3dl for host applications (Resolve, madVR and others). The LUT is also kept in the LUT library below.\n\n"
             + "Cube size only affects the export file, not the number of measurements. Larger cubes take longer to build after the readings finish.";
-        PatchSourceText = "Patches from (now: " + (_generators.Current?.Info.DisplayName ?? "no generator") + ")";
-        PreparePatchSource();
+        PatchSource.Prepare();
         int pref = _prefs.SolveCubeSize is 17 or 33 ? _prefs.SolveCubeSize : 33;
         CubeSize17 = pref == 17;
         CubeSize33 = pref != 17;
@@ -659,7 +591,8 @@ public partial class LutPageViewModel : PageViewModel
         int cubeSize = CubeSize17 ? 17 : 33;
         _prefs.SolveCubeSize = cubeSize;
         SavePrefs();
-        if (await EnsurePatchSourceAsync() is { } sourceError)
+        StatusText = "Starting the patch generator…";
+        if (await PatchSource.EnsureAsync() is { } sourceError)
         {
             ErrorText = sourceError;
             StatusText = "";

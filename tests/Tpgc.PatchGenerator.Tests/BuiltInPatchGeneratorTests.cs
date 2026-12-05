@@ -225,6 +225,22 @@ public class BuiltInPatchGeneratorTests
     }
 
     [Fact]
+    public async Task The_correction_mode_can_be_switched_off_while_running()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        await generator.ShowAlignmentAsync();
+        Assert.Equal("system", program.Received[^1].GetProperty("correction_mode").GetString());
+        var before = program.Received[^1].GetProperty("settings_revision").GetInt64();
+        generator.SetCorrection(ProfileCorrection.None);
+        Assert.Equal(ProfileCorrection.None, generator.Correction);
+        await generator.ClearAsync();
+        Assert.Equal("none", program.Received[^1].GetProperty("correction_mode").GetString());
+        Assert.True(program.Received[^1].GetProperty("settings_revision").GetInt64() > before);
+    }
+
+    [Fact]
     public async Task Dolby_vision_patches_are_refused_up_front()
     {
         var (generator, program) = await ConnectedAsync();

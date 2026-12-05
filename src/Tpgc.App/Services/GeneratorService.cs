@@ -37,6 +37,35 @@ public sealed class GeneratorService : IAsyncDisposable
         CorrectionLutName = cube is null ? "" : name;
     }
 
+    /// <summary>
+    /// Measures the uncorrected display path until the returned handle is disposed: the Correction
+    /// LUT is set aside and the built-in generator stops applying the display's colour profile.
+    /// Both come back afterwards. Profile builds use this, as the profile describes the bare display.
+    /// </summary>
+    public IDisposable SuspendCorrections()
+    {
+        var lut = CorrectionLut;
+        var lutName = CorrectionLutName;
+        var builtIn = Current as BuiltInPatchGenerator;
+        var profile = builtIn?.Correction;
+        CorrectionLut = null;
+        CorrectionLutName = "";
+        builtIn?.SetCorrection(ProfileCorrection.None);
+        return new Restore(() =>
+        {
+            // A LUT chosen during the run wins over the one set aside.
+            if (CorrectionLut is null) SetCorrectionLut(lutName, lut);
+            if (builtIn is not null && profile is { } p) builtIn.SetCorrection(p);
+        });
+    }
+
+    private sealed class Restore(Action action) : IDisposable
+    {
+        private Action? _action = action;
+
+        public void Dispose() => Interlocked.Exchange(ref _action, null)?.Invoke();
+    }
+
     /// <summary>Starts the packaged patch generator on a display of this computer.</summary>
     public Task StartBuiltInAsync(string? display, bool fullscreen, CancellationToken cancellationToken = default)
     {

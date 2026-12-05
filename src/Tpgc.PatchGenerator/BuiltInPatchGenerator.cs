@@ -68,6 +68,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     private long _sequence;
     private long _settingsRevision = 1;
     private bool _fullscreen;
+    private ProfileCorrection _correction;
     private PendingPatch? _pending;
     private TaskCompletionSource _firstPoll = NewSignal();
     private TaskCompletionSource _commandArrived = NewSignal();
@@ -77,6 +78,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     {
         _options = options;
         _fullscreen = options.Fullscreen;
+        _correction = options.Correction;
     }
 
     public GeneratorInfo Info { get; } = new(
@@ -188,6 +190,23 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         {
             if (_fullscreen == fullscreen) return;
             _fullscreen = fullscreen;
+            _settingsRevision++;
+        }
+    }
+
+    /// <summary>How the patch window treats the display's colour profile now.</summary>
+    public ProfileCorrection Correction
+    {
+        get { lock (_gate) return _correction; }
+    }
+
+    /// <summary>Changes how the patch window treats the display's colour profile, from the next patch.</summary>
+    public void SetCorrection(ProfileCorrection correction)
+    {
+        lock (_gate)
+        {
+            if (_correction == correction) return;
+            _correction = correction;
             _settingsRevision++;
         }
     }
@@ -313,7 +332,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
 
     private string SettingsFragment()
     {
-        var correction = _options.Correction == ProfileCorrection.None ? "none" : "system";
+        var correction = _correction == ProfileCorrection.None ? "none" : "system";
         return $"\"window_mode\":\"{(_fullscreen ? "fullscreen" : "window")}\",\"display_size\":100,\"settings_revision\":{_settingsRevision},\"correction_mode\":\"{correction}\",\"correction_signal_mode\":\"sdr\",\"correction_lut\":\"\",\"correction_lut_id\":\"\"";
     }
 

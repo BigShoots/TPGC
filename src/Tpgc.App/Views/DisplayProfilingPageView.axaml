@@ -164,6 +164,20 @@
           <StackPanel Spacing="6">
             <TextBlock Classes="h2" Text="Patch generator" />
             <TextBlock Classes="small" Text="{Binding GeneratorStatus}" TextWrapping="Wrap" />
+            <StackPanel Spacing="3" DataContext="{Binding PatchSource}" x:DataType="vm:PatchSourceChooser" IsEnabled="{Binding !$parent[UserControl].((vm:DisplayProfilingPageViewModel)DataContext).IsRunning}">
+              <TextBlock Classes="label" Text="{Binding Heading}" />
+              <RadioButton GroupName="IccPatchSource" Content="{Binding CurrentLabel}" IsChecked="{Binding FromCurrent}" IsVisible="{Binding ShowCurrent}" />
+              <RadioButton GroupName="IccPatchSource" Content="{Binding BuiltInLabel}" IsChecked="{Binding FromBuiltIn}" />
+              <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,0,0,0" IsVisible="{Binding FromBuiltIn}">
+                <TextBlock Classes="label" Text="Display mode" VerticalAlignment="Center" />
+                <RadioButton GroupName="IccPatchMode" Content="Window" IsChecked="{Binding Windowed}" />
+                <RadioButton GroupName="IccPatchMode" Content="Fullscreen" IsChecked="{Binding Fullscreen}"
+                             ToolTip.Tip="Covers the whole display, so the window frame and desktop do not light the meter" />
+              </StackPanel>
+              <RadioButton GroupName="IccPatchSource" Content="{Binding PGeneratorLabel}" IsChecked="{Binding FromPGenerator}" IsEnabled="{Binding PGeneratorConfigured}" />
+              <RadioButton GroupName="IccPatchSource" Content="{Binding MadTpgLabel}" IsChecked="{Binding FromMadTpg}" IsEnabled="{Binding MadTpgConfigured}"
+                           ToolTip.Tip="madTPG shows the patches with madVR's own 3D LUT switched off, so the profile measures the uncorrected display" />
+            </StackPanel>
             <TextBlock Classes="muted small" Text="{Binding CorrectionNote}" TextWrapping="Wrap" />
             <Grid Classes="form" ColumnDefinitions="160,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
               <TextBlock Classes="label" Text="Patch size" />
@@ -231,6 +245,28 @@
           <StackPanel Spacing="6">
             <TextBlock Classes="h2" Text="Meter" />
             <TextBlock Classes="small" Text="{Binding MeterStatus}" TextWrapping="Wrap" />
+            <Grid Classes="form" ColumnDefinitions="160,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6"
+                  DataContext="{Binding Calibration}" x:DataType="vm:CalibrationPageViewModel" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Classes="label" Text="Display type" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding DisplayTypeChoices}" SelectedItem="{Binding SelectedDisplayType}" IsEnabled="{Binding IsDisconnected}"
+                        AutomationProperties.Name="Profiling display type" MaxDropDownHeight="420"
+                        ToolTip.Tip="The measurement mode or panel technology, shared with the Calibration tab. Changing it returns the meter profile to Auto." />
+              <TextBlock Grid.Row="1" Classes="label" Text="Meter profile" />
+              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding CorrectionChoices}" SelectedItem="{Binding SelectedCorrection}" AutomationProperties.Name="Profiling meter profile"
+                        MaxDropDownHeight="420" ToolTip.Tip="The CCSS or CCMX correction applied to readings, shared with the Calibration tab.">
+                <ComboBox.IsEnabled>
+                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="IsDisconnected" />
+                    <Binding Path="MeterProfileSelectable" />
+                  </MultiBinding>
+                </ComboBox.IsEnabled>
+                <ComboBox.ItemContainerTheme>
+                  <ControlTheme TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}" x:DataType="vm:CorrectionChoice">
+                    <Setter Property="IsEnabled" Value="{Binding Enabled}" />
+                  </ControlTheme>
+                </ComboBox.ItemContainerTheme>
+              </ComboBox>
+            </Grid>
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
               <CheckBox Content="Pattern insertion (black between patches)" IsChecked="{Binding PatternInsertion}" />
               <NumericUpDown Grid.Column="1" Width="80" Value="{Binding InsertionMilliseconds}" Minimum="0" Maximum="10000" Increment="100" FormatString="0"
