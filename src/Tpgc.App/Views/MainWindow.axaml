@@ -24,6 +24,9 @@
         <MenuItem Header="_Sessions..." InputGesture="Ctrl+O" Command="{Binding OpenWindowCommand}" CommandParameter="Sessions" />
         <Separator />
         <MenuItem Header="Open _Data Folder" Command="{Binding OpenDataFolderCommand}" />
+        <MenuItem Header="_Export Settings and Data..." Click="OnExportData" />
+        <MenuItem Header="_Import Settings and Data..." Click="OnImportData" />
+        <MenuItem Header="Save Diagnostic _Bundle..." Click="OnDiagnosticBundle" />
         <Separator />
         <MenuItem Header="E_xit" InputGesture="Alt+F4" Click="OnExit" />
       </MenuItem>

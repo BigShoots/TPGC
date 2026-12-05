@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 442**, **Partial 43**, **Missing 134**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 446**, **Partial 43**, **Missing 130**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -61,7 +61,7 @@ Rows per status: **Done in TPGC 442**, **Partial 43**, **Missing 134**, **N/A 23
 | 9. Connectivity | 0 | 0 | 6 | 17 |
 | 10. UI Settings | 2 | 0 | 1 | 1 |
 | 11. Session | 3 | 2 | 7 | 1 |
-| 12. System | 0 | 0 | 4 | 16 |
+| 12. System | 4 | 0 | 0 | 16 |
 | 13. Live Information drawer and secondary cards | 0 | 0 | 2 | 10 |
 
 ## 0. Application shell (header, navigation, global overlays)
@@ -1453,11 +1453,11 @@ Browser-local preferences (localStorage), never sent to the device.
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Submit Logs | Button | | POST /api/submit_logs, downloads a diagnostic bundle | Missing | TPGC: "Save diagnostic bundle" (logs, settings) in Settings |
-| Export System Settings | Button | | POST /api/system-backup/export, downloads a .pgbackup (config, custom series, meter and ICC profiles, calibration history, LUTs, DV configs, reports, user media) | Missing | TPGC: export/import of the data folder |
-| Import System Settings | Button + file picker (.pgbackup) | | POST /api/system-backup/import | Missing | |
+| Submit Logs | Button | | POST /api/submit_logs, downloads a diagnostic bundle | Done in TPGC | File, Save Diagnostic Bundle...: a zip with system information, the settings files and any logs; no TV keys, sessions or profiles |
+| Export System Settings | Button | | POST /api/system-backup/export, downloads a .pgbackup (config, custom series, meter and ICC profiles, calibration history, LUTs, DV configs, reports, user media) | Done in TPGC | File, Export Settings and Data...: the whole data folder (settings, sessions, custom series, meter and ICC profiles, LUTs, history) as a .tpgcbackup zip with a manifest; TV pairing keys are left out |
+| Import System Settings | Button + file picker (.pgbackup) | | POST /api/system-backup/import | Done in TPGC | File, Import Settings and Data...: confirms, checks the manifest, keeps the replaced files in backups/before-import-*.zip, ignores paths outside the data folder and pairing keys |
 | Backup to USB | Button | | POST /api/system-backup/usb-export | N/A (Pi only) | |
-| Backup status | Text | | Local | Missing | |
+| Backup status | Text | | Local | Done in TPGC | Result dialog with the file count, size and notes, or the error |
 
 ## 13. Live Information drawer and secondary cards
 
