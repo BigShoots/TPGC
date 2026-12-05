@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 416**, **Partial 46**, **Missing 114**, **N/A 278** (854 rows).
+Rows per status: **Done in TPGC 418**, **Partial 46**, **Missing 112**, **N/A 278** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 2 | 6 | 9 | 10 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 150 | 18 | 40 | 46 |
+| 3. Calibration | 152 | 18 | 38 | 46 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -484,8 +484,8 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 | Hover tooltip (chartTooltip, shared by the 5 greyscale charts) | floating tooltip | Hit radius 25 px around a step column | Shows step %, Read Y and Target Y cd/m², CCT K, x and y (4 dp), R/G/B balance (3 dp) or "no chroma at this level", perceptual gain (Perceptual mode), meter noise ± and channels within noise, Gamma (or "at panel clip (excluded)"), the selected ΔE (with a chroma + luminance split when the split is on), Reference ΔE 2000 (when the form is not 2000). On chartDeltaE it adds Y error % | Partial | TPGC charts show a crosshair read-out of every line at the nearest step; click and focus are not done. |
 | Click on a chart point | click | Ignored while a series runs | chartHandleClick → meterSelectPatchFromInteraction(step,{pin:true}): selects that patch (pattern shown, live panels updated) | Done | Click on any greyscale line chart point or ΔE bar selects that patch (pinned), shows it and fills the live panel with its last reading |
 | Chart Focus (all greyscale charts) | visual state | On by default; turned off by UI Settings > Chart Focus (pgChartFocus) | meterChartFocusApply: when a patch is selected by hand, the rest of the plot is dimmed (42 % veil), each series gets a dot at that step, and an accent tab sits under the x-axis. Off during series runs and Auto Cal | Done | Veil outside the focused step, accent-ringed dots on each line, accent tab under the axis; also on the colour ΔE bars and a ring on the CIE chart. Off during runs; switch in Preferences |
-| Box zoom (chartRGB, chartDeltaE, chartGammaValue, chartEOTF, chartGamma) | mouse drag | Left-drag a rectangle inside the plot | Zooms the X and Y view (blue overlay rectangle). Double-click inside the plot resets | Missing | |
-| Y-axis zoom (chart* canvases; CIE excluded, EOTF/Luminance use top-only zoom) | wheel on Y axis / touch drag on the axis zone | Double-click on the axis resets | meterAdjustChartYZoom. A "?" help glyph drawn near the axis shows zoom help | Missing | |
+| Box zoom (chartRGB, chartDeltaE, chartGammaValue, chartEOTF, chartGamma) | mouse drag | Left-drag a rectangle inside the plot | Zooms the X and Y view (blue overlay rectangle). Double-click inside the plot resets | Done | Every line chart and the ΔE bar charts: left-drag a box inside the plot (blue overlay) to zoom X and Y, nested; a short drag is still a click that selects the step; double-click the plot resets; 'Zoomed · double-click to reset' note; grid re-steps with enough decimals |
+| Y-axis zoom (chart* canvases; CIE excluded, EOTF/Luminance use top-only zoom) | wheel on Y axis / touch drag on the axis zone | Double-click on the axis resets | meterAdjustChartYZoom. A "?" help glyph drawn near the axis shows zoom help | Done | Wheel on the Y axis zooms vertically 1.18x per notch (bar charts lower the top, zero stays); double-click the axis resets; '?' glyph by the axis opens the help text on hover |
 | Live patch marker | overlay canvas | During reads | meterLivePlotPublish/meterLiveRefreshSurfaces: marks the patch being measured on each chart without redrawing the plot. The axis mapping is also embedded in report images (data-pg-plot) | Missing | |
 
 #### Delta E block (meterDeltaEBlock), analysis controls row

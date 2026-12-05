@@ -73,4 +73,35 @@ public static class ChartTheme
         var fraction = raw / magnitude;
         return (fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10) * magnitude;
     }
+
+    /// <summary>How the plot zoom works, shown by the "?" next to the vertical axis.</summary>
+    public const string ZoomHelp = "Drag a box inside the plot to show only that section. Scroll on the Y axis to zoom vertically. Double-click the plot or the Y axis to reset.";
+
+    /// <summary>The "?" by the axis; its help box opens while the pointer is over it.</summary>
+    public static void DrawZoomHelp(DrawingContext context, Avalonia.Rect glyph, Avalonia.Point? pointer, double width)
+    {
+        context.DrawEllipse(null, new Pen(MutedBrush, 1), glyph.Center, 6, 6);
+        var q = Format("?", 9, MutedBrush, bold: true);
+        context.DrawText(q, new Avalonia.Point(glyph.Center.X - q.Width / 2, glyph.Center.Y - q.Height / 2));
+        if (pointer is not { } over || !glyph.Inflate(3).Contains(over)) return;
+        var help = Format(ZoomHelp, 10, TextBrush);
+        help.MaxTextWidth = System.Math.Min(320, System.Math.Max(120, width - glyph.Right - 16));
+        var box = new Avalonia.Rect(glyph.Right + 6, glyph.Top, help.Width + 16, help.Height + 10);
+        context.DrawRectangle(new SolidColorBrush(Color.Parse("#202122")), new Pen(AxisBrush, 1), box, 4, 4);
+        context.DrawText(help, new Avalonia.Point(box.Left + 8, box.Top + 5));
+    }
+
+    /// <summary>The note in the plot's bottom right corner while it is zoomed.</summary>
+    public static void DrawZoomedHint(DrawingContext context, Avalonia.Rect plot)
+    {
+        var hint = Format("Zoomed · double-click to reset", 9, TextBrush);
+        var at = new Avalonia.Point(plot.Right - 8 - hint.Width, plot.Bottom - 6 - hint.Height);
+        context.DrawRectangle(new SolidColorBrush(Color.FromArgb(0xD8, 0x20, 0x21, 0x22)), new Pen(AxisBrush, 1),
+            new Avalonia.Rect(at.X - 5, at.Y - 2, hint.Width + 10, hint.Height + 4), 3, 3);
+        context.DrawText(hint, at);
+    }
+
+    /// <summary>The box being dragged out for a zoom.</summary>
+    public static void DrawZoomBox(DrawingContext context, Avalonia.Rect box) =>
+        context.DrawRectangle(new SolidColorBrush(Color.FromArgb(0x2E, 0x42, 0x85, 0xF4)), new Pen(new SolidColorBrush(Color.Parse("#66A3FF")), 1), box);
 }

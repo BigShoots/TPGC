@@ -11,6 +11,9 @@
 #   click:<name>[+ctrl|+shift]  left-click the element with that name, holding Ctrl or Shift if asked
 #   mouse:<fx>,<fy> move the mouse to that fraction of the window (0..1), to show hover read-outs
 #   tap:<fx>,<fy>   left-click at that fraction of the window (0..1)
+#   drag:<fx1>,<fy1>,<fx2>,<fy2>  left-drag between two points (fractions of the window)
+#   dbl:<fx>,<fy>   double-click there
+#   wheel:<fx>,<fy>,<n>  scroll the mouse wheel n notches there (positive is up)
 #   wait:<ms>       pause
 #   until:<name>:<ms>  wait until the button with that name is enabled
 #   type:<name>=<text>  set the text of the edit box with that name (also the edit inside a combo box)
@@ -250,6 +253,54 @@ foreach ($step in $Steps) {
             [TpgcWin]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
             Start-Sleep -Milliseconds 400
             Write-Output "tapped $value"
+        }
+        "drag" {
+            # drag:<fx1>,<fy1>,<fx2>,<fy2>  left-drag between two fractions of the window
+            $p = $value -split "," | ForEach-Object { [double]$_ }
+            $rect = New-Object TpgcWin+RECT
+            [TpgcWin]::GetWindowRect($handle, [ref]$rect) | Out-Null
+            if (-not (Enter-Foreground)) { Write-Output "The window could not be brought to the front; drag skipped."; $failed = $true; break }
+            $w = $rect.R - $rect.L; $h = $rect.B - $rect.T
+            [TpgcWin]::SetCursorPos([int]($rect.L + $w * $p[0]), [int]($rect.T + $h * $p[1])) | Out-Null
+            Start-Sleep -Milliseconds 150
+            [TpgcWin]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+            for ($i = 1; $i -le 10; $i++) {
+                [TpgcWin]::SetCursorPos([int]($rect.L + $w * ($p[0] + ($p[2] - $p[0]) * $i / 10)), [int]($rect.T + $h * ($p[1] + ($p[3] - $p[1]) * $i / 10))) | Out-Null
+                Start-Sleep -Milliseconds 30
+            }
+            [TpgcWin]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 400
+            Write-Output "dragged $value"
+        }
+        "dbl" {
+            # dbl:<fx>,<fy>  double-click at that fraction of the window
+            $fx, $fy = $value -split ",", 2
+            $rect = New-Object TpgcWin+RECT
+            [TpgcWin]::GetWindowRect($handle, [ref]$rect) | Out-Null
+            if (-not (Enter-Foreground)) { Write-Output "The window could not be brought to the front; dbl skipped."; $failed = $true; break }
+            [TpgcWin]::SetCursorPos([int]($rect.L + ($rect.R - $rect.L) * [double]$fx), [int]($rect.T + ($rect.B - $rect.T) * [double]$fy)) | Out-Null
+            Start-Sleep -Milliseconds 150
+            1..2 | ForEach-Object { [TpgcWin]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero); [TpgcWin]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60 }
+            Start-Sleep -Milliseconds 400
+            Write-Output "double-clicked $value"
+        }
+        "wheel" {
+            # wheel:<fx>,<fy>,<notches>  scroll the wheel there (positive is up)
+            $fx, $fy, $n = $value -split ",", 3
+            $rect = New-Object TpgcWin+RECT
+            [TpgcWin]::GetWindowRect($handle, [ref]$rect) | Out-Null
+            if (-not (Enter-Foreground)) { Write-Output "The window could not be brought to the front; wheel skipped."; $failed = $true; break }
+            [TpgcWin]::SetCursorPos([int]($rect.L + ($rect.R - $rect.L) * [double]$fx), [int]($rect.T + ($rect.B - $rect.T) * [double]$fy)) | Out-Null
+            Start-Sleep -Milliseconds 150
+            $notches = [int]$n
+            # WHEEL_DELTA 120 per notch; -120 as an unsigned value for down.
+            $delta = if ($notches -gt 0) { [uint32]120 } else { [uint32]4294967176 }
+            for ($i = 0; $i -lt [Math]::Abs($notches); $i++) {
+                [TpgcWin]::mouse_event(0x0800, 0, 0, $delta, [UIntPtr]::Zero)
+                Start-Sleep -Milliseconds 60
+            }
+            Start-Sleep -Milliseconds 300
+            Write-Output "wheel $value"
         }
         "wait" { Start-Sleep -Milliseconds ([int]$value) }
         "until" {
