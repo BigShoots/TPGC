@@ -1,0 +1,236 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Tpgc.App.Services;
+using Tpgc.Lg;
+using Tpgc.Lg.Display;
+using Tpgc.Lg.Protocol;
+
+namespace Tpgc.App.ViewModels;
+
+/// <summary>Display Control: the picture-settings grid and the picture-mode actions.</summary>
+public partial class LgPageViewModel
+{
+    private LgDisplayControlSnapshot? _snapshot;
+
+    public ObservableCollection<LgDisplayControlCellViewModel> DisplayControls { get; } = [];
+
+    /// <summary>"Idle", "Busy", "Ready", "Refresh" or "Connect".</summary>
+    [ObservableProperty]
+    public partial string DisplayBadge { get; set; } = "Connect";
+
+    [ObservableProperty]
+    public partial string DisplayStatus { get; set; } = "Connect display";
+
+    [ObservableProperty]
+    public partial bool DisplayStatusIsError { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanChoosePictureMode))]
+    [NotifyCanExecuteChangedFor(nameof(RefreshSettingsCommand), nameof(ResetPictureModeCommand), nameof(ApplyToAllInputsCommand))]
+    public partial bool DisplayPending { get; set; }
+
+    [ObservableProperty]
+    public partial bool DisplayLoaded { get; set; }
+
+    private bool CanRefreshSettings() => IsConnected && !DisplayPending && !IsBusy;
+
+    private bool CanRunModeAction() => IsConnected && !DisplayPending && !IsBusy && !PictureModePending && !CalibrationPending;
+
+    [RelayCommand(CanExecute = nameof(CanRefreshSettings))]
+    private Task RefreshSettingsAsync() => RefreshDisplayControlsAsync();
+
+    private void ClearDisplayControls()
+    {
+        _snapshot = null;
+        DisplayControls.Clear();
+        DisplayLoaded = false;
+        DisplayStatusIsError = false;
+        DisplayStatus = "Connect display";
+        UpdateDisplayBadge();
+    }
+
+    private void UpdateDisplayBadge() =>
+        DisplayBadge = DisplayPending ? "Busy" : !IsConnected ? "Connect" : DisplayLoaded ? "Ready" : "Refresh";
+
+    private LgPictureScope CurrentScope() => new()
+    {
+        TvInput = InputKey,
+        PictureMode = LgPictureModes.SettingsValue(PictureModeValue, Signal) is { Length: > 0 } sv ? sv : PictureModeValue,
+        SignalMode = Signal,
+    };
+
+    private async Task RefreshDisplayControlsAsync()
+    {
+        if (!IsConnected || DisplayPending) return;
+        DisplayPending = true;
+        DisplayStatusIsError = false;
+        DisplayStatus = "Reading picture controls…";
+        UpdateDisplayBadge();
+        try
+        {
+            var snapshot = await _lg.ReadDisplayControlsAsync(CurrentScope());
+            _snapshot = snapshot;
+            if (LgJson.TextIfSet(snapshot.Values, "pictureMode") is { Length: > 0 } mode && _lg.CanonicalPictureMode(mode, Signal) != PictureModeValue)
+            {
+                ShowPictureMode(mode);
+            }
+
+            ShowGrid(true);
+            DisplayLoaded = true;
+            DisplayStatus = "Picture controls loaded." + (snapshot.SharedSettingsNote.Length > 0 ? " " + snapshot.SharedSettingsNote : "");
+        }
+        catch (Exception error)
+        {
+            DisplayStatusIsError = true;
+            DisplayStatus = error.Message.Length > 0 ? error.Message : "Unable to read display controls.";
+        }
+        finally
+        {
+            DisplayPending = false;
+            UpdateDisplayBadge();
+            OnPropertyChanged(nameof(CanChoosePictureMode));
+        }
+    }
+
+    private void ShowGrid(bool loaded)
+    {
+        if (_snapshot is null) return;
+        var cells = LgDisplayControls.Build(_snapshot.Values, _snapshot.Contracts, _snapshot.PanelLight, _snapshot.UnsupportedKeys, loaded);
+        // Keep existing cell objects where the layout is unchanged so open lists and focus survive.
+        if (DisplayControls.Select(c => c.Key).SequenceEqual(cells.Select(c => c.Key))
+            && DisplayControls.Zip(cells).All(p => p.First.Cell.Kind == p.Second.Kind))
+        {
+            foreach (var (vm, cell) in DisplayControls.Zip(cells)) vm.Load(cell);
+            return;
+        }
+
+        DisplayControls.Clear();
+        foreach (var cell in cells) DisplayControls.Add(new LgDisplayControlCellViewModel(cell, (vm, value) => _ = CommitAsync(vm, value)));
+    }
+
+    private async Task CommitAsync(LgDisplayControlCellViewModel cell, string chosen)
+    {
+        if (_snapshot is null || !IsConnected) return;
+        if (DisplayPending)
+        {
+            cell.Load(cell.Cell);
+            return;
+        }
+
+        var snapshot = _snapshot;
+        var value = LgDisplayControls.ValueToSend(cell.Cell, chosen);
+        snapshot.Contracts.TryGetValue(cell.Key, out var contract);
+        DisplayPending = true;
+        UpdateDisplayBadge();
+        foreach (var other in DisplayControls) other.IsEnabled = false;
+        ErrorText = NoticeText = "";
+        var refresh = false;
+        try
+        {
+            var result = await _lg.WriteDisplayControlAsync(cell.Label, cell.Key, value, contract, snapshot.Scope, snapshot.Values[cell.Key]);
+            if (result.Verified)
+            {
+                snapshot.Values[cell.Key] = result.Readback?.DeepClone() ?? value.DeepClone();
+                NoticeText = $"{cell.Label} updated.";
+            }
+            else
+            {
+                ErrorText = result.Message.Length > 0 ? result.Message : $"Unable to update {cell.Label}.";
+                refresh = true;
+            }
+        }
+        catch (Exception error)
+        {
+            ErrorText = $"Unable to update {cell.Label}: {error.Message}";
+            refresh = true;
+        }
+        finally
+        {
+            DisplayPending = false;
+            UpdateDisplayBadge();
+            // A refused value goes back to what the TV last reported.
+            ShowGrid(true);
+        }
+
+        if (refresh) await RefreshDisplayControlsAsync();
+    }
+
+    /// <summary>Asks, then resets the current picture mode's settings to the TV's defaults.</summary>
+    [RelayCommand(CanExecute = nameof(CanRunModeAction))]
+    private void ResetPictureMode()
+    {
+        var label = SelectedPictureMode?.Label ?? _lg.PictureModeLabel(PictureModeValue, Signal);
+        Ask("Reset picture mode?",
+            $"Restore the TV's default picture settings for {label} on this input? Brightness, contrast, colour, sharpness, gamma and the other picture controls go back to the TV's defaults. White balance calibration data is not cleared.",
+            "Reset Picture Mode",
+            async () =>
+            {
+                ErrorText = NoticeText = "";
+                DisplayPending = true;
+                UpdateDisplayBadge();
+                try
+                {
+                    var result = await _lg.ResetPictureModeAsync(CurrentScope());
+                    if (result.Ok) NoticeText = result.Message;
+                    else ErrorText = result.Message;
+                }
+                catch (Exception error)
+                {
+                    ErrorText = error.Message;
+                }
+                finally
+                {
+                    DisplayPending = false;
+                }
+                await RefreshDisplayControlsAsync();
+            });
+    }
+
+    /// <summary>Reads the live mode, warns, then copies its settings to every other input.</summary>
+    [RelayCommand(CanExecute = nameof(CanRunModeAction))]
+    private async Task ApplyToAllInputsAsync()
+    {
+        ErrorText = NoticeText = "";
+        string mode;
+        try
+        {
+            mode = await _lg.RunAsync("Reading LG picture mode", c => c.GetCurrentPictureModeAsync());
+        }
+        catch (Exception error)
+        {
+            ErrorText = error.Message;
+            return;
+        }
+
+        var label = mode.Length > 0 ? _lg.PictureModeLabel(mode, Signal) : "the current picture mode";
+        Ask("Apply to all inputs?",
+            $"The settings of {label} on this input are copied to {label} on every other input. Their own settings for that mode are overwritten and cannot be restored, and the TV never reports which inputs changed.",
+            "Apply to All Inputs",
+            async () =>
+            {
+                ErrorText = NoticeText = "";
+                DisplayPending = true;
+                UpdateDisplayBadge();
+                try
+                {
+                    var result = await _lg.ApplyToAllInputsAsync();
+                    if (result.Ok && (result.Confirmed || result.Acknowledged || result.ConfirmationUnavailable)) NoticeText = result.Message;
+                    else ErrorText = result.Message;
+                }
+                catch (Exception error)
+                {
+                    ErrorText = error.Message;
+                }
+                finally
+                {
+                    DisplayPending = false;
+                    UpdateDisplayBadge();
+                }
+            });
+    }
+}
