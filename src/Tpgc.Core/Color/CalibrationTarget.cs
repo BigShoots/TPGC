@@ -147,6 +147,12 @@ public sealed record CalibrationTargetRequest
 
     /// <summary>Chart: target gamut key, or "auto".</summary>
     public string TargetGamut { get; init; } = "auto";
+
+    /// <summary>
+    /// PQ only: gain on every decoded PQ target before roll-off, the HDR diffuse white over the
+    /// diffuse white the codes are authored at. 1 leaves the targets as encoded.
+    /// </summary>
+    public double PqScale { get; init; } = 1;
 }
 
 /// <summary>
@@ -198,6 +204,9 @@ public sealed class CalibrationTargetContext
 
     /// <summary>Chart: target gamut key, lower case.</summary>
     public string TargetGamut { get; private init; } = "auto";
+
+    /// <summary>PQ only: gain on the decoded PQ targets (see <see cref="CalibrationTargetRequest.PqScale"/>).</summary>
+    public double PqScale { get; private init; } = 1;
 
     /// <summary>Resolves a context. Returns null when a value is out of bounds or the combination is not allowed.</summary>
     public static CalibrationTargetContext? Create(CalibrationTargetRequest request)
@@ -288,6 +297,7 @@ public sealed class CalibrationTargetContext
             DvMapMode = dvMap,
             DvInterface = dvInterface,
             TargetGamut = gamut,
+            PqScale = request.PqScale is > 0 and < 100 ? request.PqScale : 1,
         };
     }
 
@@ -403,7 +413,7 @@ public sealed class CalibrationTargetContext
             case TransferPolicy.PqAbsolute:
             {
                 if (v <= 0) return lb;
-                double raw = TransferFunctions.PqDecode(v);
+                double raw = TransferFunctions.PqDecode(v) * PqScale;
                 double y = masterPeakNits is { } master && lw < master
                     ? TransferFunctions.Bt2390ToneMap(Math.Min(raw, master), master, lw)
                     : Math.Min(raw, lw);

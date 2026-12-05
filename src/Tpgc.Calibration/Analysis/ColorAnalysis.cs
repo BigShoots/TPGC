@@ -46,6 +46,12 @@ public sealed record ColorDeltaEOptions
     /// <summary>Include the luminance error (off by default: chroma only).</summary>
     public bool IncludeLuminance { get; init; }
 
+    /// <summary>
+    /// Gain on absolute (PQ) target luminances from an HDR diffuse white override; 1 is off.
+    /// Targets relative to the measured white are not affected.
+    /// </summary>
+    public double AbsoluteTargetScale { get; init; } = 1;
+
     /// <summary>The target white point, the u′v′ origin of L*u*v*.</summary>
     public Chromaticity TargetWhite { get; init; } = Illuminants.D65;
 }
@@ -90,7 +96,7 @@ public static class ColorAnalysis
         foreach (var (step, measured) in all)
         {
             if (!IsColor(step) || step.IsWhiteReference || step.IsBlackReference || step.TargetChromaticity is not { } target) continue;
-            double? targetY = step.TargetLuminance ?? (whiteY > 0 && step.TargetRelativeLuminance is { } relative ? relative * whiteY : null);
+            double? targetY = step.TargetLuminance * (options.AbsoluteTargetScale > 0 ? options.AbsoluteTargetScale : 1) ?? (whiteY > 0 && step.TargetRelativeLuminance is { } relative ? relative * whiteY : null);
             var lit = measured.Y > 0 && measured.X + measured.Y + measured.Z > 0;
             double? withLuminance = null, chroma = null;
             if (lit && targetY is > 0 && white is { } w)

@@ -176,9 +176,11 @@ public partial class CalibrationPageViewModel
             Mode = _runSignal,
             Gamma = Eotf,
             TargetGamut = TargetSpace.Key,
+            PqScale = DiffuseScale,
         });
         if (context is null) return "";
-        var codes = MeasuredSignal.Codes(measured, TargetSpace, _runSignal, s => context.ChartTargetLuminance(s, white, black) ?? 0, white, black, patch);
+        double? master = HdrRollOff && MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : null;
+        var codes = MeasuredSignal.Codes(measured, TargetSpace, _runSignal, s => context.ChartTargetLuminance(s, white, black, master) ?? 0, white, black, patch);
         return codes is { } c ? string.Create(CultureInfo.InvariantCulture, $"{c.R} {c.G} {c.B}") : "";
     }
 

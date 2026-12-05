@@ -86,6 +86,7 @@ public partial class CalibrationPageViewModel
         Formula = DeltaEFormulas.Parse(SelectedColorFormula?.Key, DeltaEFormula.De2000),
         IncludeLuminance = ColorIncludeLuminance,
         TargetWhite = TargetWhitePoint,
+        AbsoluteTargetScale = DiffuseScale,
     };
 
     private void AnalysisChanged()

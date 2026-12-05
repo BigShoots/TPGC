@@ -29,10 +29,11 @@ public static class MeasuredSignal
 
     /// <summary>
     /// The code values the reading corresponds to, in the bit depth and range of the patch.
-    /// PQ channels are encoded with PQ directly; HLG is inverted on the whole triplet in the
-    /// BT.2020 container, because its system gamma depends on all three channels.
+    /// Each channel is inverted on the active target curve (for PQ with its roll-off, so a reading
+    /// on target gives back its own code); HLG is inverted on the whole triplet in the BT.2020
+    /// container, because its system gamma depends on all three channels.
     /// </summary>
-    /// <param name="curve">The target luminance in cd/m² for a signal 0..1 (SDR curves).</param>
+    /// <param name="curve">The target luminance in cd/m² for a signal 0..1.</param>
     public static (int R, int G, int B)? Codes(CieXyz measured, RgbColorSpace space, SignalMode mode, Func<double, double> curve,
         double whiteNits, double blackNits, PatchRequest patch)
     {
@@ -42,14 +43,6 @@ public static class MeasuredSignal
         double r, g, b;
         switch (mode)
         {
-            case SignalMode.Hdr10:
-            {
-                var linear = space.FromXyz(measured);
-                r = TransferFunctions.PqEncode(Math.Max(0, linear.R));
-                g = TransferFunctions.PqEncode(Math.Max(0, linear.G));
-                b = TransferFunctions.PqEncode(Math.Max(0, linear.B));
-                break;
-            }
             case SignalMode.Hlg:
             {
                 var container = RgbColorSpace.Bt2020.FromXyz(measured);

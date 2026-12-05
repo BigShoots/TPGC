@@ -54,6 +54,11 @@ public sealed class AppSettings
     /// <summary>PQ targets roll off (BT.2390) to the display peak instead of clipping.</summary>
     public bool HdrRollOff { get; set; } = true;
 
+    /// <summary>HDR diffuse white in cd/m²; with Auto on it follows the 50 % PQ code.</summary>
+    public double HdrDiffuseWhite { get; set; } = 92.2457;
+
+    public bool HdrDiffuseWhiteAuto { get; set; } = true;
+
     /// <summary>Fixed target white and black in cd/m2; null follows the measured values.</summary>
     public double? TargetWhiteNits { get; set; }
     public double? TargetBlackNits { get; set; }
