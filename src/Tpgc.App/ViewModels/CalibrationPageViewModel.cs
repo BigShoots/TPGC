@@ -816,7 +816,7 @@ public partial class CalibrationPageViewModel : PageViewModel
                 if (reading.Step.Kind == SeriesStepKind.Greyscale && reading.Step.StimulusPercent is { } stimulus)
                 {
                     _greys.RemoveAll(g => Math.Abs(g.StimulusPercent - stimulus) < 1e-9);
-                    _greys.Add(new GreyscaleInput(stimulus, new CieXyz(reading.Measurement.X, reading.Measurement.Y, reading.Measurement.Z)));
+                    _greys.Add(new GreyscaleInput(stimulus, new CieXyz(reading.Measurement.X, reading.Measurement.Y, reading.Measurement.Z), reading.Step.SignalPercent));
                     UpdateCharts();
                 }
                 _colorReadings.RemoveAll(r => r.Step.Name == reading.Step.Name);

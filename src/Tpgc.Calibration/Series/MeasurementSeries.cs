@@ -35,6 +35,13 @@ public sealed record SeriesStep
     /// </summary>
     public double? NominalPercent { get; init; }
 
+    /// <summary>
+    /// Greyscale: the signal level the target and the measured gamma are judged at, in percent.
+    /// The signal the sent code carries (8-bit 10% is code 26, 10.196%), the nominal slot for a
+    /// custom greyscale, or null to use <see cref="StimulusPercent"/>.
+    /// </summary>
+    public double? SignalPercent { get; init; }
+
     /// <summary>Saturation in percent, for saturation sweep steps.</summary>
     public double? SaturationPercent { get; init; }
 

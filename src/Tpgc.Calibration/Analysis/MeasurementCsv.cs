@@ -27,7 +27,7 @@ public static class MeasurementCsv
     {
         var greys = readings
             .Where(r => r.Step.Kind == SeriesStepKind.Greyscale && r.Step.StimulusPercent is not null)
-            .Select(r => new GreyscaleInput(r.Step.StimulusPercent!.Value, r.Measured))
+            .Select(r => new GreyscaleInput(r.Step.StimulusPercent!.Value, r.Measured, r.Step.SignalPercent))
             .ToList();
 
         // Each formula twice: without the luminance error and with it.
