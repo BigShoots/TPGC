@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 399**, **Partial 50**, **Missing 170**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 400**, **Partial 50**, **Missing 169**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 1 | 6 | 11 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 134 | 22 | 94 | 4 |
+| 3. Calibration | 135 | 22 | 93 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -394,7 +394,7 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 | Luminance `meterLum` + target | Readout | cd/m², target shown beside it | Measured Y vs target luminance | Done | Measured, target and ΔY % |
 | CCT `meterCCT` + target | Readout | K | Measured CCT vs target CCT | Done | |
 | CIE x / y `meterCIEx` / `meterCIEy` + targets | Readouts | | Measured xy vs target xy | Done | With Δx and Δy |
-| RGB measured / Wire `meterLiveRgbMeasured`, `meterLiveRgbWire` | Readouts | Triplets in the output bit depth | Measured RGB response and the exact codes sent | Missing | |
+| RGB measured / Wire `meterLiveRgbMeasured`, `meterLiveRgbWire` | Readouts | Triplets in the output bit depth | Measured RGB response and the exact codes sent | Done | Live panel: Wire RGB with bit depth and range, and Measured RGB (each channel in the analysis gamut taken back through the target curve, PQ or the HLG triplet inverse, on the wire code scale) |
 | Measured XYZ / Target XYZ | Readouts | | | Done | |
 | Δx / Δy, ΔY, u′/v′, ΔE | Readouts | | Deviations from target | Done | ΔE badge coloured by the 1/3 thresholds; Δu′v′ distance |
 | Live RGB bars (`meterRGBCanvas`) | Vertical bar chart | R/G/B balance bars drawn inside the active chart | Live RGB balance | Done | Bars around 100 % in the live reading panel rather than inside the chart |

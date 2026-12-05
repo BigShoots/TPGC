@@ -44,11 +44,15 @@ public sealed record LiveReadout(
     /// <summary>The code values sent for the patch, with their bit depth.</summary>
     public string WireRgb { get; init; } = "";
 
+    /// <summary>The measured response as code values on the scale of the wire codes.</summary>
+    public string MeasuredRgb { get; init; } = "";
+
     /// <summary>The luminance error in cd/m².</summary>
     public string DeltaLuminanceAbsolute { get; init; } = "";
 
     public bool HasSwatches => TargetSwatch is not null;
     public bool HasWireRgb => WireRgb.Length > 0;
+    public bool HasMeasuredRgb => MeasuredRgb.Length > 0;
 }
 
 public partial class CalibrationPageViewModel
@@ -95,6 +99,7 @@ public partial class CalibrationPageViewModel
                 level > 0 ? grey.DeltaE : null, _greyReport.DeltaEName, grey.Red, grey.Green, grey.Blue) with
             {
                 WireRgb = WireRgb(step.Patch),
+                MeasuredRgb = MeasuredRgb(measured, step.Patch, _greyReport.WhiteLuminance, _greyReport.BlackLuminance),
                 DeltaLuminanceAbsolute = DeltaLuminance(measured, grey.TargetLuminance),
             };
             return;
@@ -118,7 +123,7 @@ public partial class CalibrationPageViewModel
         (double R, double G, double B)? balance = null;
         if (report.White is { } white && measured.Y > 0)
         {
-            var black = _colorReadings.Where(r => r.Step.IsBlackReference).Select(r => (CieXyz?)r.Measured).LastOrDefault() ?? new CieXyz(0, 0, 0);
+            var black = ColorBlack() ?? new CieXyz(0, 0, 0);
             var withLuminance = ColorIncludeLuminance && color.TargetLuminance is > 0;
             var targetY = withLuminance ? color.TargetLuminance!.Value : measured.Y;
             try
@@ -148,8 +153,33 @@ public partial class CalibrationPageViewModel
             TargetSwatch = new SolidColorBrush(Swatch(color.Target)),
             MeasuredSwatch = color.MeasuredChromaticity is { } mc ? new SolidColorBrush(Swatch(mc)) : null,
             WireRgb = WireRgb(step.Patch),
+            MeasuredRgb = report.White is { } w ? MeasuredRgb(measured, step.Patch, w.Y, ColorBlack()?.Y ?? 0) : "",
             DeltaLuminanceAbsolute = DeltaLuminance(measured, color.TargetLuminance),
         };
+    }
+
+    private CieXyz? ColorBlack() =>
+        _colorReadings.Where(r => r.Step.IsBlackReference).Select(r => (CieXyz?)r.Measured).LastOrDefault();
+
+    /// <summary>
+    /// The reading as code values: each channel back through the target curve, against the target
+    /// white and black (or the measured ones when they follow the measurement).
+    /// </summary>
+    private string MeasuredRgb(CieXyz measured, PatchRequest patch, double measuredWhite, double measuredBlack)
+    {
+        var white = TargetWhiteFollowsMeasured || TargetWhiteNits is not > 0 ? measuredWhite : TargetWhiteNits.Value;
+        var black = TargetBlackFollowsMeasured || TargetBlackNits is not >= 0 ? measuredBlack : TargetBlackNits.Value;
+        if (!(white > 0)) return "";
+        var context = CalibrationTargetContext.Create(new CalibrationTargetRequest
+        {
+            Caller = TargetCaller.Chart,
+            Mode = _runSignal,
+            Gamma = Eotf,
+            TargetGamut = TargetSpace.Key,
+        });
+        if (context is null) return "";
+        var codes = MeasuredSignal.Codes(measured, TargetSpace, _runSignal, s => context.ChartTargetLuminance(s, white, black) ?? 0, white, black, patch);
+        return codes is { } c ? string.Create(CultureInfo.InvariantCulture, $"{c.R} {c.G} {c.B}") : "";
     }
 
     /// <summary>The code values sent for a patch, as the generator puts them on the wire.</summary>
