@@ -159,7 +159,7 @@
                           <Button Content=".3dlut" Command="{Binding Download3dlutCommand}" IsEnabled="{Binding CanMadVrFile}"
                                   ToolTip.Tip="{Binding MadVrFileTip}" AutomationProperties.Name="Save as madVR .3dlut" />
                           <Button Content="To madVR" Command="{Binding SendToMadVrCommand}" IsVisible="{Binding CanSendToMadVr}" />
-                          <Button Content="X" Command="{Binding DeleteCommand}" AutomationProperties.Name="Delete LUT" ToolTip.Tip="Delete" />
+                          <Button Content="Delete" Command="{Binding DeleteCommand}" AutomationProperties.Name="Delete LUT" ToolTip.Tip="Delete this LUT from the library (asks first)" />
                         </StackPanel>
                       </StackPanel>
                     </Border>

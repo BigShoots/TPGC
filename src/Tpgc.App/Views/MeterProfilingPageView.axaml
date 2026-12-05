@@ -193,7 +193,8 @@
     <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
 
     <!-- Profiles and details -->
-    <Grid Grid.Column="2" RowDefinitions="*,6,*" Margin="2,8,8,8">
+    <!-- The list gets the larger share: it holds 200+ profiles, the inspector one. -->
+    <Grid Grid.Column="2" RowDefinitions="3*,6,2*" Margin="2,8,8,8">
 
       <Border Classes="chart">
         <DockPanel>
@@ -207,15 +208,15 @@
           </Grid>
 
           <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,6,0,0">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+            <Grid ColumnDefinitions="Auto,320,Auto,*,Auto,Auto,Auto" ColumnSpacing="6">
               <Button Classes="accent" Content="Use for measurements" Command="{Binding UseForMeterCommand}"
                       ToolTip.Tip="Make this profile the display type on the Calibration page" />
               <TextBox Grid.Column="1" Text="{Binding RenameText}" PlaceholderText="New name for a custom profile" IsEnabled="{Binding SelectionIsCustom}" />
               <Button Grid.Column="2" Content="Rename" Command="{Binding RenameCommand}" />
-              <Button Grid.Column="3" Classes="danger" Content="Delete profile" Command="{Binding DeleteCommand}" />
-              <ComboBox Grid.Column="4" ItemsSource="{Binding ExportFormats}" SelectedItem="{Binding SelectedExportFormat}"
+              <Button Grid.Column="4" Classes="danger" Content="Delete profile" Command="{Binding DeleteCommand}" />
+              <ComboBox Grid.Column="5" ItemsSource="{Binding ExportFormats}" SelectedItem="{Binding SelectedExportFormat}"
                         IsEnabled="{Binding HasSelection}" Width="130" />
-              <Button Grid.Column="5" Content="Export" Command="{Binding ExportCommand}" />
+              <Button Grid.Column="6" Content="Export" Command="{Binding ExportCommand}" />
             </Grid>
             <TextBlock Classes="muted small" Text="{Binding ListStatus}" TextWrapping="Wrap" IsVisible="{Binding !ListStatusIsError}" />
             <TextBlock Classes="small error" Text="{Binding ListStatus}" TextWrapping="Wrap" IsVisible="{Binding ListStatusIsError}" />
