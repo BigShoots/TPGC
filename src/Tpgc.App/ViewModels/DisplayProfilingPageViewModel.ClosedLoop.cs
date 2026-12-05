@@ -81,6 +81,7 @@ public partial class DisplayProfilingPageViewModel
         generator.SetCorrection(ProfileCorrection.System);
         var host = new ClosedLoopHost(this, builder, generator, meter, saved, item.Name);
         string? final = null;
+        bool applied = false;
         try
         {
             var result = await Mhc2ClosedLoop.RunAsync(host, saved.Mhc2Readings ?? [], token);
@@ -88,6 +89,7 @@ public partial class DisplayProfilingPageViewModel
             // The refined profile is what the user asked for: leave it applied.
             ShowProgress("Applying " + final, "", indeterminate: true);
             await host.InstallAsync(final, clut: false, token);
+            applied = true;
             StatusText = $"Closed-loop refinement of {item.Name} is complete: {final} is applied.";
             Toasts.Show(StatusText);
         }
@@ -101,7 +103,8 @@ public partial class DisplayProfilingPageViewModel
         }
         finally
         {
-            if (final is null) await host.RestoreParentAsync();
+            // Anything short of the refined profile applied puts the parent back.
+            if (!applied) await host.RestoreParentAsync();
             generator.SetCorrection(ProfileCorrection.System);
             generator.SetFullscreen(wasFullscreen);
             suspended.Dispose();
