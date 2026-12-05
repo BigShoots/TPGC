@@ -272,14 +272,15 @@ public partial class CalibrationPageViewModel : PageViewModel
         {
             var margin = Math.Max(1, (balances.Max() - balances.Min()) * 0.15);
             halfRange = Math.Max(5, Math.Ceiling(Math.Max(100 - (balances.Min() - margin), balances.Max() + margin - 100)));
-            halfRange = Math.Min(halfRange, 100);
+            // Round the span up to 5, 10, 15 ... so the axis reads in round numbers.
+            halfRange = Math.Min(Math.Ceiling(halfRange / 5) * 5, 100);
         }
         BalanceChart = new ChartData
         {
             YMin = 100 - halfRange,
             YMax = 100 + halfRange,
-            YStep = halfRange / 2,
-            YFormat = "0.0",
+            YStep = halfRange <= 5 ? 2.5 : halfRange / 2,
+            YFormat = halfRange <= 5 ? "0.0" : "0",
             XTicks = steps,
             Reference = 100,
             Lines =

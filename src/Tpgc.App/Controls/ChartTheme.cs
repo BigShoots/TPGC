@@ -43,6 +43,14 @@ public static class ChartTheme
     public static FormattedText Format(string text, double size = 11, IBrush? brush = null, bool bold = false) =>
         new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, bold ? BoldFace : Face, size, brush ?? LabelBrush);
 
+    /// <summary>The plot of a chart with nothing to show yet: an outline and a short note in the middle.</summary>
+    public static void DrawEmpty(DrawingContext context, Avalonia.Rect plot)
+    {
+        context.DrawRectangle(null, new Pen(AxisBrush, 1), plot);
+        var text = Format("No readings yet", 12);
+        context.DrawText(text, new Avalonia.Point(plot.Center.X - text.Width / 2, plot.Center.Y - text.Height / 2));
+    }
+
     /// <summary>A round step for an axis: 1, 2 or 5 times a power of ten.</summary>
     public static double NiceStep(double raw)
     {
