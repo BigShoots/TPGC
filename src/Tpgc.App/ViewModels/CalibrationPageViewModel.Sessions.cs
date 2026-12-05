@@ -111,7 +111,14 @@ public partial class CalibrationPageViewModel
                 Kind = r.Kind,
                 StimulusPercent = r.StimulusPercent,
                 SaturationPercent = r.SaturationPercent,
-                Patch = new PatchRequest { R = r.R, G = r.G, B = r.B, InputMax = r.InputMax, WindowPercent = r.WindowPercent > 0 ? r.WindowPercent : 10, Signal = record.Signal },
+                SignalPercent = r.SignalPercent,
+                NominalPercent = r.NominalPercent,
+                Patch = new PatchRequest
+                {
+                    R = r.R, G = r.G, B = r.B, InputMax = r.InputMax, WindowPercent = r.WindowPercent > 0 ? r.WindowPercent : 10, Signal = record.Signal,
+                    Range = r.Range ?? SignalRange.Full,
+                    MaxLuminance = r.MaxLuminance is > 0 ? r.MaxLuminance.Value : 1000,
+                },
                 TargetChromaticity = r.TargetX is { } tx && r.TargetY is { } ty ? new Chromaticity(tx, ty) : null,
                 TargetRelativeLuminance = r.TargetRelativeLuminance,
                 TargetLuminance = r.TargetLuminance,

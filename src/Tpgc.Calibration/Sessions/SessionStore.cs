@@ -14,6 +14,18 @@ public sealed record SessionReading
     public double? StimulusPercent { get; init; }
     public double? SaturationPercent { get; init; }
 
+    /// <summary>The signal level the patch code carries (8-bit 10% is 10.196%), when it differs from the stimulus; judged at this level.</summary>
+    public double? SignalPercent { get; init; }
+
+    /// <summary>The nominal slot of a custom greyscale step, when it has one.</summary>
+    public double? NominalPercent { get; init; }
+
+    /// <summary>The range the patch codes were authored in; null for older files (full range).</summary>
+    public SignalRange? Range { get; init; }
+
+    /// <summary>HDR mastering peak sent with the patch, in cd/m²; null in SDR and older files.</summary>
+    public double? MaxLuminance { get; init; }
+
     public double R { get; init; }
     public double G { get; init; }
     public double B { get; init; }
@@ -86,6 +98,10 @@ public sealed record SessionRecord
             Kind = reading.Step.Kind,
             StimulusPercent = reading.Step.StimulusPercent,
             SaturationPercent = reading.Step.SaturationPercent,
+            SignalPercent = reading.Step.SignalPercent,
+            NominalPercent = reading.Step.NominalPercent,
+            Range = reading.Step.Patch.Range == SignalRange.Limited ? SignalRange.Limited : null,
+            MaxLuminance = reading.Step.Patch.Signal == SignalMode.Sdr ? null : reading.Step.Patch.MaxLuminance,
             R = reading.Step.Patch.R,
             G = reading.Step.Patch.G,
             B = reading.Step.Patch.B,
