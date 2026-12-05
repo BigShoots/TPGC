@@ -158,7 +158,8 @@ public partial class CalibrationPageViewModel : PageViewModel
     private void UpdateColorCharts()
     {
         var hdr = _runSignal != SignalMode.Sdr;
-        var report = ColorAnalysis.Analyze(_colorReadings, hdr);
+        var report = ColorAnalysis.Analyze(_colorReadings, hdr, options: ColorOptions());
+        ColorDeltaELabel = report.DeltaELabel;
         HasColors = report.Points.Count > 0;
         if (!HasColors) return;
         CieData = new CieChartData
@@ -202,8 +203,9 @@ public partial class CalibrationPageViewModel : PageViewModel
     /// <summary>Rebuilds the greyscale charts from the levels measured so far.</summary>
     private void UpdateCharts()
     {
-        var target = AnalysisTarget() with { Mode = _runSignal };
+        var target = GreyOptions(AnalysisTarget() with { Mode = _runSignal });
         var report = GreyscaleAnalysis.Analyze(_greys, target);
+        GreyDeltaELabel = report.DeltaELabel;
         var pq = target.IsPq;
         HasCharts = report.Points.Count > 1;
         SecondChartLabel = pq ? "LUMINANCE ERROR (%)" : "GAMMA";

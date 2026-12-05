@@ -61,6 +61,15 @@ public sealed class AppSettings
     /// <summary>Last chosen series: greyscale points ("2", "11", "21", "30", "101") and colour set key.</summary>
     public string GreyscaleSeries { get; set; } = "21";
     public string ColorSeries { get; set; } = "classic";
+
+    /// <summary>Greyscale analysis: reference ("absolute" Relative Y, "eotf" with gamma, "relative" without), Grey World weight and formula key.</summary>
+    public string GreyReference { get; set; } = "relative";
+    public double GrayWorld { get; set; } = 1;
+    public string GreyDeltaE { get; set; } = "deitp";
+
+    /// <summary>Colour analysis: formula key and whether the luminance error is included.</summary>
+    public string ColorDeltaE { get; set; } = "de2000";
+    public bool ColorIncludeLuminance { get; set; }
 }
 
 /// <summary>Loads and saves <see cref="AppSettings"/>. Saving replaces the file in one step.</summary>

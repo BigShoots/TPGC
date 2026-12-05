@@ -1,0 +1,116 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Tpgc.Calibration.Analysis;
+using Tpgc.Core.Color;
+
+namespace Tpgc.App.ViewModels;
+
+// How the readings are scored: the analysis controls above the greyscale and colour charts of
+// the PGenerator+ calibration workspace (Grey ref, Grey World, Grey ΔE, Color ΔE and
+// Include luminance error). Changing one rescores what is on the charts; nothing is measured again.
+public partial class CalibrationPageViewModel
+{
+    public IReadOnlyList<KeyChoice> GreyReferenceChoices { get; } =
+    [
+        new("Relative Y", DeltaEFormulas.Key(GreyReference.RelativeY)),
+        new("Absolute Y w/gamma", DeltaEFormulas.Key(GreyReference.AbsoluteWithGamma)),
+        new("Absolute Y w/o gamma", DeltaEFormulas.Key(GreyReference.AbsoluteWithoutGamma)),
+    ];
+
+    public IReadOnlyList<KeyChoice> GrayWorldChoices { get; } =
+        [new("Off", "1"), new("Gray (0.15)", "0.15"), new("Near-black (0.05)", "0.05")];
+
+    public IReadOnlyList<KeyChoice> GreyFormulaChoices { get; } =
+        DeltaEFormulas.GreyscaleOrder.Select(f => new KeyChoice(DeltaEFormulas.Name(f), DeltaEFormulas.Key(f))).ToList();
+
+    public IReadOnlyList<KeyChoice> ColorFormulaChoices { get; } =
+        DeltaEFormulas.ColorOrder.Select(f => new KeyChoice(DeltaEFormulas.Name(f), DeltaEFormulas.Key(f))).ToList();
+
+    [ObservableProperty]
+    public partial KeyChoice? SelectedGreyReference { get; set; }
+
+    [ObservableProperty]
+    public partial KeyChoice? SelectedGrayWorld { get; set; }
+
+    [ObservableProperty]
+    public partial KeyChoice? SelectedGreyFormula { get; set; }
+
+    [ObservableProperty]
+    public partial KeyChoice? SelectedColorFormula { get; set; }
+
+    [ObservableProperty]
+    public partial bool ColorIncludeLuminance { get; set; }
+
+    /// <summary>The greyscale error chart's title, for example "ΔE ITP (Absolute Y w/o gamma)".</summary>
+    [ObservableProperty]
+    public partial string GreyDeltaELabel { get; set; } = "";
+
+    /// <summary>The colour error chart's title, for example "ΔE 2000 (Color Accuracy, Chroma Only)".</summary>
+    [ObservableProperty]
+    public partial string ColorDeltaELabel { get; set; } = "";
+
+    private bool _loadingAnalysis;
+
+    private void LoadAnalysis()
+    {
+        _loadingAnalysis = true;
+        try
+        {
+            SelectedGreyReference = GreyReferenceChoices.FirstOrDefault(c => c.Key == _settings.GreyReference) ?? GreyReferenceChoices[2];
+            var gw = _settings.GrayWorld.ToString(CultureInfo.InvariantCulture);
+            SelectedGrayWorld = GrayWorldChoices.FirstOrDefault(c => c.Key == gw) ?? GrayWorldChoices[0];
+            SelectedGreyFormula = GreyFormulaChoices.FirstOrDefault(c => c.Key == _settings.GreyDeltaE) ?? GreyFormulaChoices[0];
+            SelectedColorFormula = ColorFormulaChoices.FirstOrDefault(c => c.Key == _settings.ColorDeltaE) ?? ColorFormulaChoices[0];
+            ColorIncludeLuminance = _settings.ColorIncludeLuminance;
+        }
+        finally
+        {
+            _loadingAnalysis = false;
+        }
+    }
+
+    /// <summary>The greyscale target with the scoring chosen on the page.</summary>
+    private GreyscaleTarget GreyOptions(GreyscaleTarget target) => target with
+    {
+        Formula = DeltaEFormulas.Parse(SelectedGreyFormula?.Key, DeltaEFormula.Itp),
+        Reference = DeltaEFormulas.ParseGreyReference(SelectedGreyReference?.Key),
+        GrayWorld = double.TryParse(SelectedGrayWorld?.Key, NumberStyles.Float, CultureInfo.InvariantCulture, out var gw) ? gw : 1,
+    };
+
+    /// <summary>The colour scoring chosen on the page.</summary>
+    private ColorDeltaEOptions ColorOptions() => new()
+    {
+        Formula = DeltaEFormulas.Parse(SelectedColorFormula?.Key, DeltaEFormula.De2000),
+        IncludeLuminance = ColorIncludeLuminance,
+        TargetWhite = TargetWhitePoint,
+    };
+
+    private void AnalysisChanged()
+    {
+        if (_loadingAnalysis) return;
+        _settings.GreyReference = SelectedGreyReference?.Key ?? "relative";
+        _settings.GrayWorld = double.TryParse(SelectedGrayWorld?.Key, NumberStyles.Float, CultureInfo.InvariantCulture, out var gw) ? gw : 1;
+        _settings.GreyDeltaE = SelectedGreyFormula?.Key ?? "deitp";
+        _settings.ColorDeltaE = SelectedColorFormula?.Key ?? "de2000";
+        _settings.ColorIncludeLuminance = ColorIncludeLuminance;
+        try
+        {
+            _store?.Save(_settings);
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+        {
+            TargetStatus = $"The settings could not be saved: {error.Message}";
+        }
+        UpdateCharts();
+        UpdateColorCharts();
+    }
+
+    partial void OnSelectedGreyReferenceChanged(KeyChoice? value) => AnalysisChanged();
+    partial void OnSelectedGrayWorldChanged(KeyChoice? value) => AnalysisChanged();
+    partial void OnSelectedGreyFormulaChanged(KeyChoice? value) => AnalysisChanged();
+    partial void OnSelectedColorFormulaChanged(KeyChoice? value) => AnalysisChanged();
+    partial void OnColorIncludeLuminanceChanged(bool value) => AnalysisChanged();
+}
