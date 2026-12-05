@@ -5,6 +5,20 @@
              x:Class="Tpgc.App.Views.CalibrationPageView"
              x:DataType="vm:CalibrationPageViewModel">
   <UserControl.Styles>
+    <Style Selector="Border.overlay">
+      <Setter Property="Background" Value="#B0000000" />
+    </Style>
+    <Style Selector="Border.overlay > Border.card">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style Selector="TextBlock.pass">
+      <Setter Property="Foreground" Value="#4CC38A" />
+    </Style>
+    <Style Selector="TextBlock.fail">
+      <Setter Property="Foreground" Value="#E5A44B" />
+    </Style>
     <Style Selector="Grid.form > TextBlock.label">
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
@@ -319,6 +333,12 @@
                 <Button Content="Tone Map" Classes.accent="{Binding AutoCalIsToneMap}" Command="{Binding SelectAutoCalChoiceCommand}" CommandParameter="tone-map"
                         IsVisible="{Binding AutoCalShowsToneMap}" ToolTip.Tip="Measure the 100 % white peak and upload the HDR tone map" />
               </WrapPanel>
+              <StackPanel Spacing="6" IsVisible="{Binding AutoCalIsGreyscale}">
+                <TextBlock Classes="muted small" TextWrapping="Wrap"
+                           Text="Calibrates the TV's greyscale through its 1D LUT: SDR on the 26-point LG ladder, HDR10 and Dolby Vision on the 20-point HDR ladder. A wizard sets up the display type, output, gamma target, reset and luminance first." />
+                <Button Classes="accent" Content="▶ Auto Cal" Command="{Binding StartGreyAutoCalCommand}" HorizontalAlignment="Left"
+                        ToolTip.Tip="Start the LG greyscale Auto Cal wizard" AutomationProperties.Name="Start greyscale Auto Cal" />
+              </StackPanel>
               <StackPanel Spacing="6" IsVisible="{Binding AutoCalIs3dLut}">
                 <Button Classes="accent" Content="▶ 3D LUT AutoCal" Command="{Binding Start3dLutAutoCalCommand}" HorizontalAlignment="Left"
                         ToolTip.Tip="Opens the 3D LUT AutoCal dialog: pick the profiling series, then measure, solve and upload" />
@@ -771,5 +791,170 @@
         </DockPanel>
       </Border>
     </Grid>
+
+    <!-- LG greyscale Auto Cal wizard -->
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding GreyWizardOpen}">
+      <Border Classes="card" Width="620" MaxHeight="760">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="h2" Text="LG Auto Cal" />
+              <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding WizardStepText}" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock FontWeight="SemiBold" Text="{Binding WizardTitle}" Foreground="{StaticResource BrightTextBrush}" />
+            <TextBlock Classes="small" Text="{Binding WizardStatus}" TextWrapping="Wrap" Classes.error="{Binding WizardStatusIsError}"
+                       Classes.muted="{Binding !WizardStatusIsError}" AutomationProperties.Name="Auto Cal wizard status" />
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button Content="Back" Command="{Binding WizardBackCommand}" IsVisible="{Binding WizardShowsBack}" />
+            <Button Content="{Binding WizardResetButtonText}" Command="{Binding WizardResetCommand}" IsVisible="{Binding WizardIsReset}"
+                    IsEnabled="{Binding !WizardResetRunning}" AutomationProperties.Name="Reset picture mode" />
+            <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardDisplayTypeContinueCommand}" IsVisible="{Binding WizardIsDisplayType}" />
+            <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardUseCaseContinueCommand}" IsVisible="{Binding WizardIsUseCase}" />
+            <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardGammaContinueCommand}" IsVisible="{Binding WizardIsGamma}" />
+            <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardOptionsContinueCommand}" IsVisible="{Binding WizardIsOptions}" />
+            <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardResetContinueCommand}" IsVisible="{Binding WizardShowsResetContinue}" />
+            <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardLuminanceContinueCommand}" IsVisible="{Binding WizardIsLuminance}" />
+            <Button Classes="accent" Content="▶ Start" Command="{Binding WizardStartCommand}" IsVisible="{Binding WizardIsConfirm}" AutomationProperties.Name="Start Auto Cal" />
+            <Button Classes="accent" Content="Upload Tone Map" Command="{Binding WizardToneMapCommand}" IsVisible="{Binding WizardToneMapOffered}" />
+            <Button Content="Close" Command="{Binding WizardStopCommand}" IsVisible="{Binding WizardIsResults}" />
+            <Button Content="■ Stop" Command="{Binding WizardStopCommand}" IsVisible="{Binding !WizardIsResults}" AutomationProperties.Name="Stop Auto Cal" />
+          </StackPanel>
+          <ScrollViewer>
+            <StackPanel Spacing="10">
+              <!-- Display type -->
+              <StackPanel Spacing="8" IsVisible="{Binding WizardIsDisplayType}">
+                <TextBlock TextWrapping="Wrap" Text="Pick the panel technology and its meter correction. OLED panels measure with a 10% window and pattern insertion; QNED/LCD panels use a 10% APL pattern without insertion. The patch size and insertion settings are set from this choice." />
+                <Grid ColumnDefinitions="140,*" ColumnSpacing="8">
+                  <TextBlock Classes="label" Text="Panel technology" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding CorrectionChoices}" SelectedItem="{Binding SelectedCorrection}" HorizontalAlignment="Stretch"
+                            AutomationProperties.Name="Auto Cal display type">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:CorrectionChoice">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+                <Border Classes="sub">
+                  <TextBlock Classes="small" Text="{Binding WizardDisplayTypeSummary}" TextWrapping="Wrap" />
+                </Border>
+              </StackPanel>
+              <!-- Use case -->
+              <StackPanel Spacing="6" IsVisible="{Binding WizardIsUseCase}">
+                <TextBlock FontWeight="SemiBold" Text="What will this display be used for?" />
+                <TextBlock TextWrapping="Wrap" Classes="small muted" Text="This sets the HDMI output format the calibration will be built on. Pick the one that matches how the display is normally fed." />
+                <RadioButton GroupName="WizUseCase" Content="PC Monitor (RGB, Full range 0-255, 10-bit)"
+                             IsChecked="{Binding WizardUseCase, Converter={x:Static vm:KeyEquals.Instance}, ConverterParameter=pc}" />
+                <RadioButton GroupName="WizUseCase" Content="TV / Movies (YCbCr 4:4:4, Limited 16-235 video with super-white, 10-bit)"
+                             IsChecked="{Binding WizardUseCase, Converter={x:Static vm:KeyEquals.Instance}, ConverterParameter=tv}" />
+                <RadioButton GroupName="WizUseCase" Content="Game Console (RGB, Full range 0-255, 10-bit)"
+                             IsChecked="{Binding WizardUseCase, Converter={x:Static vm:KeyEquals.Instance}, ConverterParameter=console}" />
+                <RadioButton GroupName="WizUseCase" Content="Keep current output settings"
+                             IsChecked="{Binding WizardUseCase, Converter={x:Static vm:KeyEquals.Instance}, ConverterParameter=keep}" />
+                <TextBlock Classes="small muted" Text="{Binding WizardOutputText}" TextWrapping="Wrap" />
+                <TextBlock Classes="small muted" TextWrapping="Wrap" IsVisible="{Binding WizardHdrUseCaseNote}"
+                           Text="HDR10 note: YCbCr 4:4:4 Limited is the panel's native HDR signalling mode and the recommended choice. RGB modes are supported for PC and console sources. The HDR gamma target is fixed and not part of this wizard." />
+              </StackPanel>
+              <!-- Gamma -->
+              <StackPanel Spacing="6" IsVisible="{Binding WizardIsGamma}">
+                <TextBlock FontWeight="SemiBold" Text="Choose the gamma target" />
+                <TextBlock TextWrapping="Wrap" Classes="small muted" Text="The greyscale will be calibrated to this curve, and the post-cal verification charts grade against the same gamma." />
+                <RadioButton GroupName="WizGamma" Content="BT.1886 (the SDR video standard; on an OLED this is a pure 2.4 power curve. Best for movies/TV in a dim room.)"
+                             IsChecked="{Binding WizardGamma, Converter={x:Static vm:KeyEquals.Instance}, ConverterParameter=bt1886}" />
+                <RadioButton GroupName="WizGamma" Content="Gamma 2.2 (brighter shadows; the common choice for PC monitors, consoles and brighter rooms.)"
+                             IsChecked="{Binding WizardGamma, Converter={x:Static vm:KeyEquals.Instance}, ConverterParameter=2.2}" />
+                <RadioButton GroupName="WizGamma" Content="sRGB (the sRGB spec curve with a linear toe, near 2.2; for PC desktop and colour-managed work.)"
+                             IsChecked="{Binding WizardGamma, Converter={x:Static vm:KeyEquals.Instance}, ConverterParameter=srgb}" />
+              </StackPanel>
+              <!-- Options -->
+              <StackPanel Spacing="6" IsVisible="{Binding WizardIsOptions}">
+                <TextBlock TextWrapping="Wrap" Text="{Binding WizardOptionsText}" />
+                <Border Classes="sub">
+                  <StackPanel Spacing="4">
+                    <TextBlock FontWeight="SemiBold" Text="Options" />
+                    <CheckBox Content="Dark Detail" IsChecked="{Binding WizardDarkDetail}" AutomationProperties.Name="Dark Detail" />
+                    <TextBlock Classes="small muted" TextWrapping="Wrap"
+                               Text="Calibrates additional patches between the standard points, concentrated in the dark end, so those levels are measured instead of interpolated. Adds roughly 20 minutes to the run." />
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+              <!-- Reset -->
+              <Border Classes="sub" IsVisible="{Binding WizardIsReset}">
+                <StackPanel Spacing="4">
+                  <TextBlock FontWeight="SemiBold" Text="Picture mode reset required" />
+                  <TextBlock Classes="small" TextWrapping="Wrap"
+                             Text="Click Reset to reset the active LG picture mode and clear greyscale calibration state. After reset, leave this screen open while you adjust any TV settings needed before Auto Cal, then click Continue." />
+                </StackPanel>
+              </Border>
+              <!-- Luminance -->
+              <StackPanel Spacing="8" IsVisible="{Binding WizardIsLuminance}">
+                <TextBlock Classes="small muted" TextWrapping="Wrap"
+                           Text="Set OLED pixel brightness (OLED) or Backlight (LCD) so the live 100% white luminance reads at your target peak. After Auto Cal the calibrated 100% typically lands about 15% lower than the value set here, so set the peak a little higher than your post-cal goal if that matters." />
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="muted small" Text="100% WHITE LUMINANCE" VerticalAlignment="Bottom" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                    <TextBlock Classes="big" Text="{Binding WizardLiveText}" AutomationProperties.Name="Live white luminance" />
+                    <TextBlock Classes="muted small" Text="cd/m²" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+                  </StackPanel>
+                </Grid>
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding WizardLiveFill}" Height="6" Foreground="#E8E8E8" />
+                <TextBlock Classes="muted small" Text="{Binding WizardLiveScaleText}" HorizontalAlignment="Right" />
+                <Border Classes="sub">
+                  <StackPanel Spacing="4">
+                    <TextBlock Classes="small" Text="{Binding WizardPanelLightText}" AutomationProperties.Name="Panel light value" />
+                    <Grid ColumnDefinitions="*,130" ColumnSpacing="8">
+                      <Slider Minimum="0" Maximum="100" SmallChange="1" LargeChange="5" TickFrequency="1" IsSnapToTickEnabled="True"
+                              Value="{Binding WizardPanelLight}" IsEnabled="{Binding WizardPanelLightAvailable}" AutomationProperties.Name="Panel light" />
+                      <NumericUpDown Grid.Column="1" Minimum="0" Maximum="100" Increment="1" FormatString="0"
+                                     Value="{Binding WizardPanelLight}" IsEnabled="{Binding WizardPanelLightAvailable}" />
+                    </Grid>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+              <!-- Confirm -->
+              <StackPanel Spacing="8" IsVisible="{Binding WizardIsConfirm}">
+                <TextBlock TextWrapping="Wrap" Text="{Binding WizardConfirmText}" />
+                <Grid ColumnDefinitions="140,140" ColumnSpacing="8">
+                  <TextBlock Classes="label" Text="Target ΔE (ITP)" VerticalAlignment="Center" />
+                  <NumericUpDown Grid.Column="1" Minimum="0.1" Maximum="10" Increment="0.1" FormatString="0.0" Value="{Binding WizardTargetDe}"
+                                 AutomationProperties.Name="Target Delta E" />
+                </Grid>
+                <TextBlock Classes="small muted" Text="{Binding WizardConfirmSummary}" TextWrapping="Wrap" />
+              </StackPanel>
+              <!-- Running and results -->
+              <ProgressBar Minimum="0" Maximum="100" Value="{Binding WizardProgress}" Height="6" IsVisible="{Binding WizardIsRunning}" />
+              <Border Classes="sub" IsVisible="{Binding WizardIsResults}">
+                <TextBlock Classes="small" Text="{Binding WizardResultSummary}" TextWrapping="Wrap" AutomationProperties.Name="Auto Cal result" />
+              </Border>
+              <Border Classes="info" IsVisible="{Binding WizardToneMapOffered}">
+                <TextBlock Classes="small" Text="{Binding WizardToneMapText}" TextWrapping="Wrap" />
+              </Border>
+              <Grid ColumnDefinitions="*,90,90,70,70" IsVisible="{Binding WizardIsResults}" Margin="4,0">
+                <TextBlock Classes="muted small" Text="Point" />
+                <TextBlock Grid.Column="1" Classes="muted small" Text="Y cd/m²" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="2" Classes="muted small" Text="Target" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="3" Classes="muted small" Text="ΔE ITP" HorizontalAlignment="Right" />
+                <TextBlock Grid.Column="4" Classes="muted small" Text="Attempts" HorizontalAlignment="Right" />
+              </Grid>
+              <ItemsControl ItemsSource="{Binding WizardRows}" IsVisible="{Binding WizardIsResults}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:GreyAutoCalRow">
+                    <Grid ColumnDefinitions="*,90,90,70,70" Margin="4,1">
+                      <TextBlock Classes="small" Text="{Binding Label}" />
+                      <TextBlock Grid.Column="1" Classes="small" Text="{Binding Luminance}" HorizontalAlignment="Right" />
+                      <TextBlock Grid.Column="2" Classes="small muted" Text="{Binding Target}" HorizontalAlignment="Right" />
+                      <TextBlock Grid.Column="3" Classes="small" Text="{Binding DeltaE}" HorizontalAlignment="Right"
+                                 Classes.pass="{Binding Pass}" Classes.fail="{Binding !Pass}" />
+                      <TextBlock Grid.Column="4" Classes="small muted" Text="{Binding Attempts}" HorizontalAlignment="Right" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Border>
   </Grid>
 </UserControl>
