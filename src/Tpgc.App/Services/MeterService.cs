@@ -34,6 +34,9 @@ public sealed class MeterService : IAsyncDisposable
 
     public MeterChoice? CurrentChoice { get; private set; }
 
+    /// <summary>The settings the meter in use was opened with (display type, correction file, ...), or null.</summary>
+    public MeterSettings? CurrentSettings { get; private set; }
+
     /// <summary>Carries out the steps an instrument asks for (the refresh patch, the tile, a covered sensor).</summary>
     public IMeterPromptHandler? PromptHandler { get; set; }
 
@@ -79,7 +82,8 @@ public sealed class MeterService : IAsyncDisposable
     }
 
     /// <summary>Starts a session with the chosen meter, closing the one in use.</summary>
-    public async Task OpenAsync(MeterChoice choice, MeterSettings settings, CancellationToken cancellationToken = default)
+    /// <param name="disableAio">Starts an i1 Display 3 without its AIO mode (I1D3_DISABLE_AIO); other meters ignore it.</param>
+    public async Task OpenAsync(MeterChoice choice, MeterSettings settings, CancellationToken cancellationToken = default, bool disableAio = false)
     {
         await _gate.WaitAsync(cancellationToken);
         try
@@ -93,6 +97,7 @@ public sealed class MeterService : IAsyncDisposable
                     Kind = instrument.Kind ?? MeterKind.Colorimeter,
                     UsbId = instrument.UsbId,
                     Model = instrument.Model,
+                    DisableAio = disableAio,
                     PromptHandler = PromptHandler,
                 })
                 : new SimulatedMeter(() => _generators.LastPatch, options: SimulatedMeterOptions.Realistic with { ReadDelay = TimeSpan.FromMilliseconds(400) });
@@ -113,6 +118,7 @@ public sealed class MeterService : IAsyncDisposable
                 spotread.LinkFailed += error => Link.Record(error.Message.TrimEnd('.'), DateTimeOffset.Now);
             Current = meter;
             CurrentChoice = choice;
+            CurrentSettings = settings;
             Changed?.Invoke();
         }
         finally
@@ -140,6 +146,7 @@ public sealed class MeterService : IAsyncDisposable
         var old = Current;
         Current = null;
         CurrentChoice = null;
+        CurrentSettings = null;
         Changed?.Invoke();
         try
         {

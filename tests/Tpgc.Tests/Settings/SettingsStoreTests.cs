@@ -1,3 +1,4 @@
+using Tpgc.Core.Meters;
 using Tpgc.Core.Settings;
 
 namespace Tpgc.Tests.Settings;
@@ -56,6 +57,27 @@ public class SettingsStoreTests : IDisposable
         Assert.Equal("builtin", settings.Generator);
         Assert.True(settings.BuiltInFullscreen);
         Assert.Equal(10, settings.PatchWindowPercent);
+        // The meter delay defaults to one second, and an i1 Display 3 keeps its AIO mode.
+        Assert.Equal(1000, settings.SettleMilliseconds);
+        Assert.False(settings.MeterDisableAio);
+        Assert.False(settings.LowLightEnabled);
+        Assert.Equal(IntegrationMode.Aa, IntegrationModes.FromReadCount(settings.LowLightSamples));
+    }
+
+    [Theory]
+    [InlineData(2, IntegrationMode.A)]
+    [InlineData(3, IntegrationMode.Aa)]
+    [InlineData(4, IntegrationMode.Aa)]
+    [InlineData(5, IntegrationMode.Aaa)]
+    public void A_saved_low_light_choice_is_a_meter_integration_mode(int reads, IntegrationMode mode) =>
+        Assert.Equal(mode, IntegrationModes.FromReadCount(reads));
+
+    [Fact]
+    public void The_aio_choice_round_trips()
+    {
+        var store = new SettingsStore(_folder);
+        store.Save(new AppSettings { MeterDisableAio = true });
+        Assert.True(store.Load().MeterDisableAio);
     }
 
     [Fact]

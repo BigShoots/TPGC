@@ -62,7 +62,7 @@ public sealed class AppSettings
     public int? MeasurementAplPercent => PatchAplPreset > 10 ? PatchAplPreset : null;
 
     /// <summary>Time to wait after a patch appears before reading it, in milliseconds.</summary>
-    public int SettleMilliseconds { get; set; } = 500;
+    public int SettleMilliseconds { get; set; } = 1000;
 
     /// <summary>Peak luminance HDR10 content is assumed mastered for, in cd/m2; targets above the display peak roll off from it.</summary>
     public double HdrMasteringPeakNits { get; set; } = 1000;
@@ -142,14 +142,23 @@ public sealed class AppSettings
     /// <summary>ArgyllCMS observer for spectrometer readings (1931_2 is the standard observer).</summary>
     public string MeterObserver { get; set; } = "1931_2";
 
-    /// <summary>Average several readings for patches darker than <see cref="LowLightTrigger"/>.</summary>
+    /// <summary>
+    /// Read patches whose expected luminance is below <see cref="LowLightTrigger"/> once with the
+    /// meter's low-light integration (colorimeters only).
+    /// </summary>
     public bool LowLightEnabled { get; set; }
 
-    /// <summary>Readings averaged in low light: 2, 3 or 5.</summary>
+    /// <summary>
+    /// The low-light integration, saved as the reads each mode stood for: 2 is spotread -Y a,
+    /// 3 is aa and 5 is aaa. Every patch is still read once.
+    /// </summary>
     public int LowLightSamples { get; set; } = 3;
 
-    /// <summary>Luminance in cd/m² below which low-light averaging applies.</summary>
+    /// <summary>Expected luminance in cd/m² below which the low-light integration is used.</summary>
     public double LowLightTrigger { get; set; } = 5;
+
+    /// <summary>Start an i1 Display 3 with its AIO mode switched off (I1D3_DISABLE_AIO). Off by default.</summary>
+    public bool MeterDisableAio { get; set; }
 
     /// <summary>Insert neutral patches between measurement patches.</summary>
     public bool PatternInsertion { get; set; } = true;

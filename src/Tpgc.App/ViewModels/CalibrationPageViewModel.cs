@@ -138,7 +138,7 @@ public partial class CalibrationPageViewModel : PageViewModel
     public partial double ProgressPercent { get; set; }
 
     [ObservableProperty]
-    public partial int SettleMilliseconds { get; set; } = 500;
+    public partial int SettleMilliseconds { get; set; } = 1000;
 
     [ObservableProperty]
     public partial string LastLuminance { get; set; } = "";
@@ -594,7 +594,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             var selection = CorrectionCatalog.Shared.Library.Select(typeKey, profile, choice.Instrument?.Kind, choice.Instrument?.UsbId, _settings.MeterObserver,
                 double.TryParse(_settings.MeterRefreshRate, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var hz) && hz > 0 ? hz : null);
             var correction = selection.CorrectionFile;
-            await _meters.OpenAsync(choice, selection.ToMeterSettings());
+            await _meters.OpenAsync(choice, selection.ToMeterSettings(), disableAio: _settings.MeterDisableAio);
             _settings.MeterDisplayType = typeKey;
             _settings.MeterCorrection = profile.Length > 0 ? profile : null;
             try
@@ -777,6 +777,7 @@ public partial class CalibrationPageViewModel : PageViewModel
                 SeriesPhase.StepDone => $"{update.Step.Name} measured ({update.Index + 1} of {update.Count})",
                 SeriesPhase.Reading => $"Reading {update.Step.Name} ({update.Index + 1} of {update.Count})",
                 SeriesPhase.Inserting => $"Inserted grey before {update.Step.Name} ({update.Index + 1} of {update.Count})",
+                SeriesPhase.Restarting => $"Restarting the meter for {update.Step.Name} ({update.Index + 1} of {update.Count})",
                 _ => $"Showing {update.Step.Name} ({update.Index + 1} of {update.Count})",
             };
             if (update.Phase == SeriesPhase.Reading)
@@ -872,7 +873,7 @@ public partial class CalibrationPageViewModel : PageViewModel
     }
 
     /// <summary>How a series is shown and read, from the Measurement Options.</summary>
-    private SeriesRunOptions RunOptions(bool hdr) => MeasurementRunOptions.From(_settings, hdr);
+    private SeriesRunOptions RunOptions(bool hdr) => MeasurementRunOptions.From(_settings, hdr, _meters.CurrentSettings?.CorrectionFile);
 
     private static void Beep()
     {
