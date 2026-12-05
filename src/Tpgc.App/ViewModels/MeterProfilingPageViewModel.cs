@@ -20,9 +20,12 @@ using Tpgc.Meters.Corrections;
 namespace Tpgc.App.ViewModels;
 
 /// <summary>One correction file in the list.</summary>
-public sealed record CorrectionRow(CorrectionFile File, string Format, string Name, string Technology, string Detail, string Source)
+public sealed record CorrectionRow(CorrectionFile File, string Format, string Name, string Technology, string Detail, string Source, bool IsInUse)
 {
     public bool IsCustom => File.Source == CorrectionSource.User;
+
+    /// <summary>A check mark when the meter uses this correction.</summary>
+    public string InUseMark => IsInUse ? "✓" : "";
 }
 
 /// <summary>A legend entry under the spectral plot.</summary>
@@ -55,6 +58,7 @@ public partial class MeterProfilingPageViewModel : PageViewModel
     private DispatcherTimer? _importStatusTimer;
     private Func<Task>? _confirmAction;
     private SpectralCorrection? _shownSpectrum;
+    private string? _requestedKey;
 
     /// <summary>Creates the workspace.</summary>
     /// <param name="generators">Pattern generators: shows the patches while a profile is measured.</param>
@@ -73,6 +77,12 @@ public partial class MeterProfilingPageViewModel : PageViewModel
         InitialiseCreation();
         RefreshRows();
         _catalog.Changed += () => Dispatcher.UIThread.Post(RefreshRows);
+        _meters.Changed += () => Dispatcher.UIThread.Post(() =>
+        {
+            // A connection stores the display type it used; that is now the one in use.
+            if (_meters.Current is not null) _requestedKey = null;
+            RefreshRows();
+        });
     }
 
     public override string Title => "Meter Profiling";
@@ -154,8 +164,9 @@ public partial class MeterProfilingPageViewModel : PageViewModel
             "ccmx" => files.Where(f => f.Format == CorrectionFormat.Ccmx),
             _ => files,
         };
+        string inUse = _requestedKey ?? _settings.MeterDisplayType ?? "";
         var rows = files
-            .Select(ToRow)
+            .Select(f => ToRow(f, inUse))
             .Where(r => search.Length == 0
                 || r.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
                 || r.Technology.Contains(search, StringComparison.OrdinalIgnoreCase)
@@ -170,7 +181,7 @@ public partial class MeterProfilingPageViewModel : PageViewModel
         SelectedRow = keep is null ? null : Rows.FirstOrDefault(r => string.Equals(r.File.Path, keep, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static CorrectionRow ToRow(CorrectionFile file)
+    private static CorrectionRow ToRow(CorrectionFile file, string inUseKey)
     {
         string detail = file.Format == CorrectionFormat.Ccmx
             ? (file.Instrument.Length > 0 ? file.Instrument : "")
@@ -181,7 +192,8 @@ public partial class MeterProfilingPageViewModel : PageViewModel
             CorrectionLabels.For(file),
             CorrectionLabels.PrettyTechnology(file.Technology),
             detail,
-            file.Source == CorrectionSource.User ? "Custom" : "Installed");
+            file.Source == CorrectionSource.User ? "Custom" : "Installed",
+            string.Equals(file.Token, inUseKey, StringComparison.OrdinalIgnoreCase));
     }
 
     private void SelectFile(string fileName)
@@ -212,6 +224,7 @@ public partial class MeterProfilingPageViewModel : PageViewModel
     private void UseForMeter()
     {
         if (SelectedRow is not { } row) return;
+        _requestedKey = row.File.Token;
         _catalog.RequestUse(row.File.Token);
         SetListStatus(_meters.Current is null
             ? $"{row.Name} is now the display type on the Calibration page."

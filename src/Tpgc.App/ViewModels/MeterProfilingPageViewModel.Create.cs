@@ -425,9 +425,10 @@ public partial class MeterProfilingPageViewModel : IMeterPromptHandler
                 ? BuildSuppliedMatrix(name, technology)
                 : await MeasureProfileAsync(name, technology, _create.Token);
             string saved = _catalog.Store.Save(name, format, text);
+            _requestedKey = "custom_" + saved;
             _catalog.Refresh();
             SelectFile(saved);
-            _catalog.RequestUse("custom_" + saved);
+            _catalog.RequestUse(_requestedKey);
             CreateStatus = $"{(IsCcmx ? "CCMX" : "CCSS")} profile {saved} created and selected for the Calibration page.";
         }
         catch (OperationCanceledException)
