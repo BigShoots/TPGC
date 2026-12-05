@@ -314,10 +314,11 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     partial void OnSelectedPatchSizeChanged(IccChoice value)
     {
         if (value is null) return;
-        if (!_loading && int.TryParse(value.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var window) && window != _settings.PatchWindowPercent)
+        if (!_loading && int.TryParse(value.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var window) && (window != _settings.PatchWindowPercent || _settings.PatchAplPreset != 0))
         {
-            // The window size is shared with the Calibration tab.
+            // The window size is shared with the Calibration tab; a plain window ends an APL preset there.
             _settings.PatchWindowPercent = window;
+            _settings.PatchAplPreset = 0;
             try
             {
                 _store?.Save(_settings);

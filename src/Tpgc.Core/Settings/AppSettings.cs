@@ -31,6 +31,15 @@ public sealed class AppSettings
 
     public int PatchWindowPercent { get; set; } = 10;
 
+    /// <summary>
+    /// The APL patch preset (PGenerator+ apl_N): 0 for a plain window; 5 and 10 are that window on
+    /// black; 18, 25 and 50 are a 10 % window on a grey surround that holds the frame at that APL.
+    /// </summary>
+    public int PatchAplPreset { get; set; }
+
+    /// <summary>The constant-APL level a measurement patch asks for, or null for a plain window.</summary>
+    public int? MeasurementAplPercent => PatchAplPreset > 10 ? PatchAplPreset : null;
+
     /// <summary>Time to wait after a patch appears before reading it, in milliseconds.</summary>
     public int SettleMilliseconds { get; set; } = 500;
 

@@ -127,6 +127,7 @@ public partial class LutPageViewModel : PageViewModel
             BitDepth = hdr ? 10 : 8,
             MaxLuminance = peak,
             WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100),
+            AplPercent = _settings.MeasurementAplPercent,
         };
     }
 
