@@ -1,0 +1,324 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             xmlns:c="using:Tpgc.App.Controls"
+             xmlns:mc="using:Tpgc.Meters.Corrections"
+             x:Class="Tpgc.App.Views.MeterProfilingPageView"
+             x:DataType="vm:MeterProfilingPageViewModel">
+  <UserControl.Styles>
+    <Style Selector="Grid.form > TextBlock.label">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.form > ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Border.chart">
+      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="10,8,10,8" />
+    </Style>
+    <Style Selector="Grid.th > TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    </Style>
+    <Style Selector="ListBox.profiles">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    </Style>
+    <Style Selector="ListBox.profiles > ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBlock.ok">
+      <Setter Property="Foreground" Value="#89D185" />
+    </Style>
+    <Style Selector="Border.step">
+      <Setter Property="Background" Value="#1D2A33" />
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="8,6" />
+    </Style>
+    <Style Selector="Border.chip">
+      <Setter Property="Background" Value="#202122" />
+      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="Margin" Value="0,0,6,4" />
+    </Style>
+    <Style Selector="Border.overlay">
+      <Setter Property="Background" Value="#B0000000" />
+    </Style>
+    <Style Selector="Button.danger">
+      <Setter Property="Foreground" Value="#F48771" />
+    </Style>
+    <Style Selector="TextBox.cell">
+      <Setter Property="FontFamily" Value="Consolas, Menlo, monospace" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Margin" Value="0,0,4,4" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Right" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="400,5,*">
+
+    <!-- Import and create -->
+    <ScrollViewer>
+      <StackPanel Spacing="8" Margin="8,8,4,8">
+
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="Import" />
+            <TextBlock Classes="muted small" TextWrapping="Wrap"
+                       Text="Import CCSS spectral corrections or meter-specific CCMX matrices. TI3, EDR and spectral CSV imports are converted to CCSS." />
+            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+              <TextBlock Classes="label" Text="File" />
+              <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <TextBox Text="{Binding ImportPath}" IsReadOnly="True" PlaceholderText=".ccss, .ccmx, .edr, .ti3 or .csv" />
+                <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseImportCommand}" />
+              </Grid>
+              <TextBlock Grid.Row="1" Classes="label" Text="Profile name" />
+              <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ImportName}" PlaceholderText="Profile name" />
+              <TextBlock Grid.Row="2" Classes="label" Text="Technology" />
+              <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Technologies}" SelectedItem="{Binding ImportTechnology}"
+                        ToolTip.Tip="Display technology ccxxmake uses when a TI3 file is converted" />
+            </Grid>
+            <CheckBox Content="Replace a profile with the same name" IsChecked="{Binding ImportReplace}" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Classes="accent" Content="Import" Command="{Binding ImportCommand}" />
+            </StackPanel>
+            <TextBlock Classes="small ok" Text="{Binding ImportStatus}" TextWrapping="Wrap"
+                       IsVisible="{Binding !ImportStatusIsError}" />
+            <TextBlock Classes="small error" Text="{Binding ImportStatus}" TextWrapping="Wrap"
+                       IsVisible="{Binding ImportStatusIsError}" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="Create profile" />
+            <TextBlock Classes="muted small" Text="{Binding CreateIntro}" TextWrapping="Wrap" />
+            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+              <TextBlock Classes="label" Text="Profile type" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding ProfileTypes}" SelectedItem="{Binding SelectedProfileType}" IsEnabled="{Binding !IsCreating}" />
+              <TextBlock Grid.Row="1" Classes="label" Text="Method" IsVisible="{Binding IsCcmx}" />
+              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Methods}" SelectedItem="{Binding SelectedMethod}"
+                        IsVisible="{Binding IsCcmx}" IsEnabled="{Binding !IsCreating}" />
+              <TextBlock Grid.Row="2" Classes="label" Text="Technology" />
+              <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Technologies}" SelectedItem="{Binding CreateTechnology}" IsEnabled="{Binding !IsCreating}" />
+            </Grid>
+            <TextBlock Classes="muted small" Text="{Binding TypeHelp}" TextWrapping="Wrap" />
+            <TextBlock Classes="muted small" Text="{Binding MethodHelp}" TextWrapping="Wrap" IsVisible="{Binding IsCcmx}" />
+            <TextBlock Classes="muted small" Text="{Binding TechnologyHelp}" TextWrapping="Wrap" />
+
+            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+              <TextBlock Classes="label" Text="Reference" IsVisible="{Binding ShowReference}" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding ReferenceChoices}" SelectedItem="{Binding SelectedReference}"
+                        IsVisible="{Binding ShowReference}" IsEnabled="{Binding !IsCreating}" PlaceholderText="No reference meter" />
+              <TextBlock Grid.Row="1" Classes="label" Text="Target meter" IsVisible="{Binding IsCcmx}" />
+              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding TargetChoices}" SelectedItem="{Binding SelectedTarget}"
+                        IsVisible="{Binding IsCcmx}" IsEnabled="{Binding !IsCreating}" PlaceholderText="No colorimeter" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBlock Classes="muted small" Text="{Binding ReferenceStatus}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Content="Look for meters" Command="{Binding DetectMetersCommand}" />
+            </Grid>
+
+            <StackPanel Spacing="2" IsVisible="{Binding !IsCcmx}">
+              <CheckBox Content="High-resolution spectrum" IsChecked="{Binding HighResolution}" IsEnabled="{Binding HighResolutionAvailable}" />
+              <TextBlock Classes="muted small" Text="{Binding HighResolutionHelp}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="4" IsVisible="{Binding ShowJson}">
+              <Grid ColumnDefinitions="88,*,Auto" ColumnSpacing="8">
+                <TextBlock Classes="label" Text="Matrix JSON" VerticalAlignment="Center" />
+                <TextBox Grid.Column="1" Text="{Binding JsonPath}" IsReadOnly="True" PlaceholderText=".json or .txt" />
+                <Button Grid.Column="2" Content="Browse…" Command="{Binding BrowseJsonCommand}" />
+              </Grid>
+              <TextBlock Classes="muted small" Text="{Binding JsonStatus}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel Spacing="4" IsVisible="{Binding IsSuppliedMatrix}">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Identity" Command="{Binding ResetMatrixCommand}" Padding="8,2" />
+                <TextBlock Classes="label" Text="3x3 XYZ correction matrix" VerticalAlignment="Center" />
+              </DockPanel>
+              <ItemsControl ItemsSource="{Binding MatrixCells}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Columns="3" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:MatrixCell">
+                    <TextBox Classes="cell" Text="{Binding Text}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="muted small" Text="Corrected XYZ = matrix x measured XYZ." />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="88,*" ColumnSpacing="8">
+              <TextBlock Classes="label" Text="Profile name" VerticalAlignment="Center" />
+              <TextBox Grid.Column="1" Text="{Binding CreateName}" PlaceholderText="Ex. LG G4 WRGB OLED" IsEnabled="{Binding !IsCreating}" />
+            </Grid>
+
+            <Border Classes="step" IsVisible="{Binding IsAwaitingStep}">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Classes="accent" Content="Continue" Command="{Binding ContinueCommand}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                <TextBlock Text="{Binding StepMessage}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              </DockPanel>
+            </Border>
+
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Panel ToolTip.Tip="{Binding StartBlockReason}">
+                <Button Classes="accent" Content="{Binding StartLabel}" Command="{Binding StartCommand}" />
+              </Panel>
+              <Button Classes="danger" Content="Stop" Command="{Binding StopCommand}" IsVisible="{Binding IsCreating}" />
+            </StackPanel>
+            <TextBlock Classes="muted small" Text="{Binding CreateStatus}" TextWrapping="Wrap" IsVisible="{Binding !CreateStatusIsError}" />
+            <TextBlock Classes="small error" Text="{Binding CreateStatus}" TextWrapping="Wrap" IsVisible="{Binding CreateStatusIsError}" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+
+    <!-- Profiles and details -->
+    <Grid Grid.Column="2" RowDefinitions="*,6,*" Margin="2,8,8,8">
+
+      <Border Classes="chart">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,170,*,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,0,0,6">
+            <TextBlock Classes="h2" Text="Meter profiles" VerticalAlignment="Center" Margin="0,0,6,0" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" HorizontalAlignment="Stretch" />
+            <TextBox Grid.Column="2" Text="{Binding SearchText}" PlaceholderText="Search by name or technology" />
+            <TextBlock Grid.Column="3" Classes="muted small" Text="{Binding CountText}" VerticalAlignment="Center" />
+            <Button Grid.Column="4" Content="Reload" Command="{Binding ReloadListCommand}" />
+            <Button Grid.Column="5" Content="Open folder" Command="{Binding OpenFolderCommand}" />
+          </Grid>
+
+          <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,6,0,0">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="6">
+              <Button Classes="accent" Content="Use for measurements" Command="{Binding UseForMeterCommand}"
+                      ToolTip.Tip="Make this profile the display type on the Calibration page" />
+              <TextBox Grid.Column="1" Text="{Binding RenameText}" PlaceholderText="New name for a custom profile" IsEnabled="{Binding SelectionIsCustom}" />
+              <Button Grid.Column="2" Content="Rename" Command="{Binding RenameCommand}" />
+              <Button Grid.Column="3" Classes="danger" Content="Delete profile" Command="{Binding DeleteCommand}" />
+              <ComboBox Grid.Column="4" ItemsSource="{Binding ExportFormats}" SelectedItem="{Binding SelectedExportFormat}"
+                        IsEnabled="{Binding HasSelection}" Width="130" />
+              <Button Grid.Column="5" Content="Export" Command="{Binding ExportCommand}" />
+            </Grid>
+            <TextBlock Classes="muted small" Text="{Binding ListStatus}" TextWrapping="Wrap" IsVisible="{Binding !ListStatusIsError}" />
+            <TextBlock Classes="small error" Text="{Binding ListStatus}" TextWrapping="Wrap" IsVisible="{Binding ListStatusIsError}" />
+          </StackPanel>
+
+          <Grid Classes="th" DockPanel.Dock="Top" ColumnDefinitions="18,52,2*,*,*,70" Margin="6,0,6,2">
+            <TextBlock Grid.Column="1" Text="Format" />
+            <TextBlock Grid.Column="2" Text="Name" />
+            <TextBlock Grid.Column="3" Text="Technology" />
+            <TextBlock Grid.Column="4" Text="Reference or meter" />
+            <TextBlock Grid.Column="5" Text="Source" />
+          </Grid>
+          <ListBox Classes="profiles" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:CorrectionRow">
+                <Grid ColumnDefinitions="18,52,2*,*,*,70" ToolTip.Tip="{Binding File.FileName}">
+                  <TextBlock Text="{Binding InUseMark}" Classes="ok" ToolTip.Tip="Used for measurements" />
+                  <TextBlock Grid.Column="1" Text="{Binding Format}" Foreground="{StaticResource MutedBrush}" />
+                  <TextBlock Grid.Column="2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                  <TextBlock Grid.Column="3" Text="{Binding Technology}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" Foreground="{StaticResource MutedBrush}" />
+                  <TextBlock Grid.Column="4" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" Foreground="{StaticResource MutedBrush}" />
+                  <TextBlock Grid.Column="5" Text="{Binding Source}" Foreground="{StaticResource MutedBrush}" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <GridSplitter Grid.Row="1" Background="Transparent" ResizeDirection="Rows" />
+
+      <Border Grid.Row="2" Classes="chart">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+            <TextBlock Text="{Binding PreviewMeta}" TextWrapping="Wrap" Foreground="{StaticResource BrightTextBrush}" VerticalAlignment="Center" />
+            <CheckBox Grid.Column="1" Content="Lock X axis (380-780 nm)" IsChecked="{Binding LockXAxis}" IsVisible="{Binding ShowSpectrum}"
+                      ToolTip.Tip="Keep every spectral plot on the same 380 to 780 nm scale" Margin="8,0,0,0" />
+          </Grid>
+
+          <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Legend}" IsVisible="{Binding ShowSpectrum}" Margin="0,6,0,0">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SpectrumLegendItem">
+                <Border Classes="chip">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Ellipse Width="9" Height="9" Fill="{Binding Brush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Label}" FontSize="12" />
+                    <TextBlock Text="{Binding Peak}" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <Panel>
+            <Grid RowDefinitions="*,Auto" IsVisible="{Binding ShowSpectrum}">
+              <Grid ColumnDefinitions="Auto,*">
+                <LayoutTransformControl VerticalAlignment="Center">
+                  <LayoutTransformControl.LayoutTransform>
+                    <RotateTransform Angle="-90" />
+                  </LayoutTransformControl.LayoutTransform>
+                  <TextBlock Classes="label" Text="Relative spectral power" />
+                </LayoutTransformControl>
+                <Panel Grid.Column="1">
+                  <c:LineChart Data="{Binding PreviewChart}" />
+                  <Border Margin="44,22,22,22" Background="{Binding SpectrumBand}" Opacity="0.10" IsHitTestVisible="False" />
+                </Panel>
+              </Grid>
+              <TextBlock Grid.Row="1" Classes="label" Text="Wavelength (nm)" HorizontalAlignment="Center" />
+            </Grid>
+
+            <StackPanel Spacing="6" IsVisible="{Binding ShowMatrix}" Margin="4,8,0,0">
+              <TextBlock Classes="label" Text="XYZ correction matrix" />
+              <ItemsControl ItemsSource="{Binding MatrixRows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <TextBlock Text="{Binding}" FontFamily="Consolas, Menlo, monospace" FontSize="14" Margin="0,2" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="muted small" Text="{Binding MatrixDetails}" TextWrapping="Wrap" />
+              <TextBlock Classes="muted small" Text="Corrected XYZ = matrix x measured XYZ." />
+            </StackPanel>
+          </Panel>
+        </DockPanel>
+      </Border>
+    </Grid>
+
+    <!-- Confirmation -->
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsConfirmOpen}">
+      <Border Classes="card" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440">
+        <StackPanel Spacing="10">
+          <TextBlock Text="{Binding ConfirmText}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+            <Button Content="Cancel" Command="{Binding CancelConfirmCommand}" />
+            <Button Classes="accent" Content="{Binding ConfirmButton}" Command="{Binding ConfirmCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+  </Grid>
+</UserControl>
