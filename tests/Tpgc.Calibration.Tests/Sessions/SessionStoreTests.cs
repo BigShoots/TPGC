@@ -95,6 +95,27 @@ public class SessionStoreTests : IDisposable
     }
 
     [Fact]
+    public void Signal_level_nominal_slot_range_and_peak_survive_a_save()
+    {
+        var store = new SessionStore(_folder);
+        var result = Result(new DateTimeOffset(2026, 12, 5, 11, 0, 0, TimeSpan.Zero));
+        var readings = result.Readings.ToList();
+        var step = readings[1].Step with
+        {
+            SignalPercent = 50.196,
+            NominalPercent = 50,
+            Patch = readings[1].Step.Patch with { Range = SignalRange.Limited, Signal = SignalMode.Hdr10, MaxLuminance = 4000 },
+        };
+        readings[1] = readings[1] with { Step = step };
+        var loaded = store.Load(store.Save(SessionRecord.FromResult(result with { Readings = readings }, "g", "m")).Id)!;
+        var r = loaded.Readings[1];
+        Assert.Equal((50.196, 50.0, SignalRange.Limited, 4000.0), (r.SignalPercent, r.NominalPercent, r.Range, r.MaxLuminance));
+        // A full-range SDR-style reading writes none of them.
+        Assert.Null(loaded.Readings[0].Range);
+        Assert.Null(loaded.Readings[0].SignalPercent);
+    }
+
+    [Fact]
     public void Ids_come_from_start_time_and_type_and_do_not_collide()
     {
         var store = new SessionStore(_folder);
