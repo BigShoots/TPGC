@@ -112,7 +112,8 @@ public static class DiagnosticAssets
     public static IReadOnlyList<string> FfmpegArguments(string input, string outputDirectory, bool limitedRange)
     {
         var filter = $"fps={SequenceFps.ToString(CultureInfo.InvariantCulture)},format=rgb24";
-        if (limitedRange) filter += ",lutrgb=r='16+val*219/255':g='16+val*219/255':b='16+val*219/255'";
+        // Rounded, as the WebUI scales frames (16 + round(v·219/255)); the lut filter alone truncates.
+        if (limitedRange) filter += ",lutrgb=r='16+round(val*219/255)':g='16+round(val*219/255)':b='16+round(val*219/255)'";
         return
         [
             "-hide_banner", "-loglevel", "error", "-nostdin", "-y",

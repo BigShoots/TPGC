@@ -121,6 +121,31 @@ public sealed class PGeneratorOutputForm
         DvMapMode = 2;
     }
 
+    /// <summary>True for the signal modes whose last output profile is remembered (Dolby Vision keeps its transport's).</summary>
+    public static bool RemembersProfile(string signal) => signal is "sdr" or "hdr10" or "hlg";
+
+    /// <summary>The remembered part of the output: bit depth, colour format, range and colorimetry.</summary>
+    public int[] Profile() => [BitDepth, ColorFormat, Range, Colorimetry];
+
+    /// <summary>
+    /// Restores a remembered output profile after <see cref="ChangeSignal"/>, keeping only what the
+    /// display offers: colour format and bit depth together (4:2:2 only allows 10-bit), then range
+    /// and colorimetry.
+    /// </summary>
+    public void ApplyProfile(IReadOnlyList<int> profile, PGeneratorCapabilities caps, int clockKhz)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (profile.Count < 4) return;
+        int depth = profile[0], format = profile[1], range = profile[2], colorimetry = profile[3];
+        if (ValidBitDepths(caps, clockKhz).Contains(depth) && ValidFormats(caps, clockKhz, depth).Contains(format))
+        {
+            ColorFormat = format;
+            BitDepth = depth;
+        }
+        if (range is 0 or 1 or 2) Range = range;
+        if (colorimetry is 2 or 9) Colorimetry = colorimetry;
+    }
+
     /// <summary>
     /// Switches the signal mode and sets the values that mode needs. Returns true when the
     /// Dolby Vision peak and black were taken from the display's EDID.

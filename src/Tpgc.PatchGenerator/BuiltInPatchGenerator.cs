@@ -254,8 +254,9 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     private static Func<long, string> BuildPatchCommand(PatchRequest patch)
     {
         if (patch.InputMax <= 0) throw new PatternGeneratorException("The patch has no code range.");
+        // An average picture level of zero is a 10% window on black, as on the other generators.
         var size = patch.AplPercent is { } apl
-            ? 100 + Math.Clamp(apl, 1, 98)
+            ? apl <= 0 ? 10 : 100 + Math.Clamp(apl, 1, 98)
             : Math.Clamp(patch.WindowPercent, 1, 100);
         // Black and white of the range the codes were authored in.
         double max = patch.InputMax;

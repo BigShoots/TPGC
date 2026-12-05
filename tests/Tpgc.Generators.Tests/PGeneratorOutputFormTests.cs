@@ -76,6 +76,33 @@ public sealed class PGeneratorOutputFormTests
     }
 
     [Fact]
+    public void A_remembered_profile_is_restored_after_the_signal_defaults()
+    {
+        var form = new PGeneratorOutputForm();
+        form.ChangeSignal("hdr10", Tv);
+        form.ApplyProfile([12, 1, 1, 9], Tv, 148500);
+        Assert.Equal((12, 1, 1, 9), (form.BitDepth, form.ColorFormat, form.Range, form.Colorimetry));
+        Assert.Equal([12, 1, 1, 9], form.Profile());
+        Assert.True(PGeneratorOutputForm.RemembersProfile("hlg"));
+        Assert.False(PGeneratorOutputForm.RemembersProfile("dv"));
+    }
+
+    [Fact]
+    public void A_profile_the_link_cannot_carry_keeps_the_signal_defaults()
+    {
+        var form = new PGeneratorOutputForm();
+        form.ChangeSignal("hdr10", Tv);
+        var before = (form.BitDepth, form.ColorFormat);
+        // 12-bit RGB does not fit a 594 MHz 4K60 link; 4:2:2 is 10-bit only.
+        form.ApplyProfile([12, 0, 2, 2], Tv, 594000);
+        Assert.Equal(before, (form.BitDepth, form.ColorFormat));
+        Assert.Equal((2, 2), (form.Range, form.Colorimetry));
+        form.ApplyProfile([8, 2, 7, 5], Tv, 594000);
+        Assert.Equal(before, (form.BitDepth, form.ColorFormat));
+        Assert.Equal((2, 2), (form.Range, form.Colorimetry));
+    }
+
+    [Fact]
     public void Formats_follow_link_bandwidth_and_422_is_10_bit_only()
     {
         // 4K60 at 594 MHz on a 600 MHz link: only 8-bit RGB/4:4:4, 10-bit 4:2:2.

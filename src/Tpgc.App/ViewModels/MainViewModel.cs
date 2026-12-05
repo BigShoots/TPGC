@@ -41,7 +41,7 @@ public partial class MainViewModel : ViewModelBase
             return true;
         };
         GeneratorPage = new GeneratorPageViewModel(generators, store, Settings, Lg);
-        OutputPage = new OutputPageViewModel(generators);
+        OutputPage = new OutputPageViewModel(generators, Settings, store);
         LgPage = new LgPageViewModel(Lg, store, Settings);
         PreferencesPage = new SettingsPageViewModel(store, Settings);
         MeasurementOptionsPage = new MeasurementOptionsViewModel(store, Settings);

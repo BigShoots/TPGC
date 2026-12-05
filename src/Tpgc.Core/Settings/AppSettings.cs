@@ -160,6 +160,12 @@ public sealed class AppSettings
     /// <summary>Start an i1 Display 3 with its AIO mode switched off (I1D3_DISABLE_AIO). Off by default.</summary>
     public bool MeterDisableAio { get; set; }
 
+    /// <summary>
+    /// The PGenerator output last used per signal mode (sdr, hdr10, hlg): bit depth, colour format,
+    /// quantisation range and colorimetry. Choosing that signal mode again restores them.
+    /// </summary>
+    public Dictionary<string, int[]> OutputProfiles { get; set; } = [];
+
     /// <summary>Insert neutral patches between measurement patches.</summary>
     public bool PatternInsertion { get; set; } = true;
 
