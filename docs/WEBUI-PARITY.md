@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 411**, **Partial 46**, **Missing 119**, **N/A 278** (854 rows).
+Rows per status: **Done in TPGC 412**, **Partial 46**, **Missing 118**, **N/A 278** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 2 | 6 | 9 | 10 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 145 | 18 | 45 | 46 |
+| 3. Calibration | 146 | 18 | 44 | 46 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -493,7 +493,7 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 |---|---|---|---|---|---|
 | Grey ref (meterGreyRefMode) | select | absolute=Relative Y; eotf=Absolute Y w/gamma; relative=Absolute Y w/o gamma (default) | meterOnGreyRefChange(): clears the dE/gamma caches and redraws (local). Relative Y normalises each patch to its own luminance; w/gamma includes target gamma/EOTF luminance error; w/o gamma cancels the gamma error | Done in TPGC | Analysis card. Note the inverted value/label naming (value "absolute" is labelled Relative Y) |
 | Grey World (meterGrayWorld) | select | 1=Off (default); 0.15=Gray (0.15); 0.05=Near-black (0.05) | meterOnGreyRefChange(). Near-black luminance weighting that scales the luminance term before ΔE. The chart label gets a "· GW n" suffix | Done in TPGC | Analysis card. |
-| RGB bal (meterRgbBalanceFormula) | select | absolute=Absolute (default); perceptual=Perceptual; hcfr=Chromaticity | meterOnRgbBalanceFormulaChange(): redraws chartRGB and the live bars. Perceptual magnifies L* channel deviations up to 20x near black, back to 1x at 100 IRE. Absolute is unweighted L*. Chromaticity is linear RGB normalised to the target white | Missing | |
+| RGB bal (meterRgbBalanceFormula) | select | absolute=Absolute (default); perceptual=Perceptual; hcfr=Chromaticity | meterOnRgbBalanceFormulaChange(): redraws chartRGB and the live bars. Perceptual magnifies L* channel deviations up to 20x near black, back to 1x at 100 IRE. Absolute is unweighted L*. Chromaticity is linear RGB normalised to the target white | Done | Analysis card: RGB bal (Absolute L* default, Perceptual with shadow gain up to 20x, Chromaticity linear unit-Y); saved |
 | Meter noise (meterNoiseFloorMode) | select | auto=Auto (meter model) (default); measured=Measured; off=Off | meterOnNoiseFloorModeChange(). Auto uses the per-meter repeatability model (k=2). Measured uses the spread from 4 or more consecutive reads of the same patch (first dropped as warm-up), never below the model. Off hides the whiskers and the "within noise" dimming. Plotted values never change | Missing | engine exists (Tpgc.Meters averaging) but no noise UI |
 | Meter noise status (meterNoiseFloorModeStatus) | status text | Hidden when Off | Shows the model family (Auto) or the number of measured steps (Measured) | Missing | |
 | Grey ΔE (meterDeltaEForm) | select | deitp=ΔE ITP (default); deluv76=ΔE76 (Luv); de2000=ΔE2000; de94=ΔE94; de76lab=ΔE76 (Lab); decmc=ΔE CMC(1:1); de2000_jnd=ΔE2000 JND | meterOnGreyRefChange(): changes the greyscale ΔE formula. At 0 % only black-level luminance is scored | Done in TPGC | Analysis card. TPGC uses one fixed dE |

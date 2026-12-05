@@ -23,6 +23,12 @@ public partial class CalibrationPageViewModel
     public IReadOnlyList<KeyChoice> GrayWorldChoices { get; } =
         [new("Off", "1"), new("Gray (0.15)", "0.15"), new("Near-black (0.05)", "0.05")];
 
+    public IReadOnlyList<KeyChoice> BalanceFormulaChoices { get; } =
+        [new("Absolute", "absolute"), new("Perceptual", "perceptual"), new("Chromaticity", "hcfr")];
+
+    [ObservableProperty]
+    public partial KeyChoice? SelectedBalanceFormula { get; set; }
+
     public IReadOnlyList<KeyChoice> GreyFormulaChoices { get; } =
         DeltaEFormulas.GreyscaleOrder.Select(f => new KeyChoice(DeltaEFormulas.Name(f), DeltaEFormulas.Key(f))).ToList();
 
@@ -77,6 +83,7 @@ public partial class CalibrationPageViewModel
             SelectedColorFormula = ColorFormulaChoices.FirstOrDefault(c => c.Key == _settings.ColorDeltaE) ?? ColorFormulaChoices[0];
             ColorIncludeLuminance = _settings.ColorIncludeLuminance;
             GreySeparateLuminance = _settings.GreySeparateLuminance;
+            SelectedBalanceFormula = BalanceFormulaChoices.FirstOrDefault(c => c.Key == _settings.RgbBalanceFormula) ?? BalanceFormulaChoices[0];
             ColorSeparateLuminance = _settings.ColorSeparateLuminance;
         }
         finally
@@ -90,6 +97,12 @@ public partial class CalibrationPageViewModel
     {
         Formula = DeltaEFormulas.Parse(SelectedGreyFormula?.Key, DeltaEFormula.Itp),
         Reference = DeltaEFormulas.ParseGreyReference(SelectedGreyReference?.Key),
+        BalanceFormula = SelectedBalanceFormula?.Key switch
+        {
+            "perceptual" => RgbBalanceFormula.Perceptual,
+            "hcfr" => RgbBalanceFormula.Chromaticity,
+            _ => RgbBalanceFormula.Absolute,
+        },
         GrayWorld = double.TryParse(SelectedGrayWorld?.Key, NumberStyles.Float, CultureInfo.InvariantCulture, out var gw) ? gw : 1,
     };
 
@@ -111,6 +124,7 @@ public partial class CalibrationPageViewModel
         _settings.ColorDeltaE = SelectedColorFormula?.Key ?? "de2000";
         _settings.ColorIncludeLuminance = ColorIncludeLuminance;
         _settings.GreySeparateLuminance = GreySeparateLuminance;
+        _settings.RgbBalanceFormula = SelectedBalanceFormula?.Key ?? "absolute";
         _settings.ColorSeparateLuminance = ColorSeparateLuminance;
         try
         {
@@ -131,6 +145,7 @@ public partial class CalibrationPageViewModel
     }
 
     partial void OnGreySeparateLuminanceChanged(bool value) => AnalysisChanged();
+    partial void OnSelectedBalanceFormulaChanged(KeyChoice? value) => AnalysisChanged();
     partial void OnColorSeparateLuminanceChanged(bool value) => AnalysisChanged();
     partial void OnSelectedGrayWorldChanged(KeyChoice? value) => AnalysisChanged();
     partial void OnSelectedGreyFormulaChanged(KeyChoice? value) => AnalysisChanged();

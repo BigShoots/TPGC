@@ -55,8 +55,11 @@ public class GreyscaleAnalysisTests
         Assert.True(report.Points[5].DeltaE > 1);
         Assert.True(report.Points[^1].DeltaE < 1e-6);
         Assert.True(report.Points[5].Measured.Y < report.Points[5].TargetLuminance);
-        // The colour is still neutral.
-        Assert.Equal(100, report.Points[5].Blue!.Value, 6);
+        // The colour is still neutral: with the luminance error counted (Absolute L*), all three
+        // channels move together, below 100 for a grey that is too dark.
+        Assert.Equal(report.Points[5].Red!.Value, report.Points[5].Blue!.Value, 2);
+        Assert.Equal(report.Points[5].Green!.Value, report.Points[5].Blue!.Value, 2);
+        Assert.True(report.Points[5].Blue < 100);
     }
 
     [Fact]
@@ -66,11 +69,29 @@ public class GreyscaleAnalysisTests
         var report = GreyscaleAnalysis.Analyze(Ideal(2.2, 100, 0, cool), 2.2);
 
         var mid = report.Points[5];
+        // Absolute L* (the default): blue up, red down, in L* units.
         Assert.True(mid.Blue > 103, $"blue {mid.Blue}");
-        Assert.True(mid.Red < 97, $"red {mid.Red}");
+        Assert.True(mid.Red < 99, $"red {mid.Red}");
         Assert.True(mid.Cct > 7000);
         Assert.True(mid.DeltaE > 3);
         Assert.True(report.AverageDeltaE > 3);
+
+        // Chromaticity: linear RGB of the measured colour against the target white.
+        var linear = GreyscaleAnalysis.Analyze(Ideal(2.2, 100, 0, cool),
+            new GreyscaleTarget { Gamma = 2.2, BalanceFormula = RgbBalanceFormula.Chromaticity }).Points[5];
+        Assert.True(linear.Blue > 103, $"blue {linear.Blue}");
+        Assert.True(linear.Red < 97, $"red {linear.Red}");
+    }
+
+    [Fact]
+    public void Perceptual_balance_magnifies_shadow_deviations()
+    {
+        var cool = new Chromaticity(0.300, 0.315);
+        var absolute = GreyscaleAnalysis.Analyze(Ideal(2.2, 100, 0, cool), new GreyscaleTarget { Gamma = 2.2 }).Points[1];
+        var perceptual = GreyscaleAnalysis.Analyze(Ideal(2.2, 100, 0, cool),
+            new GreyscaleTarget { Gamma = 2.2, BalanceFormula = RgbBalanceFormula.Perceptual }).Points[1];
+        var gain = RgbBalance.ShadowGain(absolute.StimulusPercent);
+        Assert.Equal((absolute.Blue!.Value - 100) * gain + 100, perceptual.Blue!.Value, 6);
     }
 
     [Fact]
