@@ -428,7 +428,7 @@ public partial class MeterProfilingPageViewModel : IMeterPromptHandler
             _requestedKey = "custom_" + saved;
             _catalog.Refresh();
             SelectFile(saved);
-            _catalog.RequestUse(_requestedKey);
+            _catalog.RequestUse(_requestedKey, IsCcmx && !IsSuppliedMatrix ? SelectedTarget?.Instrument.DevicePath : null);
             CreateStatus = $"{(IsCcmx ? "CCMX" : "CCSS")} profile {saved} created and selected for the Calibration page.";
         }
         catch (OperationCanceledException)
@@ -526,6 +526,10 @@ public partial class MeterProfilingPageViewModel : IMeterPromptHandler
         await Task.Delay(Math.Max(0, _settings.SettleMilliseconds), token);
     }
 
+    /// <summary>
+    /// A profiling patch, shown as the Calibration page shows its patches (window or constant APL, and
+    /// the same HDR mastering metadata) so the correction is made where it is used.
+    /// </summary>
     private PatchRequest Patch(double r, double g, double b, string name) => new()
     {
         R = r,
@@ -533,6 +537,9 @@ public partial class MeterProfilingPageViewModel : IMeterPromptHandler
         B = b,
         InputMax = 255,
         WindowPercent = _settings.PatchWindowPercent is >= 1 and <= 100 ? _settings.PatchWindowPercent : 10,
+        AplPercent = _settings.MeasurementAplPercent,
+        MaxLuminance = MasteringPeak,
+        MaxCll = (int)Math.Round(MasteringPeak),
         Signal = _settings.CalibrationSignal switch
         {
             "hdr10" => SignalMode.Hdr10,
@@ -542,6 +549,8 @@ public partial class MeterProfilingPageViewModel : IMeterPromptHandler
         },
         Name = name,
     };
+
+    private double MasteringPeak => _settings.HdrMasteringPeakNits is >= 100 and <= 10000 ? _settings.HdrMasteringPeakNits : 1000;
 
     /// <summary>Carries out an instrument's request: shows the refresh patch itself, asks the user for the rest.</summary>
     async Task IMeterPromptHandler.HandleAsync(MeterPrompt prompt, CancellationToken cancellationToken)
