@@ -141,6 +141,18 @@
     <ScrollViewer>
       <StackPanel Spacing="8" Margin="8,8,4,8">
 
+        <Border Classes="info" IsVisible="{Binding SessionPromptVisible}">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="h2" Text="Calibration session" />
+            <TextBlock Text="{Binding SessionPromptText}" TextWrapping="Wrap" FontSize="12" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Classes="accent" Content="Continue this session" Command="{Binding SessionPromptContinueCommand}" />
+              <Button Content="Start new session" Command="{Binding SessionPromptNewCommand}" />
+              <Button Content="Decide later" Command="{Binding SessionPromptLaterCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
         <Border Classes="card">
           <StackPanel Spacing="6">
             <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
