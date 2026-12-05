@@ -685,8 +685,8 @@
                       ToolTip.Tip="Measure only the selected patches and update their readings" />
               <Button Content="Clear selection" Command="{Binding ClearThumbSelectionCommand}" Padding="8,4" />
             </StackPanel>
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-              <ItemsControl ItemsSource="{Binding Thumbs}">
+            <ScrollViewer x:Name="ThumbScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+              <ItemsControl x:Name="ThumbStrip" ItemsSource="{Binding Thumbs}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
                     <StackPanel Orientation="Horizontal" Spacing="4" />
@@ -695,7 +695,7 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:PatchThumb">
                     <Border Classes="thumb" Classes.selected="{Binding IsSelected}" Classes.reading="{Binding IsReading}" Classes.done="{Binding IsDone}"
-                            Background="{Binding Fill}" PointerPressed="OnThumbPressed" ToolTip.Tip="{Binding Label}"
+                            Background="{Binding Fill}" PointerPressed="OnThumbPressed" PointerMoved="OnThumbMoved" PointerReleased="OnThumbReleased" ToolTip.Tip="{Binding Label}"
                             AutomationProperties.Name="{Binding Label, StringFormat='Patch {0}'}">
                       <TextBlock Text="{Binding Label}" Foreground="{Binding LabelBrush}" FontSize="10" TextTrimming="CharacterEllipsis"
                                  HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="2,0,2,2" />
