@@ -5,6 +5,36 @@ namespace Tpgc.Calibration.Series;
 
 public static partial class SeriesBuilder
 {
+    /// <summary>
+    /// The linear level of white at the drive of the chroma patches of a saturation series: relative
+    /// to full white, or in HDR10 (and PQ-coded Dolby Vision) as a fraction of 10000 cd/m2. A white
+    /// reading scaled by it stands for white at the signal level of the saturation patches.
+    /// </summary>
+    public static double SaturationWhiteLevel(SeriesOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var c = new BuildContext(options);
+        return options.Saturations == SaturationSet.ConstantLuminance ? ConstantLevel(c.Mode) : SweepLevel(c, ResolveChromaRange(c));
+    }
+
+    // The sweep runs below peak so that partly saturated patches do not clip: 75 % signal, or
+    // 50 % in the PQ and Dolby Vision modes. The level is the code nearest that, read back.
+    private static double SweepLevel(BuildContext c, ChromaRange range)
+    {
+        var mode = c.Mode;
+        double request = (mode is SignalMode.Hdr10 or SignalMode.DolbyVision ? 50 : 75) / 100.0;
+        double levelCode = Round(range.Min + (c.DvRelative ? c.LinearToSignal(request) : request) * range.Span);
+        double levelSignal = range.Span > 0 ? (levelCode - range.Min) / range.Span : 0;
+        return c.PqCoded ? TransferFunctions.PqDecodeNormalized(levelSignal)
+            : mode == SignalMode.Hlg ? TransferFunctions.HlgInverseOetf(levelSignal)
+            : c.SignalToLinear(levelSignal);
+    }
+
+    // The constant-luminance sequence is authored against unit white: 94.37844 cd/m2 in HDR10,
+    // half scale in Dolby Vision.
+    private static double ConstantLevel(SignalMode mode) => mode == SignalMode.Hdr10 ? HcfrPqReferenceNits / 10000
+        : mode == SignalMode.DolbyVision ? 0.5 : 1;
+
     private static List<Draft> BuildSaturations(BuildContext c)
     {
         var range = ResolveChromaRange(c);
@@ -17,19 +47,8 @@ public static partial class SeriesBuilder
 
         double ToCode(double signal) => Round(range.Min + signal * range.Span);
 
-        // The sweep runs below peak so that partly saturated patches do not clip: 75 % signal, or
-        // 50 % in the PQ and Dolby Vision modes. The level is the code nearest that, read back.
-        double request = (mode is SignalMode.Hdr10 or SignalMode.DolbyVision ? 50 : 75) / 100.0;
-        double levelCode = ToCode(c.DvRelative ? c.LinearToSignal(request) : request);
-        double levelSignal = range.Span > 0 ? (levelCode - range.Min) / range.Span : 0;
-        double levelLinear = c.PqCoded ? TransferFunctions.PqDecodeNormalized(levelSignal)
-            : mode == SignalMode.Hlg ? TransferFunctions.HlgInverseOetf(levelSignal)
-            : c.SignalToLinear(levelSignal);
-
-        // The constant-luminance sequence is authored against unit white: 94.37844 cd/m2 in HDR10,
-        // half scale in Dolby Vision.
-        double constantLevel = mode == SignalMode.Hdr10 ? HcfrPqReferenceNits / 10000
-            : mode == SignalMode.DolbyVision ? 0.5 : 1;
+        double levelLinear = SweepLevel(c, range);
+        double constantLevel = ConstantLevel(mode);
 
         double EncodeSweep(double linear)
         {
