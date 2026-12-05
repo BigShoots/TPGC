@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 567**, **Partial 14**, **Missing 27**, **N/A 246** (854 rows).
+Rows per status: **Done in TPGC 568**, **Partial 13**, **Missing 27**, **N/A 246** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -54,7 +54,7 @@ Rows per status: **Done in TPGC 567**, **Partial 14**, **Missing 27**, **N/A 246
 | 2. Patterns | 10 | 2 | 7 | 0 |
 | 3. Calibration | 246 | 0 | 0 | 8 |
 | 4. Automation | 0 | 0 | 0 | 162 |
-| 5. 3D LUT | 67 | 4 | 0 | 1 |
+| 5. 3D LUT | 68 | 3 | 0 | 1 |
 | 6. Display Profiler | 65 | 7 | 19 | 7 |
 | 7. Meter Profiler | 32 | 1 | 0 | 0 |
 | 8. LG Display | 83 | 0 | 0 | 5 |
@@ -843,7 +843,7 @@ Desktop layout: workspace card `meter3dLutWorkspaceCard` (nav target `3d-lut`, a
 |---|---|---|---|---|---|
 | Intro text | Static text | "Select a profiling series, measure it and generate a 3D LUT..." | Explains the workflow | Done | 3D LUT tab: each card (Profiling series, Build, LG TV, madVR) carries a short explanation |
 | Select series... | Button | Opens Select 3D LUT Series modal | `meterOpenLg3dSelectSeriesModal()`; tooltip becomes "Selected: <name>" once chosen | Done | Select Series... opens the Select 3D LUT Series modal; tooltip shows "Selected: <name>" |
-| Custom Series | Button | Opens custom series manager filtered to 3D LUT | `meterOpenCustomSeriesManager('3dlut')`: load/create/edit/import/export custom lattice series (stored in meter settings) | Partial | Custom Series... lists, creates (Generate Lattice), edits, deletes and uses custom lattice series, kept in lut-series.json in the data folder; series file import/export not done |
+| Custom Series | Button | Opens custom series manager filtered to 3D LUT | `meterOpenCustomSeriesManager('3dlut')`: load/create/edit/import/export custom lattice series (stored in meter settings) | Done | Custom Series... lists, creates (New Lattice), edits, deletes, imports and exports custom lattice series (lut-series.json in the data folder; files are tagged JSON, values clamped on import, new identifiers assigned) and uses them for the build. Empty list shows how to start. |
 | Build 3D LUT | Button (primary) | Disabled if no series selected, no meter, unsaved generator settings, or any meter job running; text becomes "Building..." | `meterDesktop3dLutBuildFlow()` -> confirm dialog (below) -> measure the series via the normal series run -> POST `/api/3d-lut/solve` -> poll GET `/api/3d-lut/solve/status` -> Solved modal | Done | Disabled with no series or while busy; a missing meter or generator is named under the button; text becomes "Building..." |
 | Loaded series label | Text | Hidden until a custom series is loaded | Custom series name (`meterCustomSeriesLoaded3dLut`) | Done | "Custom series: <name>" under the status |
 | LUT Tools | Button | Mainly Tablet (desktop shows tools inline) | `meterOpenLutTools()` opens the LUT Tools modal | Done | Desktop layout: the LUT Tools are inline on the page, no separate button |

@@ -199,17 +199,24 @@
       <Border Classes="card" Width="520">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Custom Series" />
-          <ListBox ItemsSource="{Binding CustomSeries}" SelectedItem="{Binding SelectedCustom}" Height="220" AutomationProperties.Name="Custom series">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="lut:CustomLatticeSeries">
-                <TextBlock Text="{Binding Name}" />
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
+          <Panel>
+            <ListBox ItemsSource="{Binding CustomSeries}" SelectedItem="{Binding SelectedCustom}" Height="220" AutomationProperties.Name="Custom series">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="lut:CustomLatticeSeries">
+                  <TextBlock Text="{Binding Name}" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Classes="muted" IsVisible="{Binding !CustomSeries.Count}" TextWrapping="Wrap" TextAlignment="Center"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="380" IsHitTestVisible="False"
+                       Text="No custom lattice series yet. New Lattice... makes one; Import... adds series from a .json file exported on this or another computer." />
+          </Panel>
           <StackPanel Orientation="Horizontal" Spacing="6">
             <Button Content="New Lattice..." Command="{Binding NewLatticeCommand}" />
             <Button Content="Edit..." Command="{Binding EditCustomCommand}" />
             <Button Content="Delete" Command="{Binding DeleteCustomCommand}" />
+            <Button Content="Import..." Command="{Binding ImportCustomCommand}" ToolTip.Tip="Add lattice series from a .json series file" />
+            <Button Content="Export..." Command="{Binding ExportCustomCommand}" ToolTip.Tip="Save the selected series to a .json file for another computer" />
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
             <Button Content="Close" Command="{Binding CloseCustomSeriesCommand}" />

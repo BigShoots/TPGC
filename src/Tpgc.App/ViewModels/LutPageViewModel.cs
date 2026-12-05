@@ -272,7 +272,7 @@ public partial class LutPageViewModel : PageViewModel
     public partial bool IsManagerOpen { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(UseCustomCommand), nameof(EditCustomCommand), nameof(DeleteCustomCommand))]
+    [NotifyCanExecuteChangedFor(nameof(UseCustomCommand), nameof(EditCustomCommand), nameof(DeleteCustomCommand), nameof(ExportCustomCommand))]
     public partial CustomLatticeSeries? SelectedCustom { get; set; }
 
     [RelayCommand]
@@ -299,6 +299,43 @@ public partial class LutPageViewModel : PageViewModel
         CustomSeries.Remove(c);
         if (SelectedSeries?.Custom?.Id == c.Id) SelectedSeries = null;
         SaveCustom();
+    }
+
+    /// <summary>Saves the selected custom series to a file that can be imported on another computer.</summary>
+    [RelayCommand(CanExecute = nameof(HasSelectedCustom))]
+    private async Task ExportCustomAsync()
+    {
+        if (SelectedCustom is not { } c) return;
+        var safe = new string(c.Name.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch).ToArray());
+        await SaveAsAsync(safe + ".json", ".json", path => File.WriteAllTextAsync(path, CustomSeriesStore.Export([c])));
+    }
+
+    /// <summary>Adds the series in a file to the custom list, each with a new identifier.</summary>
+    [RelayCommand]
+    private async Task ImportCustomAsync()
+    {
+        if (PickOpenFile is null) return;
+        var path = await PickOpenFile("Import lattice series", ["*.json"]);
+        if (string.IsNullOrEmpty(path)) return;
+        try
+        {
+            var imported = CustomSeriesStore.Import(await File.ReadAllTextAsync(path));
+            var next = Math.Max(1001, CustomSeries.Count == 0 ? 1001 : CustomSeries.Max(x => x.Id) + 1);
+            CustomLatticeSeries? last = null;
+            foreach (var series in imported)
+            {
+                last = series with { Id = next++ };
+                CustomSeries.Add(last);
+            }
+            SaveCustom();
+            SelectedCustom = last;
+            StatusText = imported.Count == 1 ? $"Imported {last!.Name}." : $"Imported {imported.Count} lattice series.";
+            Tpgc.App.Services.Toasts.Show(StatusText);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            ErrorText = "Could not import " + Path.GetFileName(path) + ": " + error.Message;
+        }
     }
 
     [RelayCommand(CanExecute = nameof(HasSelectedCustom))]
