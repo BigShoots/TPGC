@@ -1,0 +1,1030 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia.Threading;
+using Tpgc.App.Services;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Tpgc.Core.Color;
+using Tpgc.Core.Patterns;
+using Tpgc.Generators.PGenerator;
+using Tpgc.Lg;
+using Tpgc.Lg.Calibration;
+using Tpgc.Lg.Calibration.Greyscale;
+
+namespace Tpgc.App.ViewModels;
+
+/// <summary>One finished point of a greyscale Auto Cal, for the wizard's table.</summary>
+public sealed record GreyAutoCalRow(string Label, string Luminance, string Target, string DeltaE, string Attempts, bool Pass);
+
+// The LG greyscale Auto Cal wizard (PGenerator+ #meterAutoCalOverlay): display type, use case,
+// gamma target, options, picture-mode reset, luminance setup, confirm, run and results.
+public partial class CalibrationPageViewModel
+{
+    /// <summary>The wizard is on screen.</summary>
+    [ObservableProperty]
+    public partial bool GreyWizardOpen { get; set; }
+
+    /// <summary>displaytype, usecase, gamma, options, reset, luminance, confirm, running or results.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WizardIsDisplayType), nameof(WizardIsUseCase), nameof(WizardIsGamma), nameof(WizardIsOptions),
+        nameof(WizardIsReset), nameof(WizardIsLuminance), nameof(WizardIsConfirm), nameof(WizardIsRunning), nameof(WizardIsResults),
+        nameof(WizardShowsBack), nameof(WizardStepText), nameof(WizardShowsResetContinue))]
+    public partial string WizardPhase { get; set; } = "";
+
+    public bool WizardIsDisplayType => WizardPhase == "displaytype";
+    public bool WizardIsUseCase => WizardPhase == "usecase";
+    public bool WizardIsGamma => WizardPhase == "gamma";
+    public bool WizardIsOptions => WizardPhase == "options";
+    public bool WizardIsReset => WizardPhase == "reset";
+    public bool WizardIsLuminance => WizardPhase == "luminance";
+    public bool WizardIsConfirm => WizardPhase == "confirm";
+    public bool WizardIsRunning => WizardPhase == "running";
+    public bool WizardIsResults => WizardPhase == "results";
+    public bool WizardShowsBack => WizardIsConfirm && Signal == SignalMode.Sdr;
+    public bool WizardShowsResetContinue => WizardIsReset && WizardResetDone;
+
+    /// <summary>The wizard's headline and status line.</summary>
+    [ObservableProperty]
+    public partial string WizardTitle { get; set; } = "LG Auto Cal";
+
+    [ObservableProperty]
+    public partial string WizardStatus { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool WizardStatusIsError { get; set; }
+
+    public string WizardStepText => WizardPhase switch
+    {
+        "displaytype" => "Step 1 · Display type",
+        "usecase" => "Step 2 · Use case",
+        "gamma" => "Step 3 · Gamma target",
+        "options" => "Step 4 · Options",
+        "reset" => "Step 5 · Picture mode reset",
+        "luminance" => "Step 6 · 100% luminance",
+        "confirm" => "Step 7 · Start",
+        "running" => "Calibrating",
+        "results" => "Results",
+        _ => "",
+    };
+
+    // Display type.
+    public string WizardDisplayTypeSummary
+    {
+        get
+        {
+            if (IsOledType())
+            {
+                double freq = Signal == SignalMode.Sdr ? _settings.TimeInsertSecondsSdr : _settings.TimeInsertSecondsHdr;
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"OLED profile: patch size 10% Window, pattern insertion enabled ({freq:0.#} s frequency, {_settings.TimeInsertDurationSeconds:0.#} s duration, {_settings.TimeInsertLevel:0.#}% level).");
+            }
+            return "LCD/QNED profile: patch size 10% APL (window on black), pattern insertion disabled.";
+        }
+    }
+
+    private bool IsOledType()
+    {
+        var text = (SelectedCorrection?.Key ?? "") + " " + (SelectedCorrection?.Label ?? "");
+        return Regex.IsMatch(text, "oled|wrgb", RegexOptions.IgnoreCase);
+    }
+
+    // Use case.
+    [ObservableProperty]
+    public partial string WizardUseCase { get; set; } = "keep";
+
+    [ObservableProperty]
+    public partial string WizardOutputText { get; set; } = "";
+
+    public bool WizardHdrUseCaseNote => Signal == SignalMode.Hdr10;
+
+    // Gamma target.
+    [ObservableProperty]
+    public partial string WizardGamma { get; set; } = "bt1886";
+
+    // Options.
+    [ObservableProperty]
+    public partial bool WizardDarkDetail { get; set; }
+
+    public string WizardOptionsText => Signal == SignalMode.Sdr
+        ? "The picture mode reset and 100% luminance setup will follow. SDR uses the measured 100% white as the calibration peak; the wizard reads the active 100% patch to seed the 109% headroom reference and the greyscale ladder."
+        : "The picture mode reset will follow. HDR uses the calibrated 100% point as its peak reference.";
+
+    // Reset.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WizardResetButtonText))]
+    public partial bool WizardResetRunning { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WizardShowsResetContinue))]
+    public partial bool WizardResetDone { get; set; }
+
+    public string WizardResetButtonText => WizardResetRunning ? "Resetting..." : "Reset";
+
+    // Luminance setup.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WizardLiveText), nameof(WizardLiveFill))]
+    public partial double? WizardLiveY { get; set; }
+
+    private double _wizardLiveScale = 100;
+
+    public string WizardLiveText => WizardLiveY is { } y ? y.ToString("0.00", CultureInfo.InvariantCulture) : "--";
+
+    public double WizardLiveFill => WizardLiveY is { } y ? Math.Clamp(y / _wizardLiveScale, 0, 1) * 100 : 0;
+
+    public string WizardLiveScaleText => string.Create(CultureInfo.InvariantCulture, $"0 – {_wizardLiveScale:0} cd/m²");
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WizardPanelLightText))]
+    public partial string WizardPanelLightLabel { get; set; } = "Panel light";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WizardPanelLightText))]
+    public partial double WizardPanelLight { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WizardPanelLightText))]
+    public partial bool WizardPanelLightAvailable { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WizardPanelLightText))]
+    public partial string WizardPanelLightState { get; set; } = "";
+
+    public string WizardPanelLightText => WizardPanelLightAvailable
+        ? $"{WizardPanelLightLabel}: {WizardPanelLight:0}{WizardPanelLightState}"
+        : $"{WizardPanelLightLabel}: --{WizardPanelLightState}";
+
+    // Confirm.
+    [ObservableProperty]
+    public partial double WizardTargetDe { get; set; } = 0.5;
+
+    public string WizardConfirmText => Signal == SignalMode.Sdr
+        ? "The active LG picture mode has been reset. Auto Cal will use the current 100% white luminance and selected gamma target, derive the 109% headroom reference, then calibrate the LG 26-point greyscale sequence top/body first and shadows low-to-high. 0% is read for black level. The closest result is kept when the target cannot be reached."
+        : "The active LG picture mode has been reset. HDR Auto Cal will calibrate 100% first and use that measured peak as the reference, then calibrate the LG greyscale points from top to bottom. 0% is read for black level. The closest result is kept when the target cannot be reached.";
+
+    [ObservableProperty]
+    public partial string WizardConfirmSummary { get; set; } = "";
+
+    // Running and results.
+    [ObservableProperty]
+    public partial double WizardProgress { get; set; }
+
+    public ObservableCollection<GreyAutoCalRow> WizardRows { get; } = [];
+
+    [ObservableProperty]
+    public partial string WizardResultSummary { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool WizardToneMapOffered { get; set; }
+
+    [ObservableProperty]
+    public partial string WizardToneMapText { get; set; } = "";
+
+    private CancellationTokenSource? _wizardCts;
+    private CancellationTokenSource? _luminanceCts;
+    private LgTvStatus? _wizardTv;
+    private LgGreyscaleOptions? _wizardOptions;
+    private LgGreyscaleResult? _wizardResult;
+    private double _wizardSetupY;
+    private PGeneratorConfig? _wizardOutput;
+    private readonly SemaphoreSlim _panelLightLane = new(1, 1);
+    private int _panelLightPending;
+    private string _panelLightKey = "";
+
+    private string SignalToken => Signal switch
+    {
+        SignalMode.Hdr10 => "hdr10",
+        SignalMode.DolbyVision => "dv",
+        _ => "sdr",
+    };
+
+    private LgGreyscaleSignal WizardSignal => Signal switch
+    {
+        SignalMode.Hdr10 => LgGreyscaleSignal.Hdr10,
+        SignalMode.DolbyVision => LgGreyscaleSignal.DolbyVision,
+        _ => LgGreyscaleSignal.Sdr,
+    };
+
+    // UI-test hook (like TPGC_DEMO_METER_PROMPT): TPGC_DEMO_AUTOCAL=1 runs the wizard without a TV
+    // and calibrates a simulated panel, so the screens can be checked without touching a display.
+    private static readonly bool DemoAutoCal = Environment.GetEnvironmentVariable("TPGC_DEMO_AUTOCAL") == "1";
+
+    private void SetWizardStatus(string text, bool error = false)
+    {
+        WizardStatus = text;
+        WizardStatusIsError = error;
+    }
+
+    /// <summary>▶ Auto Cal on the Greyscale choice: checks the setup, then opens the wizard on Display Type.</summary>
+    [RelayCommand]
+    private async Task StartGreyAutoCalAsync()
+    {
+        if (!AutoCalSignalSupported)
+        {
+            SetAutoCalStatus("LG Auto Cal runs in SDR, HDR10 and Dolby Vision.", true);
+            return;
+        }
+        if (!DemoAutoCal && AutoCalBlocker() is { } blocked)
+        {
+            SetAutoCalStatus(blocked, true);
+            return;
+        }
+        try
+        {
+            _wizardTv = DemoAutoCal ? new LgTvStatus("OLED65C2", "Demo TV", "", "expert1", SignalToken, "HDMI 1", "hdmi1") : await _lg!.GetStatusAsync();
+        }
+        catch (Exception error)
+        {
+            SetAutoCalStatus("The TV did not answer: " + error.Message, true);
+            return;
+        }
+        if (_wizardTv.PictureMode.Length == 0)
+        {
+            SetAutoCalStatus(Signal switch
+            {
+                SignalMode.DolbyVision => "Select a Dolby Vision picture mode on the TV (for example DV Filmmaker or DV Cinema Home) before Auto Cal.",
+                SignalMode.Hdr10 => "Select an HDR picture mode on the TV before Auto Cal.",
+                _ => "Select an LG picture mode on the TV before Auto Cal.",
+            }, true);
+            return;
+        }
+        _wizardOutput = null;
+        if (_generators.Current is PGeneratorRemoteGenerator device && device.IsConnected)
+        {
+            try
+            {
+                _wizardOutput = await device.GetConfigAsync();
+            }
+            catch (Exception)
+            {
+                // The output is described as unknown; the run then assumes the signal's usual format.
+            }
+        }
+        WizardRows.Clear();
+        WizardResultSummary = "";
+        WizardToneMapOffered = false;
+        WizardResetDone = false;
+        WizardLiveY = null;
+        _wizardLiveScale = 100;
+        _wizardResult = null;
+        WizardDarkDetail = false;
+        WizardTargetDe = 0.5;
+        WizardUseCase = "keep";
+        WizardGamma = (_settings.TargetEotf ?? "") is "2.2" or "srgb" ? _settings.TargetEotf! : "bt1886";
+        WizardTitle = "Display Type";
+        SetWizardStatus("Select the panel type and meter profile.");
+        OnPropertyChanged(nameof(WizardDisplayTypeSummary));
+        OnPropertyChanged(nameof(WizardHdrUseCaseNote));
+        OnPropertyChanged(nameof(WizardOptionsText));
+        OnPropertyChanged(nameof(WizardConfirmText));
+        WizardPhase = "displaytype";
+        GreyWizardOpen = true;
+    }
+
+    partial void OnSelectedCorrectionChanged(CorrectionChoice? value) => OnPropertyChanged(nameof(WizardDisplayTypeSummary));
+
+    [RelayCommand]
+    private void WizardDisplayTypeContinue()
+    {
+        // OLED: a 10 % window with pattern insertion; LCD/QNED: 10 % APL without insertion.
+        bool oled = IsOledType();
+        _settings.PatchWindowPercent = 10;
+        _settings.PatchAplPreset = oled ? 0 : 10;
+        _settings.PatternInsertion = oled;
+        if (oled)
+        {
+            _settings.TimeInsertEnabled = true;
+            _settings.TimeInsertSecondsSdr = 45;
+            _settings.TimeInsertSecondsHdr = 5;
+            _settings.TimeInsertDurationSeconds = 5;
+            _settings.TimeInsertLevel = 25;
+        }
+        SaveSettingsQuietly();
+        if (Signal == SignalMode.DolbyVision)
+        {
+            GoToOptions();
+            return;
+        }
+        WizardOutputText = _wizardOutput is { } o
+            ? $"The PGenerator sends {FormatName(o.ColorFormat)}, {(o.Range == SignalRange.Limited ? "Limited" : "Full")} range, {o.BitDepth}-bit."
+            : "This output is set outside TPGC; Keep current output settings uses it as it is.";
+        WizardTitle = "Display Use Case";
+        SetWizardStatus("Choose how this display is normally used.");
+        WizardPhase = "usecase";
+    }
+
+    private static string FormatName(PGeneratorColorFormat format) => format switch
+    {
+        PGeneratorColorFormat.YCbCr444 => "YCbCr 4:4:4",
+        PGeneratorColorFormat.YCbCr422 => "YCbCr 4:2:2",
+        _ => "RGB",
+    };
+
+    [RelayCommand]
+    private async Task WizardUseCaseContinueAsync()
+    {
+        if (WizardUseCase != "keep")
+        {
+            var (format, range) = WizardUseCase == "tv"
+                ? (PGeneratorColorFormat.YCbCr444, SignalRange.Limited)
+                : (PGeneratorColorFormat.Rgb, SignalRange.Full);
+            if (_generators.Current is not PGeneratorRemoteGenerator device || !device.IsConnected)
+            {
+                SetWizardStatus("Only a PGenerator's output can be changed from here. Choose Keep current output settings, or set the output format on the source.", true);
+                return;
+            }
+            var current = _wizardOutput;
+            if (current is null || current.ColorFormat != format || current.Range != range || current.BitDepth != 10)
+            {
+                SetWizardStatus("Applying output settings and restarting the signal…");
+                try
+                {
+                    _wizardOutput = await device.SetConfigAsync(new PGeneratorConfigChange { ColorFormat = format, Range = range, BitDepth = 10 });
+                    await Task.Delay(TimeSpan.FromSeconds(8));
+                }
+                catch (Exception error)
+                {
+                    SetWizardStatus("Failed to apply output settings. Check the Output page and try again. " + error.Message, true);
+                    return;
+                }
+                SetWizardStatus("Output settings applied.");
+            }
+            if (Signal == SignalMode.Sdr) WizardGamma = WizardUseCase == "tv" ? "bt1886" : "2.2";
+        }
+        if (Signal == SignalMode.Sdr)
+        {
+            WizardTitle = "Gamma Target";
+            SetWizardStatus("Pick the curve the greyscale will be calibrated to.");
+            WizardPhase = "gamma";
+            return;
+        }
+        GoToOptions();
+    }
+
+    [RelayCommand]
+    private void WizardGammaContinue()
+    {
+        var choice = EotfChoices.FirstOrDefault(c => c.Key == WizardGamma);
+        if (choice is not null) SelectedEotf = choice;
+        GoToOptions();
+    }
+
+    private void GoToOptions()
+    {
+        WizardTitle = "Greyscale Auto Cal options";
+        SetWizardStatus("Choose post-cal cleanup before reset.");
+        WizardPhase = "options";
+    }
+
+    [RelayCommand]
+    private void WizardOptionsContinue()
+    {
+        WizardTitle = "Before LG Auto Cal";
+        SetWizardStatus("Click Reset to reset the LG picture mode before Auto Cal.");
+        WizardResetDone = false;
+        WizardPhase = "reset";
+    }
+
+    private LgPictureScope WizardScope() => new()
+    {
+        TvInput = _wizardTv?.InputKey ?? "",
+        PictureMode = _wizardTv?.PictureMode ?? "",
+        SignalMode = SignalToken,
+    };
+
+    /// <summary>
+    /// The pre-flight reset: the picture settings of the mode back to defaults (SDR), the white
+    /// balance points cleared, then in one calibration session the menu levels (SDR), an
+    /// identity colour matrix, an identity 3D LUT and an identity 1D DPG.
+    /// </summary>
+    [RelayCommand]
+    private async Task WizardResetAsync()
+    {
+        if (WizardResetRunning) return;
+        if (DemoAutoCal || _lg is null)
+        {
+            if (!DemoAutoCal) return;
+            WizardResetRunning = true;
+            await Task.Delay(600);
+            WizardResetRunning = false;
+            WizardResetDone = true;
+            WizardTitle = "LG picture mode reset complete";
+            SetWizardStatus("Click Continue when ready.");
+            return;
+        }
+        WizardResetRunning = true;
+        var notes = new List<string>();
+        try
+        {
+            if (Signal == SignalMode.Sdr)
+            {
+                SetWizardStatus("Performing LG picture mode reset...");
+                try
+                {
+                    var reset = await _lg.ResetPictureModeAsync(WizardScope());
+                    if (!reset.Ok) notes.Add("The TV did not allow a full picture-settings reset; the calibration reset below still applies.");
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    notes.Add("Picture-settings reset skipped: " + error.Message);
+                }
+                SetWizardStatus("Clearing white balance points before Auto Cal...");
+                try
+                {
+                    var zeros = new JsonArray(Enumerable.Range(0, 22).Select(_ => (JsonNode?)JsonValue.Create(0)).ToArray());
+                    var settings = new JsonObject
+                    {
+                        ["whiteBalanceRed"] = zeros.DeepClone(),
+                        ["whiteBalanceGreen"] = zeros.DeepClone(),
+                        ["whiteBalanceBlue"] = zeros.DeepClone(),
+                    };
+                    await _lg.RunAsync("Clearing LG white balance", c => c.SetPictureSettingsAsync(settings, WizardScope()));
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    notes.Add("White balance points not cleared: " + error.Message);
+                }
+            }
+            SetWizardStatus(Signal switch
+            {
+                SignalMode.DolbyVision => "Preparing Dolby Vision calibration state...",
+                SignalMode.Hdr10 => "Preparing HDR calibration state...",
+                _ => "Writing the identity calibration baseline...",
+            });
+            var result = await _lg.RunAsync("Resetting LG calibration data", async _ =>
+            {
+                var calibration = await AutoCalSessionAsync(SignalToken);
+                var start = await calibration.StartAsync();
+                if (!start.Ok) return start;
+                try
+                {
+                    if (Signal == SignalMode.Sdr)
+                    {
+                        await calibration.SetMenuValueAsync(LgCalibrationCommands.BrightnessUi, 50);
+                        await calibration.SetMenuValueAsync(LgCalibrationCommands.ContrastUi, 85);
+                        await calibration.SetColorMatrixAsync(false, [1, 0, 0, 0, 1, 0, 0, 0, 1], 0);
+                    }
+                    else
+                    {
+                        await calibration.SetColorMatrixAsync(true, [1, 0, 0, 0, 1, 0, 0, 0, 1]);
+                    }
+                    var lut = Signal == SignalMode.Sdr
+                        ? await calibration.Reset3dLutAsync(options: new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true })
+                        : await calibration.Reset3dLutAsync(LgCalibrationCommands.Bt2020Lut3d, LgCalibrationCommands.GetLut3d, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true });
+                    if (!lut.Ok) notes.Add("3D LUT baseline not confirmed: " + lut.Message);
+                    var identity = LgDpgCurve.Identity().Select(v => (double)v).ToArray();
+                    return await calibration.Upload1dLutAsync(identity, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = false });
+                }
+                catch
+                {
+                    await calibration.EndAsync();
+                    throw;
+                }
+            });
+            if (!result.Ok)
+            {
+                WizardTitle = "Reset failed";
+                SetWizardStatus((result.Message.Length > 0 ? result.Message : "The TV rejected the calibration reset.") + " Check the TV connection, then click Reset to try again.", true);
+                return;
+            }
+            WizardResetDone = true;
+            WizardTitle = "LG picture mode reset complete";
+            SetWizardStatus((notes.Count > 0 ? string.Join(" ", notes) + " " : "") + "Click Continue when ready.");
+        }
+        catch (Exception error)
+        {
+            WizardTitle = "Reset failed";
+            SetWizardStatus(error.Message + ". Check the TV connection, then click Reset to try again.", true);
+        }
+        finally
+        {
+            WizardResetRunning = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task WizardResetContinueAsync()
+    {
+        if (!WizardResetDone)
+        {
+            SetWizardStatus("Run the LG picture mode reset first.", true);
+            return;
+        }
+        if (Signal == SignalMode.Sdr)
+        {
+            await StartLuminanceSetupAsync();
+            return;
+        }
+        ShowConfirm();
+    }
+
+    // The 100 % white the luminance setup reads: legal white on a Limited signal, the peak on Full.
+    private LgGreyscaleStep WizardWhiteStep()
+    {
+        var options = WizardGreyOptions();
+        int max = LgGreyscaleLadder.InputMax(options);
+        int code = options.Limited ? (options.EffectiveBits == 10 ? 940 : 235) : max;
+        return new LgGreyscaleStep { Ire = 100, TargetStimulus = 100, Code = code, InputMax = max, DpgIndex = 1023, IsPeak = true };
+    }
+
+    private async Task StartLuminanceSetupAsync()
+    {
+        WizardTitle = "Set 100% luminance";
+        WizardPhase = "luminance";
+        WizardLiveY = null;
+        _luminanceCts?.Cancel();
+        _luminanceCts = new CancellationTokenSource();
+        var ct = _luminanceCts.Token;
+        SetWizardStatus("Loading the LG panel light control before the live white read...");
+        await LoadPanelLightAsync();
+        var white = WizardWhiteStep();
+        var meter = _meters.Current;
+        if (meter is null && !DemoAutoCal)
+        {
+            SetWizardStatus("No meter detected", true);
+            return;
+        }
+        int reads = 0;
+        try
+        {
+            if (_generators.Current is not null) await _generators.ShowPatchAsync(GreyPatch(white, WizardGreyOptions()), ct);
+            else if (!DemoAutoCal) throw new InvalidOperationException("Start a pattern generator in Devices, Pattern Generator first.");
+            SetWizardStatus("Starting live white meter read...");
+            while (!ct.IsCancellationRequested)
+            {
+                if (Volatile.Read(ref _panelLightPending) > 0)
+                {
+                    SetWizardStatus($"Waiting for the {WizardPanelLightLabel} change before the next meter read...");
+                    for (int i = 0; i < 300 && Volatile.Read(ref _panelLightPending) > 0; i++) await Task.Delay(100, ct);
+                    await Task.Delay(120, ct);
+                }
+                int full = Math.Max(1000, _settings.SettleMilliseconds);
+                await Task.Delay(reads == 0 ? Math.Min(full, 800) : 150, ct);
+                try
+                {
+                    var reading = meter is null
+                        ? new Tpgc.Core.Meters.Measurement(1.9 * WizardPanelLight * 0.9505, 1.9 * WizardPanelLight, 1.9 * WizardPanelLight * 1.089)
+                        : await meter.ReadAsync(ct);
+                    reads++;
+                    Show(reading);
+                    if (reading.Y > 0)
+                    {
+                        double padded = reading.Y * 1.1;
+                        double step = padded > 1000 ? 500 : padded > 250 ? 100 : 50;
+                        _wizardLiveScale = Math.Max(_wizardLiveScale, Math.Max(100, Math.Ceiling(padded / step) * step));
+                        OnPropertyChanged(nameof(WizardLiveScaleText));
+                        WizardLiveY = reading.Y;
+                        SetWizardStatus(string.Create(CultureInfo.InvariantCulture, $"Live white is {reading.Y:0.00} cd/m². Adjust {WizardPanelLightLabel}, then Continue when ready."));
+                    }
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    SetWizardStatus(error.Message, true);
+                    await Task.Delay(500, ct);
+                }
+                await Task.Delay(50, ct);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Continue, Back or Stop ended the loop.
+        }
+        catch (Exception error)
+        {
+            SetWizardStatus("The live white read stopped: " + error.Message, true);
+        }
+    }
+
+    private async Task LoadPanelLightAsync()
+    {
+        WizardPanelLightAvailable = false;
+        _panelLightKey = "";
+        if (DemoAutoCal)
+        {
+            WizardPanelLightLabel = "OLED Pixel Brightness";
+            _loadingPanelLight = true;
+            WizardPanelLight = 80;
+            _loadingPanelLight = false;
+            WizardPanelLightAvailable = true;
+            WizardPanelLightState = "";
+            return;
+        }
+        try
+        {
+            var snapshot = await _lg!.ReadDisplayControlsAsync(WizardScope());
+            var binding = snapshot.PanelLight;
+            WizardPanelLightLabel = binding.Label;
+            if (binding.Readable && snapshot.Values[binding.WireKey] is JsonValue v
+                && double.TryParse(v.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            {
+                _panelLightKey = binding.WireKey;
+                _loadingPanelLight = true;
+                WizardPanelLight = value;
+                _loadingPanelLight = false;
+                WizardPanelLightAvailable = binding.Writable;
+                WizardPanelLightState = binding.Writable ? "" : " (read only on this TV)";
+            }
+            else
+            {
+                WizardPanelLightState = " (this TV did not expose a panel light control)";
+            }
+        }
+        catch (Exception error)
+        {
+            WizardPanelLightState = " (" + error.Message + ")";
+        }
+    }
+
+    private bool _loadingPanelLight;
+    private CancellationTokenSource? _panelLightDebounce;
+
+    partial void OnWizardPanelLightChanged(double value)
+    {
+        if (_loadingPanelLight || !WizardPanelLightAvailable || (_panelLightKey.Length == 0 && !DemoAutoCal)) return;
+        _panelLightDebounce?.Cancel();
+        _panelLightDebounce = new CancellationTokenSource();
+        var token = _panelLightDebounce.Token;
+        Interlocked.Increment(ref _panelLightPending);
+        WizardPanelLightState = " (queued...)";
+        _ = CommitPanelLightAsync((int)Math.Round(Math.Clamp(value, 0, 100)), token);
+    }
+
+    private async Task CommitPanelLightAsync(int value, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(160, token);
+            await _panelLightLane.WaitAsync(token);
+            try
+            {
+                if (DemoAutoCal)
+                {
+                    await Task.Delay(300, token);
+                    WizardPanelLightState = "";
+                    return;
+                }
+                WizardPanelLightState = " (updating...)";
+                var write = await _lg!.WriteDisplayControlAsync(WizardPanelLightLabel, _panelLightKey, JsonValue.Create(value), null, WizardScope(), null);
+                WizardPanelLightState = write.Accepted ? "" : " (the TV refused the change)";
+            }
+            finally
+            {
+                _panelLightLane.Release();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer value replaced this one.
+        }
+        catch (Exception error)
+        {
+            WizardPanelLightState = " (" + error.Message + ")";
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _panelLightPending);
+        }
+    }
+
+    [RelayCommand]
+    private void WizardLuminanceContinue()
+    {
+        if (WizardLiveY is not > 0 || Volatile.Read(ref _panelLightPending) > 0)
+        {
+            SetWizardStatus("Wait for the first 100% luminance read.", true);
+            return;
+        }
+        _wizardSetupY = Math.Clamp(WizardLiveY.Value, 10, 10000);
+        _luminanceCts?.Cancel();
+        ShowConfirm();
+    }
+
+    [RelayCommand]
+    private async Task WizardBackAsync()
+    {
+        if (Signal == SignalMode.Sdr) await StartLuminanceSetupAsync();
+    }
+
+    private void ShowConfirm()
+    {
+        WizardTitle = "Ready to start LG Auto Cal";
+        SetWizardStatus("Review the workflow and choose the target error.");
+        WizardConfirmSummary = Signal == SignalMode.Sdr
+            ? string.Create(CultureInfo.InvariantCulture, $"Setup 100%: {_wizardSetupY:0.00} cd/m². {WizardPanelLightLabel}: {(WizardPanelLightAvailable ? WizardPanelLight.ToString("0", CultureInfo.InvariantCulture) : "--")}.")
+            : "HDR uses 100% panel light. The first calibrated 100% read sets the peak reference.";
+        OnPropertyChanged(nameof(WizardConfirmText));
+        OnPropertyChanged(nameof(WizardShowsBack));
+        WizardPhase = "confirm";
+    }
+
+    private LgGreyscaleOptions WizardGreyOptions()
+    {
+        int bits;
+        bool limited, ycc;
+        if (_wizardOutput is { } o)
+        {
+            bits = o.BitDepth >= 10 ? 10 : 8;
+            limited = o.Range != SignalRange.Full;
+            ycc = o.ColorFormat != PGeneratorColorFormat.Rgb;
+        }
+        else
+        {
+            // Without a PGenerator, the computer's output is RGB Full (10-bit in HDR).
+            bits = IsHdr ? 10 : 8;
+            limited = false;
+            ycc = false;
+        }
+        if (Signal == SignalMode.DolbyVision)
+        {
+            bits = 10;
+            limited = true;
+            ycc = true;
+        }
+        return new LgGreyscaleOptions
+        {
+            Signal = WizardSignal,
+            Bits = bits,
+            Limited = limited,
+            Ycc = ycc,
+            TargetGamma = Signal == SignalMode.Sdr ? WizardGamma : "2.2",
+            TargetDeltaE = Math.Round(Math.Clamp(double.IsFinite(WizardTargetDe) && WizardTargetDe > 0 ? WizardTargetDe : 0.5, 0.1, 10), 1),
+            DarkDetail = WizardDarkDetail,
+            WhiteX = 0.3127,
+            WhiteY = 0.3290,
+            FallbackWhiteLuminance = Signal == SignalMode.Sdr && _wizardSetupY > 0 ? _wizardSetupY : null,
+        };
+    }
+
+    private PatchRequest GreyPatch(LgGreyscaleStep step, LgGreyscaleOptions options) => new()
+    {
+        R = step.Code,
+        G = step.Code,
+        B = step.Code,
+        InputMax = step.InputMax,
+        Range = options.Limited ? SignalRange.Limited : SignalRange.Full,
+        Signal = Signal,
+        WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100),
+        AplPercent = _settings.MeasurementAplPercent,
+        MaxLuminance = MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000,
+        Name = step.Label,
+    };
+
+    /// <summary>▶ Start: enters calibration mode, runs the greyscale and commits the final curve.</summary>
+    [RelayCommand]
+    private async Task WizardStartAsync()
+    {
+        if (!DemoAutoCal && AutoCalBlocker() is { } blocked)
+        {
+            SetWizardStatus(blocked, true);
+            return;
+        }
+        WizardTargetDe = Math.Round(Math.Clamp(double.IsFinite(WizardTargetDe) && WizardTargetDe > 0 ? WizardTargetDe : 0.5, 0.1, 10), 1);
+        _wizardOptions = WizardGreyOptions();
+        var options = _wizardOptions;
+        WizardRows.Clear();
+        WizardProgress = 0;
+        WizardTitle = "LG Auto Cal";
+        WizardPhase = "running";
+        SetWizardStatus("Entering LG calibration mode...");
+        IsBusy = true;
+        ErrorText = "";
+        _wizardCts = new CancellationTokenSource();
+        var ct = _wizardCts.Token;
+        LgCalibrationSession? calibration = null;
+        if (DemoAutoCal)
+        {
+            try
+            {
+                var demo = new LgGreyscaleAutoCal(options, new DemoPanel(this)) { Progress = new Progress<LgGreyscaleProgress>(OnGreyProgress), RetryDelayUnit = TimeSpan.Zero };
+                var result = await Task.Run(() => demo.RunAsync(ct), CancellationToken.None);
+                ShowWizardResults(result, "Demo run: nothing was written to a TV.");
+            }
+            finally
+            {
+                IsBusy = false;
+                _wizardCts?.Dispose();
+                _wizardCts = null;
+            }
+            return;
+        }
+        try
+        {
+            calibration = await _lg!.RunAsync("Entering LG calibration mode", async _ =>
+            {
+                var c = await AutoCalSessionAsync(SignalToken);
+                var start = await c.StartAsync(ct);
+                if (!start.Ok) throw new InvalidOperationException(start.Message);
+                return c;
+            }, ct);
+            var device = new WizardDevice(this, calibration, options);
+            var run = new LgGreyscaleAutoCal(options, device)
+            {
+                Progress = new Progress<LgGreyscaleProgress>(OnGreyProgress),
+            };
+            var result = await Task.Run(() => run.RunAsync(ct), CancellationToken.None);
+            _wizardResult = result;
+            try
+            {
+                await _generators.ClearAsync();
+            }
+            catch (Exception)
+            {
+                // Clearing the panel is best effort.
+            }
+
+            // Commit: the final curve and CAL_END on the same connection.
+            string commit;
+            if (result.Completed)
+            {
+                SetWizardStatus("Committing the calibrated 1D LUT to the picture mode...");
+                var final = await _lg.RunAsync("Saving the LG calibration", _ =>
+                    calibration.Upload1dLutAsync(result.Dpg.Select(v => (double)v).ToArray(), new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = false }), CancellationToken.None);
+                commit = final.Ok ? "The calibrated 1D LUT was saved to the picture mode." : "The final save was not confirmed: " + final.Message;
+                if (!final.Ok && calibration.IsActive) await _lg.RunAsync("Leaving LG calibration mode", _ => calibration.EndAsync(), CancellationToken.None);
+            }
+            else
+            {
+                var end = await _lg.RunAsync("Leaving LG calibration mode", _ => calibration.EndAsync(), CancellationToken.None);
+                commit = end.Ok ? "Calibration mode ended." : "The TV did not confirm leaving calibration mode. Restart the TV before another calibration.";
+            }
+            ShowWizardResults(result, commit);
+        }
+        catch (Exception error)
+        {
+            if (calibration?.IsActive == true)
+            {
+                try
+                {
+                    await _lg!.RunAsync("Leaving LG calibration mode", _ => calibration.EndAsync(), CancellationToken.None);
+                }
+                catch (Exception)
+                {
+                    // Reported below; the TV may need a restart.
+                }
+            }
+            WizardTitle = "LG Auto Cal failed";
+            SetWizardStatus(error.Message, true);
+            WizardResultSummary = error.Message;
+            WizardPhase = "results";
+        }
+        finally
+        {
+            IsBusy = false;
+            _wizardCts?.Dispose();
+            _wizardCts = null;
+        }
+    }
+
+    private void OnGreyProgress(LgGreyscaleProgress p)
+    {
+        var name = p.Step is { } s ? s.Label : "LG Auto Cal";
+        var text = p.Message.Length > 0 ? p.Message : name;
+        if (p.DeltaE is { } de) text += string.Create(CultureInfo.InvariantCulture, $" | ΔE {de:0.00}");
+        SetWizardStatus(text);
+        if (p.TotalSteps > 0) WizardProgress = Math.Clamp(100.0 * Math.Max(0, p.StepNumber - 1) / p.TotalSteps, 0, 100);
+        if (p.Reading is { } xyz) ShowLive(name, xyz);
+    }
+
+    private void ShowWizardResults(LgGreyscaleResult result, string commit)
+    {
+        WizardRows.Clear();
+        var target = _wizardOptions?.EffectiveTargetDeltaE ?? 0.5;
+        foreach (var a in result.Anchors)
+        {
+            var limit = _wizardOptions is { } o ? LgGreyscaleMath.Limits(o, a.Step.Ire).Target : target;
+            WizardRows.Add(new GreyAutoCalRow(
+                a.Step.Label,
+                a.Skipped ? "--" : Lum(a.Reading.Y),
+                Lum(a.TargetLuminance),
+                a.Skipped ? "skipped" : a.DeltaE.ToString("0.00", CultureInfo.InvariantCulture),
+                a.Iterations.ToString(CultureInfo.InvariantCulture),
+                !a.Skipped && a.DeltaE <= limit));
+        }
+        var body = result.Anchors.Where(a => !a.Skipped && !a.Step.IsPeak && double.IsFinite(a.DeltaE)).ToList();
+        string stats = body.Count > 0
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"Average ΔE ITP {body.Average(a => a.DeltaE):0.00}, max {body.Max(a => a.DeltaE):0.00} at {body.MaxBy(a => a.DeltaE)!.Step.Label}. White {result.WhiteReference:0.0} cd/m², black {result.BlackLuminance:0.0000} cd/m².")
+            : "";
+        WizardResultSummary = $"{result.Message} {stats} {commit}".Trim();
+        WizardTitle = result.Completed ? "LG Auto Cal complete" : result.ExitReason == "cancelled" ? "LG Auto Cal stopped" : "LG Auto Cal did not finish";
+        SetWizardStatus(result.Completed ? $"{result.Anchors.Count} points in {result.Iterations} attempts." : result.Message, !result.Completed && result.ExitReason != "cancelled");
+        WizardToneMapOffered = result.Completed && Signal == SignalMode.Hdr10;
+        WizardToneMapText = string.Create(CultureInfo.InvariantCulture,
+            $"HDR10 greyscale done. Re-read the 100% peak and upload the HDR tone map for the calibrated {result.WhiteReference:0} cd/m² white?");
+        WizardProgress = 100;
+        WizardPhase = "results";
+    }
+
+    private static string Lum(double y) => y >= 10 ? y.ToString("0.00", CultureInfo.InvariantCulture) : y.ToString("0.0000", CultureInfo.InvariantCulture);
+
+    [RelayCommand]
+    private async Task WizardToneMapAsync()
+    {
+        WizardToneMapOffered = false;
+        GreyWizardOpen = false;
+        AutoCalChoice = "tone-map";
+        await MeasureUploadToneMapAsync();
+    }
+
+    /// <summary>■ Stop or Close: ends the luminance loop or the run, and closes the wizard.</summary>
+    [RelayCommand]
+    private void WizardStop()
+    {
+        _luminanceCts?.Cancel();
+        if (_wizardCts is { } cts)
+        {
+            SetWizardStatus("Stopping Auto Cal…");
+            cts.Cancel();
+            return;
+        }
+        GreyWizardOpen = false;
+        WizardPhase = "";
+        _ = ClearPanelQuietlyAsync();
+    }
+
+    private async Task ClearPanelQuietlyAsync()
+    {
+        try
+        {
+            await _generators.ClearAsync();
+        }
+        catch (Exception)
+        {
+            // Nothing is shown, or the generator is gone.
+        }
+    }
+
+    /// <summary>Shows patches and reads the meter for the greyscale engine, and uploads its curves to the TV.</summary>
+    private sealed class WizardDevice(CalibrationPageViewModel owner, LgCalibrationSession calibration, LgGreyscaleOptions options) : ILgGreyscaleDevice
+    {
+        private DateTime _lastInsert = DateTime.MinValue;
+
+        public async Task<CieXyz> ReadAsync(LgGreyscaleStep step, CancellationToken cancellationToken)
+        {
+            var settings = owner._settings;
+            var patch = owner.GreyPatch(step, options);
+            // SDR on an OLED: a 25 % full-field insert every 45 s keeps the panel's ABL and temperature steady.
+            if (!options.IsHdr && settings.PatternInsertion && settings.TimeInsertEnabled && !step.IsBlack
+                && DateTime.UtcNow - _lastInsert >= TimeSpan.FromSeconds(Math.Max(5, settings.TimeInsertSecondsSdr)))
+            {
+                _lastInsert = DateTime.UtcNow;
+                int max = step.InputMax;
+                double level = Math.Clamp(settings.TimeInsertLevel, 0, 100) / 100;
+                int lo = options.Limited ? (max == 1023 ? 64 : 16) : 0, hi = options.Limited ? (max == 1023 ? 940 : 235) : max;
+                int code = (int)Math.Round(lo + (hi - lo) * level);
+                await Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(patch with { R = code, G = code, B = code, WindowPercent = 100, AplPercent = null, Name = "Insert" }, cancellationToken));
+                await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(settings.TimeInsertDurationSeconds, 0.5, 30)), cancellationToken);
+                await Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(patch with { R = lo, G = lo, B = lo, WindowPercent = 100, AplPercent = null, Name = "Black" }, cancellationToken));
+                await Task.Delay(500, cancellationToken);
+            }
+            await Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(patch, cancellationToken));
+            int settle = Math.Max(Math.Max(1000, settings.SettleMilliseconds), options.IsHdr ? 1000 : 1800);
+            if (step.IsPeak && !options.IsHdr) settle = Math.Max(settle, 3000);
+            await Task.Delay(settle, cancellationToken);
+            var meter = owner._meters.Current ?? throw new InvalidOperationException("The meter was disconnected.");
+            var reading = await meter.ReadAsync(cancellationToken);
+            Dispatcher.UIThread.Post(() => owner.Show(reading));
+            return new CieXyz(reading.X, reading.Y, reading.Z);
+        }
+
+        public async Task UploadAsync(IReadOnlyList<int> dpg, CancellationToken cancellationToken)
+        {
+            var values = dpg.Select(v => (double)v).ToArray();
+            var result = await owner._lg!.RunAsync("Uploading LG 1D LUT", _ =>
+                calibration.Upload1dLutAsync(values, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true }, cancellationToken), cancellationToken);
+            if (!result.Ok) throw new InvalidOperationException(result.Message.Length > 0 ? result.Message : "The TV rejected the 1D LUT.");
+        }
+    }
+
+    /// <summary>The TPGC_DEMO_AUTOCAL panel: a tinted 2.2-gamma display behind the 1D LUT, read a little noisily.</summary>
+    private sealed class DemoPanel(CalibrationPageViewModel owner) : ILgGreyscaleDevice
+    {
+        private int[] _dpg = LgDpgCurve.Identity();
+        private readonly Random _random = new(11);
+
+        public async Task<CieXyz> ReadAsync(LgGreyscaleStep step, CancellationToken cancellationToken)
+        {
+            await Task.Delay(40, cancellationToken);
+            if (step.IsBlack) return new CieXyz(0, 0, 0);
+            double peak = owner._wizardSetupY > 0 ? owner._wizardSetupY * 1.08 : 150;
+            double Channel(int c, double tint) => tint * peak * Math.Pow(Math.Clamp(_dpg[c * 1024 + step.DpgIndex] / 32736.0, 0, 2), 2.15);
+            double r = Channel(0, 1.06), g = Channel(1, 1.0), b = Channel(2, 0.9);
+            double n = 1 + 0.002 * (_random.NextDouble() - 0.5);
+            var xyz = new CieXyz((0.4124 * r + 0.3576 * g + 0.1805 * b) * n, (0.2126 * r + 0.7152 * g + 0.0722 * b) * n, (0.0193 * r + 0.1192 * g + 0.9505 * b) * n);
+            Dispatcher.UIThread.Post(() => owner.ShowLive(step.Label, xyz));
+            return xyz;
+        }
+
+        public Task UploadAsync(IReadOnlyList<int> dpg, CancellationToken cancellationToken)
+        {
+            _dpg = dpg.ToArray();
+            return Task.CompletedTask;
+        }
+    }
+}
