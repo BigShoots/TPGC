@@ -53,6 +53,29 @@ public class ColorAnalysisTests
         Assert.Equal(point.DeltaE, report.MaxDeltaE);
     }
 
+    [Theory]
+    [InlineData(DeltaEFormula.De2000)]
+    [InlineData(DeltaEFormula.Itp)]
+    [InlineData(DeltaEFormula.Luv76)]
+    [InlineData(DeltaEFormula.Lab76)]
+    public void A_lit_patch_that_reads_black_is_scored_as_a_total_miss(DeltaEFormula formula)
+    {
+        var series = SeriesBuilder.Build(new SeriesOptions { Type = SeriesType.Saturations, Saturations = SaturationSet.Sweep, Gamma = TargetGamma.Gamma22 });
+        var readings = Perfect(series, 100);
+        var at = readings.FindIndex(r => r.Step.Kind == SeriesStepKind.Saturation && r.Step.SaturationPercent == 100);
+        var step = readings[at].Step;
+        readings[at] = new ColorInput(step, new CieXyz(0, 0, 0));
+
+        var report = ColorAnalysis.Analyze(readings, hdr: false, options: new ColorDeltaEOptions { Formula = formula, IncludeLuminance = true });
+        var point = report.Points.Single(p => p.Name == step.Name);
+        Assert.NotNull(point.DeltaE);
+        Assert.True(double.IsFinite(point.DeltaE!.Value) && point.DeltaE > 5, $"dE {point.DeltaE}");
+        Assert.Equal(point.DeltaE, report.MaxDeltaE);
+        Assert.Equal(-100, point.LuminanceErrorPercent!.Value, 6);
+        // It has no colour of its own, so the chroma-only score is left empty.
+        Assert.Null(point.DeltaEChroma);
+    }
+
     [Fact]
     public void Hdr_uses_delta_e_itp_and_without_a_white_there_is_no_error()
     {

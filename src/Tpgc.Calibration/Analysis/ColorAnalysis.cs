@@ -99,11 +99,13 @@ public static class ColorAnalysis
             double? targetY = step.TargetLuminance * (options.AbsoluteTargetScale > 0 ? options.AbsoluteTargetScale : 1) ?? (whiteY > 0 && step.TargetRelativeLuminance is { } relative ? relative * whiteY : null);
             var lit = measured.Y > 0 && measured.X + measured.Y + measured.Z > 0;
             double? withLuminance = null, chroma = null;
-            if (lit && targetY is > 0 && white is { } w)
+            if (targetY is > 0 && white is { } w)
             {
-                withLuminance = DeltaEFormulas.Compute(options.Formula, measured, target.ToXyz(targetY.Value), w, options.TargetWhite);
+                // A patch that reads black against a lit target is a total miss, scored from a zero
+                // reading rather than dropped; it has no colour of its own to compare.
+                withLuminance = DeltaEFormulas.Compute(options.Formula, lit ? measured : default, target.ToXyz(targetY.Value), w, options.TargetWhite);
                 // Same comparison at the measured luminance: only the colour is left.
-                chroma = DeltaEFormulas.Compute(options.Formula, measured, target.ToXyz(measured.Y), w, options.TargetWhite);
+                if (lit) chroma = DeltaEFormulas.Compute(options.Formula, measured, target.ToXyz(measured.Y), w, options.TargetWhite);
             }
             var deltaE = options.IncludeLuminance ? withLuminance : chroma;
             points.Add(new ColorPoint
