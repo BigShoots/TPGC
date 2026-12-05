@@ -14,6 +14,9 @@ internal sealed class SimulatedDisplay
     public double[] Gammas { get; init; } = [2.35, 2.25, 2.45];
     public bool Pq { get; init; }
 
+    /// <summary>With <see cref="Pq"/>, track absolute PQ and clip at <see cref="WhiteNits"/>, as an HDR panel does.</summary>
+    public bool PqTracking { get; init; }
+
     private readonly Matrix3 _rgbToXyz;
 
     public SimulatedDisplay()
@@ -25,7 +28,9 @@ internal sealed class SimulatedDisplay
     /// <summary>XYZ in cd/m2 for device fractions.</summary>
     public (double X, double Y, double Z) Measure(double r, double g, double b)
     {
-        double L(double v, int c) => Pq ? TransferFunctions.PqDecode(v) / 10000 * 1.25 : Math.Pow(Math.Clamp(v, 0, 1), Gammas[c]);
+        double L(double v, int c) => Pq
+            ? PqTracking ? Math.Min(TransferFunctions.PqDecode(v), WhiteNits) / WhiteNits : TransferFunctions.PqDecode(v) / 10000 * 1.25
+            : Math.Pow(Math.Clamp(v, 0, 1), Gammas[c]);
         double lr = L(r, 0), lg = L(g, 1), lb = L(b, 2);
         // A little crosstalk: each channel leaks 1% into the others.
         double cr = lr + 0.01 * (lg + lb), cg = lg + 0.01 * (lr + lb), cb = lb + 0.01 * (lr + lg);

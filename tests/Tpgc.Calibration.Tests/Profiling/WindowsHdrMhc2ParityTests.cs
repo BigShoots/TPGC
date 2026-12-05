@@ -326,7 +326,7 @@ public sealed class WindowsHdrMhc2ParityTests : IDisposable
         var config = new IccBuildConfig { ProfileType = "windows-hdr", ProfileModel = "clut", CalibrationMode = "profile" };
         Assert.Null(IccProfileBuilder.Unsupported(config));
         Assert.Null(IccProfileBuilder.Unsupported(config with { CalibrationMode = "vcgt" }));
-        Assert.NotNull(IccProfileBuilder.Unsupported(config with { ProfileType = "kde-hdr" }));
+        Assert.Null(IccProfileBuilder.Unsupported(config with { ProfileType = "kde-hdr" }));
     }
 
     // ---- Builds that stop before ArgyllCMS runs ----
