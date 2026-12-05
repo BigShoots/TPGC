@@ -10,6 +10,7 @@ using Tpgc.Calibration.Analysis;
 using Tpgc.Calibration.Series;
 using Tpgc.Core.Color;
 using Tpgc.Core.Patterns;
+using Tpgc.Generators.PGenerator;
 
 namespace Tpgc.App.ViewModels;
 
@@ -386,13 +387,30 @@ public partial class CalibrationPageViewModel
         HdrRollOff,
         MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000) with { PqScale = DiffuseScale };
 
+    /// <summary>The PGenerator's applied output when it carries this page's signal (not Dolby Vision).</summary>
+    private PGeneratorConfig? OutputConfig =>
+        Signal != SignalMode.DolbyVision && _generators.Current is PGeneratorRemoteGenerator { CurrentConfig: { } config }
+        && config.Signal == Signal ? config : null;
+
+    /// <summary>Code range of the series: the PGenerator's applied range, else Full for SDR and Limited for HDR.</summary>
+    private SignalRange SeriesRange => OutputConfig?.Range ?? (IsHdr ? SignalRange.Limited : SignalRange.Full);
+
+    /// <summary>Code depth of the series: the PGenerator's max bpc (12 is sent as 10-bit codes, as the
+    /// PGenerator+ meter does), else 8-bit SDR and 10-bit HDR.</summary>
+    private int SeriesBitDepth => OutputConfig?.BitDepth switch
+    {
+        8 => 8,
+        10 or 12 => 10,
+        _ => IsHdr ? 10 : 8,
+    };
+
     /// <summary>Signal settings shared by every series: code range and depth of the signal mode.</summary>
     private SeriesOptions SignalOptions() => new()
     {
         Signal = Signal,
         Gamma = Eotf,
-        Range = IsHdr ? SignalRange.Limited : SignalRange.Full,
-        BitDepth = IsHdr ? 10 : 8,
+        Range = SeriesRange,
+        BitDepth = SeriesBitDepth,
         MaxLuminance = MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000,
         TargetGamut = SelectedGamut?.Key is { } key && key != "auto" ? key : null,
         CustomWhite = CustomWhiteEnabled ? TargetWhitePoint : null,
