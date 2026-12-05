@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -150,9 +151,29 @@ public partial class CalibrationPageViewModel
             SetAutoCalStatus(blocked, true);
             return;
         }
-        var meter = _meters.Current!;
         IsBusy = true;
         ErrorText = "";
+        bool ok;
+        string message;
+        try
+        {
+            (ok, message) = await DvConfigCoreAsync(m => SetAutoCalStatus(m), CancellationToken.None);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+        SetAutoCalStatus(message, !ok);
+        DvDoneOk = ok;
+        DvDoneTitle = ok ? "Dolby Vision configuration uploaded" : "DV Config pass failed";
+        DvDoneMessage = message;
+        DvDoneOpen = true;
+    }
+
+    /// <summary>Measures the five DV profile patches and uploads the Dolby Vision configuration.</summary>
+    private async Task<(bool Ok, string Message)> DvConfigCoreAsync(Action<string> status, CancellationToken ct)
+    {
+        var meter = _meters.Current ?? throw new InvalidOperationException("No meter detected");
         var readings = new Dictionary<string, LgAutoCalReading>();
         bool ok = false;
         string message;
@@ -162,11 +183,11 @@ public partial class CalibrationPageViewModel
             foreach (var patch in LgAutoCalPatches.DvProfile)
             {
                 index++;
-                SetAutoCalStatus($"Measuring Dolby Vision profile: {patch.Name} ({index} of {LgAutoCalPatches.DvProfile.Count})");
-                await _generators.ShowPatchAsync(AutoCalPatch(patch, SignalMode.DolbyVision));
+                status($"Measuring Dolby Vision profile: {patch.Name} ({index} of {LgAutoCalPatches.DvProfile.Count})");
+                await _generators.ShowPatchAsync(AutoCalPatch(patch, SignalMode.DolbyVision), ct);
                 var delay = patch.Kind == "white" ? LgAutoCalPatches.DvWhiteDelayMilliseconds(SettleMilliseconds) : Math.Max(0, SettleMilliseconds);
-                await Task.Delay(delay);
-                var reading = await meter.ReadAsync();
+                await Task.Delay(delay, ct);
+                var reading = await meter.ReadAsync(ct);
                 Show(reading);
                 double sum = reading.X + reading.Y + reading.Z;
                 if (patch.Kind != "black" && !(sum > 0))
@@ -184,7 +205,7 @@ public partial class CalibrationPageViewModel
                 // The model only names the file's comment header.
             }
             var measurements = LgAutoCalPatches.DvMeasurements(readings, model);
-            SetAutoCalStatus("Uploading Dolby Vision profile...");
+            status("Uploading Dolby Vision profile...");
             var result = await _lg!.RunAsync("Uploading the Dolby Vision configuration", async _ =>
             {
                 var calibration = await AutoCalSessionAsync("dv");
@@ -208,15 +229,7 @@ public partial class CalibrationPageViewModel
                 // Clearing the panel is best effort after a failure.
             }
         }
-        finally
-        {
-            IsBusy = false;
-        }
-        SetAutoCalStatus(message, !ok);
-        DvDoneOk = ok;
-        DvDoneTitle = ok ? "Dolby Vision configuration uploaded" : "DV Config pass failed";
-        DvDoneMessage = message;
-        DvDoneOpen = true;
+        return (ok, message);
     }
 
     [RelayCommand]

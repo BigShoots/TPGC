@@ -45,6 +45,9 @@ public partial class MainViewModel : ViewModelBase
             SelectedSection = lutPage;
             if (lutPage.OpenAutoCalCommand.CanExecute(null)) lutPage.OpenAutoCalCommand.Execute(null);
         };
+        Calibration.RunFull3dLut = lutPage.RunWorkflowAutoCalAsync;
+        Calibration.RetryFull3dUpload = lutPage.UploadWorkflowPayloadAsync;
+        Calibration.FullLatticeSeries = lutPage.WorkflowLatticeChoices;
         Sections =
         [
             Calibration,

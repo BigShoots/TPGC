@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Tpgc.App.ViewModels"
              xmlns:c="using:Tpgc.App.Controls"
+             xmlns:lg="using:Tpgc.Lg"
              x:Class="Tpgc.App.Views.CalibrationPageView"
              x:DataType="vm:CalibrationPageViewModel">
   <UserControl.Styles>
@@ -336,8 +337,13 @@
               <StackPanel Spacing="6" IsVisible="{Binding AutoCalIsGreyscale}">
                 <TextBlock Classes="muted small" TextWrapping="Wrap"
                            Text="Calibrates the TV's greyscale through its 1D LUT: SDR on the 26-point LG ladder, HDR10 and Dolby Vision on the 20-point HDR ladder. A wizard sets up the display type, output, gamma target, reset and luminance first." />
-                <Button Classes="accent" Content="▶ Auto Cal" Command="{Binding StartGreyAutoCalCommand}" HorizontalAlignment="Left"
-                        ToolTip.Tip="Start the LG greyscale Auto Cal wizard" AutomationProperties.Name="Start greyscale Auto Cal" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Classes="accent" Content="▶ Auto Cal" Command="{Binding StartGreyAutoCalCommand}"
+                          ToolTip.Tip="Start the LG greyscale Auto Cal wizard" AutomationProperties.Name="Start greyscale Auto Cal" />
+                  <Button Content="▶ Full Auto Cal" Command="{Binding StartFullAutoCalCommand}"
+                          ToolTip.Tip="Greyscale, then the 3D LUT (SDR, HDR10) or the Dolby Vision profile, with optional before and after reports"
+                          AutomationProperties.Name="Start Full Auto Cal" />
+                </StackPanel>
               </StackPanel>
               <StackPanel Spacing="6" IsVisible="{Binding AutoCalIs3dLut}">
                 <Button Classes="accent" Content="▶ 3D LUT AutoCal" Command="{Binding Start3dLutAutoCalCommand}" HorizontalAlignment="Left"
@@ -810,6 +816,13 @@
             <Button Content="{Binding WizardResetButtonText}" Command="{Binding WizardResetCommand}" IsVisible="{Binding WizardIsReset}"
                     IsEnabled="{Binding !WizardResetRunning}" AutomationProperties.Name="Reset picture mode" />
             <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardDisplayTypeContinueCommand}" IsVisible="{Binding WizardIsDisplayType}" />
+            <Button Classes="accent" Content="▶ Continue" Command="{Binding FullConfirmContinueCommand}" IsVisible="{Binding WizardIsFullConfirm}"
+                    IsEnabled="{Binding FullCanContinue}" AutomationProperties.Name="Continue Full Auto Cal" />
+            <Button Content="Skip Pre-Cal" Command="{Binding FullSkipPreCalCommand}" IsVisible="{Binding WizardIsPreCal}" />
+            <Button Classes="accent" Content="▶ Measure Pre-Cal" Command="{Binding FullMeasurePreCalCommand}" IsVisible="{Binding WizardIsPreCal}" />
+            <Button Content="Retry upload" Command="{Binding FullRetryUploadCommand}" IsVisible="{Binding FullRetryOpen}" IsEnabled="{Binding !FullRetryBusy}" />
+            <Button Classes="accent" Content="{Binding FullPostReportText}" Command="{Binding FullGeneratePostReportCommand}" IsVisible="{Binding FullResultsOpen}"
+                    IsEnabled="{Binding !FullPostReportBusy}" AutomationProperties.Name="Generate Post-Cal Report" />
             <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardUseCaseContinueCommand}" IsVisible="{Binding WizardIsUseCase}" />
             <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardGammaContinueCommand}" IsVisible="{Binding WizardIsGamma}" />
             <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardOptionsContinueCommand}" IsVisible="{Binding WizardIsOptions}" />
@@ -821,7 +834,70 @@
             <Button Content="■ Stop" Command="{Binding WizardStopCommand}" IsVisible="{Binding !WizardIsResults}" AutomationProperties.Name="Stop Auto Cal" />
           </StackPanel>
           <ScrollViewer>
-            <StackPanel Spacing="10">
+            <StackPanel Spacing="10" Margin="0,0,14,0">
+              <!-- Full Auto Cal workflow -->
+              <StackPanel Spacing="8" IsVisible="{Binding WizardIsFullConfirm}">
+                <TextBlock TextWrapping="Wrap" Text="{Binding FullLead}" />
+                <Border Classes="sub">
+                  <TextBlock Classes="small" TextWrapping="Wrap" Text="{Binding FullStages}" LineHeight="20" />
+                </Border>
+                <TextBlock FontWeight="SemiBold" Text="Picture mode" />
+                <Grid ColumnDefinitions="140,*" ColumnSpacing="8">
+                  <TextBlock Classes="label" Text="Calibrate into" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding FullPictureModes}" SelectedItem="{Binding FullPictureMode}" HorizontalAlignment="Stretch"
+                            PlaceholderText="Select mode" AutomationProperties.Name="Calibrate into picture mode">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="lg:LgPictureModeOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+                <TextBlock Classes="small muted" TextWrapping="Wrap" Text="{Binding FullModeHint}" />
+                <StackPanel Spacing="2" IsVisible="{Binding FullNeedsModeConfirm}">
+                  <CheckBox IsChecked="{Binding FullModeConfirmed}" AutomationProperties.Name="TV is in the picture mode">
+                    <TextBlock TextWrapping="Wrap" Text="{Binding FullModeConfirmText}" />
+                  </CheckBox>
+                  <TextBlock Classes="small muted" TextWrapping="Wrap"
+                             Text="If the TV is in any other picture mode, the calibration is written to the selected mode and will not change what you see." />
+                </StackPanel>
+                <TextBlock FontWeight="SemiBold" Text="Options" Margin="0,4,0,0" />
+                <CheckBox Content="Dark Detail" IsChecked="{Binding FullDarkDetail}" AutomationProperties.Name="Full Dark Detail" />
+                <TextBlock Classes="small muted" TextWrapping="Wrap" Margin="26,-6,0,0"
+                           Text="Calibrates additional patches between the standard points, concentrated in the dark end. Adds roughly 20 minutes." />
+                <StackPanel Spacing="2" IsVisible="{Binding FullShowsShadowFix}">
+                  <CheckBox Content="Tone Mapping Shadow Fix" IsChecked="{Binding FullShadowFix}" AutomationProperties.Name="Tone Mapping Shadow Fix" />
+                  <TextBlock Classes="small muted" TextWrapping="Wrap" Margin="26,0,0,0"
+                             Text="HDR only. Probes this panel's shadow sampling zones, then measures and trims the 5-30% DPG shadow band to remove PQ re-apply lift. Adds roughly 20 minutes to the run." />
+                </StackPanel>
+                <StackPanel Spacing="4" IsVisible="{Binding FullShowsProfiling}">
+                  <Grid ColumnDefinitions="140,*" ColumnSpacing="8">
+                    <TextBlock Classes="label" Text="3D LUT profiling" VerticalAlignment="Center" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding FullProfilingChoices}" SelectedItem="{Binding FullProfiling}" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="3D LUT profiling">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LutChoice">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                  <Grid ColumnDefinitions="140,*" ColumnSpacing="8" IsVisible="{Binding FullIsLattice}">
+                    <TextBlock Classes="label" Text="Lattice series" VerticalAlignment="Center" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding FullLatticeChoices}" SelectedItem="{Binding FullLattice}" HorizontalAlignment="Stretch">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LutChoice">
+                          <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                  <TextBlock Classes="small muted" TextWrapping="Wrap" Text="{Binding FullProfilingHint}" />
+                </StackPanel>
+              </StackPanel>
+              <!-- Pre-Cal report -->
+              <TextBlock TextWrapping="Wrap" IsVisible="{Binding WizardIsPreCal}"
+                         Text="Before calibration, TPGC will measure Greyscale 21pt, ColorChecker and Sat Sweep and save those readings as the before side of the Full Auto Cal report. Make any final pre-cal picture adjustments now, then continue to start the reads." />
               <!-- Display type -->
               <StackPanel Spacing="8" IsVisible="{Binding WizardIsDisplayType}">
                 <TextBlock TextWrapping="Wrap" Text="Pick the panel technology and its meter correction. OLED panels measure with a 10% window and pattern insertion; QNED/LCD panels use a 10% APL pattern without insertion. The patch size and insertion settings are set from this choice." />
@@ -925,19 +1001,46 @@
               <!-- Running and results -->
               <ProgressBar Minimum="0" Maximum="100" Value="{Binding WizardProgress}" Height="6" IsVisible="{Binding WizardIsRunning}" />
               <Border Classes="sub" IsVisible="{Binding WizardIsResults}">
-                <TextBlock Classes="small" Text="{Binding WizardResultSummary}" TextWrapping="Wrap" AutomationProperties.Name="Auto Cal result" />
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="small" Text="{Binding WizardResultSummary}" TextWrapping="Wrap" AutomationProperties.Name="Auto Cal result" />
+                  <TextBlock Classes="small muted" Text="{Binding FullWorstText}" TextWrapping="Wrap" IsVisible="{Binding FullWorstText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  <TextBlock Classes="small muted" Text="{Binding FullDurationText}" IsVisible="{Binding FullDurationText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+              </Border>
+              <Border Classes="info" IsVisible="{Binding FullResultsOpen}">
+                <StackPanel Spacing="6">
+                  <TextBlock Classes="small" TextWrapping="Wrap">
+                    <Run FontWeight="SemiBold" Text="Next step:" />
+                    <Run Text="use" />
+                    <Run FontWeight="SemiBold" Text="Apply to All Inputs" />
+                    <Run Text="so every HDMI input gets the calibrated settings for this picture mode. The button below asks the TV to do it; you can also do it on the TV, under Advanced picture settings for this picture mode." />
+                  </TextBlock>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Apply to All Inputs" Command="{Binding FullApplyAllInputsCommand}" IsEnabled="{Binding !FullApplyAllBusy}"
+                            ToolTip.Tip="Copy the active picture mode's settings to the same mode on every input (the TV's Picture > Apply to All Inputs). This replaces what the other inputs hold for this mode." />
+                    <TextBlock Classes="small muted" Text="{Binding FullApplyAllStatus}" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="400" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+              <Border Classes="sub" IsVisible="{Binding FullRetryOpen}">
+                <StackPanel Spacing="4">
+                  <TextBlock FontWeight="SemiBold" Text="3D LUT was not committed" />
+                  <TextBlock Classes="small" TextWrapping="Wrap"
+                             Text="The TV did not verify the generated LUT. Retry reuses the exact saved payload; nothing is measured again." />
+                  <TextBlock Classes="small error" TextWrapping="Wrap" Text="{Binding FullRetryDetail}" />
+                </StackPanel>
               </Border>
               <Border Classes="info" IsVisible="{Binding WizardToneMapOffered}">
                 <TextBlock Classes="small" Text="{Binding WizardToneMapText}" TextWrapping="Wrap" />
               </Border>
-              <Grid ColumnDefinitions="*,90,90,70,70" IsVisible="{Binding WizardIsResults}" Margin="4,0">
+              <Grid ColumnDefinitions="*,90,90,70,70" IsVisible="{Binding WizardShowsGreyResults}" Margin="4,0">
                 <TextBlock Classes="muted small" Text="Point" />
                 <TextBlock Grid.Column="1" Classes="muted small" Text="Y cd/m²" HorizontalAlignment="Right" />
                 <TextBlock Grid.Column="2" Classes="muted small" Text="Target" HorizontalAlignment="Right" />
                 <TextBlock Grid.Column="3" Classes="muted small" Text="ΔE ITP" HorizontalAlignment="Right" />
                 <TextBlock Grid.Column="4" Classes="muted small" Text="Attempts" HorizontalAlignment="Right" />
               </Grid>
-              <ItemsControl ItemsSource="{Binding WizardRows}" IsVisible="{Binding WizardIsResults}">
+              <ItemsControl ItemsSource="{Binding WizardRows}" IsVisible="{Binding WizardShowsGreyResults}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:GreyAutoCalRow">
                     <Grid ColumnDefinitions="*,90,90,70,70" Margin="4,1">

@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -171,6 +173,90 @@ public partial class LutPageViewModel
         await UploadToTvAsync(lut, "Uploading the solved 3D LUT");
     }
 
+    /// <summary>
+    /// The 3D LUT stage of Full Auto Cal: resets the TV LUT to unity, measures the profiling
+    /// series, solves a colour-only LUT, saves it to the library and uploads it, without the
+    /// start modal. HDR10 always uses the matrix method.
+    /// </summary>
+    public async Task<LutWorkflowResult> RunWorkflowAutoCalAsync(string methodKey, string? latticeKey, Action<string>? status, CancellationToken ct)
+    {
+        if (_lg is null || _lg.Session is not { } session) return LutWorkflowResult.Fail("Connect the LG TV first.");
+        int grid = session.Capabilities.LutGrid;
+        if (grid is not (17 or 33)) return LutWorkflowResult.Fail("This TV model has no reviewed 3D LUT profile, so nothing can be uploaded.");
+        if (HdrMatrixOnly) methodKey = "matrix";
+        if (SeriesForKey(methodKey, latticeKey) is not { } profile) return LutWorkflowResult.Fail("Unknown 3D LUT profiling method " + methodKey + ".");
+        ErrorText = "";
+        using var link = ct.Register(() => _run?.Cancel());
+        status?.Invoke("Resetting the TV's 3D LUT to unity...");
+        if (!await ResetTvLutAsync()) return LutWorkflowResult.Fail(ErrorText);
+        if (ct.IsCancellationRequested) return LutWorkflowResult.Cancelled();
+        status?.Invoke($"Measuring {profile.Name} ({profile.PatchCount.ToString("N0", CultureInfo.InvariantCulture)} patches)...");
+        var readings = await MeasureAsync(profile);
+        if (ct.IsCancellationRequested) return LutWorkflowResult.Cancelled();
+        if (readings is null) return LutWorkflowResult.Fail(ErrorText.Length > 0 ? ErrorText : "The 3D LUT measurement did not complete.");
+        status?.Invoke("Solving the 3D LUT...");
+        var request = RequestFor(readings, profile, _prefs.AutoCalCubeSize is 33 ? 33 : 17, includeGreyscale: false, solveOnly: false);
+        var result = await RunSolveAsync(request, readings.Count);
+        if (result is null) return LutWorkflowResult.Fail(ErrorText.Length > 0 ? ErrorText : "The 3D LUT solve failed.");
+        ushort[] lut;
+        string summary;
+        try
+        {
+            lut = await Task.Run(() => LutSolver.GenerateLgPayload(result, grid), CancellationToken.None);
+            var export = Library.Export(result, _lg.CalibrationPictureMode is { Length: > 0 } mode ? mode : null, null, lut);
+            RefreshLibrary();
+            ViewSolved(export.CubeName);
+            summary = result.Report.Describe();
+            StatusText = "3D LUT solved: " + summary;
+        }
+        catch (Exception error)
+        {
+            return LutWorkflowResult.Fail("The LUT could not be prepared for the TV: " + error.Message);
+        }
+        if (ct.IsCancellationRequested) return LutWorkflowResult.Cancelled();
+        status?.Invoke("Uploading the 3D LUT to the TV...");
+        var upload = await UploadWorkflowPayloadAsync(lut);
+        return upload with { Summary = summary, Payload = lut, MethodKey = methodKey };
+    }
+
+    /// <summary>The lattice series the Full Auto Cal dialog offers.</summary>
+    public IReadOnlyList<LutChoice> WorkflowLatticeChoices()
+    {
+        var list = new ObservableCollection<LutChoice>();
+        FillLatticeChoices(list);
+        return list;
+    }
+
+    /// <summary>Uploads a solved payload again (the Retry upload of a 3D LUT that was not committed).</summary>
+    public async Task<LutWorkflowResult> UploadWorkflowPayloadAsync(ushort[] payload)
+    {
+        IsBusy = true;
+        try
+        {
+            var result = await _lg!.RunAsync("Uploading the solved 3D LUT", async _ =>
+            {
+                var calibration = await TvCalibrationAsync();
+                return await calibration.Upload3dLutAsync(payload, options: TvStepOptions());
+            });
+            if (result.Ok)
+            {
+                StatusText = "3D LUT uploaded to the TV" + (result.Verified ? " and verified." : ".");
+                return new LutWorkflowResult(true, StatusText) { Verified = result.Verified, Payload = payload };
+            }
+            ErrorText = "The 3D LUT upload failed: " + result.Message;
+            return new LutWorkflowResult(false, result.Message.Length > 0 ? result.Message : "The TV did not verify the upload.") { UploadFailed = true, Payload = payload };
+        }
+        catch (Exception error)
+        {
+            ErrorText = "The 3D LUT upload failed: " + error.Message;
+            return new LutWorkflowResult(false, error.Message) { UploadFailed = true, Payload = payload };
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     private LgCalibrationStepOptions? TvStepOptions() => _lg?.CalibrationModeActive == true
         ? new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true }
         : null;
@@ -236,4 +322,18 @@ public partial class LutPageViewModel
             IsBusy = false;
         }
     }
+}
+
+/// <summary>The outcome of the 3D LUT stage of Full Auto Cal.</summary>
+public sealed record LutWorkflowResult(bool Ok, string Message)
+{
+    public bool Verified { get; init; }
+    public bool UploadFailed { get; init; }
+    public bool WasCancelled { get; init; }
+    public string Summary { get; init; } = "";
+    public string MethodKey { get; init; } = "";
+    public ushort[]? Payload { get; init; }
+
+    public static LutWorkflowResult Fail(string message) => new(false, message);
+    public static LutWorkflowResult Cancelled() => new(false, "3D LUT AutoCal stopped.") { WasCancelled = true };
 }
