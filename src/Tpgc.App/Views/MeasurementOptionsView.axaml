@@ -41,21 +41,25 @@
       <Border Classes="card">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Meter" />
-          <Grid Classes="form" ColumnDefinitions="170,210,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="6">
+          <Grid Classes="form" ColumnDefinitions="170,210,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="6">
             <TextBlock Classes="label" Text="Refresh rate" />
             <ComboBox Grid.Column="1" ItemsSource="{Binding RefreshChoices}" SelectedItem="{Binding RefreshRate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Refresh rate" />
             <TextBlock Grid.Column="2" Classes="muted" Text="Refresh-sync rate for refresh-type displays. Applies at the next Connect." />
             <TextBlock Grid.Row="1" Classes="label" Text="Observer" />
             <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ObserverChoices}" SelectedItem="{Binding Observer}" HorizontalAlignment="Stretch" AutomationProperties.Name="Observer" />
             <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" Text="Spectrometers only; colorimeters use the standard observer." />
+            <CheckBox Grid.Row="2" Grid.ColumnSpan="2" Content="Disable i1 Display AIO mode" IsChecked="{Binding DisableAio}" AutomationProperties.Name="Disable i1 Display AIO mode"
+                      ToolTip.Tip="Starts an i1 Display 3 family meter with its AIO mode switched off (I1D3_DISABLE_AIO). Other meters ignore it" />
+            <TextBlock Grid.Row="2" Grid.Column="2" Classes="muted" Text="i1 Display 3 meters only. Applies at the next Connect." />
           </Grid>
-          <CheckBox Content="Low light handler: average several readings of dark patches" IsChecked="{Binding LowLightEnabled}" />
+          <CheckBox Content="Low light handler: longer meter integration for dark patches" IsChecked="{Binding LowLightEnabled}" />
           <Grid Classes="form" ColumnDefinitions="170,210,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="6" IsEnabled="{Binding LowLightEnabled}">
-            <TextBlock Classes="label" Text="Readings" />
-            <ComboBox Grid.Column="1" ItemsSource="{Binding SampleChoices}" SelectedItem="{Binding LowLightSamples}" HorizontalAlignment="Stretch" AutomationProperties.Name="Low light readings" />
-            <TextBlock Grid.Column="2" Classes="muted" Text="Averaged in XYZ, which is linear in light." />
+            <TextBlock Classes="label" Text="Mode" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding SampleChoices}" SelectedItem="{Binding LowLightSamples}" HorizontalAlignment="Stretch" AutomationProperties.Name="Low light mode" />
+            <TextBlock Grid.Column="2" Classes="muted" Text="Each dark patch is read once in this spotread -Y mode. Colorimeters only; the meter restarts when the mode changes." />
             <TextBlock Grid.Row="1" Classes="label" Text="Below (cd/m²)" />
             <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding LowLightTrigger}" Minimum="0.1" Maximum="1000" Increment="0.1" FormatString="0.0#" AutomationProperties.Name="Low light trigger" />
+            <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" Text="Compared with the patch's expected luminance (its target, scaled by a fixed target white)." />
           </Grid>
         </StackPanel>
       </Border>

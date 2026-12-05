@@ -9,9 +9,9 @@ using Tpgc.Core.Settings;
 namespace Tpgc.App.ViewModels;
 
 /// <summary>
-/// How patches are shown and read during a series: patch size, delays, the meter's refresh rate
-/// and observer, low-light averaging, pattern insertion, the stabilization patch and the finish
-/// beep. Every change is saved at once and used by the next run.
+/// How patches are shown and read during a series: patch size, delays, the meter's refresh rate,
+/// observer and AIO mode, the low-light integration, pattern insertion, the stabilization patch and
+/// the finish beep. Every change is saved at once and used by the next run.
 /// </summary>
 public partial class MeasurementOptionsViewModel : PageViewModel
 {
@@ -33,6 +33,7 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         LowLightEnabled = settings.LowLightEnabled;
         LowLightSamples = SampleChoices.FirstOrDefault(c => c.Value == settings.LowLightSamples) ?? SampleChoices[1];
         LowLightTrigger = settings.LowLightTrigger;
+        DisableAio = settings.MeterDisableAio;
         PatternInsertion = settings.PatternInsertion;
         TimeInsertEnabled = settings.TimeInsertEnabled;
         TimeInsertSecondsSdr = settings.TimeInsertSecondsSdr;
@@ -89,7 +90,8 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         new("CIE 170-2 (2015) 2°", "2015_2"), new("CIE 170-2 (2015) 10°", "2015_10"),
     ];
 
-    public IReadOnlyList<IntChoice> SampleChoices { get; } = [new("2 readings", 2), new("3 readings", 3), new("5 readings", 5)];
+    /// <summary>The low-light integration modes, saved as the reads each stood for (2, 3, 5).</summary>
+    public IReadOnlyList<IntChoice> SampleChoices { get; } = [new("Mode a", 2), new("Mode aa", 3), new("Mode aaa", 5)];
 
     [ObservableProperty] public partial IntChoice? PatchWindowPercent { get; set; }
     [ObservableProperty] public partial double MeterDelaySeconds { get; set; }
@@ -99,6 +101,7 @@ public partial class MeasurementOptionsViewModel : PageViewModel
     [ObservableProperty] public partial bool LowLightEnabled { get; set; }
     [ObservableProperty] public partial IntChoice? LowLightSamples { get; set; }
     [ObservableProperty] public partial double LowLightTrigger { get; set; }
+    [ObservableProperty] public partial bool DisableAio { get; set; }
     [ObservableProperty] public partial bool PatternInsertion { get; set; }
     [ObservableProperty] public partial bool TimeInsertEnabled { get; set; }
     [ObservableProperty] public partial double TimeInsertSecondsSdr { get; set; }
@@ -137,6 +140,7 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         _settings.LowLightEnabled = LowLightEnabled;
         _settings.LowLightSamples = LowLightSamples?.Value ?? 3;
         _settings.LowLightTrigger = Math.Clamp(LowLightTrigger, 0.1, 1000);
+        _settings.MeterDisableAio = DisableAio;
         _settings.PatternInsertion = PatternInsertion;
         _settings.TimeInsertEnabled = TimeInsertEnabled;
         _settings.TimeInsertSecondsSdr = Math.Clamp(TimeInsertSecondsSdr, 1, 3600);
