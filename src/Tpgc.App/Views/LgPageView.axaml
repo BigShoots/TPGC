@@ -175,18 +175,48 @@
 
         <Border Classes="card">
           <StackPanel Spacing="10">
-            <TextBlock Classes="h2" Text="Calibration History" />
-            <TextBlock Classes="muted" Text="No final uploaded Auto Cal artifacts yet." IsVisible="{Binding !HasCalibrationHistory}" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="h2" Text="Calibration History" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Content="Refresh" Command="{Binding RefreshHistoryCommand}" Padding="8,0" MinHeight="22" AutomationProperties.Name="Refresh calibration history" />
+            </Grid>
+            <TextBlock Classes="muted" Text="No final uploaded Auto Cal artifacts found yet. Greyscale, Full and 3D LUT Auto Cal, Shadow Fix and DV Config uploads are listed here." TextWrapping="Wrap"
+                       IsVisible="{Binding !HasCalibrationHistory}" />
             <ItemsControl ItemsSource="{Binding CalibrationHistory}" IsVisible="{Binding HasCalibrationHistory}">
               <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:LgCalibrationHistoryItem">
-                  <StackPanel Spacing="2" Margin="0,0,0,8">
+                <DataTemplate x:DataType="vm:LgHistoryGroup">
+                  <StackPanel Spacing="4" Margin="0,0,0,10">
                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                    <TextBlock Classes="muted small" Text="{Binding Detail}" TextWrapping="Wrap" />
+                    <TextBlock Classes="muted small" Text="None" IsVisible="{Binding IsEmpty}" />
+                    <ItemsControl ItemsSource="{Binding Rows}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LgHistoryRow">
+                          <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,6">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                              <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Title}" />
+                                <TextBlock Classes="muted small" Text="{Binding Detail}" TextWrapping="Wrap" />
+                                <TextBlock Classes="small" Foreground="#E0A040" Text="{Binding Note}" TextWrapping="Wrap" MaxHeight="34" TextTrimming="CharacterEllipsis"
+                                           IsVisible="{Binding HasNote}" ToolTip.Tip="{Binding Note}" />
+                              </StackPanel>
+                              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <Button Content="Reupload" Command="{Binding $parent[UserControl].((vm:LgPageViewModel)DataContext).ReuploadCommand}" CommandParameter="{Binding}"
+                                        ToolTip.Tip="Write this calibration to its picture mode again" />
+                                <Button Content="Download" Command="{Binding $parent[UserControl].((vm:LgPageViewModel)DataContext).DownloadHistoryCommand}" CommandParameter="{Binding}"
+                                        ToolTip.Tip="3D LUT: .cube; 1D: the DPG as JSON; DV: the configuration as JSON" />
+                                <Button Content="&#x2715;" Command="{Binding $parent[UserControl].((vm:LgPageViewModel)DataContext).DeleteHistoryCommand}" CommandParameter="{Binding}"
+                                        Padding="8,0" ToolTip.Tip="Remove from the history" AutomationProperties.Name="Delete history item" />
+                              </StackPanel>
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                   </StackPanel>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <TextBlock Classes="muted small" Text="{Binding HistoryStatus}" TextWrapping="Wrap"
+                       IsVisible="{Binding HistoryStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>
         </Border>
 

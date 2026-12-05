@@ -340,6 +340,28 @@ public partial class CalibrationPageViewModel
         }
     }
 
+    private void ArchiveDvConfig(LgDolbyVisionMeasurements measurements, string model, string note)
+    {
+        if (LgArchive is null) return;
+        try
+        {
+            LgArchive.Save(new LgCalibrationRecord
+            {
+                Model = model.Length > 0 ? model : _lg?.Session?.ModelName ?? "",
+                PictureMode = _wizardTv?.PictureMode ?? _lg?.CalibrationPictureMode ?? "",
+                Signal = "dv",
+                Kind = "dv_config",
+                DvConfig = measurements,
+                Peak = measurements.WhiteLuminance,
+                Note = note,
+            });
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+        {
+            // History is best effort; the TV already holds the configuration.
+        }
+    }
+
     /// <summary>Shadow Fix on the Tone Map panel: reloads the newest saved HDR10 calibration of the picture mode and trims it.</summary>
     [RelayCommand]
     private async Task ShadowFixAsync()

@@ -4,6 +4,7 @@ using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.App.Services;
+using Tpgc.Lg.Calibration;
 using Tpgc.Calibration.Sessions;
 using Tpgc.Core.Settings;
 
@@ -45,7 +46,28 @@ public partial class MainViewModel : ViewModelBase
             SelectedSection = lutPage;
             if (lutPage.OpenAutoCalCommand.CanExecute(null)) lutPage.OpenAutoCalCommand.Execute(null);
         };
-        Calibration.LgArchive = new LgCalibrationArchive(AppPaths.DataDirectory);
+        var archive = new LgCalibrationArchive(AppPaths.DataDirectory);
+        Calibration.LgArchive = archive;
+        LgPage.Archive = archive;
+        lutPage.Lut3dUploaded = (payload, signal, label) =>
+        {
+            try
+            {
+                archive.Save(new LgCalibrationRecord
+                {
+                    Model = Lg.Session?.ModelName ?? "",
+                    PictureMode = Lg.CalibrationPictureMode,
+                    Signal = signal,
+                    Kind = "3d_lut",
+                    Lut3d = payload,
+                    Note = label,
+                });
+            }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+            {
+                // History is best effort; the TV already holds the LUT.
+            }
+        };
         Calibration.OpenGeneratorWindow = () => OpenWindow(GeneratorPage.Title);
         Calibration.RunFull3dLut = lutPage.RunWorkflowAutoCalAsync;
         Calibration.RetryFull3dUpload = lutPage.UploadWorkflowPayloadAsync;

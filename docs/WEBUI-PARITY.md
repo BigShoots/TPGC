@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 499**, **Partial 32**, **Missing 85**, **N/A 238** (854 rows).
+Rows per status: **Done in TPGC 503**, **Partial 31**, **Missing 80**, **N/A 240** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -57,7 +57,7 @@ Rows per status: **Done in TPGC 499**, **Partial 32**, **Missing 85**, **N/A 238
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
 | 7. Meter Profiler | 32 | 1 | 0 | 0 |
-| 8. LG Display | 69 | 6 | 11 | 2 |
+| 8. LG Display | 73 | 5 | 6 | 4 |
 | 9. Connectivity | 0 | 0 | 6 | 17 |
 | 10. UI Settings | 2 | 0 | 1 | 1 |
 | 11. Session | 3 | 2 | 7 | 1 |
@@ -1200,7 +1200,7 @@ Sources: webui-lg-card.html (card + modals), webui-lg.js (behaviour), webui-body
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
 | Status badge (`lgStatusBadge`) | Badge | Checking... / Enter PIN / Pairing (orange) / Connected (green) / Disconnected (grey) / Paired (green) / Ready to Pair (orange) / Detected (orange) / Needs IP (grey) | From `GET /api/lg/status` (8 s timeout). While a PIN is pending the badge is clickable and reopens PIN entry (lgConnect) | Done in TPGC | Connection badge: Checking..., Enter PIN, Pairing, Connected, Paired, Ready to Pair, Needs IP |
-| History | Button (tablet only; hidden on desktop) | | Opens Calibration History modal and loads history | Missing | |
+| History | Button (tablet only; hidden on desktop) | | Opens Calibration History modal and loads history | N/A | Tablet-only button; on the desktop the history is a section of the LG TV window, as in PGenerator+. |
 | Display Control | Button (title bar on tablet, under title on desktop) | | Opens Display Control modal, renders grid, refreshes values | Done in TPGC | A section on the LG page rather than a modal |
 | Command banner (`lgCommandStatus`) | Spinner + text + elapsed | Hidden when idle | "Communicating with LG TV..." or the current command label (e.g. "Changing LG picture mode") with elapsed seconds while any LG command holds the TV lane | Done in TPGC | Shows the current LG command and elapsed seconds |
 | Status text (`lgStatusText`) | Text | "Checking current CEC state for an LG TV..." | `message` from `/api/lg/status` | Partial | |
@@ -1243,11 +1243,11 @@ Sources: webui-lg-card.html (card + modals), webui-lg.js (behaviour), webui-body
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| History list | Grouped list | Sections "1D LUTs (n)", "3D LUTs (n)", "DV Configs (n)"; "None" / "No final uploaded AutoCal artifacts found yet." | `GET /api/lg/calibration-history` (120 s) + `GET /api/automation/artifact-links`. Loads on entering the workspace (desktop) or opening the modal | Partial | Section on the LG page; shows "No final uploaded Auto Cal artifacts yet." until Auto Cal records its final uploads |
-| Item row | Text | | Type, label, local time, signal mode, picture mode, "best dE x.xxx", "From run <id> (job, date)" (optionally "matched by time and picture mode"), orange note | Missing | |
-| Reupload | Button per item (when reuploadable) | Confirm dialog | DV items first switch DV map mode to Relative; `POST /api/lg/calibration-history/reupload` {id, picture_mode, signal_mode, enable_calibration:true, disable_calibration:true} (180 s): enables calibration mode, uploads, disables | Missing | engine exists (LUT/DV upload) |
-| Download | Button per item | 3D: `.cube`; 1D: JSON | 3D: item.download or `GET /api/3d-lut/cube?file=<base>.cube`; 1D: `POST /api/lg/calibration-history/download` {id} -> saves `<model>_<run>_dpg.json` (dpg_data array) | Missing | |
-| Close | Button (modal) | | Closes modal | Missing | |
+| History list | Grouped list | Sections "1D LUTs (n)", "3D LUTs (n)", "DV Configs (n)"; "None" / "No final uploaded AutoCal artifacts found yet." | `GET /api/lg/calibration-history` (120 s) + `GET /api/automation/artifact-links`. Loads on entering the workspace (desktop) or opening the modal | Done | LG TV window Calibration History: sections '1D LUTs (n)', '3D LUTs (n)', 'DV Configs (n)', 'None' per empty section; empty-state text. Fed by LgCalibrationArchive (Greyscale/Full/Shadow Fix/3D LUT uploads and DV Config), refreshes when a record is saved. |
+| Item row | Text | | Type, label, local time, signal mode, picture mode, "best dE x.xxx", "From run <id> (job, date)" (optionally "matched by time and picture mode"), orange note | Done | Kind, local time, signal, picture mode, model, peak, 'with 3D LUT'; orange note line (run summary). |
+| Reupload | Button per item (when reuploadable) | Confirm dialog | DV items first switch DV map mode to Relative; `POST /api/lg/calibration-history/reupload` {id, picture_mode, signal_mode, enable_calibration:true, disable_calibration:true} (180 s): enables calibration mode, uploads, disables | Done | Confirm, then one calibration session: 3D LUT (if any) then the 1D DPG (HDR10: tone map at the saved peak) or the DV configuration; enters and leaves calibration mode. DV map-mode switch is not needed (TPGC writes the config directly). |
+| Download | Button per item | 3D: `.cube`; 1D: JSON | 3D: item.download or `GET /api/3d-lut/cube?file=<base>.cube`; 1D: `POST /api/lg/calibration-history/download` {id} -> saves `<model>_<run>_dpg.json` (dpg_data array) | Done | 3D: .cube; 1D: <model>_<mode>_<kind>_<time>_dpg.json with dpg_data (plus the 3D LUT as .cube when the record has one); DV: configuration JSON. |
+| Close | Button (modal) | | Closes modal | N/A | The history is a section of the LG TV window, which closes normally. Delete per item added. |
 
 ### Display Control modal (`lgDisplayControlModal`)
 
