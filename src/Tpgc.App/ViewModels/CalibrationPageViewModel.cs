@@ -63,6 +63,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         LoadTargets();
         LoadCorrectionChoices(settings.MeterDisplayType ?? "");
         LoadCorrectionLuts(settings.CorrectionLut);
+        HookGenerator();
         CorrectionCatalog.Shared.Changed += () => Dispatcher.UIThread.Post(() => LoadCorrectionChoices(SelectedCorrection?.Key ?? ""));
         DetectCommand.Execute(null);
     }

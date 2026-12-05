@@ -46,6 +46,7 @@ public partial class MainViewModel : ViewModelBase
             if (lutPage.OpenAutoCalCommand.CanExecute(null)) lutPage.OpenAutoCalCommand.Execute(null);
         };
         Calibration.LgArchive = new LgCalibrationArchive(AppPaths.DataDirectory);
+        Calibration.OpenGeneratorWindow = () => OpenWindow(GeneratorPage.Title);
         Calibration.RunFull3dLut = lutPage.RunWorkflowAutoCalAsync;
         Calibration.RetryFull3dUpload = lutPage.UploadWorkflowPayloadAsync;
         Calibration.FullLatticeSeries = lutPage.WorkflowLatticeChoices;

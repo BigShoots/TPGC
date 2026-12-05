@@ -43,6 +43,7 @@
             <CheckBox Grid.Row="1" Grid.Column="1" Content="Cover the whole display" IsChecked="{Binding Fullscreen}"
                       IsEnabled="{Binding IsStopped}" />
           </Grid>
+          <TextBlock Classes="muted small" Text="{Binding BuiltInModeNote}" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" />
         </StackPanel>
       </Border>
 
@@ -82,6 +83,16 @@
             <TextBox Grid.Column="1" Text="{Binding MadTpgAddress}" IsEnabled="{Binding IsStopped}"
                      PlaceholderText="IP address or host name" />
           </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Content="Fullscreen" Command="{Binding MadTpgFullscreenCommand}" AutomationProperties.Name="madTPG fullscreen"
+                    ToolTip.Tip="Make the madTPG window fullscreen on its display" />
+            <Button Content="Window" Command="{Binding MadTpgWindowCommand}" AutomationProperties.Name="madTPG window"
+                    ToolTip.Tip="Return madTPG to a normal window" />
+          </StackPanel>
+          <Border Classes="info">
+            <TextBlock TextWrapping="Wrap" FontSize="12"
+                       Text="Run madTPG with LAN Access enabled in the madVR tray menu, and make it fullscreen. madVR maps the video levels itself and switches madTPG to HDR for HDR10 patches." />
+          </Border>
         </StackPanel>
       </Border>
 
