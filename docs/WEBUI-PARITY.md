@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 522**, **Partial 27**, **Missing 65**, **N/A 240** (854 rows).
+Rows per status: **Done in TPGC 527**, **Partial 27**, **Missing 59**, **N/A 241** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -58,7 +58,7 @@ Rows per status: **Done in TPGC 522**, **Partial 27**, **Missing 65**, **N/A 240
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
 | 7. Meter Profiler | 32 | 1 | 0 | 0 |
 | 8. LG Display | 73 | 5 | 6 | 4 |
-| 9. Connectivity | 0 | 0 | 6 | 17 |
+| 9. Connectivity | 5 | 0 | 0 | 18 |
 | 10. UI Settings | 2 | 0 | 1 | 1 |
 | 11. Session | 12 | 0 | 0 | 1 |
 | 12. System | 4 | 0 | 0 | 16 |
@@ -1369,12 +1369,12 @@ Wi-Fi, Access Point and Bluetooth belong to the Pi and have no meaning for a des
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Status badge `resolveStatusBadge` | Badge | Disconnected / Connecting / Connected | GET /api/resolve/status | Missing | TPGC as a pattern target (Tpgc.Server, planned) |
-| Calibration PC address `resolveIp` | Text | placeholder: an address on the local network | Address of the PC running HCFR or DisplayCAL | Missing | In TPGC the roles may be reversed (software connects to TPGC) |
-| Port `resolvePort` | Number | default 20002; 1-65535 | | Missing | |
-| Patch Size Override `resolvePatchSize` | Dropdown | ""=Auto (follow software) (default); 2=2% Window; 5=5% Window; 10=10% Window; 18=18% Window; 25=25% Window; 50=50% Window; 75=75% Window; 100=100% Full Field | Saved locally/config (`resolvePatchSizeChanged`) | Missing | |
-| Force centered patch `resolveForceCenter` | Checkbox | default off | Ignores the window position sent by the software | Missing | |
-| Connect / Disconnect | Buttons | | POST /api/resolve/connect; POST /api/resolve/disconnect (POST /api/resolve/cancel while connecting) | Missing | |
+| Status badge `resolveStatusBadge` | Badge | Disconnected / Connecting / Connected | GET /api/resolve/status | Done | Pattern Generator window, Resolve card: Disconnected / Connecting / Connected badge |
+| Calibration PC address `resolveIp` | Text | placeholder: an address on the local network | Address of the PC running HCFR or DisplayCAL | Done | Software address, saved in settings; TPGC connects out to the software like PGenerator does |
+| Port `resolvePort` | Number | default 20002; 1-65535 | | Done | Port, default 20002, checked to 1-65535 |
+| Patch Size Override `resolvePatchSize` | Dropdown | ""=Auto (follow software) (default); 2=2% Window; 5=5% Window; 10=10% Window; 18=18% Window; 25=25% Window; 50=50% Window; 75=75% Window; 100=100% Full Field | Saved locally/config (`resolvePatchSizeChanged`) | Done | Patch size: Auto (follow the software) or 2/5/10/18/25/50/75/100%; a change redraws the last patch |
+| Force centered patch `resolveForceCenter` | Checkbox | default off | Ignores the window position sent by the software | N/A | TPGC generators always draw a centred window, so the sent position is never used and there is nothing to force |
+| Connect / Disconnect | Buttons | | POST /api/resolve/connect; POST /api/resolve/disconnect (POST /api/resolve/cancel while connecting) | Done | Connect, and Disconnect (Cancel while connecting); 10 s connect timeout, reset on close so DisplayCAL notices; patches go to the running generator in SDR or HDR10 (the HDR switch) |
 
 ## 10. UI Settings
 
