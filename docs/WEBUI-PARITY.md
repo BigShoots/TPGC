@@ -16,7 +16,7 @@ Each table row is one control or display:
   - **Done in TPGC**: the TPGC interface offers it.
   - **Partial**: TPGC offers a reduced version (fewer options, fixed values, different place).
   - **Missing**: not in the TPGC interface. "engine exists" in Notes means a TPGC library (`Tpgc.Lg`, `Tpgc.Calibration`, `Tpgc.Meters`, `Tpgc.Generators`) already implements it and only the UI is missing.
-  - **N/A (not planned)**: deliberately left out of TPGC (the Automation workflow).
+  - **N/A (not planned)**: deliberately left out of TPGC (the Automation workspace only; LG Auto Cal is in scope).
   - **N/A (Pi only)**: belongs to the Raspberry Pi itself (Wi-Fi, access point, Bluetooth, Pi HDMI DRM properties, boot config, fan, GPU memory, OS updates, web layout). "Remote PGenerator" in Notes means TPGC could still offer it as a setting of a PGenerator it drives over the network.
 - **Notes**: TPGC page it belongs on, engine status, design differences.
 
@@ -24,7 +24,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 - TPGC has no Pi. Output signal settings apply to the selected generator: a remote PGenerator (full control through POST /api/config), the built-in generator (the operating system owns resolution, bit depth, format, range and infoframes, so these are read-only there), madTPG, or the LG internal generator (the TV's mode comes from the content it is playing).
 - The Patch Companion pairing used by the WebUI is not needed: TPGC runs the patch generator locally.
-- TPGC has no Automation workflow. Batch automation stays on the PGenerator and is not planned for the Windows application.
+- TPGC has no Automation workspace. Batch automation (queues) stays on the PGenerator and is not planned for the Windows application.
 
 ## Workspace map
 
@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 420**, **Partial 45**, **Missing 111**, **N/A 278** (854 rows).
+Rows per status: **Done in TPGC 420**, **Partial 45**, **Missing 154**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
-| 0. Application shell (header, navigation, global overlays) | 2 | 6 | 9 | 10 |
+| 0. Application shell (header, navigation, global overlays) | 2 | 6 | 10 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 154 | 17 | 37 | 46 |
+| 3. Calibration | 154 | 17 | 79 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -104,7 +104,7 @@ Rows per status: **Done in TPGC 420**, **Partial 45**, **Missing 111**, **N/A 27
 | Applying Settings modal | Modal (spinner, then check) | Title "Applying Settings"; hint "The display will go black for a moment" | Follows POST /api/config restart token until the renderer runs | Missing | Needed with remote PGenerator output settings |
 | Meter Stop modal `meterStop*` | Modal (spinner) + Cancel | "Waiting for the meter to stop" | Waits on GET /api/meter/stop/status | Missing | TPGC Stop is immediate; a waiting state is useful for slow instruments |
 | Meter Setup wizard `meterSpectroSetupModal` | Modal, step text + Continue/Cancel | Steps reported by the meter (for example "place on the white tile", "place on the screen") | Continue: POST /api/meter/setup/ack; Cancel stops | Done | A strip under the menu bar, shown on every page: the step (cover the sensor, white tile, calibration failed, device ready?) with Continue / Device ready and Cancel. The refresh-rate patch (80 % full field) is shown without asking |
-| DV Config done modal `dvProfileDone*` | Modal + OK | "Dolby Vision configuration uploaded" + status | Shown after a DV Config pass | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
+| DV Config done modal `dvProfileDone*` | Modal + OK | "Dolby Vision configuration uploaded" + status | Shown after a DV Config pass | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
 | Diagnostic upload modal `diagUploadModal` | Modal with per-file progress list | Close; Upload | See Patterns | Missing | Patterns page |
 | Site footer | Links | GitHub; Buy Me a Coffee | External links | Missing | Optional: About section in Settings |
 
@@ -316,7 +316,7 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 | Color tab | Tab button | | `meterSetSeriesTab('color')` | Partial | |
 | 3D LUT tab | Tab button | | `meterSetSeriesTab('3dlut')` | Missing | TPGC 3D LUT page is a placeholder. Engine exists (lattice/cube series) |
 | Display Profiler tab | Tab button | | Opens the ICC profile builder (`meterOpenIccProfileBuilder`) | Missing | Covered by the Display Profiler section |
-| Auto Cal tab | Tab button | | `meterSetSeriesTab('autocal')` | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
+| Auto Cal tab | Tab button | | `meterSetSeriesTab('autocal')` | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
 | Greyscale Series `meterGreyscaleSeriesSelect` | Dropdown | custom=Custom Series (hidden; shown when a custom series is loaded); custom-manager=Custom Series… (opens the manager); 2=Greyscale 2pt; 11=Greyscale 11pt; 21=Greyscale 21pt (default); 30=Greyscale HDR 30pt (HDR only); 26=Greyscale 26pt (shown only while AutoCal is active); 100=Greyscale 101pt | Selects the series. Each series keeps its own measurement cache (`meterSelectGreyscaleSeries`) | Partial | TPGC has Greyscale 11/21/2 and HDR10 greyscale 21/11, plus "Custom Series..." (opens the manager) and "Custom Series" (shown once a custom series is loaded; Measure series runs it). Missing: 101pt, HDR 30pt (engine exists) |
 | Loaded custom series name (grey) | Text | Hidden unless a custom series is loaded | Name of the loaded custom series | Done | "Loaded: <name>" under the drop-down while Custom Series is selected |
 | Color Series `meterColorCheckerSeriesSelect` | Dropdown (optgroups) | custom=Custom Series (hidden); custom-manager=Custom Series…; ColorChecker: 30=Classic + Primaries (30) (default); 800024=Classic (24); 29=HCFR GCD + Primaries (30); 800124=HCFR GCD Classic (24); 800096=ColorChecker SG (up to 96); 800019=SG Skin Tones (up to 19). Saturation: 24=Sat Sweep (24); 25=HCFR Constant Luminance Sat Sweep (30). MacLeod-Boynton: 800137=MacLeod-Boynton Hue Circle (37); 800008=MacLeod-Boynton Focal Colours (8) (MB observer only); 800064=MacLeod-Boynton OSA-UCS Map (64) (MB observer only) | Selects the colour verification series (`meterSelectBuiltinSeries`). SG sets are Bradford-adapted to the target white and patches outside the target gamut are dropped | Partial | TPGC has ColorChecker Classic, Saturation sweep and their HDR10 versions, plus "Custom Series..." / "Custom Series" as for greyscale. Engine exists for HCFR GCD and constant-luminance saturations |
@@ -325,20 +325,20 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 | 3D LUT: Custom Series `meterCustomSeriesBtn3dLut` | Button | | Opens the Custom Series manager for lattices | Missing | |
 | 3D LUT: Build 3D LUT `meter3dLutWorkspaceBuildBtn` | Button | | Measure-and-solve flow (`meterDesktop3dLutBuildFlow`; POST /api/meter/series, then /api/3d-lut/solve) | Missing | Engine exists |
 | 3D LUT: LUT Tools `meterLutToolsBtn` | Button | | Opens LUT Tools to view, import and download LUTs (GET /api/3d-lut/luts) | Missing | Covered in the 3D LUT tools section |
-| Auto Cal: Full Auto Cal `meterFullAutoCalBtn` | Button | Shown when a capable LG TV is connected | Opens the Full Auto Cal wizard (greyscale + 3D LUT + tone map + shadow fix): POST /api/config, /api/pattern, POST /api/meter/lg-autocal, /api/meter/lg-3d-autocal/start, /api/lg/hdr-tone-map/upload; report via /api/meter/full-autocal/report-state | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Auto Cal: Greyscale | Choice button | | Selects greyscale AutoCal, which uses the 26pt series (`meterSelectAutoCalGreyscale`) | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Auto Cal: 3D LUT | Choice button | Hidden in DV signal mode | Selects 3D LUT AutoCal | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Auto Cal: DV Config | Choice button | Shown only in DV signal mode, in place of 3D LUT | Selects the Dolby Vision panel-profile (DOLBY_CFG_DATA) upload | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Auto Cal: Tone Map | Choice button | HDR only | Selects the HDR tone-map stage and shows the Tone Map panel | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
+| Auto Cal: Full Auto Cal `meterFullAutoCalBtn` | Button | Shown when a capable LG TV is connected | Opens the Full Auto Cal wizard (greyscale + 3D LUT + tone map + shadow fix): POST /api/config, /api/pattern, POST /api/meter/lg-autocal, /api/meter/lg-3d-autocal/start, /api/lg/hdr-tone-map/upload; report via /api/meter/full-autocal/report-state | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Auto Cal: Greyscale | Choice button | | Selects greyscale AutoCal, which uses the 26pt series (`meterSelectAutoCalGreyscale`) | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Auto Cal: 3D LUT | Choice button | Hidden in DV signal mode | Selects 3D LUT AutoCal | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Auto Cal: DV Config | Choice button | Shown only in DV signal mode, in place of 3D LUT | Selects the Dolby Vision panel-profile (DOLBY_CFG_DATA) upload | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Auto Cal: Tone Map | Choice button | HDR only | Selects the HDR tone-map stage and shows the Tone Map panel | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
 
 #### Tone Map panel (`meterToneMapPanel`)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Explanation text (2 paragraphs) | Text | | (1) A short 100% white flash measures peak, then the tone map is written to the TV. (2) Shadow Fix measures the 5-65% greys and trims the tone curve; allow 20-30 min | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| 100% white luminance `meterToneMapLiveY` | Readout | "--" cd/m² | Live peak reading | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Luminance bar `meterToneMapLuminanceFill` | Horizontal bar | 0-100% width | Peak shown as a relative fill | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Status text `meterToneMapStatusText` | Text | "Select Measure & Upload to measure peak and upload the tone map." | Progress messages | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
+| Explanation text (2 paragraphs) | Text | | (1) A short 100% white flash measures peak, then the tone map is written to the TV. (2) Shadow Fix measures the 5-65% greys and trims the tone curve; allow 20-30 min | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| 100% white luminance `meterToneMapLiveY` | Readout | "--" cd/m² | Live peak reading | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Luminance bar `meterToneMapLuminanceFill` | Horizontal bar | 0-100% width | Peak shown as a relative fill | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Status text `meterToneMapStatusText` | Text | "Select Measure & Upload to measure peak and upload the tone map." | Progress messages | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
 
 #### 2pt Levels (`meterTwoPointControls`, shown for Greyscale 2pt)
 
@@ -360,11 +360,11 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 | Continuous `meterContinuous` | Toggle button | Hidden on the 3D LUT tab | Repeats /api/meter/read until toggled off (`meterToggleContinuous`) | Done in TPGC | Continuous button; Stop ends it. |
 | Read Series `meterReadSeriesBtn` | Button | Label changes with context (e.g. Build on the 3D LUT tab) | POST /api/meter/series, polls GET /api/meter/series/status; prompts via /api/meter/series/ready | Done in TPGC | TPGC "Measure series" |
 | Read Selection `meterReadSelectionBtn` | Button | Shown when 2 or more thumbnails are selected | Runs the series on the selected thumbnails only (`meterRunSelectedPatches`) | Done | Beside the strip, with the selected count; readings merge into the charts and tables |
-| Auto Cal `meterAutoCalBtn` | Button (primary) | Auto Cal tab, Greyscale choice | Starts LG greyscale AutoCal: POST /api/meter/lg-autocal, polls /api/meter/lg-autocal/status; stopping calls /api/meter/lg-autocal/stop and /api/lg/autocal/run/end | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| 3D LUT AutoCal `meterLg3dAutoCalBtn` | Button (primary) | Auto Cal tab, 3D LUT choice | Opens the 3D LUT AutoCal modal: POST /api/meter/lg-3d-autocal/start, polls /api/meter/lg-3d-autocal/status; retry via /api/meter/lg-3d-autocal/retry-upload | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Measure & Upload (tone map) `meterToneMapMeasureUploadBtn` | Button (primary) | Tone Map choice, HDR signal | Flashes 100% white via /api/pattern, takes a fast peak reading, then POST /api/lg/hdr-tone-map/upload | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Shadow Fix `meterToneMapShadowFixBtn` | Button | Tone Map choice, HDR | Reloads the calibrated picture mode, measures the 5-65% greys and trims the HDR tone curve: /api/pattern, /api/lg/hdr-tone-map/upload, plus the 3D AutoCal shadow stage | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Measure & Upload DV Config `meterDvProfileMeasureUploadBtn` | Button (primary) | DV Config choice, DV signal | Measures black/white/R/G/B: POST /api/lg/dv-profile/start, polls /api/lg/dv-profile/status; stop via /api/lg/dv-profile/stop | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
+| Auto Cal `meterAutoCalBtn` | Button (primary) | Auto Cal tab, Greyscale choice | Starts LG greyscale AutoCal: POST /api/meter/lg-autocal, polls /api/meter/lg-autocal/status; stopping calls /api/meter/lg-autocal/stop and /api/lg/autocal/run/end | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| 3D LUT AutoCal `meterLg3dAutoCalBtn` | Button (primary) | Auto Cal tab, 3D LUT choice | Opens the 3D LUT AutoCal modal: POST /api/meter/lg-3d-autocal/start, polls /api/meter/lg-3d-autocal/status; retry via /api/meter/lg-3d-autocal/retry-upload | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Measure & Upload (tone map) `meterToneMapMeasureUploadBtn` | Button (primary) | Tone Map choice, HDR signal | Flashes 100% white via /api/pattern, takes a fast peak reading, then POST /api/lg/hdr-tone-map/upload | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Shadow Fix `meterToneMapShadowFixBtn` | Button | Tone Map choice, HDR | Reloads the calibrated picture mode, measures the 5-65% greys and trims the HDR tone curve: /api/pattern, /api/lg/hdr-tone-map/upload, plus the 3D AutoCal shadow stage | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Measure & Upload DV Config `meterDvProfileMeasureUploadBtn` | Button (primary) | DV Config choice, DV signal | Measures black/white/R/G/B: POST /api/lg/dv-profile/start, polls /api/lg/dv-profile/status; stop via /api/lg/dv-profile/stop | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
 | Stop `meterStopBtn` | Button (danger) | Shown while anything is running | POST /api/meter/stop (polls /api/meter/stop/status). Also stops AutoCal, 3D LUT and DV runs | Done in TPGC | |
 | Device Ready `meterDeviceReadyBtn` | Button | Shown when a spectro must be repositioned or confirmed ready | POST /api/meter/series/ready | Done | The meter setup strip asks "device ready?" after calibration with a Device ready button |
 | Continue Meter Setup `meterManualPromptBtn` | Button | Shown during manual meter setup prompts | POST /api/meter/setup/ack or /api/meter/read/ready | Done | Continue button of the meter setup strip |
@@ -404,7 +404,7 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
 | Progress `meterProgress` | Label + progress bar + percent | "Ready" | Series/AutoCal progress | Done in TPGC | |
-| Shadow Fix panel `meterShadowFixPanel` | Status panel | Hidden unless the Shadow Fix stage runs | Title "Tone Mapping Shadow Fix", stage text, a note (5-30% greys, then mid-tones, about 20 min), a grid of per-patch cells and an activity line | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
+| Shadow Fix panel `meterShadowFixPanel` | Status panel | Hidden unless the Shadow Fix stage runs | Title "Tone Mapping Shadow Fix", stage text, a note (5-30% greys, then mid-tones, about 20 min), a grid of per-patch cells and an activity line | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
 
 #### Modal: Custom Greyscale Values (`meterGreyProfileModal`)
 
@@ -592,32 +592,32 @@ The LG Auto Cal wizard is a full-screen overlay (`meterAutoCalOverlay`) opened f
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Status line `meterAutoCalStatusText` | Status text | "Preparing...", then step/progress text | Local, from the status polls | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Use case step `meterAutoCalUseCase` | Radio group | pc=PC Monitor (RGB, Full 0-255, 10-bit); tv=TV / Movies (YCbCr 4:4:4, Limited 16-235 with super-white to 254, 10-bit); console=Game Console (RGB, Full, 10-bit); keep=Keep current output settings (default) | Sets the output format the calibration is built on (POST /api/config when not "keep"); HDR10 note recommends YCbCr 4:4:4 Limited | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Gamma target step `meterAutoCalGammaTarget` | Radio group | bt1886=BT.1886 (pure 2.4 on OLED); 2.2=Gamma 2.2; srgb=sRGB | Sets the greyscale target and the verification grading gamma (SDR only; HDR target fixed) | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Panel technology `meterAutoCalDisplayTypeSelect` | Dropdown (dynamic) | Panel technologies from the display-type list (drives WRGB white-subpixel compensation and the spotread refresh flag) | Saved with the meter settings | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Meter profile (CCSS) `meterAutoCalCcssProfile` | Dropdown | custom_editor=CCSS Editor...; ""=Auto (technology default) (default); then library profiles | Correction used for the run | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Display type summary | Text | What the choice means | Local | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Picture mode reset required (disclaimer) | Step box + Reset button | | Reset: POST /api/lg/autocal/run/begin (resets the active picture mode and greyscale DDC state) | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Luminance setup: live 100 % white | Big readout + bar | "<n> cd/m²", fill bar | Continuous meter read of 100 % white | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Panel light `meterAutoCalPanelLightRange` / `Input` | Slider + number | 0-100, step 1; label "OLED pixel brightness" or "Backlight" by panel | Writes the TV setting via POST /api/lg/picture-settings/set, then re-reads white | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Confirm step: description and summary | Text | Target peak, gamma, derived 109 % point | Local | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Target ΔE `meterAutoCalTarget` | Number | default 0.5; 0.1-10; step 0.1 | Convergence target for greyscale iterations | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Dark Detail `meterAutoCalDarkDetailEnabled` | Checkbox | default off | Adds dark-end filler patches (about +20 min) | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Full Auto Cal confirm: stages | Text list | 1 Greyscale (top/body, then shadows low-to-high); 2 colour-only 3D LUT with probe-gated upload; 3 optional cleanup | Info | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Calibrate into (picture mode) `meterFullAutoCalPictureMode` | Dropdown (dynamic) | ""=Select mode, then the calibratable LG picture modes for the current signal (SDR/HDR10/HLG/DV) | Selects the picture mode to calibrate | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| "The TV is set to this picture mode" `meterFullAutoCalPictureModeConfirm` | Checkbox (shown when the mode cannot be read back) | default off | Must be ticked to continue | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Dark Detail (Full) `meterFullAutoCalDarkDetailEnabled` | Checkbox | default off | As above | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Tone Mapping Shadow Fix `meterFullAutoCalShadowFixEnabled` | Checkbox (HDR only) | default off | Probes shadow sampling zones then trims the 5-30 % DPG band (about +20 min) | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| 3D LUT profiling `meterFullAutoCalProfilingMethod` | Dropdown | matrix=Matrix (5 patches); skeleton=Skeleton WRGB (45 patches); hybrid3=Hybrid 3³ (63 patches) (default); hybrid5=Hybrid 5³ (161 patches); hybrid9=Hybrid 9³ (765 patches); lattice=Lattice series... (N³ only) | Chooses the profiling set; upload size 17³ or 33³ set by TV model | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Lattice series `meterFullAutoCalLatticeSeries` | Dropdown (shown for lattice) | Saved lattice series | | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Progress bar `meterAutoCalProgressFill` | Progress bar | 0-100 % | From status polls | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Results: summary, duration, worst patch | Text | Average/max ΔE, run time, worst point | From the final status | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Apply to All Inputs (next step) | Button | | `lgApplyAllInputsNow()` -> POST /api/lg/picture-settings/apply-all-inputs | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| 3D LUT not committed: detail + Retry upload | Panel + buttons | Retry upload; Close | POST /api/meter/lg-3d-autocal/retry-upload | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Back / Cancel / Reset / Continue (per step) / Start / Skip Pre-Cal | Buttons | Shown per step | Advance the wizard; Start launches the run; Skip Pre-Cal skips the pre-calibration read | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Generate Post-Cal Report | Button | | Runs the post-cal verification series and builds the report | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
-| Stop `meterAutoCalStopOverlayBtn` | Button | | POST /api/meter/lg-autocal/stop (or 3D stop) then /api/lg/autocal/run/end | N/A | Part of the LG Auto Cal automation workflow, which is not being ported to TPGC by request |
+| Status line `meterAutoCalStatusText` | Status text | "Preparing...", then step/progress text | Local, from the status polls | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Use case step `meterAutoCalUseCase` | Radio group | pc=PC Monitor (RGB, Full 0-255, 10-bit); tv=TV / Movies (YCbCr 4:4:4, Limited 16-235 with super-white to 254, 10-bit); console=Game Console (RGB, Full, 10-bit); keep=Keep current output settings (default) | Sets the output format the calibration is built on (POST /api/config when not "keep"); HDR10 note recommends YCbCr 4:4:4 Limited | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Gamma target step `meterAutoCalGammaTarget` | Radio group | bt1886=BT.1886 (pure 2.4 on OLED); 2.2=Gamma 2.2; srgb=sRGB | Sets the greyscale target and the verification grading gamma (SDR only; HDR target fixed) | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Panel technology `meterAutoCalDisplayTypeSelect` | Dropdown (dynamic) | Panel technologies from the display-type list (drives WRGB white-subpixel compensation and the spotread refresh flag) | Saved with the meter settings | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Meter profile (CCSS) `meterAutoCalCcssProfile` | Dropdown | custom_editor=CCSS Editor...; ""=Auto (technology default) (default); then library profiles | Correction used for the run | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Display type summary | Text | What the choice means | Local | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Picture mode reset required (disclaimer) | Step box + Reset button | | Reset: POST /api/lg/autocal/run/begin (resets the active picture mode and greyscale DDC state) | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Luminance setup: live 100 % white | Big readout + bar | "<n> cd/m²", fill bar | Continuous meter read of 100 % white | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Panel light `meterAutoCalPanelLightRange` / `Input` | Slider + number | 0-100, step 1; label "OLED pixel brightness" or "Backlight" by panel | Writes the TV setting via POST /api/lg/picture-settings/set, then re-reads white | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Confirm step: description and summary | Text | Target peak, gamma, derived 109 % point | Local | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Target ΔE `meterAutoCalTarget` | Number | default 0.5; 0.1-10; step 0.1 | Convergence target for greyscale iterations | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Dark Detail `meterAutoCalDarkDetailEnabled` | Checkbox | default off | Adds dark-end filler patches (about +20 min) | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Full Auto Cal confirm: stages | Text list | 1 Greyscale (top/body, then shadows low-to-high); 2 colour-only 3D LUT with probe-gated upload; 3 optional cleanup | Info | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Calibrate into (picture mode) `meterFullAutoCalPictureMode` | Dropdown (dynamic) | ""=Select mode, then the calibratable LG picture modes for the current signal (SDR/HDR10/HLG/DV) | Selects the picture mode to calibrate | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| "The TV is set to this picture mode" `meterFullAutoCalPictureModeConfirm` | Checkbox (shown when the mode cannot be read back) | default off | Must be ticked to continue | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Dark Detail (Full) `meterFullAutoCalDarkDetailEnabled` | Checkbox | default off | As above | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Tone Mapping Shadow Fix `meterFullAutoCalShadowFixEnabled` | Checkbox (HDR only) | default off | Probes shadow sampling zones then trims the 5-30 % DPG band (about +20 min) | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| 3D LUT profiling `meterFullAutoCalProfilingMethod` | Dropdown | matrix=Matrix (5 patches); skeleton=Skeleton WRGB (45 patches); hybrid3=Hybrid 3³ (63 patches) (default); hybrid5=Hybrid 5³ (161 patches); hybrid9=Hybrid 9³ (765 patches); lattice=Lattice series... (N³ only) | Chooses the profiling set; upload size 17³ or 33³ set by TV model | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Lattice series `meterFullAutoCalLatticeSeries` | Dropdown (shown for lattice) | Saved lattice series | | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Progress bar `meterAutoCalProgressFill` | Progress bar | 0-100 % | From status polls | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Results: summary, duration, worst patch | Text | Average/max ΔE, run time, worst point | From the final status | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Apply to All Inputs (next step) | Button | | `lgApplyAllInputsNow()` -> POST /api/lg/picture-settings/apply-all-inputs | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| 3D LUT not committed: detail + Retry upload | Panel + buttons | Retry upload; Close | POST /api/meter/lg-3d-autocal/retry-upload | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Back / Cancel / Reset / Continue (per step) / Start / Skip Pre-Cal | Buttons | Shown per step | Advance the wizard; Start launches the run; Skip Pre-Cal skips the pre-calibration read | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Generate Post-Cal Report | Button | | Runs the post-cal verification series and builds the report | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
+| Stop `meterAutoCalStopOverlayBtn` | Button | | POST /api/meter/lg-autocal/stop (or 3D stop) then /api/lg/autocal/run/end | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
 
 ## 4. Automation
 
