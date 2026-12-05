@@ -65,6 +65,8 @@ public partial class LutPageViewModel : PageViewModel
         foreach (var c in _customStore.Load()) CustomSeries.Add(c);
         MarkerSize = _prefs.MarkerSize is >= 0.2 and <= 5 ? _prefs.MarkerSize : 1;
         RefreshLibrary();
+        // Open on the newest solved cube, so the viewer is not an empty cage.
+        if (Luts.FirstOrDefault(r => r.IsCube) is { } newest) ViewSolved(newest.Name);
         _generators.Changed += () => Dispatcher.UIThread.Post(RefreshCommands);
         _meters.Changed += () => Dispatcher.UIThread.Post(RefreshCommands);
     }
