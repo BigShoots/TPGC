@@ -229,7 +229,7 @@ public static class LgGreyscaleLadder
             {
                 int k = Array.FindIndex(SdrYccLabels, l => Math.Abs(l - ire) < 0.001);
                 int code10 = k >= 0 ? SdrYccCodes[k] : Math.Clamp(PerlInt(64 + ire / 100.0 * 876.0 + 0.5), 64, 1023);
-                int code = bits == 10 ? code10 : Ycc8BitCode(ire, k >= 0 ? SdrYccCodes[k] : code10);
+                int code = bits == 10 ? code10 : Ycc8BitCode(ire);
                 var (black, peak) = bits == 10 ? (64, 1023) : (16, 255);
                 double fraction = Math.Clamp((code - black) / (double)(peak - black), 0, 1);
                 int index = Math.Clamp(PerlInt((code - black) * 1023.0 / (peak - black) + 0.5), 0, 1023);
@@ -290,8 +290,15 @@ public static class LgGreyscaleLadder
         return steps;
     }
 
-    // 8-bit YCbCr Limited: the 10-bit code rounded to 8 bits (940 -> 235, 1023 -> 255).
-    private static int Ycc8BitCode(double ire, int code10) => Math.Clamp(PerlInt(code10 / 4.0 + 0.5), 16, 255);
+    // 8-bit YCbCr Limited (PGenerator+ autocal_26_codes): 16..235 for 0..100%, then 235..255 for
+    // 100..109%. Rounding the 10-bit code to 8 bits instead puts the 2% Dark Detail filler on the
+    // 2.3% anchor's code and DPG index, and the later anchor overwrites it.
+    private static int Ycc8BitCode(double ire)
+    {
+        double v = Math.Clamp(ire, 0, 109);
+        double code = v <= 100 ? 16 + v / 100 * 219 : 235 + (v - 100) / 9 * 20;
+        return Math.Clamp(PerlInt(code + 0.5), 16, 255);
+    }
 
     private static List<LgGreyscaleStep> HdrAnchors(LgGreyscaleOptions options)
     {
