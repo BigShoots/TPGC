@@ -1,5 +1,6 @@
 using System;
 using Tpgc.Calibration.Runner;
+using Tpgc.Core.Meters;
 using Tpgc.Core.Settings;
 
 namespace Tpgc.App.Services;
@@ -7,7 +8,10 @@ namespace Tpgc.App.Services;
 /// <summary>How a series is shown and read, from the Measurement Options; shared by every page that measures.</summary>
 public static class MeasurementRunOptions
 {
-    public static SeriesRunOptions From(AppSettings settings, bool hdr)
+    /// <param name="settings">The saved options.</param>
+    /// <param name="hdr">True for an HDR signal (its own insertion timing).</param>
+    /// <param name="correctionFile">The correction file the meter session uses, or null; an OLED file stores the 0 % grey as zero.</param>
+    public static SeriesRunOptions From(AppSettings settings, bool hdr, string? correctionFile = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var insert = settings.PatternInsertion;
@@ -24,8 +28,13 @@ public static class MeasurementRunOptions
                 ? new PatchInsertion(TimeSpan.Zero, Math.Max(1, settings.PatchInsertEvery),
                     TimeSpan.FromSeconds(settings.PatchInsertDurationSeconds), settings.PatchInsertLevel)
                 : null,
-            LowLightSamples = settings.LowLightEnabled ? Math.Clamp(settings.LowLightSamples, 2, 5) : 1,
+            LowLightIntegration = settings.LowLightEnabled ? IntegrationModes.FromReadCount(settings.LowLightSamples) : IntegrationMode.Off,
             LowLightTrigger = settings.LowLightTrigger,
+            // A step's expected luminance is its target scaled by a fixed target white; with the
+            // white following the measurement only absolute and zero targets are known up front.
+            ExpectedWhiteLuminance = settings.TargetWhiteNits is > 0 ? settings.TargetWhiteNits : null,
+            ExpectedBlackLuminance = settings.TargetBlackNits is >= 0 ? settings.TargetBlackNits : null,
+            ZeroOledBlack = SeriesRunOptions.IsOledCorrection(correctionFile),
             IdlePatch = settings.StabilizationEnabled
                 ? like => SeriesRunner.Grey(like, settings.StabilizationStimulus) with
                 {

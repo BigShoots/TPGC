@@ -24,6 +24,14 @@ public sealed record SessionReading
     public double Y { get; init; }
     public double Z { get; init; }
 
+    /// <summary>True when the patch drives light but read exactly zero after its retries; X, Y and Z are then 0 and it has no chromaticity.</summary>
+    public bool? MeasuredZero { get; init; }
+
+    /// <summary>What the meter read when X, Y and Z were replaced (an OLED black stored as zero); null otherwise.</summary>
+    public double? RawX { get; init; }
+    public double? RawY { get; init; }
+    public double? RawZ { get; init; }
+
     public double? TargetX { get; init; }
     public double? TargetY { get; init; }
     public double? TargetRelativeLuminance { get; init; }
@@ -86,6 +94,10 @@ public sealed record SessionRecord
             X = reading.Measurement.X,
             Y = reading.Measurement.Y,
             Z = reading.Measurement.Z,
+            MeasuredZero = reading.MeasuredZero ? true : null,
+            RawX = reading.RawMeasurement?.X,
+            RawY = reading.RawMeasurement?.Y,
+            RawZ = reading.RawMeasurement?.Z,
             TargetX = reading.Step.TargetChromaticity?.X,
             TargetY = reading.Step.TargetChromaticity?.Y,
             TargetRelativeLuminance = reading.Step.TargetRelativeLuminance,

@@ -88,6 +88,19 @@ public static partial class SeriesBuilder
         }
     }
 
+    /// <summary>
+    /// Settle time of a rung of the SDR LG AutoCal ladder: 3 s for 100 %, 6 s up to 10 % and
+    /// 3.2 s up to 25 %, which the panel needs to settle there; null (the run's settle delay) for
+    /// 0 % and the other rungs. The runner uses it only when it is longer than the run's delay.
+    /// </summary>
+    public static TimeSpan? LgAutoCalSettle(double slot)
+    {
+        if (Math.Abs(slot - 100) < 0.001) return TimeSpan.FromMilliseconds(3000);
+        if (slot > 0 && slot <= 10) return TimeSpan.FromMilliseconds(6000);
+        if (slot > 10 && slot <= 25) return TimeSpan.FromMilliseconds(3200);
+        return null;
+    }
+
     private static List<Draft> BuildGreyscale(BuildContext c, out string title)
     {
         var o = c.Options;
@@ -181,6 +194,7 @@ public static partial class SeriesBuilder
             {
                 draft.Target = Illuminants.D65;
                 draft.RelativeLuminance = LgSdrTarget(c, stimulus[i], limited && ycbcr);
+                draft.Settle = LgAutoCalSettle(slot);
             }
             else if (mode == SignalMode.Sdr && r == g && g == b)
             {

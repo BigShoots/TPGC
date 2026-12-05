@@ -8,13 +8,20 @@ namespace Tpgc.Calibration.Runner;
 public sealed record SeriesRunOptions
 {
     /// <summary>Time between a patch being confirmed on screen and the reading.</summary>
-    public TimeSpan SettleDelay { get; init; } = TimeSpan.FromMilliseconds(500);
+    public TimeSpan SettleDelay { get; init; } = TimeSpan.FromSeconds(1);
 
-    /// <summary>Extra settle time for the first patch, while the display wakes or changes mode.</summary>
-    public TimeSpan FirstPatchExtraDelay { get; init; } = TimeSpan.Zero;
+    /// <summary>
+    /// Extra settle time for the first patch, while the display wakes or changes mode. A first
+    /// step with its own <see cref="SeriesStep.SettleOverride"/> does not get it.
+    /// </summary>
+    public TimeSpan FirstPatchExtraDelay { get; init; } = TimeSpan.FromSeconds(2);
 
-    /// <summary>How many more times a failed reading is tried before the run stops.</summary>
-    public int ReadRetries { get; init; } = 2;
+    /// <summary>
+    /// How many stalled or failed readings one run recovers from before it stops. A recovery
+    /// starts a new meter session, shows the patch again and reads it once more with twice the
+    /// time limit; when that reading fails too the run stops.
+    /// </summary>
+    public int MaxRecoveries { get; init; } = 5;
 
     /// <summary>
     /// Black shown between patches for this long, so an OLED panel rests and its
@@ -35,13 +42,32 @@ public sealed record SeriesRunOptions
     public PatchInsertion? PatchInsertion { get; init; }
 
     /// <summary>
-    /// Below <see cref="LowLightTrigger"/> cd/m² a patch is read this many times and the readings
-    /// averaged in XYZ. One means a single reading.
+    /// The meter's low-light integration (spotread -Y a, aa or aaa), used for a step whose
+    /// expected luminance is below <see cref="LowLightTrigger"/>. The step is still read once.
+    /// Off reads every step with normal integration. Only a meter that can be restarted
+    /// unattended (a colorimeter) switches; spectrometers always read normally.
     /// </summary>
-    public int LowLightSamples { get; init; } = 1;
+    public IntegrationMode LowLightIntegration { get; init; } = IntegrationMode.Off;
 
-    /// <summary>Luminance below which <see cref="LowLightSamples"/> applies, in cd/m².</summary>
+    /// <summary>Expected luminance below which <see cref="LowLightIntegration"/> applies, in cd/m².</summary>
     public double LowLightTrigger { get; init; } = 5;
+
+    /// <summary>
+    /// The white, in cd/m², that relative step targets are scaled by to give a step's expected
+    /// luminance (a fixed target white). Null when it is not known: then only steps with an
+    /// absolute target, or a target of zero, can be read in low light.
+    /// </summary>
+    public double? ExpectedWhiteLuminance { get; init; }
+
+    /// <summary>The expected luminance of black, in cd/m²; the floor of every expected luminance. Null is zero.</summary>
+    public double? ExpectedBlackLuminance { get; init; }
+
+    /// <summary>
+    /// Stores the 0 % grey (a black step with a target of zero) as XYZ 0, keeping what the
+    /// meter read in <see cref="SeriesReading.RawMeasurement"/>. For OLED panels, whose black
+    /// emits no light; see <see cref="IsOledCorrection"/>.
+    /// </summary>
+    public bool ZeroOledBlack { get; init; }
 
     /// <summary>
     /// A patch left on screen when the run ends instead of clearing it (a stabilization pattern);
@@ -55,6 +81,11 @@ public sealed record SeriesRunOptions
     /// out of the readings. Null reads none.
     /// </summary>
     public DriftAnchorSchedule? Anchors { get; init; }
+
+    /// <summary>True when the meter correction file marks an OLED display: its file name contains "oled".</summary>
+    public static bool IsOledCorrection(string? correctionFile) =>
+        !string.IsNullOrWhiteSpace(correctionFile)
+        && Path.GetFileName(correctionFile).Contains("oled", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>When drift anchors are read and which patches they are.</summary>
@@ -78,7 +109,24 @@ public sealed record PatchInsertion(TimeSpan Every, int EveryPatches, TimeSpan D
 
 /// <summary>The reading of one step.</summary>
 /// <param name="At">When the reading was taken, from the start of the run.</param>
-public sealed record SeriesReading(int Index, SeriesStep Step, Measurement Measurement, int Attempts, TimeSpan At = default);
+/// <param name="Attempts">Readings taken for the step, the kept one included.</param>
+public sealed record SeriesReading(int Index, SeriesStep Step, Measurement Measurement, int Attempts, TimeSpan At = default)
+{
+    /// <summary>
+    /// True when a patch that drives light still read exactly zero after it was shown and read
+    /// again: a real reading of crushed output. Its XYZ is zero, so it has no chromaticity.
+    /// </summary>
+    public bool MeasuredZero { get; init; }
+
+    /// <summary>
+    /// What the meter read when <see cref="Measurement"/> was replaced (an OLED black stored as
+    /// zero); null when the measurement is the meter's own.
+    /// </summary>
+    public Measurement? RawMeasurement { get; init; }
+
+    /// <summary>The low-light integration the step was read with.</summary>
+    public IntegrationMode Integration { get; init; }
+}
 
 /// <summary>What the runner is doing, for a progress display.</summary>
 public enum SeriesPhase
@@ -89,6 +137,9 @@ public enum SeriesPhase
     StepDone,
     Inserting,
     Anchoring,
+
+    /// <summary>The meter session is being started again: after a stalled reading, or for another low-light integration.</summary>
+    Restarting,
 }
 
 public sealed record SeriesProgress(SeriesPhase Phase, int Index, int Count, SeriesStep Step, SeriesReading? Reading = null);
@@ -115,8 +166,30 @@ public sealed record SeriesResult
 /// Measures a series: for each step it shows the patch, waits for the generator to
 /// confirm it is on screen, lets the display settle, and takes a reading.
 /// </summary>
+/// <remarks>
+/// <para>A reading that fails or stalls is recovered once: a new meter session is started (a
+/// late result of the old one can then not be taken for a later patch), the patch is shown
+/// again, and it is read with twice the time limit. A run recovers at most
+/// <see cref="SeriesRunOptions.MaxRecoveries"/> times.</para>
+/// <para>An exact all-zero reading of a patch that drives light is shown and read again up to
+/// twice; when it stays zero it is kept as a measured zero.</para>
+/// </remarks>
 public sealed class SeriesRunner
 {
+    /// <summary>Times an exact all-zero reading of a lit patch is shown and read again.</summary>
+    public const int ZeroReadRetries = 2;
+
+    /// <summary>Black shown after an inserted patch, before the measurement patch.</summary>
+    public static readonly TimeSpan InsertionBlack = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Wait after the measurement patch follows an insertion, before the settle time.</summary>
+    public static readonly TimeSpan AfterInsertion = TimeSpan.FromMilliseconds(400);
+
+    /// <summary>How long the first 100 % patch of a Dolby Vision greyscale is held before it is sent again.</summary>
+    public static readonly TimeSpan DvFirstWhiteHold = TimeSpan.FromSeconds(5);
+
+    private const int RestartAttempts = 2;
+
     private readonly IPatternGenerator _generator;
     private readonly IMeter _meter;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
@@ -144,6 +217,8 @@ public sealed class SeriesRunner
         var anchors = new List<AnchorReading>();
         var started = DateTimeOffset.UtcNow;
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        var run = new Run(series, options, progress, readings, clock, cancellationToken);
+        var startIntegration = (_meter as ISeriesMeter)?.Settings?.Integration;
         string? error = null;
         var cancelled = false;
 
@@ -152,13 +227,13 @@ public sealed class SeriesRunner
             if (!_generator.IsConnected) throw new PatternGeneratorException("The pattern generator is not running.");
             if (!_meter.IsOpen) throw new MeterException("The meter is not connected.");
 
-            var sinceInsert = System.Diagnostics.Stopwatch.StartNew();
+            var sinceTimeInsert = System.Diagnostics.Stopwatch.StartNew();
             var schedule = options.Anchors is { Steps.Count: > 0 } a && series.Steps.Count > 0 ? a : null;
             var lastAnchorAt = TimeSpan.Zero;
             var lastAnchorIndex = -1;
             async Task AnchorAsync(string label, int index)
             {
-                if (await ReadAnchorAsync(schedule!, label, index, series.Steps.Count, clock, options, progress, cancellationToken).ConfigureAwait(false) is { } anchor)
+                if (await ReadAnchorAsync(run, schedule!, label, index).ConfigureAwait(false) is { } anchor)
                     anchors.Add(anchor);
                 lastAnchorAt = clock.Elapsed;
                 lastAnchorIndex = index;
@@ -170,16 +245,22 @@ public sealed class SeriesRunner
                 cancellationToken.ThrowIfCancellationRequested();
                 var step = series.Steps[index];
 
-                // A grey insert when it is due by time, or after every so many patches.
-                var timeDue = options.TimeInsertion is { } byTime && byTime.Every > TimeSpan.Zero && index > 0 && sinceInsert.Elapsed >= byTime.Every;
-                var patchDue = options.PatchInsertion is { } byPatch && byPatch.EveryPatches > 0 && index > 0 && index % byPatch.EveryPatches == 0;
-                var insert = timeDue ? options.TimeInsertion : patchDue ? options.PatchInsertion : null;
-                if (insert is not null && insert.Duration > TimeSpan.Zero)
+                // The integration a step needs is known before it is read, from its target.
+                var integration = await EnsureIntegrationAsync(run, index, step, LowLightModeFor(step, options)).ConfigureAwait(false);
+
+                // Grey inserts: by time and by patch count, both in the same step when both are
+                // due. Only the timed one restarts its clock.
+                var inserted = false;
+                if (index > 0 && options.TimeInsertion is { } byTime && byTime.Every > TimeSpan.Zero && sinceTimeInsert.Elapsed >= byTime.Every)
                 {
-                    progress?.Report(new SeriesProgress(SeriesPhase.Inserting, index, series.Steps.Count, step));
-                    await _generator.ShowPatchAsync(Grey(step.Patch, insert.LevelPercent), cancellationToken).ConfigureAwait(false);
-                    await _delay(insert.Duration, cancellationToken).ConfigureAwait(false);
-                    sinceInsert.Restart();
+                    await InsertAsync(run, index, step, byTime).ConfigureAwait(false);
+                    sinceTimeInsert.Restart();
+                    inserted = true;
+                }
+                if (index > 0 && options.PatchInsertion is { } byPatch && byPatch.EveryPatches > 0 && index % byPatch.EveryPatches == 0)
+                {
+                    await InsertAsync(run, index, step, byPatch).ConfigureAwait(false);
+                    inserted = true;
                 }
 
                 if (index > 0 && options.BlackInsertion > TimeSpan.Zero)
@@ -190,27 +271,24 @@ public sealed class SeriesRunner
 
                 progress?.Report(new SeriesProgress(SeriesPhase.ShowingPatch, index, series.Steps.Count, step));
                 await _generator.ShowPatchAsync(step.Patch, cancellationToken).ConfigureAwait(false);
+                // The generator confirms the request, not the frame; give the panel a few frames
+                // to leave the insertion black before the settle time starts.
+                if (inserted) await _delay(AfterInsertion, cancellationToken).ConfigureAwait(false);
+
+                if (index == 0 && HoldsFirstDvWhite(series, step))
+                {
+                    // The first Dolby Vision white sets the targets of the whole greyscale; hold
+                    // it while the display settles into the mode, then send it again.
+                    await _delay(DvFirstWhiteHold, cancellationToken).ConfigureAwait(false);
+                    await _generator.ShowPatchAsync(step.Patch, cancellationToken).ConfigureAwait(false);
+                }
 
                 progress?.Report(new SeriesProgress(SeriesPhase.Settling, index, series.Steps.Count, step));
-                var settle = options.PatternDelay + options.SettleDelay + (index == 0 ? options.FirstPatchExtraDelay : TimeSpan.Zero);
+                var settle = SettleFor(step, index, options);
                 if (settle > TimeSpan.Zero) await _delay(settle, cancellationToken).ConfigureAwait(false);
 
                 progress?.Report(new SeriesProgress(SeriesPhase.Reading, index, series.Steps.Count, step));
-                var (measurement, attempts) = await ReadAsync(options.ReadRetries, cancellationToken).ConfigureAwait(false);
-                if (options.LowLightSamples > 1 && measurement.Y < options.LowLightTrigger)
-                {
-                    // Dark patches: average more readings in XYZ, which is linear in light.
-                    double x = measurement.X, y = measurement.Y, z = measurement.Z;
-                    for (var extra = 1; extra < options.LowLightSamples; extra++)
-                    {
-                        var (more, moreAttempts) = await ReadAsync(options.ReadRetries, cancellationToken).ConfigureAwait(false);
-                        x += more.X; y += more.Y; z += more.Z;
-                        attempts += moreAttempts;
-                    }
-                    measurement = new Measurement(x / options.LowLightSamples, y / options.LowLightSamples, z / options.LowLightSamples);
-                }
-
-                var reading = new SeriesReading(index, step, measurement, attempts, clock.Elapsed);
+                var reading = await MeasureAsync(run, index, step, settle, integration).ConfigureAwait(false);
                 readings.Add(reading);
                 progress?.Report(new SeriesProgress(SeriesPhase.StepDone, index, series.Steps.Count, step, reading));
 
@@ -231,6 +309,14 @@ public sealed class SeriesRunner
         }
         finally
         {
+            // A session switched to low-light integration goes back to how the run found it, so
+            // later single readings use the integration the meter was opened with.
+            if (startIntegration is { } original && _meter is ISeriesMeter { Settings: { } now } control
+                && now.Integration != original && _meter.IsOpen)
+            {
+                await RestartAsync(control, now with { Integration = original }, CancellationToken.None).ConfigureAwait(false);
+            }
+
             if (options.IdlePatch is { } idle && series.Steps.Count > 0 && _generator.IsConnected)
             {
                 try
@@ -269,48 +355,376 @@ public sealed class SeriesRunner
     }
 
     /// <summary>
+    /// The settle time of a step: its own <see cref="SeriesStep.SettleOverride"/> when that is
+    /// longer than the run's settle delay, otherwise the settle delay plus, for the first step,
+    /// the first patch's extra time. The pattern delay comes first in both cases.
+    /// </summary>
+    public static TimeSpan SettleFor(SeriesStep step, int index, SeriesRunOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        ArgumentNullException.ThrowIfNull(options);
+        if (step.SettleOverride is { } own && own > options.SettleDelay) return options.PatternDelay + own;
+        return options.PatternDelay + options.SettleDelay + (index == 0 ? options.FirstPatchExtraDelay : TimeSpan.Zero);
+    }
+
+    /// <summary>
+    /// The longest wait for one reading in a series, from the stimulus of the step: 90 s at or
+    /// below 1 %, 70 s at or below 5 %, 20 s at or below 20 % and 10 s above. A colour or
+    /// profile series of 100 patches or more allows 30 s above 5 %, as a display adapts more
+    /// slowly after hundreds of readings.
+    /// </summary>
+    public static TimeSpan ReadTimeout(SeriesStep step, MeasurementSeries series)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        ArgumentNullException.ThrowIfNull(series);
+        var stimulus = TimeoutStimulus(step, series);
+        if (stimulus <= 1) return TimeSpan.FromSeconds(90);
+        if (stimulus <= 5) return TimeSpan.FromSeconds(70);
+        if (IsColorSeries(series) && series.Steps.Count >= 100) return TimeSpan.FromSeconds(30);
+        return stimulus <= 20 ? TimeSpan.FromSeconds(20) : TimeSpan.FromSeconds(10);
+    }
+
+    /// <summary>
+    /// The luminance a step is expected to measure, in cd/m²: its absolute target, otherwise
+    /// its relative target times <paramref name="white"/> (never below <paramref name="black"/>).
+    /// A relative target of zero is the black itself. Null when it cannot be known.
+    /// </summary>
+    public static double? ExpectedLuminance(SeriesStep step, double? white, double? black)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        if (step.TargetLuminance is { } absolute)
+            return double.IsFinite(absolute) && absolute >= 0 ? absolute : null;
+        var floor = black is { } b && double.IsFinite(b) && b >= 0 ? b : 0;
+        if (step.TargetRelativeLuminance is not { } relative || !double.IsFinite(relative) || relative < 0) return null;
+        if (relative == 0) return floor;
+        return white is { } w && double.IsFinite(w) && w > 0 ? Math.Max(floor, relative * w) : null;
+    }
+
+    /// <summary>
+    /// The low-light integration for a step: the chosen mode when the step's expected luminance
+    /// is known and strictly below the trigger, otherwise normal integration.
+    /// </summary>
+    public static IntegrationMode LowLightModeFor(SeriesStep step, SeriesRunOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.LowLightIntegration == IntegrationMode.Off) return IntegrationMode.Off;
+        if (!double.IsFinite(options.LowLightTrigger) || options.LowLightTrigger <= 0) return IntegrationMode.Off;
+        return ExpectedLuminance(step, options.ExpectedWhiteLuminance, options.ExpectedBlackLuminance) is { } expected
+            && expected < options.LowLightTrigger
+            ? options.LowLightIntegration
+            : IntegrationMode.Off;
+    }
+
+    /// <summary>
+    /// True when a step's patch is meant to emit light, so an all-zero reading of it is a
+    /// meter fault until proven otherwise: not a 0 % stimulus, not a black reference, and not
+    /// code 0 on every channel.
+    /// </summary>
+    public static bool DrivesLight(SeriesStep step)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        if ((step.StimulusPercent ?? step.NominalPercent) is { } stimulus && stimulus <= 0) return false;
+        if (step.IsBlackReference) return false;
+        return !(step.Patch.R == 0 && step.Patch.G == 0 && step.Patch.B == 0);
+    }
+
+    /// <summary>True for a reading whose X, Y and Z are all exactly zero.</summary>
+    public static bool IsExactZero(Measurement measurement)
+    {
+        ArgumentNullException.ThrowIfNull(measurement);
+        return Math.Abs(measurement.X) < 1e-12 && Math.Abs(measurement.Y) < 1e-12 && Math.Abs(measurement.Z) < 1e-12;
+    }
+
+    /// <summary>
+    /// True for the black step an OLED reading is stored as zero for: named "0%" or "Black", or
+    /// at a 0 % stimulus, with a target of zero (or none). Reference steps measured ahead of a
+    /// series are left alone.
+    /// </summary>
+    public static bool IsOledBlackStep(SeriesStep step)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        if (step.Kind == SeriesStepKind.Reference) return false;
+        var name = step.Name.Trim();
+        var zero = name.Equals("0%", StringComparison.OrdinalIgnoreCase) || name.Equals("black", StringComparison.OrdinalIgnoreCase)
+            || (step.StimulusPercent is { } s && Math.Abs(s) < 0.05) || (step.NominalPercent is { } n && Math.Abs(n) < 0.05);
+        return zero && (step.TargetRelativeLuminance is not { } target || Math.Abs(target) <= 1e-9);
+    }
+
+    /// <summary>
+    /// True when an HDR10 profiling reading of a bright patch (every channel at 65 % drive or
+    /// more) is below 20 % of the median white read earlier in the run: a frame from an earlier,
+    /// darker patch rather than this one. Such a reading is shown and read once more.
+    /// </summary>
+    public static bool IsImplausiblyDimHdrProfileReading(MeasurementSeries series, SeriesStep step, Measurement measurement, IReadOnlyList<SeriesReading> earlier)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        ArgumentNullException.ThrowIfNull(step);
+        ArgumentNullException.ThrowIfNull(measurement);
+        ArgumentNullException.ThrowIfNull(earlier);
+        if (series.Signal != SignalMode.Hdr10 || !string.Equals(series.Type, "icc", StringComparison.OrdinalIgnoreCase)) return false;
+        if (step.Patch.InputMax <= 0 || MinimumDrive(step.Patch) < 0.65) return false;
+        if (!double.IsFinite(measurement.Y) || measurement.Y < 0) return false;
+        var whites = earlier
+            .Where(r => r.Step.Patch.InputMax > 0 && MinimumDrive(r.Step.Patch) >= 0.95 && r.Measurement.Y > 0 && double.IsFinite(r.Measurement.Y))
+            .Select(r => r.Measurement.Y)
+            .OrderBy(y => y)
+            .ToList();
+        if (whites.Count == 0) return false;
+        return measurement.Y < whites[whites.Count / 2] * 0.20;
+    }
+
+    private static double MinimumDrive(PatchRequest patch) => Math.Min(patch.R, Math.Min(patch.G, patch.B)) / patch.InputMax;
+
+    private static bool HoldsFirstDvWhite(MeasurementSeries series, SeriesStep step) =>
+        series.Signal == SignalMode.DolbyVision
+        && string.Equals(series.Type, "greyscale", StringComparison.OrdinalIgnoreCase)
+        && series.Steps.Count > 2
+        && (step.NominalPercent ?? step.StimulusPercent) is { } level && Math.Abs(level - 100) < 1e-9;
+
+    private static bool IsColorSeries(MeasurementSeries series) => series.Type.ToLowerInvariant() is "colors" or "colorchecker" or "icc" or "icc-finetune" or "lattice";
+
+    /// <summary>The stimulus percentage a read timeout is chosen by.</summary>
+    private static double TimeoutStimulus(SeriesStep step, MeasurementSeries series)
+    {
+        if (IsColorSeries(series)) return CodePercent(step.Patch);
+        if (step.StimulusPercent is { } stimulus) return stimulus;
+        if (string.Equals(series.Type, "saturations", StringComparison.OrdinalIgnoreCase) && step.SaturationPercent is { } saturation) return saturation;
+        return CodePercent(step.Patch);
+    }
+
+    /// <summary>The highest channel of a patch as a percentage of its code range (16-235 scaled to the depth in limited range).</summary>
+    private static double CodePercent(PatchRequest patch)
+    {
+        double max = patch.InputMax > 0 ? patch.InputMax : 255;
+        double top = Math.Max(patch.R, Math.Max(patch.G, patch.B));
+        double percent;
+        if (patch.Range == SignalRange.Limited)
+        {
+            double black = Math.Floor(16 * (max + 1) / 256 + 0.5), white = Math.Floor(235 * (max + 1) / 256 + 0.5);
+            percent = white > black ? (top - black) * 100 / (white - black) : top * 100 / max;
+        }
+        else
+        {
+            percent = top * 100 / max;
+        }
+        return Math.Clamp(percent, 0, 100);
+    }
+
+    /// <summary>Everything one run carries between steps.</summary>
+    private sealed class Run(MeasurementSeries series, SeriesRunOptions options, IProgress<SeriesProgress>? progress,
+        List<SeriesReading> readings, System.Diagnostics.Stopwatch clock, CancellationToken token)
+    {
+        public MeasurementSeries Series { get; } = series;
+        public SeriesRunOptions Options { get; } = options;
+        public IProgress<SeriesProgress>? Progress { get; } = progress;
+        public IReadOnlyList<SeriesReading> Readings { get; } = readings;
+        public System.Diagnostics.Stopwatch Clock { get; } = clock;
+        public CancellationToken Token { get; } = token;
+        public int Recoveries { get; set; }
+
+        public void Report(SeriesPhase phase, int index, SeriesStep step) =>
+            Progress?.Report(new SeriesProgress(phase, Math.Clamp(index, 0, Math.Max(0, Series.Steps.Count - 1)), Series.Steps.Count, step));
+    }
+
+    /// <summary>Shows an inserted grey for its duration, then black for <see cref="InsertionBlack"/>.</summary>
+    private async Task InsertAsync(Run run, int index, SeriesStep step, PatchInsertion insert)
+    {
+        run.Report(SeriesPhase.Inserting, index, step);
+        await _generator.ShowPatchAsync(Grey(step.Patch, insert.LevelPercent), run.Token).ConfigureAwait(false);
+        if (insert.Duration > TimeSpan.Zero) await _delay(insert.Duration, run.Token).ConfigureAwait(false);
+        // A near-black reading taken while the panel and the meter still carry the bright insert
+        // is repeatable but wrong, so the insert is cleared to black first.
+        await _generator.ShowPatchAsync(InsertionBlackPatch(step.Patch), run.Token).ConfigureAwait(false);
+        await _delay(InsertionBlack, run.Token).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Switches the meter to the integration a step needs, by starting a new session with it.
+    /// A meter that cannot be restarted unattended keeps its integration.
+    /// </summary>
+    /// <returns>The integration the step is read with.</returns>
+    private async Task<IntegrationMode> EnsureIntegrationAsync(Run run, int index, SeriesStep step, IntegrationMode wanted)
+    {
+        if (_meter is not ISeriesMeter { CanRestartUnattended: true, Settings: { } current } control)
+            return (_meter as ISeriesMeter)?.Settings?.Integration ?? IntegrationMode.Off;
+        if (current.Integration == wanted) return wanted;
+        run.Report(SeriesPhase.Restarting, index, step);
+        if (await RestartAsync(control, current with { Integration = wanted }, run.Token).ConfigureAwait(false) is { } problem)
+        {
+            throw new MeterException(
+                $"The meter integration mode could not be changed at step {index + 1} ({step.Name}) after {RestartAttempts} attempts. Check the meter's USB connection and run the series again. ({problem})");
+        }
+        return wanted;
+    }
+
+    /// <summary>Closes the meter and opens it again with <paramref name="settings"/>; returns the problem, or null when it is open.</summary>
+    private static async Task<string?> RestartAsync(ISeriesMeter meter, MeterSettings settings, CancellationToken cancellationToken)
+    {
+        string? problem = null;
+        for (var attempt = 1; attempt <= RestartAttempts; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await meter.CloseAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (MeterException)
+            {
+                // The session is being replaced; a failed goodbye changes nothing.
+            }
+            try
+            {
+                await meter.OpenAsync(settings, cancellationToken).ConfigureAwait(false);
+                return null;
+            }
+            catch (MeterException error)
+            {
+                problem = error.Message;
+            }
+        }
+        return problem ?? "The meter did not become ready.";
+    }
+
+    /// <summary>Reads a step, recovering a stalled reading and confirming an all-zero one.</summary>
+    private async Task<SeriesReading> MeasureAsync(Run run, int index, SeriesStep step, TimeSpan settle, IntegrationMode integration)
+    {
+        var timeout = ReadTimeout(step, run.Series);
+        var attempts = 1;
+        Measurement measurement;
+        try
+        {
+            measurement = await ReadOnceAsync(timeout, run.Token).ConfigureAwait(false);
+        }
+        catch (MeterException problem) when (!run.Token.IsCancellationRequested)
+        {
+            measurement = await RecoverAsync(run, index, step, settle, timeout, problem).ConfigureAwait(false);
+            attempts++;
+        }
+
+        if (IsImplausiblyDimHdrProfileReading(run.Series, step, measurement, run.Readings))
+        {
+            measurement = await ShowAndReadAsync(run, step, settle, timeout, $"The meter retry did not complete for {step.Name}; the series stopped.").ConfigureAwait(false);
+            attempts++;
+        }
+
+        var measuredZero = false;
+        if (DrivesLight(step) && IsExactZero(measurement))
+        {
+            for (var retry = 1; retry <= ZeroReadRetries && IsExactZero(measurement); retry++)
+            {
+                measurement = await ShowAndReadAsync(run, step, settle, timeout,
+                    $"The zero-confirmation reading of {step.Name} did not complete; the series stopped.").ConfigureAwait(false);
+                attempts++;
+            }
+            if (IsExactZero(measurement))
+            {
+                // A panel whose low end is crushed really emits nothing here; that zero is the result to show.
+                measuredZero = true;
+                measurement = new Measurement(0, 0, 0) { Time = measurement.Time, Duration = measurement.Duration };
+            }
+        }
+
+        Measurement? raw = null;
+        if (run.Options.ZeroOledBlack && IsOledBlackStep(step))
+        {
+            raw = measurement;
+            measurement = new Measurement(0, 0, 0) { Time = measurement.Time, Duration = measurement.Duration };
+        }
+
+        return new SeriesReading(index, step, measurement, attempts, run.Clock.Elapsed)
+        {
+            MeasuredZero = measuredZero,
+            RawMeasurement = raw,
+            Integration = integration,
+        };
+    }
+
+    /// <summary>
+    /// Recovers a reading that failed or stalled: a new meter session (so a late result of the
+    /// old one cannot be taken), the patch shown again, and one more reading with twice the
+    /// time limit. Throws when the meter cannot be restarted, the run has used its recoveries,
+    /// or the new reading fails too.
+    /// </summary>
+    private async Task<Measurement> RecoverAsync(Run run, int index, SeriesStep step, TimeSpan settle, TimeSpan timeout, MeterException problem)
+    {
+        var control = _meter as ISeriesMeter;
+        var restartable = control is { CanRestartUnattended: true, Settings: not null };
+        // A meter that cannot be restarted is read again only when it is still open.
+        if (!restartable && (control is not null || !_meter.IsOpen))
+        {
+            throw new MeterException(
+                $"The reading of {step.Name} did not complete and the meter cannot be restarted unattended; the series stopped. ({problem.Message})", problem);
+        }
+        run.Recoveries++;
+        if (run.Recoveries > run.Options.MaxRecoveries)
+        {
+            throw new MeterException(
+                $"The reading of {step.Name} did not complete (stall {run.Recoveries}, after {run.Options.MaxRecoveries} recoveries in this series); the series stopped. ({problem.Message})", problem);
+        }
+        var limit = timeout;
+        if (restartable)
+        {
+            run.Report(SeriesPhase.Restarting, index, step);
+            if (await RestartAsync(control!, control!.Settings!, run.Token).ConfigureAwait(false) is { } restartProblem)
+            {
+                throw new MeterException(
+                    $"The reading of {step.Name} did not complete and the meter could not be restarted ({restartProblem}); the series stopped.", problem);
+            }
+            limit = timeout * 2;
+        }
+        return await ShowAndReadAsync(run, step, settle, limit, $"The meter retry did not complete for {step.Name}; the series stopped.").ConfigureAwait(false);
+    }
+
+    /// <summary>Shows the patch again, settles and reads once; a failed reading ends the run with <paramref name="failure"/>.</summary>
+    private async Task<Measurement> ShowAndReadAsync(Run run, SeriesStep step, TimeSpan settle, TimeSpan timeout, string failure)
+    {
+        await _generator.ShowPatchAsync(step.Patch, run.Token).ConfigureAwait(false);
+        if (settle > TimeSpan.Zero) await _delay(settle, run.Token).ConfigureAwait(false);
+        try
+        {
+            return await ReadOnceAsync(timeout, run.Token).ConfigureAwait(false);
+        }
+        catch (MeterException problem) when (!run.Token.IsCancellationRequested)
+        {
+            throw new MeterException($"{failure} ({problem.Message})", problem);
+        }
+    }
+
+    private Task<Measurement> ReadOnceAsync(TimeSpan timeout, CancellationToken cancellationToken) =>
+        _meter is ISeriesMeter control ? control.ReadAsync(timeout, cancellationToken) : _meter.ReadAsync(cancellationToken);
+
+    /// <summary>
     /// Reads one drift anchor. A failed anchor is skipped rather than ending the run (the
     /// correction then works from the anchors that were read); cancelling still ends it.
     /// </summary>
-    private async Task<AnchorReading?> ReadAnchorAsync(DriftAnchorSchedule schedule, string label, int index, int count,
-        System.Diagnostics.Stopwatch clock, SeriesRunOptions options, IProgress<SeriesProgress>? progress, CancellationToken cancellationToken)
+    private async Task<AnchorReading?> ReadAnchorAsync(Run run, DriftAnchorSchedule schedule, string label, int index)
     {
         var values = new List<Measurement>(schedule.Steps.Count);
         try
         {
             foreach (var step in schedule.Steps)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                progress?.Report(new SeriesProgress(SeriesPhase.Anchoring, Math.Clamp(index, 0, Math.Max(0, count - 1)), count, step));
-                await _generator.ShowPatchAsync(step.Patch, cancellationToken).ConfigureAwait(false);
-                var settle = options.PatternDelay + options.SettleDelay;
-                if (settle > TimeSpan.Zero) await _delay(settle, cancellationToken).ConfigureAwait(false);
-                values.Add((await ReadAsync(options.ReadRetries, cancellationToken).ConfigureAwait(false)).Measurement);
+                run.Token.ThrowIfCancellationRequested();
+                run.Report(SeriesPhase.Anchoring, index, step);
+                await _generator.ShowPatchAsync(step.Patch, run.Token).ConfigureAwait(false);
+                var settle = run.Options.PatternDelay + run.Options.SettleDelay;
+                if (settle > TimeSpan.Zero) await _delay(settle, run.Token).ConfigureAwait(false);
+                values.Add(await ReadOnceAsync(ReadTimeout(step, run.Series), run.Token).ConfigureAwait(false));
             }
         }
-        catch (Exception problem) when (problem is PatternGeneratorException or MeterException)
+        catch (Exception problem) when (problem is PatternGeneratorException or MeterException && !run.Token.IsCancellationRequested)
         {
             return null;
         }
-        return new AnchorReading(label, clock.Elapsed, values);
-    }
-
-    private async Task<(Measurement Measurement, int Attempts)> ReadAsync(int retries, CancellationToken cancellationToken)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                return (await _meter.ReadAsync(cancellationToken).ConfigureAwait(false), attempt);
-            }
-            catch (MeterException) when (attempt <= retries)
-            {
-                // Try again; the last failure is the one reported.
-            }
-        }
+        return new AnchorReading(label, run.Clock.Elapsed, values);
     }
 
     private static PatchRequest Black(PatchRequest like) => like with { R = 0, G = 0, B = 0, Name = "Black" };
+
+    /// <summary>The black after an insert: code 0, or the limited-range black of a Dolby Vision signal (256 of 4095).</summary>
+    private static PatchRequest InsertionBlackPatch(PatchRequest like) =>
+        like.Signal == SignalMode.DolbyVision ? Grey(like with { Range = SignalRange.Limited }, 0) with { Range = like.Range, Name = "Black" } : Black(like);
 
     /// <summary>
     /// A neutral patch at a percentage of the code range of <paramref name="like"/>: 0 is the

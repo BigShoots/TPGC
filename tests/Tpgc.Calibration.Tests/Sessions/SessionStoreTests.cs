@@ -73,6 +73,28 @@ public class SessionStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_measured_zero_and_a_zeroed_oled_black_keep_their_flags_and_raw_values()
+    {
+        var store = new SessionStore(_folder);
+        var result = Result(new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero));
+        var readings = result.Readings.ToList();
+        readings[0] = readings[0] with { Measurement = new Measurement(0, 0, 0), RawMeasurement = new Measurement(0.0002, 0.0003, 0.0004) };
+        readings[1] = readings[1] with { Measurement = new Measurement(0, 0, 0), MeasuredZero = true };
+        var saved = store.Save(SessionRecord.FromResult(result with { Readings = readings }, "g", "m"));
+
+        var loaded = store.Load(saved.Id)!;
+        Assert.Equal(0.0003, loaded.Readings[0].RawY);
+        Assert.Equal(0, loaded.Readings[0].Y);
+        Assert.Null(loaded.Readings[0].MeasuredZero);
+        Assert.True(loaded.Readings[1].MeasuredZero);
+        Assert.Null(loaded.Readings[1].RawX);
+        Assert.Null(loaded.Readings[2].MeasuredZero);
+        Assert.Null(loaded.Readings[2].RawZ);
+        // Plain readings write neither field.
+        Assert.DoesNotContain("rawX", File.ReadAllText(Path.Combine(_folder, saved.Id + ".json")).Split("\"name\": \"100%\"")[1]);
+    }
+
+    [Fact]
     public void Ids_come_from_start_time_and_type_and_do_not_collide()
     {
         var store = new SessionStore(_folder);

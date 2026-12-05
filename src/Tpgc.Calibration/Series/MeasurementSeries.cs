@@ -59,6 +59,13 @@ public sealed record SeriesStep
 
     /// <summary>True for the reading that later steps take as the black of the display.</summary>
     public bool IsBlackReference { get; init; }
+
+    /// <summary>
+    /// Settle time for this step when it is longer than the run's settle delay: slow-settling
+    /// patches such as the near-black rungs of the LG AutoCal ladder. It replaces the run's
+    /// settle delay and the first patch's extra time. Null uses the run's settle delay.
+    /// </summary>
+    public TimeSpan? SettleOverride { get; init; }
 }
 
 /// <summary>An ordered list of patches measured in one run.</summary>

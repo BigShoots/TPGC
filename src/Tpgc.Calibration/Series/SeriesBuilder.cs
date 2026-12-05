@@ -194,6 +194,7 @@ public static partial class SeriesBuilder
         public double? RelativeLuminance { get; set; }
         public bool IsWhite { get; set; }
         public bool IsBlack { get; set; }
+        public TimeSpan? Settle { get; set; }
 
         public bool IsNeutral => R == G && G == B;
 
@@ -216,6 +217,7 @@ public static partial class SeriesBuilder
             TargetRelativeLuminance = RelativeLuminance,
             IsWhiteReference = IsWhite,
             IsBlackReference = IsBlack,
+            SettleOverride = Settle,
             Patch = new PatchRequest
             {
                 R = R,

@@ -663,7 +663,7 @@ public partial class LutPageViewModel : PageViewModel
             var runner = new SeriesRunner(_generators.Selected, meter);
             var schedule = driftAnchors && VolumeDrift.AppliesTo(profile.Method) ? AnchorSchedule(series) : null;
             // The Measurement Options apply here too: pattern delay, insertion rests, low-light averaging.
-            var options = MeasurementRunOptions.From(_settings, Signal != SignalMode.Sdr) with { Anchors = schedule };
+            var options = MeasurementRunOptions.From(_settings, Signal != SignalMode.Sdr, _meters.CurrentSettings?.CorrectionFile) with { Anchors = schedule };
             var result = await Task.Run(() => runner.RunAsync(series, options, progress, _run.Token));
             if (!result.Completed)
             {
