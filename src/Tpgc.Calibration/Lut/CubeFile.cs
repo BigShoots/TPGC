@@ -332,6 +332,55 @@ public static class CubeFile
         return payload;
     }
 
+    /// <summary>
+    /// Resamples a madVR .3dlut (RGB, 16-bit, uncompressed, video-range in and out) to a cube of
+    /// <paramref name="size"/> points on video black..white, so it can be used like a .cube. Throws
+    /// <see cref="InvalidDataException"/> with the Validate3dlut reason when the file cannot be used.
+    /// </summary>
+    public static CubeLut From3dlut(ReadOnlySpan<byte> file, int size = 33)
+    {
+        if (Validate3dlut(file) is { } reason) throw new InvalidDataException(reason);
+        if (size < 2) throw new ArgumentOutOfRangeException(nameof(size));
+        int bits = (int)BinaryPrimitives.ReadUInt32LittleEndian(file[48..]);
+        int lutOffset = (int)BinaryPrimitives.ReadUInt32LittleEndian(file[80..]);
+        int res = 1 << bits;
+        var lut = file.Slice(lutOffset, res * res * res * 6).ToArray();
+        // Lattice index of a fraction of video black..white (index = 8-bit code scaled to res).
+        double Index(double f) => Math.Clamp((16 + 219 * f) / 255.0 * (res - 1), 0, res - 1);
+        double Channel(int r, int g, int b, int c)
+        {
+            int u = ((r * res + g) * res + b) * 6 + (2 - c) * 2;
+            return BinaryPrimitives.ReadUInt16LittleEndian(lut.AsSpan(u)) / 256.0;
+        }
+        var values = new double[size * size * size][];
+        var pos = Enumerable.Range(0, size).Select(i => Index(i / (double)(size - 1))).ToArray();
+        for (int b = 0; b < size; b++)
+        for (int g = 0; g < size; g++)
+        for (int r = 0; r < size; r++)
+        {
+            double xr = pos[r], xg = pos[g], xb = pos[b];
+            int r0 = Math.Min((int)xr, res - 2), g0 = Math.Min((int)xg, res - 2), b0 = Math.Min((int)xb, res - 2);
+            double tr = xr - r0, tg = xg - g0, tb = xb - b0;
+            var o = new double[3];
+            for (int c = 0; c < 3; c++)
+            {
+                double acc = 0;
+                for (int db = 0; db <= 1; db++)
+                for (int dg = 0; dg <= 1; dg++)
+                for (int dr = 0; dr <= 1; dr++)
+                {
+                    double w = (dr == 1 ? tr : 1 - tr) * (dg == 1 ? tg : 1 - tg) * (db == 1 ? tb : 1 - tb);
+                    if (w > 0) acc += w * Channel(r0 + dr, g0 + dg, b0 + db, c);
+                }
+                o[c] = (acc - 16) / 219.0;
+            }
+            values[r + g * size + b * size * size] = o;
+        }
+        var cube = new CubeLut { Ok = true, Title = "madVR 3DLUT", Size = size, Nodes = values.Length, Values = values };
+        cube.Neutral = Enumerable.Range(0, size).Select(i => cube.At(i, i, i)).ToArray();
+        return cube;
+    }
+
     /// <summary>Reads the header of a madVR .3dlut and returns why it cannot be used, or null when it can.</summary>
     public static string? Validate3dlut(ReadOnlySpan<byte> file)
     {

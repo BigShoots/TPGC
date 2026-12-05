@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 483**, **Partial 40**, **Missing 96**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 484**, **Partial 40**, **Missing 95**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 7 | 3 | 8 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 202 | 15 | 33 | 4 |
+| 3. Calibration | 203 | 15 | 32 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -233,7 +233,7 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 | Download ICC Tools | Button | | Opens the ICC Tools GitHub latest-release page in a new tab | Missing | Probably not needed: TPGC is the desktop app |
 | Companion status `meterCalibrationCompanionStatus` | Status line | From GET /api/icc/companion/status | Companion connection and pairing state | Missing | |
 | Pair requests `meterCalibrationPairRequests` | List with buttons | One row per pending Companion pairing request (name, meta, code) with Approve / Deny | POST /api/icc/companion/pair-decide | Missing | Not needed if TPGC does not support the Companion |
-| Correction LUT `meterCorrectionLut` | Dropdown | ""=None (default; reads "No LUTs in the library" when empty); then one option per LUT from GET /api/3d-lut/luts?include=3dlut, newest first, labelled "<name>" or "madVR: <name>" for a .3dlut | Applies a .cube/.3dlut to every measurement patch, for a before/after check. Blocked while a measurement runs. Saved as correction_lut and pushed to the Companion | Missing | |
+| Correction LUT `meterCorrectionLut` | Dropdown | ""=None (default; reads "No LUTs in the library" when empty); then one option per LUT from GET /api/3d-lut/luts?include=3dlut, newest first, labelled "<name>" or "madVR: <name>" for a .3dlut | Applies a .cube/.3dlut to every measurement patch, for a before/after check. Blocked while a measurement runs. Saved as correction_lut and pushed to the Companion | Done | Targets card: None/library .cube and madVR .3dlut (resampled to 33-pt), newest first, refresh button; every patch goes through it in GeneratorService; blocked while measuring; saved as CorrectionLut. No Companion push (Companion rows handled separately). |
 
 #### Meter Settings gear popover (`meterProfileGear`)
 

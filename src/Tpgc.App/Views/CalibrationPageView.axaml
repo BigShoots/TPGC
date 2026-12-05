@@ -193,14 +193,24 @@
         <Border Classes="card" IsVisible="{Binding MeterSettingsExpanded}">
           <StackPanel Spacing="6">
             <TextBlock Classes="h2" Text="Targets" />
-            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
               <TextBlock Classes="label" Text="Signal" />
               <ComboBox Grid.Column="1" ItemsSource="{Binding SignalChoices}" SelectedItem="{Binding SelectedSignal}" />
               <TextBlock Grid.Row="1" Classes="label" Text="Colour space" />
               <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding GamutChoices}" SelectedItem="{Binding SelectedGamut}" />
               <TextBlock Grid.Row="2" Classes="label" Text="Gamma / EOTF" />
               <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding EotfChoices}" SelectedItem="{Binding SelectedEotf}" />
+              <TextBlock Grid.Row="3" Classes="label" Text="Correction LUT" />
+              <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <ComboBox ItemsSource="{Binding CorrectionLutChoices}" SelectedItem="{Binding SelectedCorrectionLut}" HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="Correction LUT"
+                          ToolTip.Tip="Pass every measurement patch through a LUT from the library before it is shown, to check a solved LUT (before/after) without loading it into the display" />
+                <Button Grid.Column="1" Content="&#x21BB;" Command="{Binding RefreshCorrectionLutsCommand}" Padding="8,0" MinHeight="22"
+                        ToolTip.Tip="Re-read the LUT library" AutomationProperties.Name="Refresh correction LUTs" />
+              </Grid>
             </Grid>
+            <TextBlock Classes="muted small" Text="{Binding CorrectionLutStatus}" TextWrapping="Wrap"
+                       IsVisible="{Binding CorrectionLutStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <CheckBox Content="Custom white point" IsChecked="{Binding CustomWhiteEnabled}" />
             <Grid ColumnDefinitions="Auto,*,Auto,*,Auto" ColumnSpacing="6">
               <TextBlock Classes="label" Text="x" VerticalAlignment="Center" />

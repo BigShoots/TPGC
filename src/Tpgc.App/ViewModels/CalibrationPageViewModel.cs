@@ -62,6 +62,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         SettleMilliseconds = settings.SettleMilliseconds;
         LoadTargets();
         LoadCorrectionChoices(settings.MeterDisplayType ?? "");
+        LoadCorrectionLuts(settings.CorrectionLut);
         CorrectionCatalog.Shared.Changed += () => Dispatcher.UIThread.Post(() => LoadCorrectionChoices(SelectedCorrection?.Key ?? ""));
         DetectCommand.Execute(null);
     }
