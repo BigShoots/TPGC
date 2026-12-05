@@ -196,6 +196,8 @@ public sealed partial class IccProfileBuilder
 
         var metadataWhite = readings.Where(r => r.Name == IccMeasurement.MetadataWhiteName).ToList();
         var rows = ProfileData.Normalize(readings.Where(r => r.Name != IccMeasurement.MetadataWhiteName), 0, category.InputMax);
+        // A KDE HDR ramp that crossed presentation states cannot be profiled, as on Windows HDR.
+        if (config.ProfileType == "kde-hdr") WindowsHdrMhc2.ValidateHdrNeutralResponseContinuity(rows.Select(Mhc2Row.From).ToList());
         var summary = ProfileData.Summarize(rows);
         string patchSet = config.Quality is "small" or "medium" or "large" ? config.Quality : "custom";
 
@@ -211,7 +213,13 @@ public sealed partial class IccProfileBuilder
             var calibration = DisplayCalibration.SdrCurves(rows, summary, transfer);
             curves = calibration.Curves;
             if (calibration.FellBackToIdentity) notes.Add("The measured response could not be inverted cleanly, so the calibration curves were left at identity.");
-            if (category.Mhc2) mhc2 = DisplayCalibration.SdrMhc2(rows, summary, transfer);
+            if (category.Mhc2)
+            {
+                mhc2 = DisplayCalibration.SdrMhc2(rows, summary, transfer);
+                // The same uninvertible response would make the MHC2 curves just as wrong: keep the
+                // white-point matrix and leave its curves at identity.
+                if (calibration.FellBackToIdentity) mhc2 = mhc2 with { Curves = DisplayCalibration.Identity(mhc2.Curves[0].Length) };
+            }
             else if (config.CalibrationMode == "vcgt") fitRows = DisplayCalibration.ApplyToRows(rows, curves);
         }
         if (category.Mhc2 && mhc2 is null)
@@ -279,6 +287,12 @@ public sealed partial class IccProfileBuilder
                 status?.Report("Incorporating the calibration into the profile with ArgyllCMS applycal...");
                 profile = await ApplyCalibrationAsync(profile, curves, folder, cancellationToken).ConfigureAwait(false);
             }
+            // Private markers: the Windows association that owns an MHC2 profile, and where its calibration lives.
+            profile = IccFile.Rebuild(profile, new Dictionary<string, byte[]?>(StringComparer.Ordinal)
+            {
+                ["pGAs"] = WindowsHdrMhc2.AssociationTag(config.ProfileType),
+                ["pGCm"] = WindowsHdrMhc2.CalibrationContractTag(config.ProfileType, config.CalibrationMode, model),
+            });
             await File.WriteAllBytesAsync(outputPath, profile, cancellationToken).ConfigureAwait(false);
 
             // Self-check against the characterization the profile describes.

@@ -58,6 +58,9 @@ public sealed class ArgyllIntegrationTests : IDisposable
         Assert.Equal(3, vcgt!.Length);
         Assert.False(tags.ContainsKey("MHC2"));
         Assert.Contains("(SDR, Gamma 2.2)", IccFile.ReadText(tags.GetValueOrDefault("desc")) ?? "");
+        // Where the calibration lives; no Windows association outside the MHC2 categories.
+        Assert.Equal("vcgt", IccFile.ReadText(tags.GetValueOrDefault("pGCm")));
+        Assert.False(tags.ContainsKey("pGAs"));
         Assert.True(result.Validation.AverageDe00 < 3, $"avg {result.Validation.AverageDe00}");
         Assert.NotEqual("", result.Validation.Rating);
         Assert.True(File.Exists(result.Path + ".validation.json"));
@@ -100,6 +103,8 @@ public sealed class ArgyllIntegrationTests : IDisposable
         Assert.NotNull(IccFile.ReadXyz(tags.GetValueOrDefault("lumi")));
         Assert.NotNull(result.Validation.Mhc2);
         Assert.Equal("passed", result.Validation.Mhc2!.Status);
+        Assert.Equal("windows-sdr", IccFile.ReadText(tags.GetValueOrDefault("pGAs")));
+        Assert.Equal("vcgt", IccFile.ReadText(tags.GetValueOrDefault("pGCm")));
     }
 
     [Fact]
@@ -138,6 +143,27 @@ public sealed class ArgyllIntegrationTests : IDisposable
         var tags = IccFile.TagMap(bytes);
         Assert.True(tags.ContainsKey("cicp"));
         Assert.Equal("hdr10", IccFile.SignalMode(tags));
+    }
+
+    [Fact]
+    public async Task A_kde_hdr_ramp_that_jumps_presentation_state_is_refused()
+    {
+        if (Builder() is not { } builder) return;
+        var config = Config("kde-hdr", "matrix", "none") with
+        {
+            PatchSettings = new PatchSetSettings { PatchCount = 120, WhitePatches = 2, BlackPatches = 2, GreySteps = 33, SingleChannelSteps = 9, AutoPrecondition = false },
+            Quality = "custom",
+        };
+        var display = new SimulatedDisplay { Pq = true, WhiteNits = 1000 };
+        var chart = await builder.GeneratePreconditionedPatchesAsync(display.Read(await builder.GeneratePatchesAsync(PatchSetSettings.PreRead), 1023), config);
+        // Neutral patches from 50% up read 100 cd/m2 brighter: the display changed state mid-run.
+        var readings = display.Read(IccMeasurement.WithMetadataWhite(chart, config.Category), 1023)
+            .Select(r => r.RCode == r.GCode && r.GCode == r.BCode && r.RCode >= 0.5 * 1023 && r.Y > 0
+                ? r with { X = r.X * (r.Y + 100) / r.Y, Y = r.Y + 100, Z = r.Z * (r.Y + 100) / r.Y }
+                : r)
+            .ToList();
+        var error = await Assert.ThrowsAsync<IccProfileException>(() => builder.BuildAsync(config, readings));
+        Assert.Contains("presentation response", error.Message);
     }
 
     [Fact]
