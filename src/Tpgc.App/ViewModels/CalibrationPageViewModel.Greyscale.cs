@@ -27,7 +27,13 @@ public partial class CalibrationPageViewModel
     public Func<string, string[], Task<string?>>? PickOpenFile { get; set; }
 
     public bool IsTwoPoint => SeriesTab == 0 && SelectedGreyscale?.Key == "2";
-    public bool ShowCustomGreyscale => SeriesTab == 0 && SelectedGreyscale?.Key != "2" && !IsCustomKey(SelectedGreyscale?.Key);
+    public bool ShowCustomGreyscale => SeriesTab == 0 && SelectedGreyscale?.Key is not ("2" or LgLadderKey) && !IsCustomKey(SelectedGreyscale?.Key);
+
+    /// <summary>
+    /// Key of the LG ladder series (the LG AutoCal slots: 26 in SDR, 20 in HDR10 and Dolby Vision).
+    /// Manual RGB on it writes the TV's 1D LUT white balance, as the reference does.
+    /// </summary>
+    internal const string LgLadderKey = "lg26";
 
     [ObservableProperty]
     public partial double TwoPointLow { get; set; } = 30;
@@ -212,7 +218,8 @@ public partial class CalibrationPageViewModel
     private SeriesOptions WithGreyOptions(SeriesOptions options)
     {
         options = options with { TwoPointLow = TwoPointLow, TwoPointHigh = TwoPointHigh };
-        if (options.Greyscale == GreyscaleSet.TwoPoint) return options;
+        // The two-point levels and the LG ladder have fixed slots: no custom values apply.
+        if (options.Greyscale is GreyscaleSet.TwoPoint or GreyscaleSet.Lg26) return options;
         var key = GreyProfiles.ActiveKey(GreyModeSignature);
         if (!GreyProfiles.IsEnabled(key)) return options;
         var points = GreyPoints();

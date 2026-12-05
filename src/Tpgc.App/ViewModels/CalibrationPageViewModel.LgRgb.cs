@@ -13,10 +13,13 @@ using Tpgc.Lg.Calibration.Greyscale;
 namespace Tpgc.App.ViewModels;
 
 /// <summary>
-/// The LG RGB panel of the greyscale view: the TV's 22-point white balance for the selected
-/// greyscale step, with ▲/▼ and a value box per channel (and the per-point Brightness when the TV
-/// has it), as in the PGenerator+ LG RGB widget. Values are read once per picture mode and every
-/// change is written as one picture-settings write.
+/// The LG RGB panel of the greyscale view: the TV's white balance for the selected greyscale step,
+/// with ▲/▼ and a value box per channel (and the per-point Brightness when the TV has it), as in the
+/// PGenerator+ LG RGB widget. On the 22-point menu, values are read once per picture mode and every
+/// change is written as one picture-settings write. On the LG ladder series, and on sets that take
+/// white balance only that way (2021 and older), the step drives a slot of the 1D LUT white
+/// balance (26 SDR or 20 HDR slots) and every change is a 1D LUT upload in calibration mode, which
+/// stays on afterwards.
 /// </summary>
 public partial class CalibrationPageViewModel
 {
@@ -24,6 +27,7 @@ public partial class CalibrationPageViewModel
     private static readonly bool DemoLgRgb = Environment.GetEnvironmentVariable("TPGC_DEMO_LG_RGB") == "1";
 
     private JsonObject? _lgRgbPicture;
+    private LgDdcLayout? _lgRgbLayout;
     private LgPictureScope? _lgRgbScope;
     private string _lgRgbState = "idle";
     private string _lgRgbError = "";
@@ -90,6 +94,7 @@ public partial class CalibrationPageViewModel
         _lg.Changed += () => Dispatcher.UIThread.Post(() =>
         {
             _lgRgbPicture = null;
+            _lgRgbLayout = null;
             _lgRgbScope = null;
             _lgRgbState = "idle";
             _ = SyncLgRgbAsync(false);
@@ -107,7 +112,22 @@ public partial class CalibrationPageViewModel
     }
 
     private LgWhiteBalanceTarget? LgRgbTarget() =>
-        LgRgbStep() is { } step ? LgWhiteBalancePoints.Target((step.NominalPercent ?? step.StimulusPercent)!.Value) : null;
+        LgRgbStep() is { } step ? LgWhiteBalancePoints.Target((step.NominalPercent ?? step.StimulusPercent)!.Value, LgRgbDdcLayout()) : null;
+
+    /// <summary>
+    /// The 1D LUT slot layout the controls write through, or null for the TV's 22-point menu: the
+    /// LG ladder series (26 SDR or 20 HDR slots, as the reference's 26-point and HDR ladders), and
+    /// any series on a set that takes white balance only as a 1D LUT upload (2021 and older).
+    /// </summary>
+    private LgDdcLayout? LgRgbDdcLayout()
+    {
+        var ladder = SeriesTab == 0 && SelectedGreyscale?.Key == LgLadderKey;
+        var ddcOnly = !DemoLgRgb && _lg?.Session?.Generation.DdcOnlyWhiteBalance == true;
+        return ladder || ddcOnly ? LgDdcWhiteBalance.LayoutFor(SignalToken) : null;
+    }
+
+    /// <summary>True when the loaded tables are the ones the target is read from.</summary>
+    private bool LgRgbPictureFits(LgWhiteBalanceTarget target) => _lgRgbPicture is not null && _lgRgbLayout == target.DdcLayout;
 
     /// <summary>Selection, connection or run state changed: refreshes the panel and reads the TV when needed.</summary>
     private void LgRgbSelectionChanged()
@@ -149,7 +169,12 @@ public partial class CalibrationPageViewModel
             LgRgbMeta = "LG 0% read-only";
             return;
         }
-        var picture = _lgRgbPicture;
+        if (DemoLgRgb && !LgRgbPictureFits(target))
+        {
+            _lgRgbPicture = DemoLgRgbPicture(target.DdcLayout);
+            _lgRgbLayout = target.DdcLayout;
+        }
+        var picture = LgRgbPictureFits(target) ? _lgRgbPicture : null;
         if (picture is null)
         {
             LgRgbMessage = _lgRgbState == "error" ? _lgRgbError : "Loading...";
@@ -167,12 +192,15 @@ public partial class CalibrationPageViewModel
         LgRgbCanEdit = !LgRgbBusy && !IsRunningSeries && _lgRgbState == "ok";
         var mode = (string?)picture["pictureMode"] ?? _lgRgbScope?.PictureMode ?? "";
         if (mode.Length > 0 && _lg is not null && !DemoLgRgb) mode = _lg.PictureModeLabel(mode, _lgRgbScope?.SignalMode ?? SignalToken);
-        LgRgbMeta = IsRunningSeries ? $"LG {target.Label} read-only"
-            : _lgRgbState == "loading" ? $"LG {target.Label} applying"
+        var where = target.IsDdc ? target.Label + " 1D LUT" : target.Label;
+        LgRgbMeta = IsRunningSeries ? $"LG {where} read-only"
+            : _lgRgbState == "loading" ? $"LG {where} applying"
             : _lgRgbState == "error" && _lgRgbNeedsRepair ? "LG pairing required"
             : _lgRgbState == "error" && _lgRgbError.Length > 0 ? _lgRgbError
-            : (mode.Length > 0 ? $"LG {mode} - " : "LG ") + target.Label;
-        LgRgbTip = $"The TV's 22-point white balance at {target.Label}: one press moves a channel {LgWhiteBalancePoints.MenuStep} menu unit. Type a value and press Enter to set it.";
+            : (mode.Length > 0 ? $"LG {mode} - " : "LG ") + where;
+        LgRgbTip = target.IsDdc
+            ? $"The TV's {LgDdcWhiteBalance.Labels(target.DdcLayout!.Value).Count}-slot 1D LUT white balance at {target.Label}: each change is uploaded as a 1D LUT in calibration mode, which stays on until you turn it off. One press moves a channel {LgWhiteBalancePoints.MenuStep} menu unit. Type a value and press Enter to set it."
+            : $"The TV's 22-point white balance at {target.Label}: one press moves a channel {LgWhiteBalancePoints.MenuStep} menu unit. Type a value and press Enter to set it.";
     }
 
     /// <summary>Reads the white-balance tables when the panel needs them and they are not cached.</summary>
@@ -180,19 +208,13 @@ public partial class CalibrationPageViewModel
     {
         UpdateLgRgb();
         if (!LgRgbVisible || DemoLgRgb || _lg is null) return;
-        if (LgRgbTarget() is not { IsAdjustable: true }) return;
-        if (!force && _lgRgbPicture is not null && _lgRgbState is "ok" or "loading") return;
+        if (LgRgbTarget() is not { IsAdjustable: true } target) return;
+        var fits = LgRgbPictureFits(target);
+        if (!force && fits && _lgRgbState is "ok" or "loading") return;
         if (!force && _lgRgbState == "loading") return;
         var token = ++_lgRgbToken;
         _lgRgbState = "loading";
         UpdateLgRgb();
-        if (_lg.Session?.Generation.DdcOnlyWhiteBalance == true)
-        {
-            // These sets take white balance only as a calibration 1D LUT upload; the settings
-            // service neither reports nor accepts the 22-point tables.
-            LgRgbFail("This LG TV (2021 or older) takes white balance only as a 1D LUT upload in calibration mode, which the RGB controls do not build. Use Greyscale Auto Cal on this TV.", false);
-            return;
-        }
         try
         {
             var status = await _lg.GetStatusAsync();
@@ -202,6 +224,21 @@ public partial class CalibrationPageViewModel
                 PictureMode = status.PictureMode,
                 SignalMode = status.Signal.Length > 0 ? status.Signal : SignalToken,
             };
+            if (target.DdcLayout is { } layout)
+            {
+                // The 1D LUT tables are the ones this connection last uploaded (zero until then);
+                // the TV has no menu that reports them.
+                var tables = _lg.GetDdcWhiteBalance(scope with { SignalMode = SignalToken });
+                if (token != _lgRgbToken) return;
+                _lgRgbScope = scope with { PictureMode = (string?)tables["pictureMode"] ?? scope.PictureMode, SignalMode = SignalToken };
+                _lgRgbPicture = tables;
+                _lgRgbLayout = layout;
+                _lgRgbState = "ok";
+                _lgRgbError = "";
+                _lgRgbNeedsRepair = false;
+                UpdateLgRgb();
+                return;
+            }
             var picture = await _lg.RunAsync("Reading LG white balance", c => c.GetPictureSettingsAsync(LgWhiteBalancePoints.PictureKeys, scope));
             if (token != _lgRgbToken) return;
             if (!picture.ContainsKey("pictureMode") && status.PictureMode.Length > 0) picture["pictureMode"] = status.PictureMode;
@@ -212,6 +249,7 @@ public partial class CalibrationPageViewModel
             }
             _lgRgbScope = scope;
             _lgRgbPicture = picture;
+            _lgRgbLayout = null;
             _lgRgbState = "ok";
             _lgRgbError = "";
             _lgRgbNeedsRepair = false;
@@ -297,8 +335,8 @@ public partial class CalibrationPageViewModel
             Toasts.Show("Connect the LG TV before changing white balance.", true);
             return;
         }
-        if (_lgRgbPicture is null || _lgRgbState != "ok") await SyncLgRgbAsync(true);
-        if (_lgRgbPicture is not { } picture || _lgRgbState != "ok")
+        if (!LgRgbPictureFits(target) || _lgRgbState != "ok") await SyncLgRgbAsync(true);
+        if (!LgRgbPictureFits(target) || _lgRgbPicture is not { } picture || _lgRgbState != "ok")
         {
             Toasts.Show(_lgRgbError.Length > 0 ? _lgRgbError : "Unable to read LG white-balance values.", true);
             return;
@@ -332,6 +370,20 @@ public partial class CalibrationPageViewModel
             {
                 await Task.Delay(350);
             }
+            else if (target.IsDdc)
+            {
+                var scope = _lgRgbScope ?? new LgPictureScope { SignalMode = SignalToken };
+                var result = await _lg!.WriteDdcWhiteBalanceAsync($"LG TV {target.Label} {label} 1D LUT adjustment", settings, scope);
+                if (!result.Accepted)
+                {
+                    // An upload the TV took but whose session end it did not confirm still changed the LUT.
+                    _lgRgbPicture = result.Upload?.WriteAccepted == true ? result.Picture : previous;
+                    Toasts.Show(result.Message.Length > 0 ? result.Message : "Unable to change LG white-balance settings.", true);
+                    _lgRgbState = "ok";
+                    return;
+                }
+                _lgRgbPicture = result.Picture;
+            }
             else
             {
                 var scope = _lgRgbScope ?? new LgPictureScope { SignalMode = SignalToken };
@@ -361,8 +413,9 @@ public partial class CalibrationPageViewModel
         }
     }
 
-    private static JsonObject DemoLgRgbPicture()
+    private static JsonObject DemoLgRgbPicture(LgDdcLayout? layout = null)
     {
+        if (layout is { } ddc) return LgDdcWhiteBalance.ToPicture(ddc, LgDdcOffsets.Zero(ddc), "Expert (Dark Room)");
         JsonArray Table(Func<int, int> value) => new(Enumerable.Range(0, 22).Select(i => (JsonNode?)JsonValue.Create(value(i))).ToArray());
         return new JsonObject
         {
