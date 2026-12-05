@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 512**, **Partial 29**, **Missing 73**, **N/A 240** (854 rows).
+Rows per status: **Done in TPGC 522**, **Partial 27**, **Missing 65**, **N/A 240** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 7 | 3 | 8 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 218 | 7 | 22 | 7 |
+| 3. Calibration | 228 | 5 | 14 | 7 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -260,8 +260,8 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Summary text | Text | "Import CCSS, CCMX, TI3, EDR, or spectral CSV files and manage custom profiles." (changes with display type) | Info | Missing | |
-| Open Editor `customCcssPanelBtn` | Button | | Opens the Meter Profiler / CCSS editor modal (`meterOpenCustomCcssEditor`; covered in the CCSS modals section) | Missing | No button on the Calibration page; the editor is the Meter Profiling tab |
+| Summary text | Text | "Import CCSS, CCMX, TI3, EDR, or spectral CSV files and manage custom profiles." (changes with display type) | Info | Done | Meter card shows the profile summary for the selected display type and meter |
+| Open Editor `customCcssPanelBtn` | Button | | Opens the Meter Profiler / CCSS editor modal (`meterOpenCustomCcssEditor`; covered in the CCSS modals section) | Done | Open Editor next to the meter profile summary opens the Meter Profiling workspace |
 
 #### Patterns & Measurement group
 
@@ -312,19 +312,19 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Greyscale tab | Tab button | Default active | `meterSetSeriesTab('greyscale')` | Partial | TPGC has one series combo that mixes greyscale and colour series |
-| Color tab | Tab button | | `meterSetSeriesTab('color')` | Partial | |
-| 3D LUT tab | Tab button | | `meterSetSeriesTab('3dlut')` | Missing | TPGC 3D LUT page is a placeholder. Engine exists (lattice/cube series) |
-| Display Profiler tab | Tab button | | Opens the ICC profile builder (`meterOpenIccProfileBuilder`) | Missing | Covered by the Display Profiler section |
+| Greyscale tab | Tab button | Default active | `meterSetSeriesTab('greyscale')` | Done | Measure card Greyscale tab with its own greyscale series list |
+| Color tab | Tab button | | `meterSetSeriesTab('color')` | Done | Measure card Color tab with the colour series list |
+| 3D LUT tab | Tab button | | `meterSetSeriesTab('3dlut')` | Done | Measure card 3D LUT tab with Select series, Custom Series, Build 3D LUT and LUT Tools shortcuts |
+| Display Profiler tab | Tab button | | Opens the ICC profile builder (`meterOpenIccProfileBuilder`) | Done | Measure card Profiler tab; Open Display Profiler goes to the Display Profiling workspace |
 | Auto Cal tab | Tab button | | `meterSetSeriesTab('autocal')` | Done in TPGC | Measure card third tab with Greyscale (▶ Auto Cal, ▶ Full Auto Cal), 3D LUT, DV Config and Tone Map (Measure & Upload, Shadow Fix); the simulated meter is refused with the WebUI message |
 | Greyscale Series `meterGreyscaleSeriesSelect` | Dropdown | custom=Custom Series (hidden; shown when a custom series is loaded); custom-manager=Custom Series… (opens the manager); 2=Greyscale 2pt; 11=Greyscale 11pt; 21=Greyscale 21pt (default); 30=Greyscale HDR 30pt (HDR only); 26=Greyscale 26pt (shown only while AutoCal is active); 100=Greyscale 101pt | Selects the series. Each series keeps its own measurement cache (`meterSelectGreyscaleSeries`) | Done in TPGC | Greyscale 2 / 11 / 21 / HDR 30 (HDR10) / 101 point, plus Custom Series... and the loaded Custom Series. The 26 pt LG ladder comes with Auto Cal |
 | Loaded custom series name (grey) | Text | Hidden unless a custom series is loaded | Name of the loaded custom series | Done | "Loaded: <name>" under the drop-down while Custom Series is selected |
 | Color Series `meterColorCheckerSeriesSelect` | Dropdown (optgroups) | custom=Custom Series (hidden); custom-manager=Custom Series…; ColorChecker: 30=Classic + Primaries (30) (default); 800024=Classic (24); 29=HCFR GCD + Primaries (30); 800124=HCFR GCD Classic (24); 800096=ColorChecker SG (up to 96); 800019=SG Skin Tones (up to 19). Saturation: 24=Sat Sweep (24); 25=HCFR Constant Luminance Sat Sweep (30). MacLeod-Boynton: 800137=MacLeod-Boynton Hue Circle (37); 800008=MacLeod-Boynton Focal Colours (8) (MB observer only); 800064=MacLeod-Boynton OSA-UCS Map (64) (MB observer only) | Selects the colour verification series (`meterSelectBuiltinSeries`). SG sets are Bradford-adapted to the target white and patches outside the target gamut are dropped | Partial | ColorChecker Classic + primaries (30), Classic (24), HCFR GCD + primaries (30), HCFR GCD Classic (24), ColorChecker SG (up to 96; Bradford-adapted D50 Lab, out-of-gamut references dropped), SG skin tones (up to 19), saturation sweep, HCFR constant-luminance sweep, and the custom series. Missing: the three MacLeod-Boynton sets (they need the MB observer view) |
 | Loaded custom series name (color) | Text | Hidden unless a custom series is loaded | | Done | "Loaded: <name>" under the drop-down while Custom Series is selected |
-| 3D LUT: Select series… `meter3dLutSelectSeriesBtn` | Button | | Opens the 3D LUT profiling series chooser modal (lattice/skeleton/hybrid) (`meterOpenLg3dSelectSeriesModal`) | Missing | Engine exists |
-| 3D LUT: Custom Series `meterCustomSeriesBtn3dLut` | Button | | Opens the Custom Series manager for lattices | Missing | |
-| 3D LUT: Build 3D LUT `meter3dLutWorkspaceBuildBtn` | Button | | Measure-and-solve flow (`meterDesktop3dLutBuildFlow`; POST /api/meter/series, then /api/3d-lut/solve) | Missing | Engine exists |
-| 3D LUT: LUT Tools `meterLutToolsBtn` | Button | | Opens LUT Tools to view, import and download LUTs (GET /api/3d-lut/luts) | Missing | Covered in the 3D LUT tools section |
+| 3D LUT: Select series… `meter3dLutSelectSeriesBtn` | Button | | Opens the 3D LUT profiling series chooser modal (lattice/skeleton/hybrid) (`meterOpenLg3dSelectSeriesModal`) | Done | 3D LUT tab button opens the 3D LUT workspace's Select 3D LUT Series dialog |
+| 3D LUT: Custom Series `meterCustomSeriesBtn3dLut` | Button | | Opens the Custom Series manager for lattices | Done | Opens the 3D LUT workspace's custom lattice series manager |
+| 3D LUT: Build 3D LUT `meter3dLutWorkspaceBuildBtn` | Button | | Measure-and-solve flow (`meterDesktop3dLutBuildFlow`; POST /api/meter/series, then /api/3d-lut/solve) | Done | Opens the 3D LUT workspace and starts its Build 3D LUT flow |
+| 3D LUT: LUT Tools `meterLutToolsBtn` | Button | | Opens LUT Tools to view, import and download LUTs (GET /api/3d-lut/luts) | Done | Opens the 3D LUT workspace, where the LUT tools are inline |
 | Auto Cal: Full Auto Cal `meterFullAutoCalBtn` | Button | Shown when a capable LG TV is connected | Opens the Full Auto Cal wizard (greyscale + 3D LUT + tone map + shadow fix): POST /api/config, /api/pattern, POST /api/meter/lg-autocal, /api/meter/lg-3d-autocal/start, /api/lg/hdr-tone-map/upload; report via /api/meter/full-autocal/report-state | Done in TPGC | ▶ Full Auto Cal next to ▶ Auto Cal: display type, the workflow dialog, Pre-Cal, the greyscale steps, then greyscale -> 3D LUT (SDR, HDR10 matrix + tone map + optional Shadow Fix) or greyscale -> Dolby Vision profile, results, Apply to All Inputs and the Post-Cal report |
 | Auto Cal: Greyscale | Choice button | | Selects greyscale AutoCal, which uses the 26pt series (`meterSelectAutoCalGreyscale`) | Done in TPGC | Greyscale choice with ▶ Auto Cal, which opens the LG Auto Cal wizard on the 26-point ladder (SDR), the 20-point HDR10 ladder or the Dolby Vision ladder |
 | Auto Cal: 3D LUT | Choice button | Hidden in DV signal mode | Selects 3D LUT AutoCal | Done in TPGC | Hidden in Dolby Vision; ▶ 3D LUT AutoCal opens the 3D LUT page's AutoCal dialog |
