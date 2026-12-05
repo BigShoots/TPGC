@@ -386,6 +386,27 @@ public class ValidationAndReuseTests
     }
 
     [Fact]
+    public void Hdr_clut_charts_trade_optimized_rows_for_neutral_probes_in_whole_groups()
+    {
+        Assert.Empty(IccMeasurement.HdrNeutralProbes("sdr", "clut"));
+        Assert.Empty(IccMeasurement.HdrNeutralProbes("windows-hdr", "matrix"));
+        var probes = IccMeasurement.HdrNeutralProbes("windows-hdr", "clut");
+        Assert.Equal(66, probes.Count);
+        Assert.Equal("ICC Neutral Jacobian 0051 R-", probes[0].Name);
+        Assert.Equal(39 / 1023.0, probes[0].R, 12);
+        Assert.Equal(51 / 1023.0, probes[0].G, 12);
+
+        var chart = new List<ProfilePatch> { new(0, 0, 0, "ICC Black"), new(1, 1, 1, "ICC White") };
+        for (var i = 1; i <= 20; i++) chart.Add(new ProfilePatch(i / 40.0, 0.9, 0.1, "ICC Optimized " + i));
+        var injected = IccMeasurement.WithHdrNeutralProbes(chart, "kde-hdr", "clut", chart.Count);
+        Assert.Equal(chart.Count, injected.Count);
+        // 20 optimized rows leave room for three six-probe groups; the last optimized rows are replaced.
+        Assert.Equal(18, injected.Count(p => p.Name.StartsWith("ICC Neutral Jacobian", StringComparison.Ordinal)));
+        Assert.Equal(["ICC Optimized 1", "ICC Optimized 2"], injected.Where(p => p.Name.StartsWith("ICC Optimized", StringComparison.Ordinal)).Select(p => p.Name));
+        Assert.Equal(chart, IccMeasurement.WithHdrNeutralProbes(chart, "sdr", "clut", chart.Count));
+    }
+
+    [Fact]
     public void Series_carries_codes_and_patch_size()
     {
         var patches = IccMeasurement.WithMetadataWhite([new ProfilePatch(1, 1, 1, "ICC White"), new ProfilePatch(0, 0, 0, "ICC Black"), new ProfilePatch(0.5, 0.25, 0, "X")], IccCatalog.Category("windows-hdr"));
