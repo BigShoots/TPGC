@@ -23,7 +23,24 @@ public sealed class PageWindow : Window
         };
         MinWidth = 560;
         MinHeight = 400;
+        if (page is OutputPageViewModel output) FitOutput(output);
         Content = new Border { Classes = { "window-body" }, Child = new ContentControl { Content = page } };
         Tpgc.App.Services.UiPreferences.Follow(this);
+    }
+
+    /// <summary>
+    /// Output Signal holds one note until a PGenerator is attached: open compact, and grow to the
+    /// full form when a device appears.
+    /// </summary>
+    private void FitOutput(OutputPageViewModel output)
+    {
+        const double full = 820;
+        if (!output.HasDevice) Height = MinHeight;
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(OutputPageViewModel.HasDevice) && output.HasDevice && Height < full) Height = full;
+        }
+        output.PropertyChanged += Changed;
+        Closed += (_, _) => output.PropertyChanged -= Changed;
     }
 }
