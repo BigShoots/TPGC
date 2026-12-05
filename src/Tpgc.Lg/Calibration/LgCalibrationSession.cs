@@ -394,6 +394,38 @@ public sealed partial class LgCalibrationSession
     }
 
     /// <summary>
+    /// Leaves calibration mode for a picture mode without first requiring the mode to be a
+    /// calibration target. CAL_END is always sent: with the picture mode when it maps to a
+    /// calibration name, and without one when it is empty or does not map, so ending a session
+    /// can never be blocked by an unmapped mode. The TV is not asked for its mode.
+    /// </summary>
+    /// <param name="session">An open, registered session.</param>
+    /// <param name="pictureMode">The picture mode calibration mode was entered for, or empty.</param>
+    /// <param name="signalMode">The signal type, or null.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    public static async Task<LgCalibrationResult> EndForPictureModeAsync(LgSession session, string? pictureMode, string? signalMode = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        var mode = string.IsNullOrEmpty(pictureMode) ? string.Empty : LgPictureModes.CalibrationMode(pictureMode, session.Capabilities, signalMode);
+        if (mode.Length != 0)
+        {
+            return await new LgCalibrationSession(session, mode, signalMode, pictureMode).EndAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var timeout = session.Timeout(4);
+        var response = await session.RequestAsync("calibration_mode_end", LgCalibrationPayloads.WriteUri, LgCalibrationPayloads.Write(LgCalibrationCommands.End, null, 1, null), timeout, cancellationToken).ConfigureAwait(false);
+        await session.NoteCalibrationReplyAsync(response, LgCalibrationCommands.End, timeout, cancellationToken).ConfigureAwait(false);
+        var failure = LgResponses.Failure(response);
+        var result = new LgCalibrationResult { Command = LgCalibrationCommands.End, EndResponse = response };
+        if (!LgResponses.IsCalibrationEndConfirmed(response, failure.Failed, false))
+        {
+            return EndUnconfirmed(result, failure.Message.Length != 0 ? failure.Message : "LG TV did not confirm calibration mode end.");
+        }
+
+        return result with { Ok = true, Message = "LG calibration mode disabled." };
+    }
+
+    /// <summary>
     /// Uploads a 1D LUT (three channels of 1024 values; values are clamped
     /// to 0..65535). For SDR the BT.709 identity matrix is written first so
     /// a matrix left behind by an HDR calibration cannot colour the result.
