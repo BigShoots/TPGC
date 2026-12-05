@@ -176,6 +176,7 @@ public partial class CalibrationPageViewModel
             TargetWhiteFollowsMeasured = _settings.TargetWhiteNits is null;
             TargetBlackNits = _settings.TargetBlackNits;
             TargetBlackFollowsMeasured = _settings.TargetBlackNits is null;
+            LoadGreyOptions();
         }
         finally
         {
@@ -211,6 +212,7 @@ public partial class CalibrationPageViewModel
         // A new signal brings its own curve, as the WebUI does when the output mode changes.
         SelectedEotf = DefaultEotf();
         SaveTargets();
+        RefreshGreyOptions();
     }
 
     partial void OnSelectedEotfChanged(KeyChoice? value)
@@ -220,7 +222,18 @@ public partial class CalibrationPageViewModel
     }
 
     partial void OnSelectedGamutChanged(KeyChoice? value) => TargetsChanged();
-    partial void OnSelectedGreyscaleChanged(KeyChoice? value) => SaveTargets();
+    partial void OnSelectedGreyscaleChanged(KeyChoice? value)
+    {
+        SaveTargets();
+        OnPropertyChanged(nameof(IsTwoPoint));
+        OnPropertyChanged(nameof(ShowCustomGreyscale));
+    }
+
+    partial void OnSeriesTabChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsTwoPoint));
+        OnPropertyChanged(nameof(ShowCustomGreyscale));
+    }
     partial void OnSelectedColorChanged(KeyChoice? value) => SaveTargets();
     partial void OnCustomWhiteEnabledChanged(bool value) => TargetsChanged();
     partial void OnCustomWhiteXChanged(double? value) => TargetsChanged();
@@ -328,6 +341,7 @@ public partial class CalibrationPageViewModel
                 _ => GreyscaleSet.Points21,
             },
         };
+        options = WithGreyOptions(options);
         return (options, $"{SelectedSignal?.Label} {grey.Label}");
     }
 

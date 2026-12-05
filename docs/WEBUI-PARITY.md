@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 240**, **Partial 47**, **Missing 332**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 255**, **Partial 47**, **Missing 317**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 1 | 6 | 11 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 73 | 20 | 157 | 4 |
+| 3. Calibration | 88 | 20 | 142 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 0 | 7 | 85 | 6 |
@@ -344,11 +344,11 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Low Patch `meterTwoPointLow` | Number | Default 30 %; 0-99 step 0.1 | Low stimulus for the 2-point series. Saved as grey_two_point_low | Missing | TPGC's 2-point series is fixed |
-| Low RGB Code `meterTwoPointLowCode` | Number | Default 77; 0-255 step 1 (follows signal format, range and bit depth) | Code for the low patch, linked to the % value | Missing | |
-| High Patch `meterTwoPointHigh` | Number | Default 100 %; 1-100 step 0.1 | High stimulus. Saved as grey_two_point_high | Missing | |
-| High RGB Code `meterTwoPointHighCode` | Number | Default 255; 0-255 step 1 | Code for the high patch | Missing | |
-| Hint `meterTwoPointCodeHint` | Text | "RGB codes follow the active signal format, range, and bit depth. Defaults use the common 30 / 100 two-point workflow." | Info | Missing | |
+| Low Patch `meterTwoPointLow` | Number | Default 30 %; 0-99 step 0.1 | Low stimulus for the 2-point series. Saved as grey_two_point_low | Done | Measure card, shown for Greyscale 2 point |
+| Low RGB Code `meterTwoPointLowCode` | Number | Default 77; 0-255 step 1 (follows signal format, range and bit depth) | Code for the low patch, linked to the % value | Done | Linked both ways to the %; follows the signal range and bit depth |
+| High Patch `meterTwoPointHigh` | Number | Default 100 %; 1-100 step 0.1 | High stimulus. Saved as grey_two_point_high | Done | |
+| High RGB Code `meterTwoPointHighCode` | Number | Default 255; 0-255 step 1 | Code for the high patch | Done | |
+| Hint `meterTwoPointCodeHint` | Text | "RGB codes follow the active signal format, range, and bit depth. Defaults use the common 30 / 100 two-point workflow." | Info | Done | |
 
 #### Action buttons (`meterReadBtnRow`; which ones show depends on the tab, the meter and the signal mode)
 
@@ -373,11 +373,11 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Use custom greyscale values `meterUseCustomGreyscale` | Checkbox | Default off | Use per-mode custom stimulus values for the greyscale points | Missing | |
-| Current mode label | Text | Signal-mode signature | Which mode's profile is being edited | Missing | |
-| Edit Values | Button | Shown when the checkbox is on | Opens the Custom Greyscale Values modal (11 or 21 pt) | Missing | |
-| Export | Button | | Downloads the greyscale profile JSON (local) | Missing | |
-| Import | Button + hidden file input | Accepts .json | Loads a greyscale profile JSON, saved via POST /api/meter/settings | Missing | |
+| Use custom greyscale values `meterUseCustomGreyscale` | Checkbox | Default off | Use per-mode custom stimulus values for the greyscale points | Done | Kept per signal mode in the settings |
+| Current mode label | Text | Signal-mode signature | Which mode's profile is being edited | Done | For example "SDR · RGB · 8-bit · Full", or "All modes" |
+| Edit Values | Button | Shown when the checkbox is on | Opens the Custom Greyscale Values modal (11 or 21 pt) | Done | |
+| Export | Button | | Downloads the greyscale profile JSON (local) | Done | Same pgenerator-greyscale-profile-v2 JSON, so files move between the two |
+| Import | Button + hidden file input | Accepts .json | Loads a greyscale profile JSON, saved via POST /api/meter/settings | Done | Reads PGenerator+ files, including per-channel r/g/b values; a profile saved under a longer PGenerator+ signature applies to the same signal mode |
 
 #### Patch thumbnails (`meterThumbsWrap`)
 
@@ -410,11 +410,11 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| 11pt / 21pt | Toggle buttons | Starts at the current series' point count | Switches the editor's point count | Missing | |
-| Apply to all modes `meterGreyApplyAll` | Checkbox | Default off | Edits the shared "__all__" profile instead of the current signal mode's | Missing | |
-| Table: Step / Default / Custom stimulus | Editable table | One row per point (0%, 5%, 10%...). Custom stimulus is a number, 0-100 step 0.1, default = the step % | The stimulus actually sent for each labelled step | Missing | |
-| Reset Defaults | Button | | Restores the template values | Missing | |
-| Cancel / Save | Buttons | | Save: POST /api/meter/settings (grey_patch_profiles_json) | Missing | |
+| 11pt / 21pt | Toggle buttons | Starts at the current series' point count | Switches the editor's point count | Done | |
+| Apply to all modes `meterGreyApplyAll` | Checkbox | Default off | Edits the shared "__all__" profile instead of the current signal mode's | Done | |
+| Table: Step / Default / Custom stimulus | Editable table | One row per point (0%, 5%, 10%...). Custom stimulus is a number, 0-100 step 0.1, default = the step % | The stimulus actually sent for each labelled step | Done | |
+| Reset Defaults | Button | | Restores the template values | Done | |
+| Cancel / Save | Buttons | | Save: POST /api/meter/settings (grey_patch_profiles_json) | Done | Save refuses values that go down from one step to the next |
 
 #### Modal: Custom Series editor (`meterCustomSeriesModal`)
 
