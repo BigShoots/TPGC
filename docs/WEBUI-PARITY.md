@@ -45,17 +45,17 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 258**, **Partial 48**, **Missing 313**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 356**, **Partial 49**, **Missing 214**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 1 | 6 | 11 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 91 | 21 | 138 | 4 |
+| 3. Calibration | 93 | 21 | 136 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
-| 6. Display Profiler | 0 | 7 | 85 | 6 |
+| 6. Display Profiler | 64 | 7 | 21 | 6 |
 | 7. Meter Profiler | 32 | 1 | 0 | 0 |
 | 8. LG Display | 63 | 6 | 17 | 2 |
 | 9. Connectivity | 0 | 0 | 6 | 17 |

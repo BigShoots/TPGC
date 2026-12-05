@@ -40,7 +40,7 @@ public partial class MainViewModel : ViewModelBase
         [
             Calibration,
             new LutPageViewModel(generators, Meters, Settings, Lg, AppPaths.DataDirectory),
-            new PlaceholderPageViewModel("Display Profiling", Icons.Document, "ICC profiles for computer displays."),
+            new DisplayProfilingPageViewModel(generators, Meters, Settings, AppPaths.DataDirectory, store),
             new MeterProfilingPageViewModel(generators, Meters, Settings),
             Patterns,
         ];
