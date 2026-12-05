@@ -151,7 +151,7 @@ public partial class LutPageViewModel
         }
         // The display must be measured without a LUT of its own in the way.
         if (!await ResetTvLutAsync()) return;
-        var readings = await MeasureAsync(profile);
+        var readings = await MeasureAsync(profile, driftAnchors: true);
         if (readings is null) return;
         var request = RequestFor(readings, profile, _prefs.AutoCalCubeSize, includeGreyscale: false, solveOnly: false);
         var result = await RunSolveAsync(request, readings.Count);
@@ -163,7 +163,7 @@ public partial class LutPageViewModel
             var export = Library.Export(result, _lg.CalibrationPictureMode is { Length: > 0 } mode ? mode : null, null, lut);
             RefreshLibrary();
             ViewSolved(export.CubeName);
-            StatusText = "3D LUT solved: " + result.Report.Describe();
+            StatusText = "3D LUT solved: " + result.Report.Describe() + DriftNote();
         }
         catch (Exception error)
         {
@@ -191,7 +191,7 @@ public partial class LutPageViewModel
         if (!await ResetTvLutAsync()) return LutWorkflowResult.Fail(ErrorText);
         if (ct.IsCancellationRequested) return LutWorkflowResult.Cancelled();
         status?.Invoke($"Measuring {profile.Name} ({profile.PatchCount.ToString("N0", CultureInfo.InvariantCulture)} patches)...");
-        var readings = await MeasureAsync(profile);
+        var readings = await MeasureAsync(profile, driftAnchors: true);
         if (ct.IsCancellationRequested) return LutWorkflowResult.Cancelled();
         if (readings is null) return LutWorkflowResult.Fail(ErrorText.Length > 0 ? ErrorText : "The 3D LUT measurement did not complete.");
         status?.Invoke("Solving the 3D LUT...");
@@ -206,7 +206,7 @@ public partial class LutPageViewModel
             var export = Library.Export(result, _lg.CalibrationPictureMode is { Length: > 0 } mode ? mode : null, null, lut);
             RefreshLibrary();
             ViewSolved(export.CubeName);
-            summary = result.Report.Describe();
+            summary = result.Report.Describe() + DriftNote();
             StatusText = "3D LUT solved: " + summary;
         }
         catch (Exception error)
@@ -218,6 +218,8 @@ public partial class LutPageViewModel
         var upload = await UploadWorkflowPayloadAsync(lut);
         return upload with { Summary = summary, Payload = lut, MethodKey = methodKey };
     }
+
+    private string DriftNote() => _lastDrift is { Enabled: true } d ? ". " + d.Describe() : "";
 
     /// <summary>The lattice series the Full Auto Cal dialog offers.</summary>
     public IReadOnlyList<LutChoice> WorkflowLatticeChoices()

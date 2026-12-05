@@ -48,7 +48,26 @@ public sealed record SeriesRunOptions
     /// built from the last patch by <see cref="Grey"/>-style code. Null clears as usual.
     /// </summary>
     public Func<PatchRequest, PatchRequest>? IdlePatch { get; init; }
+
+    /// <summary>
+    /// Drift anchors: a short set of reference patches read before the first step, again when
+    /// one is due, and after the last step, so slow display drift over a long run can be taken
+    /// out of the readings. Null reads none.
+    /// </summary>
+    public DriftAnchorSchedule? Anchors { get; init; }
 }
+
+/// <summary>When drift anchors are read and which patches they are.</summary>
+/// <param name="Steps">The anchor patches, read in this order each time.</param>
+/// <param name="Every">An anchor is due when this long has passed since the last one.</param>
+/// <param name="EveryPatches">An anchor is due after this many measured patches since the last one.</param>
+public sealed record DriftAnchorSchedule(IReadOnlyList<SeriesStep> Steps, TimeSpan Every, int EveryPatches);
+
+/// <summary>One drift anchor: the readings of the anchor patches and when they were taken.</summary>
+/// <param name="Label">"start", "mid" or "end".</param>
+/// <param name="At">Time from the start of the run.</param>
+/// <param name="Readings">One reading per anchor step, in schedule order.</param>
+public sealed record AnchorReading(string Label, TimeSpan At, IReadOnlyList<Measurement> Readings);
 
 /// <summary>When and what to insert between measurement patches.</summary>
 /// <param name="Every">For time insertion, how often; ignored for patch insertion.</param>
@@ -58,7 +77,8 @@ public sealed record SeriesRunOptions
 public sealed record PatchInsertion(TimeSpan Every, int EveryPatches, TimeSpan Duration, double LevelPercent);
 
 /// <summary>The reading of one step.</summary>
-public sealed record SeriesReading(int Index, SeriesStep Step, Measurement Measurement, int Attempts);
+/// <param name="At">When the reading was taken, from the start of the run.</param>
+public sealed record SeriesReading(int Index, SeriesStep Step, Measurement Measurement, int Attempts, TimeSpan At = default);
 
 /// <summary>What the runner is doing, for a progress display.</summary>
 public enum SeriesPhase
@@ -68,6 +88,7 @@ public enum SeriesPhase
     Reading,
     StepDone,
     Inserting,
+    Anchoring,
 }
 
 public sealed record SeriesProgress(SeriesPhase Phase, int Index, int Count, SeriesStep Step, SeriesReading? Reading = null);
@@ -85,6 +106,9 @@ public sealed record SeriesResult
 
     public DateTimeOffset Started { get; init; }
     public TimeSpan Duration { get; init; }
+
+    /// <summary>The drift anchors read during the run, oldest first.</summary>
+    public IReadOnlyList<AnchorReading> Anchors { get; init; } = [];
 }
 
 /// <summary>
@@ -117,6 +141,7 @@ public sealed class SeriesRunner
         ArgumentNullException.ThrowIfNull(series);
         options ??= new SeriesRunOptions();
         var readings = new List<SeriesReading>(series.Steps.Count);
+        var anchors = new List<AnchorReading>();
         var started = DateTimeOffset.UtcNow;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         string? error = null;
@@ -128,6 +153,18 @@ public sealed class SeriesRunner
             if (!_meter.IsOpen) throw new MeterException("The meter is not connected.");
 
             var sinceInsert = System.Diagnostics.Stopwatch.StartNew();
+            var schedule = options.Anchors is { Steps.Count: > 0 } a && series.Steps.Count > 0 ? a : null;
+            var lastAnchorAt = TimeSpan.Zero;
+            var lastAnchorIndex = -1;
+            async Task AnchorAsync(string label, int index)
+            {
+                if (await ReadAnchorAsync(schedule!, label, index, series.Steps.Count, clock, options, progress, cancellationToken).ConfigureAwait(false) is { } anchor)
+                    anchors.Add(anchor);
+                lastAnchorAt = clock.Elapsed;
+                lastAnchorIndex = index;
+            }
+            if (schedule is not null) await AnchorAsync("start", -1).ConfigureAwait(false);
+
             for (var index = 0; index < series.Steps.Count; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -173,10 +210,16 @@ public sealed class SeriesRunner
                     measurement = new Measurement(x / options.LowLightSamples, y / options.LowLightSamples, z / options.LowLightSamples);
                 }
 
-                var reading = new SeriesReading(index, step, measurement, attempts);
+                var reading = new SeriesReading(index, step, measurement, attempts, clock.Elapsed);
                 readings.Add(reading);
                 progress?.Report(new SeriesProgress(SeriesPhase.StepDone, index, series.Steps.Count, step, reading));
+
+                if (schedule is not null && index < series.Steps.Count - 1
+                    && ((schedule.Every > TimeSpan.Zero && clock.Elapsed - lastAnchorAt >= schedule.Every)
+                        || (schedule.EveryPatches > 0 && index - lastAnchorIndex >= schedule.EveryPatches)))
+                    await AnchorAsync("mid", index).ConfigureAwait(false);
             }
+            if (schedule is not null) await AnchorAsync("end", series.Steps.Count).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -221,7 +264,35 @@ public sealed class SeriesRunner
             Error = error,
             Started = started,
             Duration = clock.Elapsed,
+            Anchors = anchors,
         };
+    }
+
+    /// <summary>
+    /// Reads one drift anchor. A failed anchor is skipped rather than ending the run (the
+    /// correction then works from the anchors that were read); cancelling still ends it.
+    /// </summary>
+    private async Task<AnchorReading?> ReadAnchorAsync(DriftAnchorSchedule schedule, string label, int index, int count,
+        System.Diagnostics.Stopwatch clock, SeriesRunOptions options, IProgress<SeriesProgress>? progress, CancellationToken cancellationToken)
+    {
+        var values = new List<Measurement>(schedule.Steps.Count);
+        try
+        {
+            foreach (var step in schedule.Steps)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report(new SeriesProgress(SeriesPhase.Anchoring, Math.Clamp(index, 0, Math.Max(0, count - 1)), count, step));
+                await _generator.ShowPatchAsync(step.Patch, cancellationToken).ConfigureAwait(false);
+                var settle = options.PatternDelay + options.SettleDelay;
+                if (settle > TimeSpan.Zero) await _delay(settle, cancellationToken).ConfigureAwait(false);
+                values.Add((await ReadAsync(options.ReadRetries, cancellationToken).ConfigureAwait(false)).Measurement);
+            }
+        }
+        catch (Exception problem) when (problem is PatternGeneratorException or MeterException)
+        {
+            return null;
+        }
+        return new AnchorReading(label, clock.Elapsed, values);
     }
 
     private async Task<(Measurement Measurement, int Attempts)> ReadAsync(int retries, CancellationToken cancellationToken)

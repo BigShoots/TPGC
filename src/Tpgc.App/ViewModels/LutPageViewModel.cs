@@ -18,6 +18,7 @@ using Tpgc.Calibration.Lut;
 using Tpgc.Calibration.Runner;
 using Tpgc.Calibration.Series;
 using Tpgc.Core.Color;
+using Tpgc.Core.Meters;
 using Tpgc.Core.Patterns;
 using Tpgc.Core.Settings;
 
@@ -603,9 +604,18 @@ public partial class LutPageViewModel : PageViewModel
         await SolveAndSaveAsync(readings, SelectedSeries!, cubeSize, IncludeGreyscale);
     }
 
-    /// <summary>Measures a profiling series. Returns the readings, or null when the run did not complete.</summary>
-    private async Task<List<LutReading>?> MeasureAsync(ProfilingSeries profile)
+    /// <summary>What the drift anchors of the last AutoCal measurement corrected, or null.</summary>
+    private DriftSummary? _lastDrift;
+
+    /// <summary>
+    /// Measures a profiling series. Returns the readings, or null when the run did not complete.
+    /// With <paramref name="driftAnchors"/> a volume profile also reads white/red/green/blue
+    /// anchors (start, every 180 s or 40 patches, end) and the readings are drift corrected,
+    /// as the PGenerator+ 3D LUT AutoCal worker does.
+    /// </summary>
+    private async Task<List<LutReading>?> MeasureAsync(ProfilingSeries profile, bool driftAnchors = false)
     {
+        _lastDrift = null;
         if (_meters.Current is not { } meter || _generators.Current is null)
         {
             ErrorText = BuildBlockedReason;
@@ -651,16 +661,27 @@ public partial class LutPageViewModel : PageViewModel
         try
         {
             var runner = new SeriesRunner(_generators.Selected, meter);
+            var schedule = driftAnchors && VolumeDrift.AppliesTo(profile.Method) ? AnchorSchedule(series) : null;
             var result = await Task.Run(() => runner.RunAsync(series, new SeriesRunOptions
             {
                 SettleDelay = TimeSpan.FromMilliseconds(Math.Clamp(_settings.SettleMilliseconds, 0, 30000)),
+                Anchors = schedule,
             }, progress, _run.Token));
             if (!result.Completed)
             {
                 ErrorText = result.Error ?? (result.Cancelled ? $"Stopped after {result.Readings.Count} of {series.Steps.Count} patches." : "The measurement did not complete.");
                 return null;
             }
-            return result.Readings.Select(r => new LutReading(r.Step.Name, r.Measurement.X, r.Measurement.Y, r.Measurement.Z)).ToList();
+            var readings = result.Readings.Select(r => new LutReading(r.Step.Name, r.Measurement.X, r.Measurement.Y, r.Measurement.Z)).ToList();
+            if (schedule is null) return readings;
+            var anchors = result.Anchors
+                .Where(a => a.Readings.Count == 4)
+                .Select(a => new DriftAnchor(a.At.TotalSeconds, Xyz(a.Readings[0]), Xyz(a.Readings[1]), Xyz(a.Readings[2]), Xyz(a.Readings[3])))
+                .ToList();
+            var (corrected, summary) = VolumeDrift.CorrectAll(
+                readings.Select((r, i) => (r, result.Readings[i].At.TotalSeconds)).ToList(), anchors);
+            _lastDrift = summary;
+            return corrected;
         }
         catch (Exception error)
         {
@@ -675,6 +696,24 @@ public partial class LutPageViewModel : PageViewModel
             IsBusy = false;
             BuildButtonText = "Build 3D LUT";
         }
+    }
+
+    private static double[] Xyz(Measurement m) => [m.X, m.Y, m.Z];
+
+    /// <summary>
+    /// The white, red, green and blue 100% steps of a series as drift anchors (every volume
+    /// profile starts with its corners), or null when one is missing.
+    /// </summary>
+    private static DriftAnchorSchedule? AnchorSchedule(MeasurementSeries series)
+    {
+        SeriesStep? Find(double r, double g, double b) => series.Steps.FirstOrDefault(s =>
+            LutSolveRequest.TryParseTriplet(s.Name, out var sr, out var sg, out var sb) && sr == r && sg == g && sb == b);
+        var steps = new[] { Find(1, 1, 1), Find(1, 0, 0), Find(0, 1, 0), Find(0, 0, 1) };
+        if (steps.Any(s => s is null)) return null;
+        string[] names = ["Drift anchor W", "Drift anchor R", "Drift anchor G", "Drift anchor B"];
+        return new DriftAnchorSchedule(
+            steps.Select((s, i) => s! with { Name = names[i] }).ToList(),
+            TimeSpan.FromSeconds(VolumeDrift.IntervalSeconds), VolumeDrift.IntervalPatches);
     }
 
     private static CieChartData CieFor(RgbColorSpace space, List<CiePoint> points) => new()
