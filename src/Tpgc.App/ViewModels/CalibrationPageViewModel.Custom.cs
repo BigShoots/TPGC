@@ -22,8 +22,8 @@ public partial class CalibrationPageViewModel
 
     private CustomSeriesLibrary? _customLibraryCache;
 
-    // A series loaded from the manager with "Show all" stays offered even when it is for another
-    // mode or range, until the signal changes.
+    // A series loaded from the manager with "Show all" (or the saved selection at start-up) stays
+    // offered even when it is for another mode or range, until the signal changes.
     private int? _pinnedCustomId;
 
     private CustomSeriesLibrary CustomLibrary => _customLibraryCache ??= CustomSeriesLibrary.Load(_settings.CustomSeriesJson);
@@ -72,7 +72,7 @@ public partial class CalibrationPageViewModel
     private void AddCustomChoices(ObservableCollection<KeyChoice> list, CustomSeriesCategory category, string? keep)
     {
         if (CustomSeriesFor(keep) is { } series && series.Category == category
-            && (series.Matches(CustomModeKey, CustomRangeKey) || series.Id == _pinnedCustomId))
+            && (series.Matches(CustomModeKey, CustomRangeKey) || series.Id == _pinnedCustomId || _loadingTargets))
         {
             list.Add(new KeyChoice("Custom Series", CustomKey(series.Id)));
         }
