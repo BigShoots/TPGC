@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using Avalonia.Platform.Storage;
+using Tpgc.Core.Settings;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Tpgc.App.Services;
@@ -70,6 +73,74 @@ public partial class MainWindow : Window
     private void OnExit(object? sender, RoutedEventArgs e) => Close();
 
     private void OnFullScreen(object? sender, RoutedEventArgs e) => ToggleFullScreen();
+
+    private async Task<string?> PickSaveAsync(string title, string name, string extension, string type)
+    {
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = name,
+            DefaultExtension = extension.TrimStart('.'),
+            ShowOverwritePrompt = true,
+            FileTypeChoices = [new FilePickerFileType(type) { Patterns = ["*" + extension] }],
+        });
+        return file?.TryGetLocalPath();
+    }
+
+    private string Version => (DataContext as MainViewModel)?.Version ?? "";
+
+    private async void OnExportData(object? sender, RoutedEventArgs e)
+    {
+        var path = await PickSaveAsync("Export settings and data", $"tpgc-{DateTime.Now:yyyy-MM-dd}", DataBackup.Extension, "TPGC backup");
+        if (path is null) return;
+        try
+        {
+            var result = await Task.Run(() => DataBackup.Export(AppPaths.DataDirectory, path, Version));
+            await MessageWindow.ShowAsync(this, "Settings and data exported", result.Message);
+        }
+        catch (Exception error)
+        {
+            await MessageWindow.ShowAsync(this, "Export failed", error.Message, error: true);
+        }
+    }
+
+    private async void OnImportData(object? sender, RoutedEventArgs e)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Import settings and data",
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("TPGC backup") { Patterns = ["*" + DataBackup.Extension] }],
+        });
+        if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
+        if (!await MessageWindow.ConfirmAsync(this, "Import settings and data",
+                "The backup replaces the settings, sessions, series, profiles and LUTs it contains. The files it replaces are kept in the backups folder of the data folder. TV pairing keys are not in a backup. Restart TPGC after the import.", "Import"))
+            return;
+        try
+        {
+            var result = await Task.Run(() => DataBackup.Import(path, AppPaths.DataDirectory));
+            await MessageWindow.ShowAsync(this, "Settings and data imported", result.Message);
+        }
+        catch (Exception error)
+        {
+            await MessageWindow.ShowAsync(this, "Import failed", error.Message, error: true);
+        }
+    }
+
+    private async void OnDiagnosticBundle(object? sender, RoutedEventArgs e)
+    {
+        var path = await PickSaveAsync("Save diagnostic bundle", $"tpgc-diagnostics-{DateTime.Now:yyyy-MM-dd-HHmm}", ".zip", "Zip archive");
+        if (path is null) return;
+        try
+        {
+            var result = await Task.Run(() => DataBackup.DiagnosticBundle(AppPaths.DataDirectory, path, Version));
+            await MessageWindow.ShowAsync(this, "Diagnostic bundle saved", result.Message);
+        }
+        catch (Exception error)
+        {
+            await MessageWindow.ShowAsync(this, "Diagnostic bundle failed", error.Message, error: true);
+        }
+    }
 
     private async void OnAbout(object? sender, RoutedEventArgs e)
     {
