@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 527**, **Partial 27**, **Missing 59**, **N/A 241** (854 rows).
+Rows per status: **Done in TPGC 528**, **Partial 27**, **Missing 58**, **N/A 241** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -59,7 +59,7 @@ Rows per status: **Done in TPGC 527**, **Partial 27**, **Missing 59**, **N/A 241
 | 7. Meter Profiler | 32 | 1 | 0 | 0 |
 | 8. LG Display | 73 | 5 | 6 | 4 |
 | 9. Connectivity | 5 | 0 | 0 | 18 |
-| 10. UI Settings | 2 | 0 | 1 | 1 |
+| 10. UI Settings | 3 | 0 | 0 | 1 |
 | 11. Session | 12 | 0 | 0 | 1 |
 | 12. System | 4 | 0 | 0 | 16 |
 | 13. Live Information drawer and secondary cards | 0 | 0 | 2 | 10 |
@@ -1383,7 +1383,7 @@ Browser-local preferences (localStorage), never sent to the device.
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
 | Interface Layout | Two-button toggle | tablet=Tablet (default); desktop=Desktop (width at least 1024 px) | `pgSetLayoutPreference()` | N/A (Pi only) | Web layout only |
-| Theme | Two-button toggle | dark=Dark (default); light=Light | `pgSetThemeMode()` | Missing | TPGC is dark only; add a theme choice to Settings |
+| Theme | Two-button toggle | dark=Dark (default); light=Light | `pgSetThemeMode()` | Done | Preferences > Interface > Theme: Dark (default) or Light; applies at once to every window and chart and is saved |
 | Chart Focus | Two-button toggle | on=On (default); off=Off | Highlights the selected patch on greyscale charts and dims the others (not during a run) | Done | Preferences, Interface: Chart focus (on by default) |
 | Desktop Zoom `pgDesktopZoom` | Dropdown | 0.75=75%; 0.8=80%; 0.9=90%; 1=100% (default); 1.1=110%; 1.25=125% | `pgSetDesktopZoom()` | Done | Preferences, Interface: Zoom 75-125 %, scales every window |
 
