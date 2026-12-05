@@ -92,6 +92,40 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
         IsConnected = true;
     }
 
+    /// <summary>The web page of the device, where its updates are installed.</summary>
+    public Uri WebPage => _http.BaseAddress!;
+
+    /// <summary>
+    /// Runs the device's own update check (it asks the release server, which can take up to half a
+    /// minute). Null when the check fails or the device does not offer one; this only reads, it never
+    /// installs anything.
+    /// </summary>
+    public async Task<PGeneratorUpdateInfo?> CheckUpdateAsync(CancellationToken cancellationToken = default)
+    {
+        if (_disposed) return null;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(35));
+        try
+        {
+            using var response = await _http.GetAsync("api/update/check", limit.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return null;
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false));
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || Text(root, "status") != "ok") return null;
+            var published = Text(root, "published");
+            if (published.Length >= 10) published = published[..10];
+            return new PGeneratorUpdateInfo(Text(root, "current"), Text(root, "latest"), IsTruthy(root, "update_available"), published);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception error) when (error is HttpRequestException or JsonException or IOException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Address the device is reached at, for messages.</summary>
     public string Where => _where;
 

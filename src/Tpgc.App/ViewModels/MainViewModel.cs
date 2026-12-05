@@ -116,6 +116,7 @@ public partial class MainViewModel : ViewModelBase
         Generators.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
         Meters.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
         Meters.Link.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
+        HookStatusExtras();
         Lg.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
         Lg.CommandChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
         RefreshStatus();

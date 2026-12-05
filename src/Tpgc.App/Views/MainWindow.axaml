@@ -110,6 +110,20 @@
             <TextBlock Text="{Binding DisplayStatus}" />
           </StackPanel>
         </Button>
+        <Rectangle Classes="divider" />
+        <Button Classes="status" Command="{Binding OpenWindowCommand}" CommandParameter="Pattern Generator" ToolTip.Tip="{Binding CalTip}"
+                AutomationProperties.Name="Calibration software status">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Ellipse Width="7" Height="7" Classes="dot" Classes.ok="{Binding CalConnected}" />
+            <TextBlock Text="{Binding CalStatus}" />
+          </StackPanel>
+        </Button>
+        <Button Classes="status" IsVisible="{Binding UpdateAvailable}" Command="{Binding OpenUpdatePageCommand}" ToolTip.Tip="{Binding UpdateTip}"
+                AutomationProperties.Name="PGenerator update available">
+          <Border CornerRadius="9" Padding="7,1" Background="{DynamicResource AccentBrush}">
+            <TextBlock Text="{Binding UpdateText}" FontSize="11" FontWeight="SemiBold" Foreground="White" />
+          </Border>
+        </Button>
       </StackPanel>
     </Border>
 
