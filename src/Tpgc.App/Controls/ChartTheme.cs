@@ -23,6 +23,12 @@ public static class ChartTheme
     public static readonly Color Target = Color.Parse("#8A8F98");
     public static readonly Color Gamma = Color.Parse("#E2C08D");
 
+    /// <summary>The xyY deviation bars: Δx, Δy and ΔY.</summary>
+    public static readonly Color DeltaX = Color.Parse("#FF44BB");
+    public static readonly Color DeltaY = Color.Parse("#FFDD44");
+    public static readonly Color DeltaLuminance = Color.Parse("#88DDFF");
+    public static readonly Color Muted = Color.Parse("#888888");
+
     public static readonly Color Good = Color.Parse("#4CAF50");
     public static readonly Color Fair = Color.Parse("#FF9800");
     public static readonly Color Poor = Color.Parse("#F44336");
