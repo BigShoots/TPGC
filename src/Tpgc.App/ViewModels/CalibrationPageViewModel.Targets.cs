@@ -53,7 +53,10 @@ public partial class CalibrationPageViewModel
     /// <summary>Greyscale series for the selected signal. The 30-point ladder exists for HDR10 only.</summary>
     public ObservableCollection<KeyChoice> GreyscaleChoices { get; } = [];
 
-    public IReadOnlyList<KeyChoice> ColorChoices { get; } =
+    /// <summary>Colour series: the loaded custom series and "Custom Series..." first, then the built-in ones.</summary>
+    public ObservableCollection<KeyChoice> ColorChoices { get; } = [];
+
+    private static readonly KeyChoice[] BuiltInColorChoices =
     [
         new("ColorChecker Classic + primaries (30)", "classic"),
         new("HCFR GCD + primaries (30)", "hcfr"),
@@ -161,11 +164,13 @@ public partial class CalibrationPageViewModel
         try
         {
             SelectedSignal = SignalChoices.FirstOrDefault(c => c.Key == _settings.CalibrationSignal) ?? SignalChoices[0];
-            RefreshGreyscaleChoices();
+            RefreshGreyscaleChoices(_settings.GreyscaleSeries);
+            RefreshColorChoices(_settings.ColorSeries);
             SelectedGamut = GamutChoices.FirstOrDefault(c => c.Key == _settings.TargetGamut) ?? GamutChoices[0];
             SelectedEotf = EotfChoices.FirstOrDefault(c => c.Key == _settings.TargetEotf) ?? DefaultEotf();
             SelectedGreyscale = GreyscaleChoices.FirstOrDefault(c => c.Key == _settings.GreyscaleSeries) ?? GreyscaleChoices.First(c => c.Key == "21");
-            SelectedColor = ColorChoices.FirstOrDefault(c => c.Key == _settings.ColorSeries) ?? ColorChoices[0];
+            SelectedColor = ColorChoices.FirstOrDefault(c => c.Key == _settings.ColorSeries) ?? ColorChoices.First(c => c.Key == "classic");
+            UpdateLoadedCustomNames();
             LoadAnalysis();
             CustomWhiteEnabled = _settings.CustomWhiteEnabled;
             CustomWhiteX = _settings.CustomWhiteX;
@@ -193,10 +198,11 @@ public partial class CalibrationPageViewModel
         _ => "bt1886",
     });
 
-    private void RefreshGreyscaleChoices()
+    private void RefreshGreyscaleChoices(string? keep = null)
     {
-        var keep = SelectedGreyscale?.Key;
+        keep ??= SelectedGreyscale?.Key;
         GreyscaleChoices.Clear();
+        AddCustomChoices(GreyscaleChoices, CustomSeriesCategory.Greyscale, keep);
         GreyscaleChoices.Add(new KeyChoice("Greyscale 2 point", "2"));
         GreyscaleChoices.Add(new KeyChoice("Greyscale 11 point", "11"));
         GreyscaleChoices.Add(new KeyChoice("Greyscale 21 point", "21"));
@@ -205,12 +211,23 @@ public partial class CalibrationPageViewModel
         SelectedGreyscale = GreyscaleChoices.FirstOrDefault(c => c.Key == keep) ?? GreyscaleChoices.First(c => c.Key == "21");
     }
 
+    private void RefreshColorChoices(string? keep = null)
+    {
+        keep ??= SelectedColor?.Key;
+        ColorChoices.Clear();
+        AddCustomChoices(ColorChoices, CustomSeriesCategory.Color, keep);
+        foreach (var choice in BuiltInColorChoices) ColorChoices.Add(choice);
+        SelectedColor = ColorChoices.FirstOrDefault(c => c.Key == keep) ?? ColorChoices.First(c => c.Key == "classic");
+    }
+
     partial void OnSelectedSignalChanged(KeyChoice? value)
     {
         OnPropertyChanged(nameof(IsHdr));
         OnPropertyChanged(nameof(IsPqTarget));
         if (_loadingTargets) return;
+        _pinnedCustomId = null;
         RefreshGreyscaleChoices();
+        RefreshColorChoices();
         // A new signal brings its own curve, as the WebUI does when the output mode changes.
         SelectedEotf = DefaultEotf();
         SaveTargets();
@@ -227,6 +244,8 @@ public partial class CalibrationPageViewModel
     partial void OnSelectedGamutChanged(KeyChoice? value) => TargetsChanged();
     partial void OnSelectedGreyscaleChanged(KeyChoice? value)
     {
+        if (InterceptCustomManager(value, color: false)) return;
+        UpdateLoadedCustomNames();
         SaveTargets();
         if (!_loadingTargets) RebuildThumbs();
         OnPropertyChanged(nameof(IsTwoPoint));
@@ -243,6 +262,8 @@ public partial class CalibrationPageViewModel
     }
     partial void OnSelectedColorChanged(KeyChoice? value)
     {
+        if (InterceptCustomManager(value, color: true)) return;
+        UpdateLoadedCustomNames();
         SaveTargets();
         if (!_loadingTargets) RebuildThumbs();
     }
@@ -326,10 +347,11 @@ public partial class CalibrationPageViewModel
     /// <summary>The series of the open tab with the signal and targets applied, and its name.</summary>
     private (SeriesOptions Options, string Label) CurrentSeries()
     {
+        if (CurrentCustomSeries() is { } custom) return custom;
         var options = SignalOptions();
         if (SeriesTab == 1)
         {
-            var color = SelectedColor ?? ColorChoices[0];
+            var color = SelectedColor ?? BuiltInColorChoices[0];
             options = color.Key switch
             {
                 "hcfr" => options with { Type = SeriesType.Colors, Colors = ColorSet.HcfrGcdClassic },
@@ -339,7 +361,7 @@ public partial class CalibrationPageViewModel
             };
             return (options, $"{SelectedSignal?.Label} {color.Label}");
         }
-        var grey = SelectedGreyscale ?? GreyscaleChoices[0];
+        var grey = SelectedGreyscale ?? GreyscaleChoices.First(c => c.Key == "21");
         options = options with
         {
             Type = SeriesType.Greyscale,

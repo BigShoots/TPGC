@@ -216,6 +216,8 @@
             </TabStrip>
             <ComboBox ItemsSource="{Binding GreyscaleChoices}" SelectedItem="{Binding SelectedGreyscale}" HorizontalAlignment="Stretch"
                       IsVisible="{Binding IsGreyscaleTab}" />
+            <TextBlock Classes="muted small" Text="{Binding LoadedCustomGreyName, StringFormat='Loaded: {0}'}" IsVisible="{Binding ShowLoadedCustomGrey}"
+                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LoadedCustomGreyName}" AutomationProperties.Name="Loaded custom greyscale series" />
             <Border Classes="sub" IsVisible="{Binding IsTwoPoint}">
               <StackPanel Spacing="6">
                 <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
@@ -254,6 +256,8 @@
             </Border>
             <ComboBox ItemsSource="{Binding ColorChoices}" SelectedItem="{Binding SelectedColor}" HorizontalAlignment="Stretch"
                       IsVisible="{Binding IsColorTab}" />
+            <TextBlock Classes="muted small" Text="{Binding LoadedCustomColorName, StringFormat='Loaded: {0}'}" IsVisible="{Binding ShowLoadedCustomColor}"
+                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LoadedCustomColorName}" AutomationProperties.Name="Loaded custom color series" />
             <StackPanel Orientation="Horizontal" Spacing="6">
               <Button Classes="accent" Content="Measure series" Command="{Binding MeasureGreyscaleCommand}" />
               <Button Content="Read" Command="{Binding ReadCommand}" />

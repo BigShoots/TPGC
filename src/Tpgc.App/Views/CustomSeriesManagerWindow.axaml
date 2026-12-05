@@ -1,0 +1,126 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Tpgc.App.ViewModels"
+        x:Class="Tpgc.App.Views.CustomSeriesManagerWindow"
+        x:DataType="vm:CustomSeriesManagerViewModel"
+        Title="{Binding Title}" Width="920" Height="540" MinWidth="760" MinHeight="360"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+  <Window.Styles>
+    <Style Selector="Button.row">
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="24" />
+    </Style>
+    <Style Selector="Button.danger">
+      <Setter Property="Foreground" Value="#FF8F8F" />
+    </Style>
+    <Style Selector="Border.badge">
+      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="5,0" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.badge > TextBlock">
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="Grid.th > TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    </Style>
+  </Window.Styles>
+  <Border Classes="window-body" Padding="14">
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,8">
+        <Border Background="#33F48771" BorderBrush="#F48771" BorderThickness="1" CornerRadius="4" Padding="8,5"
+                IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap" FontSize="12" />
+        </Border>
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Button Classes="accent" Content="New Greyscale" Command="{Binding NewSeriesCommand}" IsVisible="{Binding IsGreyscale}"
+                  ToolTip.Tip="Create a greyscale series in the editor" />
+          <Button Classes="accent" Content="New Color" Command="{Binding NewSeriesCommand}" IsVisible="{Binding IsColor}"
+                  ToolTip.Tip="Create a colour series in the editor" />
+          <Button Content="Import..." Command="{Binding ImportCommand}"
+                  ToolTip.Tip="Import patch series from a CalMAN CSV, ColourSpace CSV, or CalMAN CCFX (multiple series)" />
+        </StackPanel>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBlock Classes="muted small" Text="{Binding ScopeText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <CheckBox Grid.Column="1" Content="Show all modes &amp; ranges" IsChecked="{Binding ShowAll}"
+                    ToolTip.Tip="Off: only series that match the signal mode and output range in use are shown, because those are the only ones that render correctly. On: every custom series across all modes (SDR/HDR/DV) and ranges (Limited/Full)." />
+        </Grid>
+        <Border BorderBrush="#F48771" BorderThickness="1" CornerRadius="4" Padding="8,5" IsVisible="{Binding IsConfirmingDelete}">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding DeletePrompt}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="10,0,0,0">
+              <Button Classes="danger" Content="Delete" Command="{Binding ConfirmDeleteCommand}" AutomationProperties.Name="Confirm delete" />
+              <Button Content="Keep" Command="{Binding CancelDeleteCommand}" />
+            </StackPanel>
+          </Grid>
+        </Border>
+      </StackPanel>
+      <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+        <TextBlock Classes="muted small" Text="{Binding InfoText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Name="CloseButton" Content="Close" IsCancel="True" MinWidth="80" />
+      </Grid>
+      <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" Classes="th" ColumnDefinitions="*,82,56,66,88,292" Margin="10,5">
+            <TextBlock Text="Name" />
+            <TextBlock Grid.Column="1" Text="Category" />
+            <TextBlock Grid.Column="2" Text="Mode" />
+            <TextBlock Grid.Column="3" Text="Range" />
+            <TextBlock Grid.Column="4" Text="Patches" />
+          </Grid>
+          <Rectangle DockPanel.Dock="Top" Height="1" Fill="{StaticResource LineBrush}" />
+          <Panel>
+            <TextBlock Classes="muted small" Text="{Binding EmptyText}" TextWrapping="Wrap" Margin="10"
+                       IsVisible="{Binding !HasRows}" />
+            <ScrollViewer>
+              <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:CustomSeriesRow">
+                    <Border BorderBrush="#26FFFFFF" BorderThickness="0,0,0,1" Padding="10,4">
+                      <Grid ColumnDefinitions="*,82,56,66,88,292">
+                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding Name}" Margin="0,0,8,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding Category}" VerticalAlignment="Center" />
+                        <Border Grid.Column="2" Classes="badge"><TextBlock Text="{Binding Mode}" /></Border>
+                        <Border Grid.Column="3" Classes="badge" ToolTip.Tip="Signal range these patch codes are authored for">
+                          <TextBlock Text="{Binding Range}" />
+                        </Border>
+                        <TextBlock Grid.Column="4" Text="{Binding Patches}" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                          <Button Classes="row accent" Content="Load"
+                                  Command="{Binding $parent[Window].((vm:CustomSeriesManagerViewModel)DataContext).LoadCommand}" CommandParameter="{Binding}"
+                                  ToolTip.Tip="Close this window and load the series into the charts"
+                                  AutomationProperties.Name="{Binding Name, StringFormat='Load {0}'}" />
+                          <Button Classes="row" Content="Edit"
+                                  Command="{Binding $parent[Window].((vm:CustomSeriesManagerViewModel)DataContext).EditCommand}" CommandParameter="{Binding}"
+                                  AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}" />
+                          <Button Classes="row" Content="CalMAN"
+                                  Command="{Binding $parent[Window].((vm:CustomSeriesManagerViewModel)DataContext).ExportCalmanCommand}" CommandParameter="{Binding}"
+                                  ToolTip.Tip="Export as CalMAN 8-bit CSV"
+                                  AutomationProperties.Name="{Binding Name, StringFormat='Export CalMAN {0}'}" />
+                          <Button Classes="row" Content="CSpace"
+                                  Command="{Binding $parent[Window].((vm:CustomSeriesManagerViewModel)DataContext).ExportColourSpaceCommand}" CommandParameter="{Binding}"
+                                  ToolTip.Tip="Export as ColourSpace CSV"
+                                  AutomationProperties.Name="{Binding Name, StringFormat='Export ColourSpace {0}'}" />
+                          <Button Classes="row danger" Content="Delete"
+                                  Command="{Binding $parent[Window].((vm:CustomSeriesManagerViewModel)DataContext).DeleteCommand}" CommandParameter="{Binding}"
+                                  AutomationProperties.Name="{Binding Name, StringFormat='Delete {0}'}" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Panel>
+        </DockPanel>
+      </Border>
+    </DockPanel>
+  </Border>
+</Window>
