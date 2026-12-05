@@ -71,6 +71,15 @@ public sealed record LgPictureResetResult
     /// <summary>True when the calibration session opened for the menu values was not confirmed closed.</summary>
     public bool CalibrationExitUnconfirmed { get; init; }
 
+    /// <summary>
+    /// Where the reset's picture mode came from: "requested", "tv", "last-requested",
+    /// "ddc-calibration" or "signal-default".
+    /// </summary>
+    public string PictureModeSource { get; init; } = string.Empty;
+
+    /// <summary>The picture-mode probe made when no mode was given, or null.</summary>
+    public LgPictureModeProbe? Probe { get; init; }
+
     /// <summary>What happened, for the operator.</summary>
     public string Message { get; init; } = string.Empty;
 }
@@ -209,7 +218,12 @@ public sealed partial class LgTvClient
     /// are deleted, then the TV's factory defaults are written, then the
     /// recipe's levels. Calibration data (LUTs) is not wiped.
     /// </summary>
-    /// <param name="scope">The picture mode, input and signal to reset. Without a mode the TV is asked for it.</param>
+    /// <param name="scope">
+    /// The picture mode, input and signal to reset. Without a mode the TV is asked for it; a TV that
+    /// cannot say resets the mode this connection last switched to (see
+    /// <see cref="LastRequestedPictureMode"/>), else the mode of the latest 1D LUT white-balance
+    /// write for the signal, else the signal's default mode.
+    /// </param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     public async Task<LgPictureResetResult> ResetPictureSettingsAsync(LgPictureScope scope, CancellationToken cancellationToken = default)
     {
@@ -228,21 +242,22 @@ public sealed partial class LgTvClient
         var input = NormalizeTvInput(scope.TvInput);
         var signal = (scope.SignalMode ?? string.Empty).ToLowerInvariant();
         var mode = scope.PictureMode ?? string.Empty;
-        var readForbidden = _session.Generation.PictureModeReadForbidden;
-        if (mode.Length == 0 && !readForbidden)
-        {
-            mode = await GetCurrentPictureModeAsync(cancellationToken).ConfigureAwait(false);
-        }
-
+        var source = "requested";
+        LgPictureModeProbe? probe = null;
         if (mode.Length == 0)
         {
-            return new LgPictureResetResult
+            // As the reference: the TV's own answer first (sets that cannot report it are not
+            // asked), then the mode this connection last asked for, the mode of the latest 1D LUT
+            // white-balance write, and the signal's default mode.
+            probe = await ProbePictureModeAsync(null, signal, LastRequestedPictureMode, cancellationToken).ConfigureAwait(false);
+            if (probe.TvPictureMode.Length != 0)
             {
-                ErrorCode = "picture-mode-required",
-                Message = readForbidden
-                    ? "Select the LG picture mode before resetting picture settings on this TV. This LG generation does not allow us to read the active picture mode reliably."
-                    : "LG TV did not report the active picture mode. Select the picture mode and try Reset Mode again.",
-            };
+                (mode, source) = (probe.TvPictureMode, "tv");
+            }
+            else
+            {
+                (mode, source) = ResolvePictureModeFallback(null, signal);
+            }
         }
 
         var dimensions = ResetDimensions(input, mode);
@@ -454,6 +469,8 @@ public sealed partial class LgTvClient
             FactoryDefaultsApplied = factoryApplied,
             RecipeLevelsApplied = recipeApplied,
             CalibrationExitUnconfirmed = exitUnconfirmed,
+            PictureModeSource = source,
+            Probe = probe,
         };
         var exitNote = exitUnconfirmed ? " The calibration session opened for the menu values was not confirmed closed; turn calibration mode off before measuring." : string.Empty;
 

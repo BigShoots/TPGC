@@ -18,14 +18,22 @@ public enum LgWhiteBalanceTargetKind
 
 /// <summary>The white-balance point a greyscale step maps to.</summary>
 /// <param name="Kind">Whether the point can be changed.</param>
-/// <param name="Index">Index of the point in the 22-entry tables, or -1.</param>
+/// <param name="Index">Index of the point in its tables (22 menu points, or the 1D LUT slots), or -1.</param>
 /// <param name="Percent">The step level in percent.</param>
-public sealed record LgWhiteBalanceTarget(LgWhiteBalanceTargetKind Kind, int Index, double Percent)
+/// <param name="DdcLayout">
+/// The 1D LUT slot layout when the point is written as a 1D LUT upload in calibration mode (the
+/// LG 26-point and HDR ladders, and sets that take white balance only that way); null for the
+/// TV's 22-point white-balance menu.
+/// </param>
+public sealed record LgWhiteBalanceTarget(LgWhiteBalanceTargetKind Kind, int Index, double Percent, LgDdcLayout? DdcLayout = null)
 {
     /// <summary>The level as the TV's menu names it, for example "7.5%".</summary>
     public string Label => LgWhiteBalancePoints.FormatPercent(Percent) + "%";
 
     public bool IsAdjustable => Kind == LgWhiteBalanceTargetKind.Adjustable;
+
+    /// <summary>True when the point is a 1D LUT slot rather than a 22-point menu entry.</summary>
+    public bool IsDdc => DdcLayout is not null;
 }
 
 /// <summary>
@@ -73,6 +81,21 @@ public static class LgWhiteBalancePoints
         return Math.Abs(percent) < 0.001
             ? new LgWhiteBalanceTarget(LgWhiteBalanceTargetKind.ReadOnly, -1, 0)
             : new LgWhiteBalanceTarget(LgWhiteBalanceTargetKind.Unsupported, -1, percent);
+    }
+
+    /// <summary>
+    /// The point a greyscale step drives: with a 1D LUT layout, the slot of that layout at the
+    /// step's level (100 % shares the 99 % slot in SDR); without one, the 22-point menu entry.
+    /// </summary>
+    public static LgWhiteBalanceTarget Target(double percent, LgDdcLayout? ddcLayout)
+    {
+        if (ddcLayout is not { } layout) return Target(percent);
+        var slot = LgDdcWhiteBalance.SlotFor(layout, percent);
+        if (slot >= 0)
+            return new LgWhiteBalanceTarget(LgWhiteBalanceTargetKind.Adjustable, slot, percent, layout);
+        return Math.Abs(percent) < 0.001
+            ? new LgWhiteBalanceTarget(LgWhiteBalanceTargetKind.ReadOnly, -1, 0, layout)
+            : new LgWhiteBalanceTarget(LgWhiteBalanceTargetKind.Unsupported, -1, percent, layout);
     }
 
     /// <summary>A value as a whole menu unit inside the menu's ±50 range.</summary>

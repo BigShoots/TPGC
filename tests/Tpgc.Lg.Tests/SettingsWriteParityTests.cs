@@ -91,13 +91,16 @@ public class SettingsWriteParityTests
         => Assert.Equal(writable, LgTvClient.WhiteBalanceWritableMode(mode, null, signal));
 
     [Fact]
-    public async Task A_white_balance_write_on_a_1d_only_set_is_refused_without_sending()
+    public async Task A_partial_white_balance_write_on_a_1d_only_set_is_refused_without_sending()
     {
         var (tv, session, client) = await OpenAsync(AsC1);
         await using var _ = tv;
         await using var __ = session;
         Assert.True(session.Generation.DdcOnlyWhiteBalance);
-        var result = await client.SetPictureSettingsAsync(WhiteBalance(3), CinemaScope);
+        // A full 22-point write becomes a 1D LUT upload (see DdcWhiteBalanceTests); one table alone cannot.
+        var partial = WhiteBalance(3);
+        partial.Remove("whiteBalanceMethod");
+        var result = await client.SetPictureSettingsAsync(partial, CinemaScope);
         Assert.False(result.Accepted);
         Assert.Equal("ddc-only-white-balance", result.ErrorCode);
         Assert.Empty(tv.RequestsFor("ssap://settings/setSystemSettings"));

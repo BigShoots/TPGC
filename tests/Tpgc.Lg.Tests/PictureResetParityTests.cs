@@ -230,7 +230,7 @@ public class PictureResetParityTests
     }
 
     [Fact]
-    public async Task Without_a_mode_the_tv_is_asked_and_a_set_that_cannot_report_it_needs_one()
+    public async Task Without_a_mode_the_tv_is_asked_and_a_set_that_cannot_report_it_falls_back_to_the_signal_default()
     {
         var (tv, session, client) = await OpenAsync();
         await using var _ = tv;
@@ -248,10 +248,11 @@ public class PictureResetParityTests
         });
         await using var ___ = tv2;
         await using var ____ = session2;
+        // As the reference: a set that cannot report its mode, with no mode switched to or
+        // calibrated on this connection, resets the signal's default mode.
         var unknown = await client2.ResetPictureSettingsAsync(Sdr with { PictureMode = "" });
-        Assert.False(unknown.Ok);
-        Assert.Equal("picture-mode-required", unknown.ErrorCode);
-        Assert.Contains("Select the LG picture mode", unknown.Message);
-        Assert.Empty(Resets(tv2));
+        Assert.Equal("cinema", unknown.PictureMode);
+        Assert.Equal("signal-default", unknown.PictureModeSource);
+        Assert.NotEqual("picture-mode-required", unknown.ErrorCode);
     }
 }
