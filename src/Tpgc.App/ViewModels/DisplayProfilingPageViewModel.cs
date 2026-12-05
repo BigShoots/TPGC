@@ -283,6 +283,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
 
     private void NotifyProfileShape()
     {
+        OnPropertyChanged(nameof(GeneratorStatus));
         OnPropertyChanged(nameof(ShowTransfer));
         OnPropertyChanged(nameof(ShowB2a));
         OnPropertyChanged(nameof(ShowCicp));

@@ -1,0 +1,523 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Tpgc.App.Controls;
+using Tpgc.Calibration.Profiling;
+using Tpgc.Core.Color;
+
+namespace Tpgc.App.ViewModels;
+
+/// <summary>A stored profile in the history list.</summary>
+public sealed class IccProfileItem(IccProfileEntry entry)
+{
+    public IccProfileEntry Entry { get; } = entry;
+    public string Name => Entry.Name;
+
+    /// <summary>Local short date and time of the file.</summary>
+    public string DateText => Entry.Modified == default
+        ? "date unknown"
+        : Entry.Modified.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+
+    /// <summary>What the profile holds, for example "HDR10 · cLUT · MHC2".</summary>
+    public string Details => string.Join(" · ", new[]
+    {
+        Entry.SignalMode == "sdr" ? "SDR" : "HDR10",
+        Entry.HasClut ? "cLUT" : Entry.HasMatrix ? "Matrix" : "",
+        Entry.HasMhc2 ? "MHC2" : "",
+        Entry.HasVcgt ? "VCGT" : "",
+        Entry.HasValidation ? "" : "no self-check",
+    }.Where(s => s.Length > 0));
+
+    public bool IsFineTuned => Entry.FineTuned;
+}
+
+/// <summary>A reading in the readings table.</summary>
+public sealed record ProfileReadingRow(string Name, string Rgb, string Luminance, string X, string Y)
+{
+    public static ProfileReadingRow From(ProfileReading r)
+    {
+        static string F(double v, string format) => v.ToString(format, CultureInfo.InvariantCulture);
+        double sum = r.X + r.Y + r.Z;
+        return new ProfileReadingRow(
+            r.Name,
+            string.Create(CultureInfo.InvariantCulture, $"{r.RCode} {r.GCode} {r.BCode}"),
+            F(r.Y, "0.0000"),
+            sum > 0 ? F(r.X / sum, "0.0000") : "-",
+            sum > 0 ? F(r.Y / sum, "0.0000") : "-");
+    }
+}
+
+/// <summary>A patch of the self-check with its fit error.</summary>
+public sealed record FitErrorRow(string Index, string Name, string Rgb, string DeltaE, IBrush DeltaEBrush, IBrush Swatch);
+
+public partial class DisplayProfilingPageViewModel
+{
+    // ---- Profile history ----
+
+    public ObservableCollection<IccProfileItem> Profiles { get; } = [];
+
+    [ObservableProperty]
+    public partial string HistoryStatus { get; set; } = "";
+
+    public bool HasHistoryStatus => HistoryStatus.Length > 0;
+
+    partial void OnHistoryStatusChanged(string value) => OnPropertyChanged(nameof(HasHistoryStatus));
+
+    [ObservableProperty]
+    public partial IccProfileItem? SelectedProfile { get; set; }
+
+    partial void OnSelectedProfileChanged(IccProfileItem? value) => LoadReport(value);
+
+    /// <summary>Reloads the history list, selecting <paramref name="select"/> or keeping the selection.</summary>
+    public void RefreshProfiles(string? select = null)
+    {
+        var keep = select ?? SelectedProfile?.Name;
+        IReadOnlyList<IccProfileEntry> list;
+        try
+        {
+            list = Library.List();
+            HistoryStatus = list.Count == 0 ? "No ICC profiles have been created yet." : "";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            list = [];
+            HistoryStatus = "Could not load created profiles.";
+        }
+        Profiles.Clear();
+        foreach (var entry in list) Profiles.Add(new IccProfileItem(entry));
+        FillPreconditionChoices();
+        var found = Profiles.FirstOrDefault(p => p.Name == keep);
+        if (ReferenceEquals(found, SelectedProfile)) LoadReport(found);
+        else SelectedProfile = found;
+        RefreshCommands();
+    }
+
+    private bool CanUseProfile(IccProfileItem? item) => item is not null;
+
+    private bool CanSelfCheck(IccProfileItem? item) => item?.Entry.HasValidation == true;
+
+    private bool CanMakeCube(IccProfileItem? item) => !IsRunning && item?.Entry.CanConvert == true;
+
+    private bool CanDeleteProfile(IccProfileItem? item) => !IsRunning && item is not null;
+
+    /// <summary>Shows the saved self-check of a profile.</summary>
+    [RelayCommand(CanExecute = nameof(CanSelfCheck))]
+    private void SelfCheck(IccProfileItem? item)
+    {
+        if (item is null) return;
+        if (ReferenceEquals(SelectedProfile, item)) LoadReport(item);
+        else SelectedProfile = item;
+        ReportTab = 0;
+    }
+
+    /// <summary>Saves a copy of a profile where the user chooses.</summary>
+    [RelayCommand(CanExecute = nameof(CanUseProfile))]
+    private async Task SaveProfileAsync(IccProfileItem? item)
+    {
+        if (item is null || PickSaveFile is null || Library.PathOf(item.Name) is not { } source) return;
+        var target = await PickSaveFile(item.Name, ".icc");
+        if (target is null) return;
+        try
+        {
+            File.Copy(source, target, overwrite: true);
+            StatusText = "Saved " + Path.GetFileName(target) + ".";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "The profile could not be saved: " + error.Message;
+        }
+    }
+
+    /// <summary>Opens the profile folder in the file manager.</summary>
+    [RelayCommand]
+    private void OpenFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(Library.Directory);
+            OpenFolderAction(Library.Directory);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            ErrorText = "The profile folder could not be opened: " + error.Message;
+        }
+    }
+
+    // ---- Delete ----
+
+    [ObservableProperty]
+    public partial IccProfileItem? PendingDelete { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsDeleteOpen { get; set; }
+
+    public string DeleteMessage => PendingDelete is { } p
+        ? $"Delete {p.Name}? Its self-check, saved readings and .ti3 are deleted with it."
+        : "";
+
+    partial void OnPendingDeleteChanged(IccProfileItem? value) => OnPropertyChanged(nameof(DeleteMessage));
+
+    [RelayCommand(CanExecute = nameof(CanDeleteProfile))]
+    private void DeleteProfile(IccProfileItem? item)
+    {
+        if (item is null) return;
+        PendingDelete = item;
+        IsDeleteOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelDelete()
+    {
+        IsDeleteOpen = false;
+        PendingDelete = null;
+    }
+
+    [RelayCommand]
+    private void ConfirmDelete()
+    {
+        IsDeleteOpen = false;
+        if (PendingDelete is not { } item) return;
+        PendingDelete = null;
+        try
+        {
+            Library.Delete(item.Name);
+            StatusText = "Deleted " + item.Name + ".";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "The profile could not be deleted: " + error.Message;
+        }
+        RefreshProfiles();
+        RefreshReuse();
+    }
+
+    // ---- 3D LUT from a profile ----
+
+    [ObservableProperty]
+    public partial bool IsCubeOpen { get; set; }
+
+    [ObservableProperty]
+    public partial string CubeMessage { get; set; } = "";
+
+    private IccCubeResult? _cube;
+
+    /// <summary>Converts a profile into a 65-point .cube in the 3D LUT library.</summary>
+    [RelayCommand(CanExecute = nameof(CanMakeCube))]
+    private async Task MakeCubeAsync(IccProfileItem? item)
+    {
+        if (item is null || Library.PathOf(item.Name) is not { } path) return;
+        ErrorText = "";
+        try
+        {
+            var result = await Task.Run(() => IccCubeConverter.ConvertToLibrary(path, _lutDirectory, 65));
+            _cube = result;
+            string n = result.Size.ToString(CultureInfo.InvariantCulture);
+            CubeMessage = $"Converted {item.Name} ({(result.SignalMode == "sdr" ? "SDR" : "HDR10")}, "
+                + $"{(result.Method == "clut" ? "BToA cLUT" : "matrix/TRC")}) into the {n}×{n}×{n} 3D LUT {result.FileName}. "
+                + "It is listed in the 3D LUT workspace library.";
+            IsCubeOpen = true;
+        }
+        catch (Exception error) when (error is IccProfileException or IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "The 3D LUT could not be made: " + error.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SaveCubeAsync()
+    {
+        if (_cube is not { } cube || PickSaveFile is null) return;
+        var target = await PickSaveFile(cube.FileName, ".cube");
+        if (target is null) return;
+        try
+        {
+            File.Copy(cube.Path, target, overwrite: true);
+            StatusText = "Saved " + Path.GetFileName(target) + ".";
+            IsCubeOpen = false;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "The 3D LUT could not be saved: " + error.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void CloseCube() => IsCubeOpen = false;
+
+    // ---- Readings table ----
+
+    /// <summary>The readings of the run in progress, or the saved readings of the selected profile.</summary>
+    public ObservableCollection<ProfileReadingRow> LiveReadings { get; } = [];
+
+    /// <summary>0 = profile-fit errors, 1 = readings.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowErrorsTable), nameof(ShowReadingsTable))]
+    public partial int ReportTab { get; set; }
+
+    public bool ShowErrorsTable => ReportTab == 0;
+    public bool ShowReadingsTable => ReportTab == 1;
+
+    partial void OnIsRunningChanged(bool value)
+    {
+        if (value) ReportTab = 1;
+    }
+
+    // ---- Profile check report ----
+
+    [ObservableProperty]
+    public partial ProfileReport? Report { get; set; }
+
+    public bool HasReport => Report is not null;
+    public bool HasValidation => Report?.Validation is not null;
+
+    public string ReportTitle => Report?.Entry.Name ?? "Profile check";
+
+    public string ReportEmptyText => Profiles.Count == 0
+        ? "Build a profile to see its self-check, grey response and gamut here."
+        : "Select a profile in the history to see its self-check.";
+
+    public string RatingText => Report?.Validation is { } v ? v.Grade + " profile fit" : Report is null ? "" : "No saved self-check";
+
+    public IBrush RatingBrush => Report?.Validation?.Grade switch
+    {
+        "Excellent" or "Good" => new SolidColorBrush(ChartTheme.Good),
+        "Fair" => new SolidColorBrush(ChartTheme.Fair),
+        "Poor" => new SolidColorBrush(ChartTheme.Poor),
+        _ => new SolidColorBrush(ChartTheme.Label),
+    };
+
+    private static string De(double? value) => value is { } v ? v.ToString("0.000", CultureInfo.InvariantCulture) : "-";
+
+    public string AverageText => De(Report?.Validation?.AverageDe00);
+    public string RmsText => De(Report?.Validation?.RmsDe00);
+    public string PeakText => De(Report?.Validation?.PeakDe00);
+    public string MedianText => De(Report?.Validation?.MedianDe00);
+    public string P95Text => De(Report?.Validation?.P95De00);
+
+    public string MetaLine => Report?.Validation?.MetaLine ?? "";
+    public string StructureLine => Report?.Validation?.StructureLine ?? "";
+    public string CharacterizationLine => Report?.Validation?.CharacterizationLine ?? "";
+    public string DistributionLine => Report?.Validation?.DistributionLine ?? "";
+    public string Mhc2Line => Report?.Validation?.Mhc2Line ?? "";
+    public bool HasMhc2Line => Mhc2Line.Length > 0;
+    public string ReportNote => Report?.Validation?.Note ?? "";
+    public string RatingScale => IccValidation.RatingScale;
+
+    /// <summary>The settings the profile was built with, from its saved readings.</summary>
+    public string BuildLine
+    {
+        get
+        {
+            if (Report?.Measurements?.BuildConfig is not { } c) return "";
+            var parts = new List<string> { c.Category.Label, c.Model.ShortLabel, IccCatalog.TableResolutions.FirstOrDefault(r => r.Key == c.ProfileQuality)?.Label + " resolution" };
+            if (!c.Category.Hdr) parts.Add(c.CalibrationMode == "none" ? "no calibration" : (c.CalibrationMode == "vcgt" ? "VCGT to " : "calibrated to ") + IccCatalog.TransferShortLabel(c.TargetTransfer));
+            if (c.MeterName.Length > 0) parts.Add(c.MeterName);
+            if (Report.Measurements.Created != default) parts.Add("measured " + Report.Measurements.Created.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
+            return "Built as " + string.Join("; ", parts.Where(p => !string.IsNullOrEmpty(p))) + ".";
+        }
+    }
+
+    public ObservableCollection<FitErrorRow> FitErrors { get; } = [];
+
+    public string FitErrorsEmptyText => Report is null ? "" : FitErrors.Count == 0 ? "No per-patch error details were returned." : "";
+
+    [ObservableProperty]
+    public partial BarChartData? WorstChart { get; set; }
+
+    [ObservableProperty]
+    public partial ChartData? CumulativeChart { get; set; }
+
+    [ObservableProperty]
+    public partial CieChartData? GamutChart { get; set; }
+
+    [ObservableProperty]
+    public partial ChartData? ResponseChart { get; set; }
+
+    [ObservableProperty]
+    public partial string ResponseChartTitle { get; set; } = "Grey response";
+
+    private void LoadReport(IccProfileItem? item)
+    {
+        ProfileReport? report = null;
+        if (item is not null)
+        {
+            try
+            {
+                report = IccProfileReport.Load(Library, item.Entry);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                report = null;
+            }
+        }
+        Report = report;
+        FitErrors.Clear();
+        if (report?.Validation is { } v)
+        {
+            var patches = v.AllPatches.Count > 0 ? v.AllPatches : v.WorstPatches;
+            foreach (var p in patches.OrderByDescending(p => p.De00))
+            {
+                FitErrors.Add(new FitErrorRow(
+                    p.Index.ToString(CultureInfo.InvariantCulture),
+                    p.Name,
+                    IccProfileReport.RgbLabel(p.Rgb),
+                    p.De00.ToString("0.000", CultureInfo.InvariantCulture),
+                    new SolidColorBrush(ChartTheme.ErrorColor(p.De00)),
+                    new SolidColorBrush(DeviceColor(p.Rgb))));
+            }
+        }
+        if (!IsRunning)
+        {
+            LiveReadings.Clear();
+            if (report?.Measurements is { } saved)
+                foreach (var r in saved.Readings) LiveReadings.Add(ProfileReadingRow.From(r));
+        }
+        WorstChart = report?.Validation is { } w ? BuildWorstChart(w) : null;
+        CumulativeChart = report?.Validation is { } c ? BuildCumulativeChart(c) : null;
+        GamutChart = report is null ? null : BuildGamutChart(report);
+        ResponseChart = report is null ? null : BuildResponseChart(report);
+        ResponseChartTitle = report is null ? "Grey response"
+            : report.Hdr ? "Grey response (cd/m², PQ target)"
+            : report.Vcgt is not null ? "Grey response and VCGT curves (%)"
+            : "Grey response (% of white)";
+        foreach (var name in new[]
+                 {
+                     nameof(HasReport), nameof(HasValidation), nameof(ReportTitle), nameof(ReportEmptyText), nameof(RatingText), nameof(RatingBrush),
+                     nameof(AverageText), nameof(RmsText), nameof(PeakText), nameof(MedianText), nameof(P95Text), nameof(MetaLine),
+                     nameof(StructureLine), nameof(CharacterizationLine), nameof(DistributionLine), nameof(Mhc2Line), nameof(HasMhc2Line),
+                     nameof(ReportNote), nameof(BuildLine), nameof(FitErrorsEmptyText),
+                 })
+        {
+            OnPropertyChanged(name);
+        }
+    }
+
+    private static Color DeviceColor(IReadOnlyList<double> rgb)
+    {
+        static byte B(double percent) => (byte)Math.Clamp(Math.Round(percent * 2.55), 0, 255);
+        return rgb.Count >= 3 ? Color.FromRgb(B(rgb[0]), B(rgb[1]), B(rgb[2])) : Colors.Gray;
+    }
+
+    private static BarChartData BuildWorstChart(IccValidation v)
+    {
+        var worst = v.WorstPatches.Count > 0 ? v.WorstPatches : v.AllPatches.OrderByDescending(p => p.De00).Take(10).ToList();
+        return new BarChartData
+        {
+            Bars = worst.Take(12).Select(p =>
+            {
+                var colour = DeviceColor(p.Rgb);
+                return new ChartBar("#" + p.Index.ToString(CultureInfo.InvariantCulture), p.De00, ChartTheme.ErrorColor(p.De00), colour, colour);
+            }).ToList(),
+            Guides = BarChartData.ErrorGuides,
+            ValueFormat = "0.00",
+            MinimumTop = 3,
+        };
+    }
+
+    private static ChartData BuildCumulativeChart(IccValidation v)
+    {
+        var errors = (v.AllPatches.Count > 0 ? v.AllPatches : v.WorstPatches).Select(p => p.De00).ToList();
+        var points = IccProfileReport.Cumulative(errors);
+        double top = Math.Max(3, Math.Ceiling(Math.Max(v.PeakDe00, errors.DefaultIfEmpty(0).Max())));
+        return new ChartData
+        {
+            Lines = points.Count == 0 ? [] : [new ChartLine("Patches at or below ΔE00", ChartTheme.Measured, points.Select(p => new Point(p.DeltaE, p.Percent)).ToList(), Markers: false)],
+            XMin = 0,
+            XMax = top,
+            XStep = top <= 6 ? 1 : top <= 12 ? 2 : 5,
+            YMin = 0,
+            YMax = 100,
+            YStep = 20,
+            Annotation = v.Distribution is { } d
+                ? string.Create(CultureInfo.InvariantCulture, $"≤1: {d.Within1Percent:0.0}%   ≤2: {d.Within2Percent:0.0}%   ≤3: {d.Within3Percent:0.0}%")
+                : "",
+        };
+    }
+
+    private static CieChartData BuildGamutChart(ProfileReport report)
+    {
+        var space = report.Hdr ? RgbColorSpace.Bt2020 : RgbColorSpace.Bt709;
+        var points = new List<CiePoint>();
+        if (report.Summary is { } s)
+        {
+            void Add(string name, Chromaticity target, ProfileRow row, Color colour)
+            {
+                var xy = IccProfileReport.Chromaticity(row);
+                points.Add(new CiePoint(name, target.X, target.Y, xy?.X, xy?.Y, colour));
+            }
+            Add("Red", space.Red, s.Red, ChartTheme.Red);
+            Add("Green", space.Green, s.Green, ChartTheme.Green);
+            Add("Blue", space.Blue, s.Blue, ChartTheme.Blue);
+            Add("White", space.White, s.White, ChartTheme.Measured);
+        }
+        return new CieChartData
+        {
+            Gamut = [new Point(space.Red.X, space.Red.Y), new Point(space.Green.X, space.Green.Y), new Point(space.Blue.X, space.Blue.Y)],
+            GamutName = report.Hdr ? "BT.2020" : "BT.709 / sRGB",
+            WhitePoint = new Point(space.White.X, space.White.Y),
+            Points = points,
+        };
+    }
+
+    private static ChartData BuildResponseChart(ProfileReport report)
+    {
+        var lines = new List<ChartLine>();
+        var neutral = report.Neutral;
+        if (report.Hdr)
+        {
+            double white = report.Summary?.White.Y ?? 0;
+            double top = white > 0 ? NiceTop(white) : 1000;
+            if (neutral.Count > 0)
+            {
+                lines.Add(new ChartLine("Target (PQ)", ChartTheme.Target, neutral.Select(p => new Point(p.SignalPercent, p.TargetNits)).ToList(), Dashed: true, Markers: false));
+                lines.Add(new ChartLine("Measured", ChartTheme.Measured, neutral.Select(p => new Point(p.SignalPercent, p.Nits)).ToList()));
+            }
+            return new ChartData { Lines = lines, XMin = 0, XMax = 100, XStep = 10, YMin = 0, YMax = top, YStep = top / 5 };
+        }
+        if (neutral.Count > 0 && report.Summary is { } s && s.White.Y > 0)
+        {
+            double white = s.White.Y;
+            lines.Add(new ChartLine("Target (" + IccCatalog.TransferShortLabel(report.TargetTransfer) + ")", ChartTheme.Target,
+                neutral.Select(p => new Point(p.SignalPercent, 100 * p.TargetNits / white)).ToList(), Dashed: true, Markers: false));
+            lines.Add(new ChartLine("Measured", ChartTheme.Measured, neutral.Select(p => new Point(p.SignalPercent, 100 * p.Nits / white)).ToList()));
+        }
+        if (report.Vcgt is { Length: 3 } vcgt)
+        {
+            var colours = new[] { ChartTheme.Red, ChartTheme.Green, ChartTheme.Blue };
+            var tags = new[] { "R", "G", "B" };
+            for (int c = 0; c < 3; c++)
+            {
+                lines.Add(new ChartLine("VCGT " + tags[c], colours[c],
+                    IccProfileReport.Sample(vcgt[c]).Select(p => new Point(p.Input * 100, p.Output * 100)).ToList(), Markers: false, Tag: tags[c]));
+            }
+        }
+        double? gamma = report.Summary is { } sum ? IccProfileReport.AverageGamma(neutral, sum.Black.Y) : null;
+        return new ChartData
+        {
+            Lines = lines,
+            XMin = 0,
+            XMax = 100,
+            XStep = 10,
+            YMin = 0,
+            YMax = 100,
+            YStep = 20,
+            Annotation = gamma is { } g ? string.Create(CultureInfo.InvariantCulture, $"Average gamma {g:0.00}") : "",
+        };
+    }
+
+    private static double NiceTop(double value)
+    {
+        double magnitude = Math.Pow(10, Math.Floor(Math.Log10(value)));
+        foreach (var step in new[] { 1.0, 2.0, 2.5, 5.0, 10.0 })
+            if (step * magnitude >= value) return step * magnitude;
+        return 10 * magnitude;
+    }
+}
