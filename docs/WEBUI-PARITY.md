@@ -45,11 +45,11 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 437**, **Partial 46**, **Missing 136**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 442**, **Partial 43**, **Missing 134**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
-| 0. Application shell (header, navigation, global overlays) | 3 | 6 | 9 | 9 |
+| 0. Application shell (header, navigation, global overlays) | 7 | 3 | 8 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
 | 3. Calibration | 169 | 17 | 64 | 4 |
@@ -57,7 +57,7 @@ Rows per status: **Done in TPGC 437**, **Partial 46**, **Missing 136**, **N/A 23
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
 | 7. Meter Profiler | 32 | 1 | 0 | 0 |
-| 8. LG Display | 64 | 7 | 15 | 2 |
+| 8. LG Display | 65 | 7 | 14 | 2 |
 | 9. Connectivity | 0 | 0 | 6 | 17 |
 | 10. UI Settings | 2 | 0 | 1 | 1 |
 | 11. Session | 3 | 2 | 7 | 1 |
@@ -75,11 +75,11 @@ Rows per status: **Done in TPGC 437**, **Partial 46**, **Missing 136**, **N/A 23
 | Update Available `updateBtn` | Button (hidden until an update is found) | | Scrolls to the Software Update card (`showUpdateCard`) | Missing | Remote PGenerator: offer "PGenerator update available" when a networked PGenerator is in use; TPGC's own updater is separate |
 | Power `pwrBtn` | Icon button | Online/offline colour | Confirm, then POST /api/power (shuts the Pi down) | N/A (Pi only) | Remote PGenerator: could be offered as "Shut down PGenerator" |
 | Reboot `rebootBtn` | Icon button | | Confirm, then POST /api/reboot | N/A (Pi only) | Remote PGenerator |
-| Connection status `statusDot`/`statusText` | Status dot + text | Online / Offline | Polled GET /api/ping and /api/stats | Partial | TPGC Generator page shows generator status only |
+| Connection status `statusDot`/`statusText` | Status dot + text | Online / Offline | Polled GET /api/ping and /api/stats | Done in TPGC | Status bar, every page: generator dot (green when connected) and name; click opens the Pattern Generator window |
 | CPU temperature `tempDisplay` | Text | "<n>°C" | GET /api/info (temperature) | N/A (Pi only) | |
 | Calibration software status `calStatusWrap` | Dot + text | "Cal: none" or the software name (green) | GET /api/info (calibration.connected, software) | Missing | Only relevant once Tpgc.Server (network pattern-target mode) exists |
-| Meter status `meterStatusWrap` | Dot + text | Hidden until a meter is seen; meter name | GET /api/meter/status | Partial | TPGC shows meter status on the Calibration page only, not globally |
-| Display (LG) status `lgTopStatusWrap` | Dot + text | Hidden until an LG TV is configured; connected/disconnected | LG status poll | Partial | TPGC shows this on the LG page only |
+| Meter status `meterStatusWrap` | Dot + text | Hidden until a meter is seen; meter name | GET /api/meter/status | Done in TPGC | Status bar, every page: meter dot and name; click goes to Calibration |
+| Display (LG) status `lgTopStatusWrap` | Dot + text | Hidden until an LG TV is configured; connected/disconnected | LG status poll | Done in TPGC | Status bar, every page: TV name (model), "calibration mode" while held, or "No TV control"; click opens the LG TV window |
 | Patch Companion status `iccCompanionTopStatusWrap` | Dot + text | Hidden unless a Companion is connected | Companion status poll | N/A (Pi only) | TPGC runs the patch generator locally |
 | Wrong HDMI Port badge `hdmiWarnBadge` | Warning badge | Shown when the cable is on the secondary HDMI port | Opens the Wrong HDMI Port overlay | N/A (Pi only) | |
 | USB Unstable badge `meterUsbWarnBadge` | Warning badge | Shown when the meter USB link drops repeatedly | Info | Missing | TPGC should warn when spotread loses the instrument |
@@ -90,7 +90,7 @@ Rows per status: **Done in TPGC 437**, **Partial 46**, **Missing 136**, **N/A 23
 |---|---|---|---|---|---|
 | Workspace buttons | Nav list | output=Output; patterns=Patterns; calibration=Calibration; automation=Automation; 3d-lut=3D LUT; icc-profile=Display Profiler; meter-profile=Meter Profiler; display-control=LG Display; connectivity=Connectivity; ui-settings=UI Settings; session=Session; system=System | `pgSelectDesktopWorkspace()`, local | Partial | TPGC: Generator, Patterns, Calibration, 3D LUT, Display Profiler, Meter Profiler, LG Display, Sessions, Settings. No Automation page (plan puts queues on Calibration and LG pages) |
 | Collapse sidebar `desktopSidebarToggle` | Icon toggle | Default expanded; remembered in localStorage | Local | Missing | Cosmetic |
-| "Showing" bar `diagNowGlobal` | Status bar + Stop button | Shown on every workspace while a diagnostic pattern is up | Stop: POST /api/pattern {name:"stop"} | Missing | TPGC needs a global "pattern showing / Stop" strip once the Patterns page exists |
+| "Showing" bar `diagNowGlobal` | Status bar + Stop button | Shown on every workspace while a diagnostic pattern is up | Stop: POST /api/pattern {name:"stop"} | Done in TPGC | Green strip under the menu on every page while a Patterns page pattern is up: "Showing: <pattern>" and Stop |
 | Tablet card dashboard (drag-to-reorder, collapse cards) | Layout behaviour | Order and collapsed state in localStorage | Local | N/A (Pi only) | Web tablet layout |
 
 ### Global overlays and modals
@@ -1181,7 +1181,7 @@ Sources: webui-lg-card.html (card + modals), webui-lg.js (behaviour), webui-body
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Display status line (`lgTopStatusWrap`) | Status dot + label | Hidden until paired/connected and no PIN pending | Shows "<TV name> [address]"; dot green when on, orange when `tv_power` is off/standby; tooltip "Display: name \| Power: x". Fed by every `/api/lg/status` render (renderLgTopStatus) | Missing | TPGC shows connection only on the LG page; no global status line |
+| Display status line (`lgTopStatusWrap`) | Status dot + label | Hidden until paired/connected and no PIN pending | Shows "<TV name> [address]"; dot green when on, orange when `tv_power` is off/standby; tooltip "Display: name \| Power: x". Fed by every `/api/lg/status` render (renderLgTopStatus) | Done in TPGC | Status bar: TV name and model, calibration-mode note; no address shown |
 
 ### Detected-TV prompt (modal `lgConnectPrompt`)
 

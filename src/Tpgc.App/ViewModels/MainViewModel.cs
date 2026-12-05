@@ -57,6 +57,7 @@ public partial class MainViewModel : ViewModelBase
         Generators.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
         Meters.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
         Lg.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
+        Lg.CommandChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
         RefreshStatus();
 
         // A development run can open on another section or window: TPGC_START_PAGE names its title.
@@ -150,7 +151,11 @@ public partial class MainViewModel : ViewModelBase
         MeterReady = Meters.Current is not null;
         MeterStatus = Meters.CurrentChoice?.Label ?? "No meter";
         DisplayReady = Lg.IsConnected;
-        DisplayStatus = Lg.IsConnected ? "LG TV connected" : "No TV control";
+        DisplayStatus = Lg.Session is { } tv
+            ? (tv.Name.Length > 0 ? tv.Name : tv.ModelName.Length > 0 ? tv.ModelName : "LG TV")
+              + (tv.ModelName.Length > 0 && tv.Name.Length > 0 && tv.Name != tv.ModelName ? " (" + tv.ModelName + ")" : "")
+              + (Lg.CalibrationModeActive ? " · calibration mode" : "")
+            : "No TV control";
     }
 }
 
