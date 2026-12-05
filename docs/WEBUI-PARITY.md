@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 606**, **Partial 2**, **Missing 0**, **N/A 246** (854 rows).
+Rows per status: **Done in TPGC 608**, **Partial 0**, **Missing 0**, **N/A 246** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -55,7 +55,7 @@ Rows per status: **Done in TPGC 606**, **Partial 2**, **Missing 0**, **N/A 246**
 | 3. Calibration | 246 | 0 | 0 | 8 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 71 | 0 | 0 | 1 |
-| 6. Display Profiler | 89 | 2 | 0 | 7 |
+| 6. Display Profiler | 91 | 0 | 0 | 7 |
 | 7. Meter Profiler | 33 | 0 | 0 | 0 |
 | 8. LG Display | 83 | 0 | 0 | 5 |
 | 9. Connectivity | 5 | 0 | 0 | 18 |
@@ -979,7 +979,7 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 | B2A cLUT cube | Select (only for HDR category + clut-family model) | 33=33³; 65=65³ (default) | Grid of the explicit HDR B2A cLUT; does not change the MHC2 matrix or curves | Done in TPGC | |
 | Table resolution | Select | low=Low; medium=Medium; high=High (default); ultra=Ultra | colprof quality / table size; presets also set it (small=medium, medium/large=high) | Done in TPGC | colprof -q l/m/h/u |
 | Measurement deviation (%) | Number | min 0, max 5, step 0.05, blank by default (placeholder "0.50 (ArgyllCMS default)") | colprof -r (expected meter noise) | Done in TPGC | colprof -r |
-| Calibration | Select | vcgt=Calibration with VCGT (default for non-MHC2); profile=Calibration without VCGT (default for MHC2 types); none=No calibration | `meterIccCalibrationModeChanged()`; "none" hides Target response curve and keeps the MHC2 identity | Done in TPGC | HDR categories build without calibration curves (No calibration only) |
+| Calibration | Select | vcgt=Calibration with VCGT (default for non-MHC2); profile=Calibration without VCGT (default for MHC2 types); none=No calibration | `meterIccCalibrationModeChanged()`; "none" hides Target response curve and keeps the MHC2 identity | Done in TPGC | All three modes for SDR, SDR with MHC2 and HDR with MHC2 (the MHC2 tag carries the measured primaries, white and PQ correction); MHC2 types default to Calibration without VCGT; KDE HDR builds without calibration (No calibration only) |
 | ICC format and CICP | Collapsible details | Collapsed | Groups the five rows below | Done in TPGC | Expander |
 | ICC profile version | Select | auto=Automatic (recommended) (default: v4.4 for kde-hdr, v2.2 for others); 2.2=ICC v2.2; 4.4=ICC v4.4 with CICP | A note shows the effective version; CICP fields shown only when the effective version is 4.4 | Done in TPGC | |
 | Colour primaries (CICP) | Select | 1=1 - BT.709; 5=5 - BT.470 BG; 6=6 - SMPTE 170M; 9=9 - BT.2020 (markup default); 11=11 - DCI-P3; 12=12 - Display P3 D65 | `meterIccCicpChanged()`. On category change it resets to 9 for HDR types and 1 for SDR types | Done in TPGC | Describes the measured signal only |
@@ -1036,7 +1036,7 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 |---|---|---|---|---|---|
 | Run summary | Text | - | "<generator> output: SDR/HDR10. Algorithm: X at Y table resolution. B2A cLUT: N³. ICC vX ..." or "Increase total patches to at least N..." | Done in TPGC | |
 | Progress | Label + "n / N" count + bar | Hidden until a run starts; indeterminate during the build | Labels include "Preparing display pre-read", "Optimizing patch set", "Waiting to start", "Reusing N patches; starting meter", "Building ICC profile". Polls `GET /api/meter/series/status` every 1 s, with an ETA and a build time estimate (localStorage) | Done | Label, n / N count and bar; while measuring the count adds an ETA from the average time per patch ("11 / 34 · about 25 s left"); during the build a time estimate learned from earlier builds. |
-| Status | Text (role=status) | - | Stage messages for the multi-stage Windows HDR MHC2 flow (null MHC2 seed → apply → active MHC2 path measurement → peak probe → final feedback) | Partial | Build stage messages and the result summary; the multi-stage Windows HDR MHC2 feedback flow is not implemented |
+| Status | Text (role=status) | - | Stage messages for the multi-stage Windows HDR MHC2 flow (null MHC2 seed → apply → active MHC2 path measurement → peak probe → final feedback) | Done | Build stage messages and the result summary; a Windows HDR cLUT run appends the 177 active-path patches (sentinels, flushes, grey, axis, Jacobians, peak sweep), checks sentinel drift and fits MHC2 from them; the closed-loop refine reports each stage (null MHC2 seed, peak probe, peak measure and refine, feedback profiles, MHC2 and cLUT probes, final build) with progress and ETA. Builder matches the Python builder exactly on a synthetic display; not yet run on a real Windows HDR display |
 | Rebuild Last Run (N Measurements) | Button (shown when ≥16 compatible saved readings with the required anchors exist) | - | `meterIccRetryBuild()`: `GET /api/icc/reusable?signature=...` then `POST /api/icc/build` using the current algorithm and table resolution | Done in TPGC | Also works with no meter connected, from the newest saved readings of the category |
 | Stop | Button (danger; shown while running) | - | `meterIccStop()` → `POST /api/meter/stop` | Done in TPGC | TPGC Stop exists on the Calibration page |
 | Start Profiling | Button (primary) | Disabled with no meter, meter settings still loading, Companion missing, busy, or patch count too low (hover gives the reason); label changes to "Profiling..." / "Building Profile..." | `meterIccStart()`: checks name and meter; Companion settings → correction "none"; patch generation via `POST /api/icc/patches` or `/api/icc/precondition-patches`; `POST /api/meter/series` (custom colours series, observer 1931_2; for the Companion: signal_mode, full range, max_luma 1000); poll; then `POST /api/icc/build` (long timeout). Afterwards opens Profile Check and refreshes history | Done in TPGC | targen, measurement through the selected generator and meter (SeriesRunner), colprof and profcheck all run locally |
@@ -1089,7 +1089,7 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 | File + explanation | Text | Closed-loop-unavailable reason shown when applicable | - | Done | Fine-tune mode dialog with the file, explanation and the closed-loop reason |
 | Cancel | Button | - | Cancels | Done |  |
 | Grey and colour loop | Button | - | `meterIccFineTuneProfile()` (standard fine tune) | Done | Runs the standard session |
-| Closed-loop MHC2 refine | Button (primary; disabled without saved measurements: ≥16 readings + ≥48 MHC2 readings) | - | `meterIccStartClosedLoopFineTune()`: rebuild from saved characterization, measure peak drive and curve-feedback patches through applied profiles | Partial | Shown, disabled with its reason: TPGC profiles carry no saved MHC2 path measurements yet because the multi-stage Windows HDR MHC2 build flow is not implemented |
+| Closed-loop MHC2 refine | Button (primary; disabled without saved measurements: ≥16 readings + ≥48 MHC2 readings) | - | `meterIccStartClosedLoopFineTune()`: rebuild from saved characterization, measure peak drive and curve-feedback patches through applied profiles | Done | Enabled when the profile has saved readings with the five anchors and at least 48 active-path MHC2 readings, the built-in generator and a meter; rebuilds the seed and peak probe from the saved characterization, measures 7 peak candidates and 7 refine patches through the seed, applies the 13 feedback profiles in turn (MHC2 through system handling, cLUT through the patch window's own cLUT correction), builds Name-ClosedLoop, applies it, removes the intermediate profiles, and reapplies the parent on failure or Stop. Not yet run on a real Windows HDR display |
 
 ### Fine-tune Progress (modal)
 
