@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Tpgc.App.ViewModels"
+             xmlns:lgd="using:Tpgc.Lg.Display"
              x:Class="Tpgc.App.Views.LgPageView"
              x:DataType="vm:LgPageViewModel">
   <UserControl.Styles>
@@ -183,6 +184,38 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <Border Classes="cell" Width="NaN" Margin="0,4,0,0" AutomationProperties.Name="TV verification">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBlock Text="TV verification" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                    <Arc Classes="spinner" Width="14" Height="14" StrokeThickness="2" VerticalAlignment="Center" IsVisible="{Binding VerifyBusy}" />
+                    <Button Content="{Binding VerifyButtonLabel}" Command="{Binding VerifyThisTvCommand}" AutomationProperties.Name="Verify this TV"
+                            ToolTip.Tip="Read-only scan of the settings this TV offers in the current input and picture mode" />
+                    <Button Content="Test panel-light write + restore" Command="{Binding TestPanelLightCommand}" AutomationProperties.Name="Test panel-light write"
+                            ToolTip.Tip="After a complete scan: changes panel brightness one step, reads it back, restores it and verifies" />
+                  </StackPanel>
+                </Grid>
+                <TextBlock Text="{Binding VerifyHeader}" IsVisible="{Binding HasVerification}" FontWeight="SemiBold" />
+                <TextBlock Classes="muted small" Classes.error="{Binding VerifyError}" Text="{Binding VerifyMessage}" TextWrapping="Wrap"
+                           AutomationProperties.Name="Verification status" />
+                <TextBlock Classes="small" Text="{Binding VerifySummary}" TextWrapping="Wrap" IsVisible="{Binding HasVerification}" />
+                <Expander Header="Setting evidence and API names" IsVisible="{Binding HasVerification}" HorizontalAlignment="Stretch">
+                  <ScrollViewer MaxHeight="300">
+                    <ItemsControl ItemsSource="{Binding VerifyRows}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="lgd:LgVerificationRow">
+                          <Grid ColumnDefinitions="240,*" Margin="0,1">
+                            <TextBlock Text="{Binding Key}" FontFamily="Consolas,Menlo,monospace" FontSize="12" />
+                            <TextBlock Grid.Column="1" Text="{Binding Evidence}" Classes="small" TextWrapping="Wrap" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </Expander>
+              </StackPanel>
+            </Border>
           </StackPanel>
         </Border>
 
