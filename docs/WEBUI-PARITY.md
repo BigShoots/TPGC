@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 233**, **Partial 52**, **Missing 334**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 240**, **Partial 47**, **Missing 332**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 1 | 6 | 11 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 66 | 25 | 159 | 4 |
+| 3. Calibration | 73 | 20 | 157 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 0 | 7 | 85 | 6 |
@@ -390,14 +390,14 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Label `meterLiveReadingLabel` | Text | "Patch Reading" | Current patch name | Partial | |
-| Luminance `meterLum` + target | Readout | cd/m², target shown beside it | Measured Y vs target luminance | Partial | TPGC shows cd/m² with no target |
-| CCT `meterCCT` + target | Readout | K | Measured CCT vs target CCT | Partial | |
-| CIE x / y `meterCIEx` / `meterCIEy` + targets | Readouts | | Measured xy vs target xy | Partial | |
+| Label `meterLiveReadingLabel` | Text | "Patch Reading" | Current patch name | Done | Patch name, or "Patch reading" for a manual read |
+| Luminance `meterLum` + target | Readout | cd/m², target shown beside it | Measured Y vs target luminance | Done | Measured, target and ΔY % |
+| CCT `meterCCT` + target | Readout | K | Measured CCT vs target CCT | Done | |
+| CIE x / y `meterCIEx` / `meterCIEy` + targets | Readouts | | Measured xy vs target xy | Done | With Δx and Δy |
 | RGB measured / Wire `meterLiveRgbMeasured`, `meterLiveRgbWire` | Readouts | Triplets in the output bit depth | Measured RGB response and the exact codes sent | Missing | |
-| Measured XYZ / Target XYZ | Readouts | | | Partial | TPGC shows measured XYZ only |
-| Δx / Δy, ΔY, u′/v′, ΔE | Readouts | | Deviations from target | Missing | |
-| Live RGB bars (`meterRGBCanvas`) | Vertical bar chart | R/G/B balance bars drawn inside the active chart | Live RGB balance | Missing | |
+| Measured XYZ / Target XYZ | Readouts | | | Done | |
+| Δx / Δy, ΔY, u′/v′, ΔE | Readouts | | Deviations from target | Done | ΔE badge coloured by the 1/3 thresholds; Δu′v′ distance |
+| Live RGB bars (`meterRGBCanvas`) | Vertical bar chart | R/G/B balance bars drawn inside the active chart | Live RGB balance | Done | Bars around 100 % in the live reading panel rather than inside the chart |
 
 #### Progress and Shadow Fix panel
 
