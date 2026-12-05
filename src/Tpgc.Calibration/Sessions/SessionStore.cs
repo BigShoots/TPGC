@@ -82,6 +82,24 @@ public sealed record SessionRecord
     /// <summary>Free text from the user.</summary>
     public string Notes { get; init; } = "";
 
+    /// <summary>
+    /// The patch set the run was measured with (<see cref="MeasurementSeries.Key"/>: "hcfr", "sg96",
+    /// "satcl" and so on), kept apart from the title so a renamed run keeps its meaning; null in older files.
+    /// </summary>
+    public string? SeriesKey { get; init; }
+
+    /// <summary>
+    /// For a run read from an HCFR file: the HCFR measurement group it came from ("grayscale",
+    /// "nearBlack", "nearWhite", "saturations", "colorChecker" or "freeMeasurements"); null otherwise.
+    /// </summary>
+    public string? HcfrGroup { get; init; }
+
+    /// <summary>For a run read from an HCFR file: the analysis preferences the file carried; null otherwise.</summary>
+    public ChcPreferences? HcfrPreferences { get; init; }
+
+    /// <summary>For a run read from an HCFR file: the generator RGB range it recorded ("limited" or "full"); null otherwise.</summary>
+    public string? HcfrRange { get; init; }
+
     public IReadOnlyList<SessionReading> Readings { get; init; } = [];
 
     /// <summary>
@@ -106,6 +124,7 @@ public sealed record SessionRecord
     {
         Title = result.Series.Title.Length > 0 ? result.Series.Title : result.Series.Type,
         Type = result.Series.Type,
+        SeriesKey = result.Series.Key.Length > 0 ? result.Series.Key : null,
         Signal = result.Series.Signal,
         Started = result.Started,
         DurationSeconds = Math.Round(result.Duration.TotalSeconds, 1),

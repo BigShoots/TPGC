@@ -67,8 +67,39 @@ public static partial class SeriesBuilder
         {
             Type = type,
             Title = title,
+            Key = KeyOf(options),
             Signal = options.Signal,
             Steps = drafts.Select(d => d.ToStep(options, context.PqCoded ? context.PqWhiteReference : null)).ToList(),
+        };
+    }
+
+    /// <summary>The patch-set key of a built-in series (see <see cref="MeasurementSeries.Key"/>), or "" for lattice and custom series.</summary>
+    public static string KeyOf(SeriesOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return options.Type switch
+        {
+            SeriesType.Greyscale => options.Greyscale switch
+            {
+                GreyscaleSet.TwoPoint => "2",
+                GreyscaleSet.Points11 => "11",
+                GreyscaleSet.Points30 => "30",
+                GreyscaleSet.Points101 => "101",
+                GreyscaleSet.Lg26 => "lg26",
+                _ => "21",
+            },
+            SeriesType.Colors => options.Colors switch
+            {
+                ColorSet.HcfrGcdClassic => options.ColorPrimaries ? "hcfr" : "hcfr24",
+                ColorSet.ColorCheckerSg => "sg96",
+                ColorSet.ColorCheckerSgSkin => "sgskin",
+                ColorSet.MbHueCircle => "mbhue",
+                ColorSet.MbFocal => "mbfocal",
+                ColorSet.MbOsaUcs => "mbosa",
+                _ => options.ColorPrimaries ? "classic" : "classic24",
+            },
+            SeriesType.Saturations => options.Saturations == SaturationSet.ConstantLuminance ? "satcl" : "sat",
+            _ => "",
         };
     }
 
