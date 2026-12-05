@@ -125,13 +125,13 @@ public partial class GeneratorPageViewModel : PageViewModel
     /// <summary>The open TV connection, or a new one to the TV this computer last used.</summary>
     private async Task<Tpgc.Lg.LgSession> LgSessionAsync()
     {
-        if (_lg is null) throw new PatternGeneratorException("Connect to the TV on the LG Display page first.");
+        if (_lg is null) throw new PatternGeneratorException("Connect to the TV in Devices, LG TV first.");
         if (_lg.Session is { } open) return open;
         var address = _settings?.LgAddress is { Length: > 0 } saved ? saved : await _lg.RememberedAddressAsync();
-        if (address.Length == 0) throw new PatternGeneratorException("Connect to the TV on the LG Display page first.");
+        if (address.Length == 0) throw new PatternGeneratorException("Connect to the TV in Devices, LG TV first.");
         StatusText = "Connecting to the TV…";
         await _lg.ConnectAsync(address);
-        return _lg.Session ?? throw new PatternGeneratorException("Connect to the TV on the LG Display page first.");
+        return _lg.Session ?? throw new PatternGeneratorException("Connect to the TV in Devices, LG TV first.");
     }
     public bool KindAvailable => SelectedKind.Available;
     public bool KindUnavailable => !SelectedKind.Available;

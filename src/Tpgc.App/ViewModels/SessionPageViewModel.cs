@@ -58,7 +58,7 @@ public partial class SessionPageViewModel : PageViewModel
                 session.Started.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
                 $"{session.ReadingCount} readings{state}. {session.Meter}, {session.Generator}"));
         }
-        EmptyText = Sessions.Count == 0 ? "No measurement runs are saved yet. Runs from the Calibration page appear here." : "";
+        EmptyText = Sessions.Count == 0 ? "No measurement runs are saved yet. Runs from the Calibration section appear here." : "";
         Selected = Sessions.FirstOrDefault(s => s.Id == keep) ?? Sessions.FirstOrDefault();
     }
 

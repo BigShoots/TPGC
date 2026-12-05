@@ -370,7 +370,7 @@ public partial class CalibrationPageViewModel
         ErrorText = "";
         if (_generators.Current is null)
         {
-            ErrorText = "Start a pattern generator on the Pattern Generator page first.";
+            ErrorText = "Start a pattern generator in Devices, Pattern Generator first.";
             return;
         }
         if (_meters.Current is not { } meter) return;

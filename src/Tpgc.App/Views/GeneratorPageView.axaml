@@ -66,7 +66,7 @@
         <StackPanel Spacing="10">
           <TextBlock Classes="h2" Text="LG TV internal generator" />
           <TextBlock Classes="muted" TextWrapping="Wrap"
-                     Text="The TV draws the patches itself, so no video cable from this computer is needed. Connect to the TV on the LG Display page first. Available on 2019 and later models." />
+                     Text="The TV draws the patches itself, so no video cable from this computer is needed. Connect to the TV in Devices, LG TV first. Available on 2019 and later models." />
           <TextBlock Classes="muted" TextWrapping="Wrap"
                      Text="The TV stays in the mode of whatever it is playing. To calibrate SDR, HDR10 or Dolby Vision, play a video of that kind on repeat from a USB stick plugged into the TV before you start." />
         </StackPanel>
