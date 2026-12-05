@@ -201,7 +201,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         var hdr = _runSignal != SignalMode.Sdr;
         var report = ColorAnalysis.Analyze(_colorReadings, hdr, options: ColorOptions());
         _colorReport = report;
-        ColorDeltaELabel = report.DeltaELabel;
+        var colorSplit = ColorSeparateLuminance && ColorIncludeLuminance;
+        ColorDeltaELabel = colorSplit ? report.DeltaELabel.Replace("+ Luminance)", "+ Luminance, separated)") : report.DeltaELabel;
         HasColors = report.Points.Count > 0;
         if (!HasColors) return;
         CieData = new CieChartData
@@ -218,7 +219,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         {
             Bars = report.Points
                 .Select(p => new ChartBar(p.Name, p.DeltaE, p.DeltaE is { } e ? ChartTheme.ErrorColor(e) : ChartTheme.Axis,
-                    Swatch(p.Target), p.MeasuredChromaticity is { } m ? Swatch(m) : null)).ToList(),
+                    Swatch(p.Target), p.MeasuredChromaticity is { } m ? Swatch(m) : null,
+                    colorSplit ? p.DeltaEChroma : null, colorSplit && p.DeltaEChroma is { } ce ? ChartTheme.ErrorColor(ce) : null)).ToList(),
             Guides = BarChartData.ErrorGuides,
             Annotation = report.AverageDeltaE is { } avg
                 ? FormattableString.Invariant($"Average {avg:0.00}   Max {report.MaxDeltaE:0.00}")
@@ -276,7 +278,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         var target = GreyOptions(AnalysisTarget() with { Mode = _runSignal });
         var report = GreyscaleAnalysis.Analyze(_greys, target);
         _greyReport = report;
-        GreyDeltaELabel = report.DeltaELabel;
+        var greySplit = GreySeparateLuminance && GreyRefIncludesGamma;
+        GreyDeltaELabel = greySplit ? report.DeltaELabel.Replace(")", " + luminance split)") : report.DeltaELabel;
         var pq = target.IsPq;
         HasCharts = report.Points.Count > 1;
         SecondChartLabel = pq ? "Luminance error (%)" : "Gamma";
@@ -378,7 +381,9 @@ public partial class CalibrationPageViewModel : PageViewModel
         {
             Bars = report.Points.Select(p => new ChartBar(p.StimulusPercent.ToString("0.#", CultureInfo.InvariantCulture),
                 p.StimulusPercent > 0 ? p.DeltaE : null,
-                p.DeltaE is { } e ? ChartTheme.ErrorColor(e) : ChartTheme.Axis)).ToList(),
+                p.DeltaE is { } e ? ChartTheme.ErrorColor(e) : ChartTheme.Axis,
+                Base: greySplit && p.StimulusPercent > 0 ? p.DeltaEChroma : null,
+                BaseColor: greySplit && p.DeltaEChroma is { } ce ? ChartTheme.ErrorColor(ce) : null)).ToList(),
             Guides = BarChartData.ErrorGuides,
             Annotation = whiteText,
         };

@@ -129,6 +129,12 @@ public sealed record GreyscalePoint
     /// the luminance error counts only with Absolute Y w/gamma.
     /// </summary>
     public double? DeltaE { get; init; }
+
+    /// <summary>
+    /// With Absolute Y w/gamma: the same error with the target moved to the measured luminance,
+    /// the part that is colour alone. Null with the other references, whose error has no luminance.
+    /// </summary>
+    public double? DeltaEChroma { get; init; }
 }
 
 /// <summary>The whole greyscale: every level and the summary figures.</summary>
@@ -246,6 +252,9 @@ public static class GreyscaleAnalysis
                 Blue = blue,
                 Cct = cct,
                 DeltaE = deltaE,
+                DeltaEChroma = target.Reference == GreyReference.AbsoluteWithGamma
+                    ? GreyDeltaE(measured, targetY, white, labWhite, target with { Reference = GreyReference.AbsoluteWithoutGamma })
+                    : null,
             });
         }
 

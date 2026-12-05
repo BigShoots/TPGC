@@ -44,6 +44,17 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial bool ColorIncludeLuminance { get; set; }
 
+    /// <summary>Split the greyscale ΔE bars into colour and luminance (Absolute Y w/gamma only).</summary>
+    [ObservableProperty]
+    public partial bool GreySeparateLuminance { get; set; }
+
+    /// <summary>Split the colour ΔE bars into colour and luminance (with Include luminance only).</summary>
+    [ObservableProperty]
+    public partial bool ColorSeparateLuminance { get; set; }
+
+    /// <summary>True when the greyscale reference counts the luminance error (Absolute Y w/gamma).</summary>
+    public bool GreyRefIncludesGamma => SelectedGreyReference?.Key == "eotf";
+
     /// <summary>The greyscale error chart's title, for example "ΔE ITP (Absolute Y w/o gamma)".</summary>
     [ObservableProperty]
     public partial string GreyDeltaELabel { get; set; } = "Colour error";
@@ -65,6 +76,8 @@ public partial class CalibrationPageViewModel
             SelectedGreyFormula = GreyFormulaChoices.FirstOrDefault(c => c.Key == _settings.GreyDeltaE) ?? GreyFormulaChoices[0];
             SelectedColorFormula = ColorFormulaChoices.FirstOrDefault(c => c.Key == _settings.ColorDeltaE) ?? ColorFormulaChoices[0];
             ColorIncludeLuminance = _settings.ColorIncludeLuminance;
+            GreySeparateLuminance = _settings.GreySeparateLuminance;
+            ColorSeparateLuminance = _settings.ColorSeparateLuminance;
         }
         finally
         {
@@ -97,6 +110,8 @@ public partial class CalibrationPageViewModel
         _settings.GreyDeltaE = SelectedGreyFormula?.Key ?? "deitp";
         _settings.ColorDeltaE = SelectedColorFormula?.Key ?? "de2000";
         _settings.ColorIncludeLuminance = ColorIncludeLuminance;
+        _settings.GreySeparateLuminance = GreySeparateLuminance;
+        _settings.ColorSeparateLuminance = ColorSeparateLuminance;
         try
         {
             _store?.Save(_settings);
@@ -109,7 +124,14 @@ public partial class CalibrationPageViewModel
         UpdateColorCharts();
     }
 
-    partial void OnSelectedGreyReferenceChanged(KeyChoice? value) => AnalysisChanged();
+    partial void OnSelectedGreyReferenceChanged(KeyChoice? value)
+    {
+        OnPropertyChanged(nameof(GreyRefIncludesGamma));
+        AnalysisChanged();
+    }
+
+    partial void OnGreySeparateLuminanceChanged(bool value) => AnalysisChanged();
+    partial void OnColorSeparateLuminanceChanged(bool value) => AnalysisChanged();
     partial void OnSelectedGrayWorldChanged(KeyChoice? value) => AnalysisChanged();
     partial void OnSelectedGreyFormulaChanged(KeyChoice? value) => AnalysisChanged();
     partial void OnSelectedColorFormulaChanged(KeyChoice? value) => AnalysisChanged();

@@ -356,16 +356,22 @@
         <Border Classes="card">
           <StackPanel Spacing="6">
             <TextBlock Classes="h2" Text="Analysis" />
-            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
               <TextBlock Classes="label" Text="Grey ref" />
               <ComboBox Grid.Column="1" ItemsSource="{Binding GreyReferenceChoices}" SelectedItem="{Binding SelectedGreyReference}" AutomationProperties.Name="Grey ref" />
               <TextBlock Grid.Row="1" Classes="label" Text="Grey World" />
               <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding GrayWorldChoices}" SelectedItem="{Binding SelectedGrayWorld}" AutomationProperties.Name="Grey World" />
               <TextBlock Grid.Row="2" Classes="label" Text="Grey ΔE" />
               <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding GreyFormulaChoices}" SelectedItem="{Binding SelectedGreyFormula}" AutomationProperties.Name="Grey delta E" />
-              <TextBlock Grid.Row="3" Classes="label" Text="Color ΔE" />
-              <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding ColorFormulaChoices}" SelectedItem="{Binding SelectedColorFormula}" AutomationProperties.Name="Color delta E" />
-              <CheckBox Grid.Row="4" Grid.Column="1" Content="Include luminance error (color)" IsChecked="{Binding ColorIncludeLuminance}" />
+              <CheckBox Grid.Row="3" Grid.Column="1" Content="Separate luminance error (grey)" IsChecked="{Binding GreySeparateLuminance}"
+                        IsVisible="{Binding GreyRefIncludesGamma}" AutomationProperties.Name="Separate luminance error grey"
+                        ToolTip.Tip="Split each greyscale ΔE bar into the colour-only error and a luminance cap" />
+              <TextBlock Grid.Row="4" Classes="label" Text="Color ΔE" />
+              <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding ColorFormulaChoices}" SelectedItem="{Binding SelectedColorFormula}" AutomationProperties.Name="Color delta E" />
+              <CheckBox Grid.Row="5" Grid.Column="1" Content="Include luminance error (color)" IsChecked="{Binding ColorIncludeLuminance}" AutomationProperties.Name="Include luminance error color" />
+              <CheckBox Grid.Row="6" Grid.Column="1" Content="Separate luminance error (color)" IsChecked="{Binding ColorSeparateLuminance}"
+                        IsVisible="{Binding ColorIncludeLuminance}" AutomationProperties.Name="Separate luminance error color"
+                        ToolTip.Tip="Split each colour ΔE bar into the colour-only error and a luminance cap" />
             </Grid>
           </StackPanel>
         </Border>
