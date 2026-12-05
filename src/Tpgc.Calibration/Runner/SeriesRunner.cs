@@ -24,7 +24,38 @@ public sealed record SeriesRunOptions
 
     /// <summary>Removes the last patch when the run ends, however it ends.</summary>
     public bool ClearWhenDone { get; init; } = true;
+
+    /// <summary>Wait after a new patch appears, before <see cref="SettleDelay"/> starts.</summary>
+    public TimeSpan PatternDelay { get; init; } = TimeSpan.Zero;
+
+    /// <summary>A grey patch shown every so often, so an OLED's brightness limiter and panel temperature stay steady.</summary>
+    public PatchInsertion? TimeInsertion { get; init; }
+
+    /// <summary>A grey patch shown after every so many measured patches.</summary>
+    public PatchInsertion? PatchInsertion { get; init; }
+
+    /// <summary>
+    /// Below <see cref="LowLightTrigger"/> cd/m² a patch is read this many times and the readings
+    /// averaged in XYZ. One means a single reading.
+    /// </summary>
+    public int LowLightSamples { get; init; } = 1;
+
+    /// <summary>Luminance below which <see cref="LowLightSamples"/> applies, in cd/m².</summary>
+    public double LowLightTrigger { get; init; } = 5;
+
+    /// <summary>
+    /// A patch left on screen when the run ends instead of clearing it (a stabilization pattern);
+    /// built from the last patch by <see cref="Grey"/>-style code. Null clears as usual.
+    /// </summary>
+    public Func<PatchRequest, PatchRequest>? IdlePatch { get; init; }
 }
+
+/// <summary>When and what to insert between measurement patches.</summary>
+/// <param name="Every">For time insertion, how often; ignored for patch insertion.</param>
+/// <param name="EveryPatches">For patch insertion, after how many measured patches; ignored for time insertion.</param>
+/// <param name="Duration">How long the inserted patch stays up.</param>
+/// <param name="LevelPercent">Grey level of the inserted patch, as a percentage of the code range.</param>
+public sealed record PatchInsertion(TimeSpan Every, int EveryPatches, TimeSpan Duration, double LevelPercent);
 
 /// <summary>The reading of one step.</summary>
 public sealed record SeriesReading(int Index, SeriesStep Step, Measurement Measurement, int Attempts);
@@ -36,6 +67,7 @@ public enum SeriesPhase
     Settling,
     Reading,
     StepDone,
+    Inserting,
 }
 
 public sealed record SeriesProgress(SeriesPhase Phase, int Index, int Count, SeriesStep Step, SeriesReading? Reading = null);
@@ -95,10 +127,23 @@ public sealed class SeriesRunner
             if (!_generator.IsConnected) throw new PatternGeneratorException("The pattern generator is not running.");
             if (!_meter.IsOpen) throw new MeterException("The meter is not connected.");
 
+            var sinceInsert = System.Diagnostics.Stopwatch.StartNew();
             for (var index = 0; index < series.Steps.Count; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var step = series.Steps[index];
+
+                // A grey insert when it is due by time, or after every so many patches.
+                var timeDue = options.TimeInsertion is { } byTime && byTime.Every > TimeSpan.Zero && index > 0 && sinceInsert.Elapsed >= byTime.Every;
+                var patchDue = options.PatchInsertion is { } byPatch && byPatch.EveryPatches > 0 && index > 0 && index % byPatch.EveryPatches == 0;
+                var insert = timeDue ? options.TimeInsertion : patchDue ? options.PatchInsertion : null;
+                if (insert is not null && insert.Duration > TimeSpan.Zero)
+                {
+                    progress?.Report(new SeriesProgress(SeriesPhase.Inserting, index, series.Steps.Count, step));
+                    await _generator.ShowPatchAsync(Grey(step.Patch, insert.LevelPercent), cancellationToken).ConfigureAwait(false);
+                    await _delay(insert.Duration, cancellationToken).ConfigureAwait(false);
+                    sinceInsert.Restart();
+                }
 
                 if (index > 0 && options.BlackInsertion > TimeSpan.Zero)
                 {
@@ -110,11 +155,23 @@ public sealed class SeriesRunner
                 await _generator.ShowPatchAsync(step.Patch, cancellationToken).ConfigureAwait(false);
 
                 progress?.Report(new SeriesProgress(SeriesPhase.Settling, index, series.Steps.Count, step));
-                var settle = options.SettleDelay + (index == 0 ? options.FirstPatchExtraDelay : TimeSpan.Zero);
+                var settle = options.PatternDelay + options.SettleDelay + (index == 0 ? options.FirstPatchExtraDelay : TimeSpan.Zero);
                 if (settle > TimeSpan.Zero) await _delay(settle, cancellationToken).ConfigureAwait(false);
 
                 progress?.Report(new SeriesProgress(SeriesPhase.Reading, index, series.Steps.Count, step));
                 var (measurement, attempts) = await ReadAsync(options.ReadRetries, cancellationToken).ConfigureAwait(false);
+                if (options.LowLightSamples > 1 && measurement.Y < options.LowLightTrigger)
+                {
+                    // Dark patches: average more readings in XYZ, which is linear in light.
+                    double x = measurement.X, y = measurement.Y, z = measurement.Z;
+                    for (var extra = 1; extra < options.LowLightSamples; extra++)
+                    {
+                        var (more, moreAttempts) = await ReadAsync(options.ReadRetries, cancellationToken).ConfigureAwait(false);
+                        x += more.X; y += more.Y; z += more.Z;
+                        attempts += moreAttempts;
+                    }
+                    measurement = new Measurement(x / options.LowLightSamples, y / options.LowLightSamples, z / options.LowLightSamples);
+                }
 
                 var reading = new SeriesReading(index, step, measurement, attempts);
                 readings.Add(reading);
@@ -131,7 +188,18 @@ public sealed class SeriesRunner
         }
         finally
         {
-            if (options.ClearWhenDone && _generator.IsConnected)
+            if (options.IdlePatch is { } idle && series.Steps.Count > 0 && _generator.IsConnected)
+            {
+                try
+                {
+                    await _generator.ShowPatchAsync(idle(series.Steps[0].Patch), CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (PatternGeneratorException)
+                {
+                    // A missing idle patch does not change the readings.
+                }
+            }
+            else if (options.ClearWhenDone && _generator.IsConnected)
             {
                 try
                 {
@@ -172,4 +240,17 @@ public sealed class SeriesRunner
     }
 
     private static PatchRequest Black(PatchRequest like) => like with { R = 0, G = 0, B = 0, Name = "Black" };
+
+    /// <summary>
+    /// A neutral patch at a percentage of the code range of <paramref name="like"/>: 0 is the
+    /// black code and 100 the nominal white code (16 and 235 in 8-bit limited range).
+    /// </summary>
+    public static PatchRequest Grey(PatchRequest like, double percent)
+    {
+        var shift = Math.Max(0, (int)Math.Round(Math.Log2((like.InputMax + 1) / 256.0)));
+        double black = like.Range == SignalRange.Limited ? 16 << shift : 0;
+        double white = like.Range == SignalRange.Limited ? 235 << shift : like.InputMax;
+        var code = Math.Round(black + Math.Clamp(percent, 0, 100) / 100 * (white - black));
+        return like with { R = code, G = code, B = code, Name = $"Grey {percent:0.#}%" };
+    }
 }

@@ -8,23 +8,6 @@
 
       <Border Classes="card">
         <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="Measurement" />
-          <Grid ColumnDefinitions="220,170,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
-            <TextBlock Classes="label" Text="Patch window size (%)" VerticalAlignment="Center" />
-            <NumericUpDown Grid.Column="1" Value="{Binding PatchWindowPercent}" Minimum="1" Maximum="100" Increment="1" FormatString="0" />
-            <TextBlock Grid.Column="2" Classes="muted small" VerticalAlignment="Center" TextWrapping="Wrap"
-                       Text="Share of the screen a measurement patch covers." />
-            <TextBlock Grid.Row="1" Classes="label" Text="Settle time (ms)" VerticalAlignment="Center" />
-            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding SettleMilliseconds}" Minimum="0" Maximum="30000" Increment="100" FormatString="0" />
-            <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted small" VerticalAlignment="Center" TextWrapping="Wrap"
-                       Text="Wait between a patch appearing and the reading." />
-          </Grid>
-          <TextBlock Classes="muted small" Text="{Binding SavedText}" />
-        </StackPanel>
-      </Border>
-
-      <Border Classes="card">
-        <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Files" />
           <Grid ColumnDefinitions="220,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
             <TextBlock Classes="label" Text="Your data" VerticalAlignment="Center" />

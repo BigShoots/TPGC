@@ -42,6 +42,8 @@
         <MenuItem Header="_LG TV..." Command="{Binding OpenWindowCommand}" CommandParameter="LG TV" />
       </MenuItem>
       <MenuItem Header="_Options">
+        <MenuItem Header="_Measurement Options..." Command="{Binding OpenWindowCommand}" CommandParameter="Measurement Options" />
+        <Separator />
         <MenuItem Header="_Preferences..." InputGesture="Ctrl+OemComma" Command="{Binding OpenWindowCommand}" CommandParameter="Preferences" />
       </MenuItem>
       <MenuItem Header="_Help">

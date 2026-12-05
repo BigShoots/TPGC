@@ -1,0 +1,119 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             x:Class="Tpgc.App.Views.MeasurementOptionsView"
+             x:DataType="vm:MeasurementOptionsViewModel">
+  <UserControl.Styles>
+    <Style Selector="Grid.form > TextBlock.label">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.form > TextBlock.muted">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Grid.form NumericUpDown">
+      <Setter Property="ShowButtonSpinner" Value="False" />
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer>
+    <StackPanel Spacing="8" Width="700" HorizontalAlignment="Left">
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Patches and timing" />
+          <Grid Classes="form" ColumnDefinitions="170,210,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="6">
+            <TextBlock Classes="label" Text="Patch size" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding WindowChoices}" SelectedItem="{Binding PatchWindowPercent}" HorizontalAlignment="Stretch" AutomationProperties.Name="Patch size" />
+            <TextBlock Grid.Column="2" Classes="muted" Text="Area of the screen the measurement patch covers." />
+            <TextBlock Grid.Row="1" Classes="label" Text="Pattern delay (s)" />
+            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding PatternDelaySeconds}" Minimum="0" Maximum="30" Increment="0.1" FormatString="0.0#" AutomationProperties.Name="Pattern delay" />
+            <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" Text="Wait after a new patch appears, before the meter delay." />
+            <TextBlock Grid.Row="2" Classes="label" Text="Meter delay (s)" />
+            <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding MeterDelaySeconds}" Minimum="0" Maximum="30" Increment="0.1" FormatString="0.0#" AutomationProperties.Name="Meter delay" />
+            <TextBlock Grid.Row="2" Grid.Column="2" Classes="muted" Text="Wait before each reading." />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Meter" />
+          <Grid Classes="form" ColumnDefinitions="170,210,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="6">
+            <TextBlock Classes="label" Text="Refresh rate" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding RefreshChoices}" SelectedItem="{Binding RefreshRate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Refresh rate" />
+            <TextBlock Grid.Column="2" Classes="muted" Text="Refresh-sync rate for refresh-type displays. Applies at the next Connect." />
+            <TextBlock Grid.Row="1" Classes="label" Text="Observer" />
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ObserverChoices}" SelectedItem="{Binding Observer}" HorizontalAlignment="Stretch" AutomationProperties.Name="Observer" />
+            <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" Text="Spectrometers only; colorimeters use the standard observer." />
+          </Grid>
+          <CheckBox Content="Low light handler: average several readings of dark patches" IsChecked="{Binding LowLightEnabled}" />
+          <Grid Classes="form" ColumnDefinitions="170,210,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="6" IsEnabled="{Binding LowLightEnabled}">
+            <TextBlock Classes="label" Text="Readings" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding SampleChoices}" SelectedItem="{Binding LowLightSamples}" HorizontalAlignment="Stretch" AutomationProperties.Name="Low light readings" />
+            <TextBlock Grid.Column="2" Classes="muted" Text="Averaged in XYZ, which is linear in light." />
+            <TextBlock Grid.Row="1" Classes="label" Text="Below (cd/m²)" />
+            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding LowLightTrigger}" Minimum="0.1" Maximum="1000" Increment="0.1" FormatString="0.0#" AutomationProperties.Name="Low light trigger" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Pattern insertion" />
+          <CheckBox Content="Insert neutral patches between measurement patches" IsChecked="{Binding PatternInsertion}" />
+          <TextBlock Classes="muted small" TextWrapping="Wrap"
+                     Text="Keeps an OLED's brightness limiter and panel temperature steady. HDR modes default to an insert after every patch." />
+          <StackPanel Spacing="8" IsEnabled="{Binding PatternInsertion}">
+            <CheckBox Content="Every so often" IsChecked="{Binding TimeInsertEnabled}" />
+            <Grid Classes="form" ColumnDefinitions="146,210,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="6" Margin="24,0,0,0" IsEnabled="{Binding TimeInsertEnabled}">
+              <TextBlock Classes="label" Text="Every, SDR (s)" />
+              <NumericUpDown Grid.Column="1" Value="{Binding TimeInsertSecondsSdr}" Minimum="1" Maximum="3600" Increment="1" FormatString="0.#" AutomationProperties.Name="Insert every SDR" />
+              <TextBlock Grid.Row="1" Classes="label" Text="Every, HDR (s)" />
+              <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding TimeInsertSecondsHdr}" Minimum="1" Maximum="3600" Increment="1" FormatString="0.#" AutomationProperties.Name="Insert every HDR" />
+              <TextBlock Grid.Row="2" Classes="label" Text="Duration (s)" />
+              <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding TimeInsertDuration}" Minimum="0" Maximum="600" Increment="0.5" FormatString="0.#" AutomationProperties.Name="Timed insert duration" />
+              <TextBlock Grid.Row="3" Classes="label" Text="Level (%)" />
+              <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding TimeInsertLevel}" Minimum="0" Maximum="100" Increment="1" FormatString="0" AutomationProperties.Name="Timed insert level" />
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="16">
+              <CheckBox Content="After patches in SDR" IsChecked="{Binding PatchInsertEnabledSdr}" />
+              <CheckBox Content="After patches in HDR" IsChecked="{Binding PatchInsertEnabledHdr}" />
+            </StackPanel>
+            <Grid Classes="form" ColumnDefinitions="146,210,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="6" Margin="24,0,0,0">
+              <TextBlock Classes="label" Text="Every N patches" />
+              <NumericUpDown Grid.Column="1" Value="{Binding PatchInsertEvery}" Minimum="1" Maximum="999" Increment="1" FormatString="0" AutomationProperties.Name="Insert every N patches" />
+              <TextBlock Grid.Row="1" Classes="label" Text="Duration (s)" />
+              <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding PatchInsertDuration}" Minimum="0" Maximum="600" Increment="0.5" FormatString="0.#" AutomationProperties.Name="Patch insert duration" />
+              <TextBlock Grid.Row="2" Classes="label" Text="Level (%)" />
+              <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding PatchInsertLevel}" Minimum="0" Maximum="100" Increment="1" FormatString="0" AutomationProperties.Name="Patch insert level" />
+            </Grid>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Stabilization pattern" />
+          <CheckBox Content="Leave a neutral patch on screen when a run ends" IsChecked="{Binding StabilizationEnabled}" />
+          <Grid Classes="form" ColumnDefinitions="170,210,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="6" IsEnabled="{Binding StabilizationEnabled}">
+            <TextBlock Classes="label" Text="Stimulus (%)" />
+            <NumericUpDown Grid.Column="1" Value="{Binding StabilizationStimulus}" Minimum="0" Maximum="100" Increment="1" FormatString="0" AutomationProperties.Name="Stabilization stimulus" />
+            <TextBlock Grid.Row="1" Classes="label" Text="Patch size" />
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding WindowChoices}" SelectedItem="{Binding StabilizationWindow}" HorizontalAlignment="Stretch" AutomationProperties.Name="Stabilization patch size" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="h2" Text="Notifications" />
+          <CheckBox Content="Beep when a measured series finishes" IsChecked="{Binding SeriesBeep}" />
+        </StackPanel>
+      </Border>
+
+      <TextBlock Classes="muted small" Text="{Binding SavedText}" Margin="2,0,0,0" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

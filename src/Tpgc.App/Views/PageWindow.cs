@@ -18,6 +18,7 @@ public sealed class PageWindow : Window
             "Pattern Generator" => (880, 780),
             "Output Signal" => (720, 820),
             "Sessions" => (880, 600),
+            "Measurement Options" => (760, 900),
             _ => (720, 560),
         };
         MinWidth = 560;
