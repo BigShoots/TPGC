@@ -841,118 +841,118 @@ Desktop layout: workspace card `meter3dLutWorkspaceCard` (nav target `3d-lut`, a
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Intro text | Static text | "Select a profiling series, measure it and generate a 3D LUT..." | Explains the workflow | Missing | 3D LUT page is a placeholder |
-| Select series... | Button | Opens Select 3D LUT Series modal | `meterOpenLg3dSelectSeriesModal()`; tooltip becomes "Selected: <name>" once chosen | Missing | engine exists (Tpgc.Calibration lattice/cube series) |
-| Custom Series | Button | Opens custom series manager filtered to 3D LUT | `meterOpenCustomSeriesManager('3dlut')`: load/create/edit/import/export custom lattice series (stored in meter settings) | Missing | Manager itself belongs to the Calibration custom series inventory |
-| Build 3D LUT | Button (primary) | Disabled if no series selected, no meter, unsaved generator settings, or any meter job running; text becomes "Building..." | `meterDesktop3dLutBuildFlow()` -> confirm dialog (below) -> measure the series via the normal series run -> POST `/api/3d-lut/solve` -> poll GET `/api/3d-lut/solve/status` -> Solved modal | Missing | engine exists for series runs; no LUT solver in TPGC |
-| Loaded series label | Text | Hidden until a custom series is loaded | Custom series name (`meterCustomSeriesLoaded3dLut`) | Missing | |
-| LUT Tools | Button | Mainly Tablet (desktop shows tools inline) | `meterOpenLutTools()` opens the LUT Tools modal | Missing | |
-| Workspace status | Text | Default "Select a profiling series to begin." | "Selected: <Matrix (5-point) / Hybrid / Skeleton / Lattice / custom name>" | Missing | |
+| Intro text | Static text | "Select a profiling series, measure it and generate a 3D LUT..." | Explains the workflow | Done | 3D LUT tab: each card (Profiling series, Build, LG TV, madVR) carries a short explanation |
+| Select series... | Button | Opens Select 3D LUT Series modal | `meterOpenLg3dSelectSeriesModal()`; tooltip becomes "Selected: <name>" once chosen | Done | Select Series... opens the Select 3D LUT Series modal; tooltip shows "Selected: <name>" |
+| Custom Series | Button | Opens custom series manager filtered to 3D LUT | `meterOpenCustomSeriesManager('3dlut')`: load/create/edit/import/export custom lattice series (stored in meter settings) | Partial | Custom Series... lists, creates (Generate Lattice), edits, deletes and uses custom lattice series, kept in lut-series.json in the data folder; series file import/export not done |
+| Build 3D LUT | Button (primary) | Disabled if no series selected, no meter, unsaved generator settings, or any meter job running; text becomes "Building..." | `meterDesktop3dLutBuildFlow()` -> confirm dialog (below) -> measure the series via the normal series run -> POST `/api/3d-lut/solve` -> poll GET `/api/3d-lut/solve/status` -> Solved modal | Done | Disabled with no series or while busy; a missing meter or generator is named under the button; text becomes "Building..." |
+| Loaded series label | Text | Hidden until a custom series is loaded | Custom series name (`meterCustomSeriesLoaded3dLut`) | Done | "Custom series: <name>" under the status |
+| LUT Tools | Button | Mainly Tablet (desktop shows tools inline) | `meterOpenLutTools()` opens the LUT Tools modal | Done | Desktop layout: the LUT Tools are inline on the page, no separate button |
+| Workspace status | Text | Default "Select a profiling series to begin." | "Selected: <Matrix (5-point) / Hybrid / Skeleton / Lattice / custom name>" | Done | "Select a profiling series to begin." / "Selected: <name> (N patches)" |
 
 ### Build 3D LUT confirm dialog (generic choice modal)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Body text | Text | "Measure N patches for "<series>" (SDR/HDR10), then solve a corrective 3D LUT for download. Nothing is uploaded to the display..." | Info | Missing | |
-| Patches from | Radio | local=PGenerator+ output (Pi HDMI) (default unless the current provider is companion/madTPG); companion=PGenerator+ Patch Companion on the connected computer (disabled if not connected); madtpg=madTPG through madVR with its 3D LUT bypassed (disabled if not connected) | Sets the calibration Patch Generator (`meterPatternProvider`) and saves meter settings; for companion it forces the Companion correction mode to OS handling | Missing | TPGC has generator kinds (built-in, PGenerator, madTPG) but no per-build choice |
-| Export cube size | Radio | 17=17³ (4,913 nodes) faster; 33=33³ (35,937 nodes) denser (default 33; last choice remembered in localStorage `pgen.meter.solveCubeSize`; 65 also accepted internally) | Sent as `solve_cube_size` | Missing | |
-| Include greyscale / white in 3D LUT | Checkbox | Default checked | Sent as `include_greyscale` 1/0 (0 = force identity greys) | Missing | |
-| Start measurement / Cancel | Buttons | | Start runs the series through the meter worker, then auto-solves | Missing | |
+| Body text | Text | "Measure N patches for "<series>" (SDR/HDR10), then solve a corrective 3D LUT for download. Nothing is uploaded to the display..." | Info | Done | |
+| Patches from | Radio | local=PGenerator+ output (Pi HDMI) (default unless the current provider is companion/madTPG); companion=PGenerator+ Patch Companion on the connected computer (disabled if not connected); madtpg=madTPG through madVR with its 3D LUT bypassed (disabled if not connected) | Sets the calibration Patch Generator (`meterPatternProvider`) and saves meter settings; for companion it forces the Companion correction mode to OS handling | Partial | Shows the generator in use (built-in, PGenerator or madTPG, chosen from the Devices menu); no per-build switch |
+| Export cube size | Radio | 17=17³ (4,913 nodes) faster; 33=33³ (35,937 nodes) denser (default 33; last choice remembered in localStorage `pgen.meter.solveCubeSize`; 65 also accepted internally) | Sent as `solve_cube_size` | Done | 17/33, default 33, last choice remembered in lut-workspace.json |
+| Include greyscale / white in 3D LUT | Checkbox | Default checked | Sent as `include_greyscale` 1/0 (0 = force identity greys) | Done | Default checked; sent as IncludeGreyscale of the solve |
+| Start measurement / Cancel | Buttons | | Start runs the series through the meter worker, then auto-solves | Done | Measures with SeriesRunner, then solves automatically |
 
 ### Measuring 3D LUT profile modal (meterBuild3dLutMeasureModal, desktop)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Status counter | Text | "Starting meter..." | "<patch name> · patch i of N" from the series status poll | Partial | TPGC Calibration has a progress bar for series runs, not this modal |
-| Progress track | Progress bar | 0-100 % | current_step / total_steps | Partial | as above |
-| CIE chart host | Chart (reparented `chartCIEBox`) | | Live CIE chromaticity plot of readings with luminance | Missing | TPGC has no CIE diagram |
-| Cancel | Button (danger) | | `meterStop()` stops the series run | Partial | TPGC has Stop |
+| Status counter | Text | "Starting meter..." | "<patch name> · patch i of N" from the series status poll | Done | "<patch name> · patch i of N" |
+| Progress track | Progress bar | 0-100 % | current_step / total_steps | Done | |
+| CIE chart host | Chart (reparented `chartCIEBox`) | | Live CIE chromaticity plot of readings with luminance | Done | CieChart of the readings against the target gamut, live |
+| Cancel | Button (danger) | | `meterStop()` stops the series run | Done | Stops the run; nothing is solved |
 
 ### Building 3D LUT progress modal (lutSolveProgressModal)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Spinner + title | Display | "Building 3D LUT" | | Missing | |
-| Message | Text | "Starting solve..." | Solver phase text from GET `/api/3d-lut/solve/status` | Missing | |
-| Progress bar | Progress bar | starts at 8 % | Solve progress from status | Missing | |
-| Detail line | Text | | Extra solve detail | Missing | |
+| Spinner + title | Display | "Building 3D LUT" | | Done | "Solving 3D LUT" with a progress bar (no spinner) |
+| Message | Text | "Starting solve..." | Solver phase text from GET `/api/3d-lut/solve/status` | Done | Solver phase text from LutSolver progress |
+| Progress bar | Progress bar | starts at 8 % | Solve progress from status | Done | Starts at 8 % |
+| Detail line | Text | | Extra solve detail | Done | "<size>³ export · N profile nodes · p%" |
 
 ### 3D LUT solved modal (lutSolveDoneModal)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Summary | Text | | LUT file name; "<size>³ export (<nodes> nodes) · <mode>" where mode = measured inverse from N nodes / matrix + residuals from N nodes, residual RMS x% signal / matrix only (reason) | Missing | |
-| Download .cube | Button (primary) | | Download via GET `/api/3d-lut/cube?file=<name>` | Missing | |
-| Download .3dl | Button (primary) | | Fetches the .cube, converts in the browser to Autodesk/Kodak .3dl | Missing | |
-| View in 3D | Button | | `meterLutSolveView3d()` opens LUT Tools and loads the cube in the viewer | Missing | |
-| Close | Button | | Closes the modal | Missing | |
+| Summary | Text | | LUT file name; "<size>³ export (<nodes> nodes) · <mode>" where mode = measured inverse from N nodes / matrix + residuals from N nodes, residual RMS x% signal / matrix only (reason) | Done | Same wording from LutSolveReport.Describe(); LUT saved to the library (luts folder) with its .json |
+| Download .cube | Button (primary) | | Download via GET `/api/3d-lut/cube?file=<name>` | Done | Save dialog |
+| Download .3dl | Button (primary) | | Fetches the .cube, converts in the browser to Autodesk/Kodak .3dl | Done | CubeFile.To3dl, save dialog |
+| View in 3D | Button | | `meterLutSolveView3d()` opens LUT Tools and loads the cube in the viewer | Done | Loads it into the viewer on the page |
+| Close | Button | | Closes the modal | Done | |
 
 ### 3D LUT Tools (meterLutToolsModal; desktop: inline in the workspace)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Close | Button | Hidden in the desktop workspace | `meterCloseLutTools()` | Missing | |
-| Import .cube (preview) | Button + file input (.cube) | | Parses the .cube locally (title, size, domain, neutral axis, monotonic check); not applied to the display | Missing | |
-| Import madVR .3dlut | Button + file input (.3dlut) | | Chunked upload (2 MB base64 chunks) POST `/api/3d-lut/import-3dlut` {upload_id, filename, offset, total_size, is_final, content}; adds it to the LUT library for the Patch Companion | Missing | |
-| .cube preview panel | Info panel | Hidden until an import | Title, size³ (nodes), domain min -> max, value range, neutral axis black/mid/white, "Neutral monotonic: yes/NO", "Preview only" note | Missing | |
-| Preview: View in 3D | Button | | Loads the previewed cube into the viewer | Missing | |
-| Preview: Download as .3dl | Button | | Browser-side .cube -> .3dl conversion | Missing | |
-| Preview: Download as .3dlut (madVR) | Button | | Browser-side conversion to madVR .3dlut (fixed 256³, ~96 MB) | Missing | |
-| Preview: .3dlut Gamut | Dropdown | bt709=Rec. 709 (default); p3d65=P3-D65; p3dci=DCI-P3; bt2020=Rec. 2020 | Written into the .3dlut header | Missing | |
-| Preview: HDR10 (PQ transfer) | Checkbox | Default off | Marks the .3dlut header as HDR10/PQ | Missing | |
-| 3D LUT Cube header | Text + help tip | Default "Select a solved LUT" | "<name> (<size>³)" | Missing | |
-| Targets | Checkbox | Default checked | Shows hollow input-node boxes and displacement connectors; off = only output dots | Missing | |
-| Full lattice | Checkbox | Default off (draws a ≤9-per-axis subset including both ends) | Draws every node (slow for 33³/65³) | Missing | |
-| Marker size | Number | Default 1, min 0.2, max 5, step 0.1 | Scales boxes/dots; saved locally | Missing | |
-| Cube viewer canvas | 3D canvas (640x480) | Camera default yaw 0.9, pitch 0.5, scale 1 | Unit RGB cube wireframe with R/G/B/W corner labels; per node: hollow square at the input coordinate, filled dot (node colour) at the LUT output, connector if moved >0.004; footer "N³ LUT · showing k³ subset". Drag = rotate (pitch clamped ±1.2), wheel = zoom 0.3-4x, double-click = reset | Missing | |
-| Solved LUTs list | List | Newest first; "No solved LUTs yet..." if empty | GET `/api/3d-lut/luts?include=3dlut`; each row has a name + date button that loads it into the viewer via GET `/api/3d-lut/cube?file=` | Missing | |
-| Row: .cube | Button | | Download via GET `/api/3d-lut/cube?file=` | Missing | |
-| Row: .3dl | Button | | Browser conversion to .3dl | Missing | |
-| Row: .3dlut | Button | Disabled for HDR auto-cal LUTs (gamma-2.2 domain, not PQ-correct) | Browser conversion to madVR .3dlut (~96 MB) | Missing | |
-| Row: -> madVR | Button (primary) | Only when calibration uses madTPG | Converts, then POST `/api/madtpg/load-lut` {file, slot, save} | Missing | TPGC has a madTPG generator but no LUT load |
-| Row: X (delete) | Button (danger) | Confirm "Delete LUT?" | POST `/api/3d-lut/delete` {file}; also removes .bin/.json companions | Missing | |
-| madVR .3dlut rows | List rows | Name button disabled (the viewer reads .cube only) | .3dlut download, -> madVR, delete | Missing | |
+| Close | Button | Hidden in the desktop workspace | `meterCloseLutTools()` | N/A | Tools are inline on the page |
+| Import .cube (preview) | Button + file input (.cube) | | Parses the .cube locally (title, size, domain, neutral axis, monotonic check); not applied to the display | Done | Parsed with CubeFile.Parse; unlike the Pi a usable cube is also stored in the library as imported_<name>_<time>.cube so AutoCal can upload it |
+| Import madVR .3dlut | Button + file input (.3dlut) | | Chunked upload (2 MB base64 chunks) POST `/api/3d-lut/import-3dlut` {upload_id, filename, offset, total_size, is_final, content}; adds it to the LUT library for the Patch Companion | Done | Header checked (CubeFile.Validate3dlut), then copied into the library |
+| .cube preview panel | Info panel | Hidden until an import | Title, size³ (nodes), domain min -> max, value range, neutral axis black/mid/white, "Neutral monotonic: yes/NO", "Preview only" note | Done | Title, size, domain, value range, neutral axis mid node, monotonic check |
+| Preview: View in 3D | Button | | Loads the previewed cube into the viewer | Done | |
+| Preview: Download as .3dl | Button | | Browser-side .cube -> .3dl conversion | Done | |
+| Preview: Download as .3dlut (madVR) | Button | | Browser-side conversion to madVR .3dlut (fixed 256³, ~96 MB) | Done | CubeFile.ToMadVr3dlut, 256³ |
+| Preview: .3dlut Gamut | Dropdown | bt709=Rec. 709 (default); p3d65=P3-D65; p3dci=DCI-P3; bt2020=Rec. 2020 | Written into the .3dlut header | Done | |
+| Preview: HDR10 (PQ transfer) | Checkbox | Default off | Marks the .3dlut header as HDR10/PQ | Done | |
+| 3D LUT Cube header | Text + help tip | Default "Select a solved LUT" | "<name> (<size>³)" | Done | |
+| Targets | Checkbox | Default checked | Shows hollow input-node boxes and displacement connectors; off = only output dots | Done | |
+| Full lattice | Checkbox | Default off (draws a ≤9-per-axis subset including both ends) | Draws every node (slow for 33³/65³) | Done | |
+| Marker size | Number | Default 1, min 0.2, max 5, step 0.1 | Scales boxes/dots; saved locally | Done | Slider 0.2 to 5 step 0.1, saved in lut-workspace.json |
+| Cube viewer canvas | 3D canvas (640x480) | Camera default yaw 0.9, pitch 0.5, scale 1 | Unit RGB cube wireframe with R/G/B/W corner labels; per node: hollow square at the input coordinate, filled dot (node colour) at the LUT output, connector if moved >0.004; footer "N³ LUT · showing k³ subset". Drag = rotate (pitch clamped ±1.2), wheel = zoom 0.3-4x, double-click = reset | Done | LutCubeView control: same projection, markers, connectors, labels, footer and mouse handling; fills the page |
+| Solved LUTs list | List | Newest first; "No solved LUTs yet..." if empty | GET `/api/3d-lut/luts?include=3dlut`; each row has a name + date button that loads it into the viewer via GET `/api/3d-lut/cube?file=` | Done | Newest first, with Refresh; View loads a row into the viewer |
+| Row: .cube | Button | | Download via GET `/api/3d-lut/cube?file=` | Done | |
+| Row: .3dl | Button | | Browser conversion to .3dl | Done | |
+| Row: .3dlut | Button | Disabled for HDR auto-cal LUTs (gamma-2.2 domain, not PQ-correct) | Browser conversion to madVR .3dlut (~96 MB) | Done | Disabled for HDR names unless icc_ (LutLibrary.MadVrParamsFromName) |
+| Row: -> madVR | Button (primary) | Only when calibration uses madTPG | Converts, then POST `/api/madtpg/load-lut` {file, slot, save} | Done | "To madVR" when the generator is madTPG: converts and calls MadTpgGenerator.Load3dLutAsync, slot by gamut (0 BT.709, 3 BT.2020, 4 P3), "Keep sent LUTs" checkbox = save; not yet tried against a live madVR |
+| Row: X (delete) | Button (danger) | Confirm "Delete LUT?" | POST `/api/3d-lut/delete` {file}; also removes .bin/.json companions | Done | Confirm "Delete LUT?"; removes .bin/.json companions |
+| madVR .3dlut rows | List rows | Name button disabled (the viewer reads .cube only) | .3dlut download, -> madVR, delete | Done | View, .cube and .3dl hidden |
 
 ### 3D LUT AutoCal start modal (meterLg3dStartModal)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Intro | Text | Says greyscale/1D should already be calibrated; the TV upload is 17³ or 33³ 12-bit (set by the TV model) | | Missing | |
-| Profiling method | Dropdown | matrix=Matrix (5-point) — 5 patches, fastest; skeleton=Skeleton (multi-level WRGB) — 45 patches; hybrid3=Hybrid 3³ — 63 patches (recommended) (default); hybrid5=Hybrid 5³ — 161 patches; hybrid9=Hybrid 9³ — 765 patches; lattice=Lattice series — full N³ volume only; imported=Imported .cube — upload only (0 profile patches) | Shows explanation + count; HDR forces matrix (imported still allowed); last choice remembered | Missing | engine exists (Tpgc.Lg 3D LUT upload) |
-| Lattice series | Dropdown | Shown for lattice; Cube 3³ (27); Cube 5³ (125, default); Cube 9³ (729); Cube 17³ (4,913); plus custom lattices "(N patches)" | Selects the series id | Missing | |
-| .cube to upload | Dropdown | Shown for imported; list from GET `/api/3d-lut/luts` | Chosen solved/imported LUT; a live preview may be saved first via POST `/api/3d-lut/import?name=` | Missing | |
-| Method explanation | Text box | | Multi-paragraph description per method (patch maths, e.g. 45+27-9=63) | Missing | |
-| Count line | Text | | "Profile measurements: N patches... Output: full 17³/33³ LUT upload" | Missing | |
-| Export cube size | Radio | 17=17³ (4,913 nodes) recommended (AutoCal first-run default); 33=33³ (35,937 nodes) | Host-export cube size; TV upload size unaffected | Missing | |
-| Cancel | Button | | Close | Missing | |
-| Start 3D LUT AutoCal | Button (primary) | | `meterStartLg3dAutoCal` -> POST `/api/meter/series/ready` (meter prep), POST `/api/meter/lg-3d-autocal/start` {method, lattice series, profile source, solve cube size} | Missing | LG TV only |
+| Intro | Text | Says greyscale/1D should already be calibrated; the TV upload is 17³ or 33³ 12-bit (set by the TV model) | | Done | Plus the TV 3D LUT grid and calibration mode state |
+| Profiling method | Dropdown | matrix=Matrix (5-point) — 5 patches, fastest; skeleton=Skeleton (multi-level WRGB) — 45 patches; hybrid3=Hybrid 3³ — 63 patches (recommended) (default); hybrid5=Hybrid 5³ — 161 patches; hybrid9=Hybrid 9³ — 765 patches; lattice=Lattice series — full N³ volume only; imported=Imported .cube — upload only (0 profile patches) | Shows explanation + count; HDR forces matrix (imported still allowed); last choice remembered | Done | Same methods; HDR10 offers matrix and imported; last choice remembered |
+| Lattice series | Dropdown | Shown for lattice; Cube 3³ (27); Cube 5³ (125, default); Cube 9³ (729); Cube 17³ (4,913); plus custom lattices "(N patches)" | Selects the series id | Done | |
+| .cube to upload | Dropdown | Shown for imported; list from GET `/api/3d-lut/luts` | Chosen solved/imported LUT; a live preview may be saved first via POST `/api/3d-lut/import?name=` | Done | Library cubes (imports are stored on import) |
+| Method explanation | Text box | | Multi-paragraph description per method (patch maths, e.g. 45+27-9=63) | Done | |
+| Count line | Text | | "Profile measurements: N patches... Output: full 17³/33³ LUT upload" | Done | |
+| Export cube size | Radio | 17=17³ (4,913 nodes) recommended (AutoCal first-run default); 33=33³ (35,937 nodes) | Host-export cube size; TV upload size unaffected | Done | Default 17, remembered |
+| Cancel | Button | | Close | Done | |
+| Start 3D LUT AutoCal | Button (primary) | | `meterStartLg3dAutoCal` -> POST `/api/meter/series/ready` (meter prep), POST `/api/meter/lg-3d-autocal/start` {method, lattice series, profile source, solve cube size} | Partial | Imported: resamples to the TV grid (CubeFile.ToLgPayload) and uploads with LgCalibrationSession.Upload3dLutAsync. Measured: resets the TV LUT to unity, measures, solves in the AutoCal domain (SolveOnly off), saves with the .bin payload and uploads. Not yet run against a TV; the Pi meter prep step and the LG greyscale wizard parts of AutoCal are not included |
 
 ### Select 3D LUT Series modal (meterLg3dSelectSeriesModal)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Profiling method | Dropdown | matrix=Matrix (5-point) — 5 patches, fastest; skeleton=Skeleton (multi-level WRGB) — 45 patches; hybrid3=Hybrid 3³ — 63 patches (recommended) (default); hybrid5=Hybrid 5³ — 161 patches; hybrid9=Hybrid 9³ — 765 patches; lattice=Lattice series — full N³ volume only | HDR10 forces matrix | Missing | engine exists (lattice/cube series) |
-| Lattice series | Dropdown | Shown for lattice; same list as the AutoCal modal | | Missing | |
-| Explanation | Text box | | Per-method description | Missing | |
-| Count | Text | | "N patches" / "5 patches (matrix)" | Missing | |
-| Cancel | Button | | Close | Missing | |
-| Load series | Button (primary) | | Loads the series into Calibration charts/thumbnails (local, no solve/upload); matrix -> toast "use Build 3D LUT" | Missing | |
+| Profiling method | Dropdown | matrix=Matrix (5-point) — 5 patches, fastest; skeleton=Skeleton (multi-level WRGB) — 45 patches; hybrid3=Hybrid 3³ — 63 patches (recommended) (default); hybrid5=Hybrid 5³ — 161 patches; hybrid9=Hybrid 9³ — 765 patches; lattice=Lattice series — full N³ volume only | HDR10 forces matrix | Done | HDR10 offers matrix only |
+| Lattice series | Dropdown | Shown for lattice; same list as the AutoCal modal | | Done | |
+| Explanation | Text box | | Per-method description | Done | |
+| Count | Text | | "N patches" / "5 patches (matrix)" | Done | |
+| Cancel | Button | | Close | Done | |
+| Load series | Button (primary) | | Loads the series into Calibration charts/thumbnails (local, no solve/upload); matrix -> toast "use Build 3D LUT" | Partial | Selects the series for Build 3D LUT; it is not loaded into the Calibration charts |
 
 ### Generate Lattice Series modal (meterLatticeGenModal)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Title | Text | "Generate Lattice Series" / "Edit Lattice Series" | | Missing | |
-| Series name | Text | max 48 chars; blank -> "Lattice N³"; [ ] { } " \ stripped | | Missing | engine exists |
-| Cube size (per axis) | Number | Default 9, min 3, max 50, step 1 | | Missing | engine exists |
-| Greyscale points (0 = off) | Number | Default 0, min 0, max 101, step 1 | Adds a greyscale ramp | Missing | |
-| Skip below luminance % | Number | Default 0, min 0, max 50, step 0.5 | Drops dark nodes | Missing | |
-| Measurement order | Dropdown | spread=Spread (thermal-safe) (default); grid=Grid order | | Missing | |
-| Node spacing | Dropdown + help | signal=Signal-uniform (default); light=Light-uniform | Light-uniform spaces nodes in decoded light (PQ to the mastering peak in HDR, 2.4 power in SDR) | Missing | |
-| Reverse order | Checkbox | Default off | | Missing | |
-| Count readout | Text | | "N patches ≈ <duration> to measure" (N × (settle delay + 1.5 s)) | Missing | |
-| Cancel | Button | | Close (returns to the manager if opened from it) | Missing | |
-| Save | Button (primary) | | Saves a custom series (kind lattice, category color, current signal mode) in meter settings and selects it | Missing | |
+| Title | Text | "Generate Lattice Series" / "Edit Lattice Series" | | Done | |
+| Series name | Text | max 48 chars; blank -> "Lattice N³"; [ ] { } " \ stripped | | Done | |
+| Cube size (per axis) | Number | Default 9, min 3, max 50, step 1 | | Done | |
+| Greyscale points (0 = off) | Number | Default 0, min 0, max 101, step 1 | Adds a greyscale ramp | Done | |
+| Skip below luminance % | Number | Default 0, min 0, max 50, step 0.5 | Drops dark nodes | Done | |
+| Measurement order | Dropdown | spread=Spread (thermal-safe) (default); grid=Grid order | | Done | |
+| Node spacing | Dropdown + help | signal=Signal-uniform (default); light=Light-uniform | Light-uniform spaces nodes in decoded light (PQ to the mastering peak in HDR, 2.4 power in SDR) | Done | |
+| Reverse order | Checkbox | Default off | | Done | |
+| Count readout | Text | | "N patches ≈ <duration> to measure" (N × (settle delay + 1.5 s)) | Done | "N patches, about <duration> to measure" |
+| Cancel | Button | | Close (returns to the manager if opened from it) | Done | |
+| Save | Button (primary) | | Saves a custom series (kind lattice, category color, current signal mode) in meter settings and selects it | Done | Saved to lut-series.json in the data folder (not meter settings) and selected |
 
 
 ## 6. Display Profiler

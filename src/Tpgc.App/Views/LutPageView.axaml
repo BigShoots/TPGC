@@ -331,6 +331,7 @@
       <Border Classes="card" Width="540">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="3D LUT AutoCal" />
+          <TextBlock TextWrapping="Wrap" Text="Calibrate the greyscale (1D) first. The TV takes a 17³ or 33³ 12-bit 3D LUT, set by its model." />
           <TextBlock Classes="muted" Text="{Binding AutoCalTvText}" TextWrapping="Wrap" />
           <Grid Classes="form" ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
             <TextBlock Classes="label" Text="Method" />
