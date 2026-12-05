@@ -105,7 +105,7 @@ public partial class CalibrationPageViewModel : PageViewModel
     public partial bool IsConnected { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(ReadCommand), nameof(MeasureGreyscaleCommand), nameof(MeasureTargetWhiteCommand), nameof(MeasureTargetBlackCommand), nameof(DetectCommand), nameof(StopRunCommand), nameof(ContinuousCommand), nameof(ClearChartDataCommand), nameof(ExportCsvCommand), nameof(ReadSelectionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(ReadCommand), nameof(MeasureGreyscaleCommand), nameof(MeasureTargetWhiteCommand), nameof(MeasureTargetBlackCommand), nameof(DetectCommand), nameof(UseSimulatedMeterCommand), nameof(StopRunCommand), nameof(ContinuousCommand), nameof(ClearChartDataCommand), nameof(ExportCsvCommand), nameof(ReadSelectionCommand))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -425,6 +425,21 @@ public partial class CalibrationPageViewModel : PageViewModel
 
     public bool IsDisconnected => !IsConnected;
 
+    /// <summary>The last search found no instrument: the page offers the simulated meter.</summary>
+    [ObservableProperty]
+    public partial bool NoMeterFound { get; set; }
+
+    /// <summary>Picks the simulated meter and connects to it, for trying the app without hardware.</summary>
+    [RelayCommand(CanExecute = nameof(CanDetect))]
+    private async Task UseSimulatedMeterAsync()
+    {
+        if (Meters.FirstOrDefault(m => m.IsSimulated) is not { } simulated) return;
+        if (IsConnected) await DisconnectCommand.ExecuteAsync(null);
+        SelectedMeter = simulated;
+        await ConnectCommand.ExecuteAsync(null);
+        NoMeterFound = false;
+    }
+
     private bool CanDetect() => !IsBusy;
 
     /// <summary>Looks for instruments connected to this computer.</summary>
@@ -444,6 +459,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             if (!IsConnected)
             {
                 var found = choices.Count(c => !c.IsSimulated);
+                NoMeterFound = found == 0;
                 MeterStatus = found switch
                 {
                     0 => "No meter found. Plug one in and look again, or use the simulated meter.",
