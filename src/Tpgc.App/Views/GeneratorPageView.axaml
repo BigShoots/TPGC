@@ -103,7 +103,8 @@
             <Button Content="Stop" Command="{Binding StopCommand}" />
             <StackPanel VerticalAlignment="Center" Margin="8,0,0,0">
               <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" />
-              <TextBlock Classes="muted small" Text="{Binding DetailText}" />
+              <TextBlock Classes="muted small" Text="{Binding DetailText}"
+                         IsVisible="{Binding DetailText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             </StackPanel>
           </StackPanel>
           <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
