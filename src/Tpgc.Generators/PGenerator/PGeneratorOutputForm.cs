@@ -153,6 +153,8 @@ public sealed class PGeneratorOutputForm
                 break;
             case "dv":
                 ApplyDvTransport();
+                // The transport's own depth; 10-bit can be chosen afterwards for the RGB tunnel.
+                BitDepth = DvTransport == "lldv" ? 12 : 8;
                 Eotf = 2;
                 Colorimetry = 9;
                 Primaries = 1;
