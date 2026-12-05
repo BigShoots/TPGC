@@ -21,6 +21,30 @@ public sealed record IccBuildResult
     public int Patches { get; init; }
     public double WhiteNits { get; init; }
     public double BlackNits { get; init; }
+
+    /// <summary>The white an HDR MHC2 calibrates to (Windows HDR builds), or null.</summary>
+    public double? CalibratedWhiteNits { get; init; }
+
+    /// <summary>The HDR metadata white reading (Windows HDR builds), or null.</summary>
+    public double? MetadataWhiteNits { get; init; }
+
+    /// <summary>The device code each MHC2 curve reaches at its last entry (Windows HDR builds), or null.</summary>
+    public IReadOnlyList<int>? Mhc2PeakCodes { get; init; }
+
+    /// <summary>
+    /// The probe profiles of a mhc2-feedback-provisional build by role (base, R, G, B, R_minus, G_minus,
+    /// B_minus, clut_R, clut_G, clut_B, clut_R_minus, clut_G_minus, clut_B_minus), or null.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? Mhc2FeedbackProfiles { get; init; }
+
+    /// <summary>The peak step of the MHC2 probe profiles, or null.</summary>
+    public double? Mhc2FeedbackDelta { get; init; }
+
+    /// <summary>The curve step of the shadow and cLUT probe profiles, or null.</summary>
+    public double? Mhc2FeedbackShadowDelta { get; init; }
+
+    /// <summary>The provenance contract the probe readings must be returned with, or null.</summary>
+    public string? Mhc2FeedbackContract { get; init; }
 }
 
 /// <summary>
@@ -28,7 +52,7 @@ public sealed record IccBuildResult
 /// adding the calibration (VCGT, applycal or MHC2) and CICP tags, then checks it with profcheck.
 /// Profiles are written to an <see cref="IccProfileLibrary"/> folder.
 /// </summary>
-public sealed class IccProfileBuilder
+public sealed partial class IccProfileBuilder
 {
     private readonly IArgyllRunner _runner;
 
@@ -146,7 +170,7 @@ public sealed class IccProfileBuilder
     {
         var category = config.Category;
         if (category.Mhc2 && !config.Model.Mhc2) return "MHC2 profiles require a profile model with matrix and tone-curve fallback tags.";
-        if (category.Hdr && config.CalibrationMode != "none") return "HDR calibration curves are not built by TPGC yet. Choose No calibration for an HDR profile.";
+        if (category.Hdr && config.ProfileType != "windows-hdr" && config.CalibrationMode != "none") return "HDR calibration curves are not built by TPGC yet. Choose No calibration for an HDR profile.";
         if (config.CalibrationMode is not ("vcgt" or "profile" or "none")) return "Unsupported calibration mode.";
         if (config.AvgDeviation is { } d && (!double.IsFinite(d) || d < 0 || d > 5)) return "Measurement deviation must be between 0 and 5 percent.";
         if (IccCatalog.EffectiveIccVersion(config.IccVersion, config.ProfileType) == "4.4" && !(config.Cicp ?? Cicp.DefaultFor(config.ProfileType)).IsSupported) return "Unsupported CICP code points.";
@@ -163,6 +187,8 @@ public sealed class IccProfileBuilder
         if (Unsupported(config) is { } problem) throw new IccProfileException(problem);
         Require("colprof");
         Require("profcheck");
+        if (config.ProfileType == "windows-hdr") return await BuildWindowsHdrAsync(config, readings, status, cancellationToken).ConfigureAwait(false);
+        if (config.Mhc2Readings is not null) throw new IccProfileException("Separate MHC2 measurements require a calibrated Windows HDR profile");
         var category = config.Category;
         var model = config.Model;
         string iccVersion = IccCatalog.EffectiveIccVersion(config.IccVersion, config.ProfileType);

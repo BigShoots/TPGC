@@ -346,6 +346,10 @@ public sealed record Mhc2Check
 {
     public string Status { get; init; } = "";
     public double MatrixRoundTripMaxError { get; init; }
+    /// <summary>The scalar of the matrix round trip (Windows HDR builds only).</summary>
+    public double? MatrixScale { get; init; }
+    /// <summary>"measured correction" or "none" (Windows HDR builds only).</summary>
+    public string? Calibration { get; init; }
     public int CurveEntries { get; init; }
     public string Curves { get; init; } = "";
     public double MetadataWhiteLuminanceNits { get; init; }

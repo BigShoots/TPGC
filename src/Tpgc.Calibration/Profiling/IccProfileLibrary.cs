@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace Tpgc.Calibration.Profiling;
@@ -33,6 +34,23 @@ public sealed record IccBuildConfig
     /// <summary>16 hex digits naming the display, meter and generator setup; readings with the same one can be reused.</summary>
     public string ReuseSignature { get; init; } = "";
 
+    /// <summary>
+    /// The Windows HDR MHC2 build stage: "" for a plain build, or mhc2-seed, mhc2-provisional,
+    /// mhc2-feedback-provisional or mhc2-final for the steps of the active-path series.
+    /// </summary>
+    [JsonIgnore]
+    public string Stage { get; init; } = "";
+
+    /// <summary>
+    /// Readings measured through the active Windows HDR path (names starting "ICC MHC2 " or
+    /// "ICC Neutral Jacobian "), which then own the MHC2 fit, or null to fit MHC2 from the main readings.
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlyList<ProfileReading>? Mhc2Readings { get; init; }
+
+    /// <summary>The provenance contract of <see cref="Mhc2Readings"/>; a final build requires the current one.</summary>
+    public string? Mhc2FeedbackContract { get; init; }
+
     public IccCategory Category => IccCatalog.Category(ProfileType);
     public IccModel Model => IccCatalog.Model(ProfileModel);
 }
@@ -48,6 +66,9 @@ public sealed record SavedMeasurements
     public string SignalMode { get; init; } = "";
     public IccBuildConfig? BuildConfig { get; init; }
     public IReadOnlyList<ProfileReading> Readings { get; init; } = [];
+
+    /// <summary>The active-path MHC2 readings of a Windows HDR build, or null.</summary>
+    public IReadOnlyList<ProfileReading>? Mhc2Readings { get; init; }
 }
 
 /// <summary>A profile in the history list.</summary>
