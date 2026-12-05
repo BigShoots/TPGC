@@ -170,7 +170,6 @@ public sealed partial class IccProfileBuilder
     {
         var category = config.Category;
         if (category.Mhc2 && !config.Model.Mhc2) return "MHC2 profiles require a profile model with matrix and tone-curve fallback tags.";
-        if (category.Hdr && config.ProfileType != "windows-hdr" && config.CalibrationMode != "none") return "HDR calibration curves are not built by TPGC yet. Choose No calibration for an HDR profile.";
         if (config.CalibrationMode is not ("vcgt" or "profile" or "none")) return "Unsupported calibration mode.";
         if (config.AvgDeviation is { } d && (!double.IsFinite(d) || d < 0 || d > 5)) return "Measurement deviation must be between 0 and 5 percent.";
         if (IccCatalog.EffectiveIccVersion(config.IccVersion, config.ProfileType) == "4.4" && !(config.Cicp ?? Cicp.DefaultFor(config.ProfileType)).IsSupported) return "Unsupported CICP code points.";
@@ -188,6 +187,7 @@ public sealed partial class IccProfileBuilder
         Require("colprof");
         Require("profcheck");
         if (config.ProfileType == "windows-hdr") return await BuildWindowsHdrAsync(config, readings, status, cancellationToken).ConfigureAwait(false);
+        if (config.ProfileType == "kde-hdr" && config.CalibrationMode != "none") return await BuildKdeHdrAsync(config, readings, status, cancellationToken).ConfigureAwait(false);
         if (config.Mhc2Readings is not null) throw new IccProfileException("Separate MHC2 measurements require a calibrated Windows HDR profile");
         var category = config.Category;
         var model = config.Model;
@@ -297,46 +297,21 @@ public sealed partial class IccProfileBuilder
 
             // Self-check against the characterization the profile describes.
             var validationRows = config.CalibrationMode == "profile" ? rows : fitRows;
-            var ti3Path = Path.ChangeExtension(outputPath, ".ti3");
-            await File.WriteAllTextAsync(ti3Path, ProfileData.MakeTi3(validationRows, description, config.MeterName), Encoding.ASCII, cancellationToken).ConfigureAwait(false);
-            status?.Report("Checking the profile fit with ArgyllCMS profcheck...");
-            var check = await _runner.RunAsync("profcheck", ArgyllCommands.Profcheck(ti3Path, outputPath), Library.Directory,
-                ArgyllCommands.ProfcheckTimeout(validationRows.Count), cancellationToken).ConfigureAwait(false);
-            if (check.ExitCode != 0) throw new IccProfileException("ArgyllCMS profile validation failed" + (check.LastLine.Length > 0 ? ": " + check.LastLine : ""));
-            var validation = IccValidation.FromProfcheck(ArgyllCommands.ParseProfcheck(check.Output), validationRows, profile, model, patchSet) with
+            var validation = await CheckAndRecordAsync(config, readings, fileName, outputPath, profile, validationRows, description, patchSet, v =>
             {
-                Engine = "ArgyllCMS profcheck",
-                ProfileQuality = config.ProfileQuality,
-                B2aGrid = category.Hdr && model.IsClut ? config.B2aGrid : null,
-                ProfileType = config.ProfileType,
-                TargetTransfer = category.Hdr ? null : transfer,
-                CalibrationMode = config.CalibrationMode,
-                IccVersion = iccVersion,
-                // The finished profile: tags, curves, the matrix undoing the measured primaries, and lumi.
-                Mhc2 = mhc2Tag is not null
-                    ? WindowsHdrMhc2.ValidateProfile(profile, mhc2Tag,
-                        WindowsHdrMhc2.MeasuredPrimaryMatrix(WindowsHdrMhc2.Summarize(rows.Select(Mhc2Row.From).ToList())),
-                        WindowsHdrMhc2.WireMatrix(category.Hdr), mhc2!.PeakLuminance, config.ProfileType,
-                        expectCalibration: config.CalibrationMode != "none")
-                    : null,
-            };
-            if (validation.Mhc2 is not null)
-            {
-                validation = validation with { Note = "ArgyllCMS checks the saved characterization fit. The MHC2 self-check also verifies the correction tag structure, adjustment curves and luminance metadata." };
-            }
-            await File.WriteAllTextAsync(outputPath + ".validation.json", validation.ToJson(), cancellationToken).ConfigureAwait(false);
-
-            var saved = new SavedMeasurements
-            {
-                Created = DateTimeOffset.UtcNow,
-                Profile = fileName,
-                ProfileType = config.ProfileType,
-                ReuseSignature = config.ReuseSignature,
-                SignalMode = category.SignalMode,
-                BuildConfig = config,
-                Readings = readings.ToList(),
-            };
-            await File.WriteAllTextAsync(outputPath + ".measurements.json", JsonSerializer.Serialize(saved, IccValidation.Json), cancellationToken).ConfigureAwait(false);
+                v = v with
+                {
+                    TargetTransfer = category.Hdr ? null : transfer,
+                    // The finished profile: tags, curves, the matrix undoing the measured primaries, and lumi.
+                    Mhc2 = mhc2Tag is not null
+                        ? WindowsHdrMhc2.ValidateProfile(profile, mhc2Tag,
+                            WindowsHdrMhc2.MeasuredPrimaryMatrix(WindowsHdrMhc2.Summarize(rows.Select(Mhc2Row.From).ToList())),
+                            WindowsHdrMhc2.WireMatrix(category.Hdr), mhc2!.PeakLuminance, config.ProfileType,
+                            expectCalibration: config.CalibrationMode != "none")
+                        : null,
+                };
+                return v.Mhc2 is null ? v : v with { Note = "ArgyllCMS checks the saved characterization fit. The MHC2 self-check also verifies the correction tag structure, adjustment curves and luminance metadata." };
+            }, status, cancellationToken).ConfigureAwait(false);
 
             return new IccBuildResult
             {
@@ -353,23 +328,70 @@ public sealed partial class IccProfileBuilder
         }
         catch
         {
-            foreach (var leftover in new[] { outputPath, outputPath + ".validation.json", outputPath + ".measurements.json", Path.ChangeExtension(outputPath, ".ti3") })
-            {
-                try
-                {
-                    if (File.Exists(leftover)) File.Delete(leftover);
-                }
-                catch (IOException)
-                {
-                    // Best effort: a half-written profile must not appear in the history.
-                }
-            }
+            DeleteOutputs(outputPath);
             throw;
         }
         finally
         {
             DeleteFolder(folder);
         }
+    }
+
+    /// <summary>Removes a failed build's profile and side files.</summary>
+    private static void DeleteOutputs(string outputPath)
+    {
+        foreach (var leftover in new[] { outputPath, outputPath + ".validation.json", outputPath + ".measurements.json", Path.ChangeExtension(outputPath, ".ti3") })
+        {
+            try
+            {
+                if (File.Exists(leftover)) File.Delete(leftover);
+            }
+            catch (IOException)
+            {
+                // Best effort: a half-written profile must not appear in the history.
+            }
+        }
+    }
+
+    /// <summary>
+    /// Checks a saved profile against <paramref name="validationRows"/> with profcheck (their .ti3 is
+    /// kept beside the profile), then writes the .validation.json and .measurements.json side files.
+    /// <paramref name="annotate"/> adds the build-specific validation fields.
+    /// </summary>
+    private async Task<IccValidation> CheckAndRecordAsync(IccBuildConfig config, IReadOnlyList<ProfileReading> readings, string fileName, string outputPath, byte[] profile,
+        IReadOnlyList<ProfileRow> validationRows, string description, string patchSet, Func<IccValidation, IccValidation> annotate, IProgress<string>? status, CancellationToken cancellationToken)
+    {
+        var category = config.Category;
+        var model = config.Model;
+        var ti3Path = Path.ChangeExtension(outputPath, ".ti3");
+        await File.WriteAllTextAsync(ti3Path, ProfileData.MakeTi3(validationRows, description, config.MeterName), Encoding.ASCII, cancellationToken).ConfigureAwait(false);
+        status?.Report("Checking the profile fit with ArgyllCMS profcheck...");
+        var check = await _runner.RunAsync("profcheck", ArgyllCommands.Profcheck(ti3Path, outputPath), Library.Directory,
+            ArgyllCommands.ProfcheckTimeout(validationRows.Count), cancellationToken).ConfigureAwait(false);
+        if (check.ExitCode != 0) throw new IccProfileException("ArgyllCMS profile validation failed" + (check.LastLine.Length > 0 ? ": " + check.LastLine : ""));
+        var validation = annotate(IccValidation.FromProfcheck(ArgyllCommands.ParseProfcheck(check.Output), validationRows, profile, model, patchSet) with
+        {
+            Engine = "ArgyllCMS profcheck",
+            ProfileQuality = config.ProfileQuality,
+            B2aGrid = category.Hdr && model.IsClut ? config.B2aGrid : null,
+            ProfileType = config.ProfileType,
+            CalibrationMode = config.CalibrationMode,
+            IccVersion = IccCatalog.EffectiveIccVersion(config.IccVersion, config.ProfileType),
+        });
+        await File.WriteAllTextAsync(outputPath + ".validation.json", validation.ToJson(), cancellationToken).ConfigureAwait(false);
+
+        var saved = new SavedMeasurements
+        {
+            Created = DateTimeOffset.UtcNow,
+            Profile = fileName,
+            ProfileType = config.ProfileType,
+            ReuseSignature = config.ReuseSignature,
+            SignalMode = category.SignalMode,
+            BuildConfig = config,
+            Readings = readings.ToList(),
+        };
+        await File.WriteAllTextAsync(outputPath + ".measurements.json", JsonSerializer.Serialize(saved, IccValidation.Json), cancellationToken).ConfigureAwait(false);
+        return validation;
     }
 
     /// <summary>

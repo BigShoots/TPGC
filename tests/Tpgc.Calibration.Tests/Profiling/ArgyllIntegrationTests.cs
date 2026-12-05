@@ -160,6 +160,114 @@ public sealed class ArgyllIntegrationTests : IDisposable
         Assert.Equal("hdr10", IccFile.SignalMode(tags));
     }
 
+    /// <summary>True when the ArgyllCMS build writes ICC v4.4 profiles, which KDE HDR needs.</summary>
+    private async Task<bool> HasIcc44()
+    {
+        var help = await new ProcessArgyllRunner(SimulatedDisplay.ArgyllFolder()!).RunAsync("colprof", ["-?"], WorkFolder(), TimeSpan.FromSeconds(30), default);
+        return help.Output.Contains("ICC v4.4", StringComparison.Ordinal);
+    }
+
+    /// <summary>A KDE HDR build with a dense grey ramp and primary ramps, as calibrated HDR builds need.</summary>
+    private static IccBuildConfig KdeConfig(string model, string calibration) => Config("kde-hdr", model, calibration) with
+    {
+        PatchSettings = new PatchSetSettings { PatchCount = 160, WhitePatches = 2, BlackPatches = 2, GreySteps = 33, SingleChannelSteps = 17, AutoPrecondition = true },
+        Quality = "custom",
+        B2aGrid = 33,
+    };
+
+    private static readonly SimulatedDisplay HdrDisplay = new() { Pq = true, PqTracking = true, WhiteNits = 1000 };
+
+    /// <summary>The input-shaper entry count of a profile's mft2 B2A0 table.</summary>
+    private static int B2aInputEntries(Dictionary<string, byte[]> tags)
+    {
+        var b2a = tags["B2A0"];
+        Assert.Equal("mft2", System.Text.Encoding.ASCII.GetString(b2a, 0, 4));
+        return System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(b2a.AsSpan(48));
+    }
+
+    [Fact]
+    public async Task Kde_hdr_matrix_vcgt_profile_carries_its_pq_curves()
+    {
+        if (Builder() is not { } builder || !await HasIcc44()) return;
+        var result = await Build(builder, KdeConfig("matrix", "vcgt"), HdrDisplay);
+        var bytes = File.ReadAllBytes(result.Path);
+        Assert.Equal(4, bytes[8]);
+        var tags = IccFile.TagMap(bytes);
+        var vcgt = IccFile.ReadVcgt(tags.GetValueOrDefault("vcgt"));
+        Assert.NotNull(vcgt);
+        Assert.Equal(3, vcgt!.Length);
+        // A trim of the wire signal, not a re-encoding.
+        Assert.InRange(WindowsHdrMhc2.TrimDeviation(vcgt), 0, 0.08);
+        Assert.False(tags.ContainsKey("MHC2"));
+        Assert.False(tags.ContainsKey("pGAs"));
+        Assert.True(tags.ContainsKey("cicp"));
+        Assert.Equal("vcgt", IccFile.ReadText(tags.GetValueOrDefault("pGCm")));
+        Assert.NotNull(result.Calibration);
+        Assert.Equal("", result.Note);
+        Assert.Equal("vcgt", result.Validation.CalibrationMode);
+        Assert.True(result.Validation.AverageDe00 < 3, $"avg {result.Validation.AverageDe00}");
+    }
+
+    [Fact]
+    public async Task Kde_hdr_clut_vcgt_profile_has_a_pq_shaped_btoa()
+    {
+        if (Builder() is not { } builder || !await HasIcc44()) return;
+        var result = await Build(builder, KdeConfig("clut", "vcgt"), HdrDisplay);
+        var tags = IccFile.TagMap(File.ReadAllBytes(result.Path));
+        Assert.NotNull(IccFile.ReadVcgt(tags.GetValueOrDefault("vcgt")));
+        Assert.False(tags.ContainsKey("MHC2"));
+        // The PQ reshaping gives the B2A table 32767-entry PQ input shapers and at least the selected cube.
+        Assert.Equal(32767, B2aInputEntries(tags));
+        Assert.True(tags["B2A0"][10] >= 33);
+        Assert.Equal("vcgt", IccFile.ReadText(tags.GetValueOrDefault("pGCm")));
+        Assert.Equal(33, result.Validation.B2aGrid);
+        Assert.True(result.Validation.AverageDe00 < 5, $"avg {result.Validation.AverageDe00}");
+    }
+
+    [Fact]
+    public async Task Kde_hdr_clut_profile_mode_composes_the_calibration_into_the_btoa()
+    {
+        if (Builder() is not { } builder || !await HasIcc44()) return;
+        var result = await Build(builder, KdeConfig("clut", "profile"), HdrDisplay);
+        var tags = IccFile.TagMap(File.ReadAllBytes(result.Path));
+        Assert.False(tags.ContainsKey("vcgt"));
+        Assert.False(tags.ContainsKey("MHC2"));
+        Assert.True(tags.ContainsKey("cicp") && tags.ContainsKey("A2B0"));
+        Assert.Equal(32767, B2aInputEntries(tags));
+        Assert.Equal("profile", IccFile.ReadText(tags.GetValueOrDefault("pGCm")));
+        // The composed curves are a real trim, not the identity fallback.
+        Assert.Equal("", result.Note);
+        Assert.NotNull(result.Calibration);
+        Assert.InRange(WindowsHdrMhc2.TrimDeviation(result.Calibration!), 0.001, 0.08);
+        Assert.Equal("profile", result.Validation.CalibrationMode);
+        Assert.True(result.Validation.AverageDe00 < 5, $"avg {result.Validation.AverageDe00}");
+    }
+
+    [Fact]
+    public async Task Kde_hdr_matrix_profile_mode_incorporates_the_calibration()
+    {
+        if (Builder() is not { } builder || !await HasIcc44()) return;
+        var config = KdeConfig("matrix", "profile");
+        var chart = await builder.GeneratePreconditionedPatchesAsync(HdrDisplay.Read(await builder.GeneratePatchesAsync(PatchSetSettings.PreRead), 1023), config);
+        var readings = HdrDisplay.Read(chart, 1023);
+        var result = await builder.BuildAsync(config, readings);
+        var raw = await builder.BuildAsync(config with { CalibrationMode = "none", Name = "Integration raw" }, readings);
+        var bytes = File.ReadAllBytes(result.Path);
+        // applycal ran on a v2 header; the v4.4 header and CICP come back.
+        Assert.Equal(4, bytes[8]);
+        var tags = IccFile.TagMap(bytes);
+        Assert.False(tags.ContainsKey("vcgt"));
+        Assert.False(tags.ContainsKey("MHC2"));
+        Assert.True(tags.ContainsKey("cicp"));
+        Assert.Equal("profile", IccFile.ReadText(tags.GetValueOrDefault("pGCm")));
+        Assert.NotNull(result.Calibration);
+        // applycal folded the white-point and PQ trim into the tone curves, so against the raw
+        // characterization the profile now departs from the uncalibrated fit by the calibration.
+        var rawTags = IccFile.TagMap(File.ReadAllBytes(raw.Path));
+        Assert.False(tags["bTRC"].AsSpan().SequenceEqual(rawTags["bTRC"]));
+        Assert.True(result.Validation.AverageDe00 > raw.Validation.AverageDe00, $"avg {result.Validation.AverageDe00} vs raw {raw.Validation.AverageDe00}");
+    }
+
     [Fact]
     public async Task A_kde_hdr_ramp_that_jumps_presentation_state_is_refused()
     {

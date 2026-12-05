@@ -477,8 +477,11 @@ public class LibraryTests : IDisposable
         Assert.Equal(120, IccProfileBuilder.Description(config with { Name = new string('x', 200), ProfileType = "sdr" }).Length);
         Assert.Null(IccProfileBuilder.Unsupported(config));
         Assert.NotNull(IccProfileBuilder.Unsupported(config with { ProfileModel = "lab_clut" }));
-        Assert.NotNull(IccProfileBuilder.Unsupported(config with { ProfileType = "kde-hdr" }));
+        // KDE HDR builds every calibration mode.
+        Assert.Null(IccProfileBuilder.Unsupported(config with { ProfileType = "kde-hdr" }));
+        Assert.Null(IccProfileBuilder.Unsupported(config with { ProfileType = "kde-hdr", CalibrationMode = "profile" }));
         Assert.Null(IccProfileBuilder.Unsupported(config with { ProfileType = "kde-hdr", CalibrationMode = "none" }));
+        Assert.NotNull(IccProfileBuilder.Unsupported(config with { ProfileType = "kde-hdr", CalibrationMode = "auto" }));
         Assert.Equal("4.4", IccCatalog.EffectiveIccVersion("auto", "kde-hdr"));
         Assert.Equal("2.2", IccCatalog.EffectiveIccVersion("auto", "windows-hdr"));
         Assert.Equal(new Cicp(9, 16, 0, 1), Cicp.DefaultFor("windows-hdr"));
