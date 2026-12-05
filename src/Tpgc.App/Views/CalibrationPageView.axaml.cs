@@ -212,6 +212,8 @@ public partial class CalibrationPageView : UserControl
         {
             Line("Luminance", s.Luminance);
             Line("RGB balance (%)", s.Balance);
+            if (s.TwoPointLow is { } low) images.Add(new ReportImage(s.TwoPointLowTitle, ChartImage.Render(new BalanceBars { Bars = low }, 640, 220)));
+            if (s.TwoPointHigh is { } high) images.Add(new ReportImage(s.TwoPointHighTitle, ChartImage.Render(new BalanceBars { Bars = high }, 640, 220)));
             Line(s.GammaTitle, s.Gamma);
             Line("EOTF", s.Eotf);
             Bars(s.GreyErrorTitle, s.GreyError, wide: s.Eotf is null);

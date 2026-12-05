@@ -23,8 +23,15 @@ public sealed class ReportSnapshot
     public required string Key { get; init; }
     public required string Label { get; set; }
     public DateTime Measured { get; set; } = DateTime.Now;
-    public bool IsColor { get; init; }
+    public bool IsColor { get; set; }
+
+    /// <summary>The meter that took the readings, when known.</summary>
+    public string Meter { get; set; } = "";
     public int Readings { get; set; }
+
+    /// <summary>The ΔE formula the tables were scored with, for their column headers.</summary>
+    public string GreyDeltaEName { get; set; } = "ΔE";
+    public string ColorDeltaEName { get; set; } = "ΔE";
     public IReadOnlyList<ReportCard> Cards { get; set; } = [];
 
     public ChartData? Luminance { get; set; }
@@ -35,6 +42,12 @@ public sealed class ReportSnapshot
     public BarChartData? GreyError { get; set; }
     public string GreyErrorTitle { get; set; } = "ΔE";
     public IReadOnlyList<GreyResultRow> GreyRows { get; set; } = [];
+
+    /// <summary>The low and high RGB balance bars of a two-point series, or null.</summary>
+    public IReadOnlyList<Tpgc.App.Controls.DeltaBar>? TwoPointLow { get; set; }
+    public IReadOnlyList<Tpgc.App.Controls.DeltaBar>? TwoPointHigh { get; set; }
+    public string TwoPointLowTitle { get; set; } = "Low";
+    public string TwoPointHighTitle { get; set; } = "High";
 
     public CieChartData? Cie { get; set; }
     public BarChartData? ColorError { get; set; }
@@ -76,6 +89,10 @@ public partial class CalibrationPageViewModel
 {
     private readonly List<ReportSnapshot> _snapshots = [];
     private string? _runKey;
+
+    /// <summary>When the series on the charts was measured, and with which meter (null or empty when unknown).</summary>
+    private DateTime? _runMeasured;
+    private string _runMeter = "";
     private string _runLabel = "";
 
     /// <summary>Opens the report dialog; true when the user chose Generate.</summary>
@@ -97,11 +114,15 @@ public partial class CalibrationPageViewModel
         var snapshot = _snapshots.FirstOrDefault(s => s.Key == key);
         if (snapshot is null)
         {
-            snapshot = new ReportSnapshot { Key = key, Label = _runLabel, IsColor = color };
+            snapshot = new ReportSnapshot { Key = key, Label = _runLabel, IsColor = color, Measured = _runMeasured ?? DateTime.Now };
             _snapshots.Add(snapshot);
         }
         snapshot.Label = _runLabel;
-        snapshot.Measured = DateTime.Now;
+        // A colour series that also carries greys reports as colour, whichever chart updated first.
+        if (color) snapshot.IsColor = true;
+        // Re-analysing under new settings keeps the time the series was measured.
+        if (_runMeasured is { } measured) snapshot.Measured = measured;
+        if (_runMeter.Length > 0) snapshot.Meter = _runMeter;
         return snapshot;
     }
 
@@ -118,13 +139,24 @@ public partial class CalibrationPageViewModel
         s.GreyError = ErrorChart;
         s.GreyErrorTitle = GreyDeltaELabel;
         s.GreyRows = GreyRows.ToList();
+        s.GreyDeltaEName = report.DeltaEName;
+        if (_runKey.EndsWith("-grey-2", StringComparison.Ordinal))
+        {
+            s.TwoPointLow = TwoPointLowBars;
+            s.TwoPointHigh = TwoPointHighBars;
+            s.TwoPointLowTitle = $"{TwoPointLowTitle} RGB balance";
+            s.TwoPointHighTitle = $"{TwoPointHighTitle} RGB balance";
+        }
         var ccts = report.Points.Where(p => p.StimulusPercent > 0 && p.Cct is not null).Select(p => p.Cct!.Value).ToList();
+        // Peak and black only from the 100% and 0% steps: a two-point or custom series has neither.
+        var white = report.Points.FirstOrDefault(p => Math.Abs(p.StimulusPercent - 100) < 1e-9);
+        var black = report.Points.FirstOrDefault(p => p.StimulusPercent <= 0);
         var cards = new List<ReportCard>
         {
             new($"Average {report.DeltaEName} (excl. 0%)", report.AverageDeltaE is { } a ? Inv($"{a:0.00}") : "--"),
-            new("Peak luminance", Inv($"{report.WhiteLuminance:0.0} cd/m²")),
-            new("Black level", Inv($"{report.BlackLuminance:0.0000} cd/m²")),
-            new("Contrast ratio", report.Contrast is { } c ? Inv($"{c:0}:1") : "--"),
+            new("Peak luminance", white is not null ? Inv($"{white.Measured.Y:0.0} cd/m²") : "--"),
+            new("Black level", black is not null ? Inv($"{Math.Max(0, black.Measured.Y):0.0000} cd/m²") : "--"),
+            new("Contrast ratio", white is null || black is null ? "--" : black.Measured.Y <= 0 ? "Infinite" : Inv($"{white.Measured.Y / black.Measured.Y:0}:1")),
             new("Average CCT", ccts.Count > 0 ? Inv($"{ccts.Average():0} K") : "--"),
         };
         if (report.AverageGamma is { } gamma) cards.Add(new("Average gamma", Inv($"{gamma:0.00}")));
@@ -140,11 +172,14 @@ public partial class CalibrationPageViewModel
         s.ColorError = DeltaEBars;
         s.ColorErrorTitle = ColorDeltaELabel;
         s.ColorRows = ColorRows.ToList();
+        s.ColorDeltaEName = report.DeltaEName;
         s.Averages = ColorAverageRows.ToList();
+        var luminances = _colorReadings.Select(c => c.Measured.Y).Where(y => y > 0).ToList();
         s.Cards =
         [
-            new("Peak luminance", report.White is { } w ? Inv($"{w.Y:0.0} cd/m²") : "--"),
-            new("Readings", report.Points.Count.ToString(CultureInfo.InvariantCulture)),
+            new("Peak luminance", luminances.Count > 0 ? Inv($"{luminances.Max():0.0} cd/m²") : "--"),
+            new("Average luminance", luminances.Count > 0 ? Inv($"{luminances.Average():0.0} cd/m²") : "--"),
+            new("Readings", _colorReadings.Count.ToString(CultureInfo.InvariantCulture)),
             new($"Average {report.DeltaEName}", report.AverageDeltaE is { } a ? Inv($"{a:0.00}") : "--"),
             new($"Highest {report.DeltaEName}", report.MaxDeltaE is { } m ? Inv($"{m:0.00}") : "--"),
         ];
@@ -201,7 +236,7 @@ public partial class CalibrationPageViewModel
         if (!s.IsColor)
         {
             tables.Add(new ReportTable("Greyscale measurements",
-                ["Patch", "Y cd/m²", "Target Y", "x", "y", "CCT", "Gamma", "R %", "G %", "B %", "ΔE"],
+                ["Patch", "Y cd/m²", "Target Y", "x", "y", "CCT", "Gamma", "R %", "G %", "B %", s.GreyDeltaEName],
                 s.GreyRows.Select(r => (IReadOnlyList<ReportCell>)
                 [
                     r.Step + "%", r.Luminance, r.TargetLuminance, r.X, r.Y, r.Cct, r.Gamma, r.Red, r.Green, r.Blue,
@@ -211,7 +246,7 @@ public partial class CalibrationPageViewModel
         else
         {
             tables.Add(new ReportTable("Series averages",
-                ["Group", "n", "Avg Δx", "Avg Δy", "Avg Y cd/m²", "Avg ΔE", "Max ΔE"],
+                ["Group", "n", "Avg Δx", "Avg Δy", "Avg Y cd/m²", "Avg " + s.ColorDeltaEName, "Max " + s.ColorDeltaEName],
                 s.Averages.Select(a => (IReadOnlyList<ReportCell>)
                 [
                     new ReportCell(a.Group, Bold: a.Weight == FontWeight.SemiBold, Swatch: Hex(a.Swatch)),
@@ -220,15 +255,16 @@ public partial class CalibrationPageViewModel
                     new ReportCell(a.MaxDeltaE, Hex(a.MaxBrush), true),
                 ]).ToList()));
             tables.Add(new ReportTable("Colour readings",
-                ["Patch", "Y cd/m²", "x", "y", "Target x", "Target y", "Target Y", "Y err %", "ΔE"],
+                ["Patch", "Y cd/m²", "x", "y", "Target x", "Target y", "Target Y", "Δx", "Δy", "Y err %", s.ColorDeltaEName],
                 s.ColorRows.Select(r => (IReadOnlyList<ReportCell>)
                 [
                     new ReportCell(r.Name, Swatch: Hex(r.TargetSwatch)),
-                    r.Luminance, r.X, r.Y, r.TargetX, r.TargetY, r.TargetLuminance, r.LuminanceError,
+                    r.Luminance, r.X, r.Y, r.TargetX, r.TargetY, r.TargetLuminance, r.Dx, r.Dy, r.LuminanceError,
                     new ReportCell(r.DeltaE, Hex(r.DeltaEBrush), true),
                 ]).ToList()));
         }
-        return new ReportSection(s.Label, $"Measured {s.Measured:yyyy-MM-dd HH:mm} · {s.Readings} readings", s.Cards, images, tables);
+        var meter = s.Meter.Length > 0 ? " · " + s.Meter : "";
+        return new ReportSection(s.Label, $"Measured {s.Measured:yyyy-MM-dd HH:mm} · {s.Readings} readings{meter}", s.Cards, images, tables);
     }
 
     private static string? Hex(IBrush? brush) =>

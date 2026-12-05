@@ -97,6 +97,10 @@ public partial class CalibrationPageViewModel
         SummaryText = "";
         _runSignal = record.Signal;
         _runLabel = record.Title;
+        // Its own report entry: an opened run must not replace the snapshot of the live series.
+        _runKey = "saved-" + (record.Id.Length > 0 ? record.Id : record.Started.ToString("O", CultureInfo.InvariantCulture));
+        _runMeasured = record.Started.LocalDateTime;
+        _runMeter = record.Meter;
         int index = 0;
         var seen = new Dictionary<string, int>();
         foreach (var r in record.Readings)

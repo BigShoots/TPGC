@@ -400,11 +400,31 @@ public partial class CalibrationPageViewModel
         int tab = SeriesTab;
         var grey = SelectedGreyscale;
         var color = SelectedColor;
+        var eotf = SelectedEotf;
+        var gamut = SelectedGamut;
         GreyWizardOpen = false;
         _fullSeriesRunning = true;
         _fullStopRequested = false;
+        string? restoreMapMode = null;
         try
         {
+            // As the reference, the before/after reads are scored against fixed targets: ST 2084 for HDR10 and
+            // Dolby Vision, and for Dolby Vision the P3-D65 gamut with the DV engine in Absolute map mode.
+            if (Signal is SignalMode.Hdr10 or SignalMode.DolbyVision)
+                SelectedEotf = EotfChoices.FirstOrDefault(c => c.Key == "st2084") ?? SelectedEotf;
+            if (Signal == SignalMode.DolbyVision)
+            {
+                SelectedGamut = GamutChoices.FirstOrDefault(c => c.Key == "p3d65") ?? SelectedGamut;
+                try
+                {
+                    restoreMapMode = await SetDvMapModeAsync("1", CancellationToken.None);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    SetAutoCalStatus("Failed to switch the Dolby Vision map mode to Absolute: " + error.Message, true);
+                    return false;
+                }
+            }
             for (int i = 0; i < ReportSeries.Length; i++)
             {
                 var (seriesTab, key, label) = ReportSeries[i];
@@ -415,8 +435,12 @@ public partial class CalibrationPageViewModel
                 _lastSeriesCompleted = false;
                 await RunSeriesAsync(null);
                 if (_fullStopRequested || !_lastSeriesCompleted) return false;
-                if (_snapshots.FirstOrDefault(s => s.Key == CurrentSeriesKey()) is { } snapshot)
-                    into.Add(CopySnapshot(snapshot, $"{prefix.ToLowerInvariant()}-{key}", $"{prefix} {label}"));
+                if (_snapshots.FirstOrDefault(s => s.Key == CurrentSeriesKey()) is not { } snapshot)
+                {
+                    SetAutoCalStatus($"No report data was captured for {prefix} {label}.", true);
+                    return false;
+                }
+                into.Add(CopySnapshot(snapshot, $"{prefix.ToLowerInvariant()}-{key}", $"{prefix} {label}"));
             }
             SetAutoCalStatus($"{prefix} measurements saved");
             return true;
@@ -427,6 +451,19 @@ public partial class CalibrationPageViewModel
             SeriesTab = tab;
             if (grey is not null) SelectedGreyscale = grey;
             if (color is not null) SelectedColor = color;
+            if (eotf is not null) SelectedEotf = eotf;
+            if (gamut is not null) SelectedGamut = gamut;
+            if (restoreMapMode is not null)
+            {
+                try
+                {
+                    await SetDvMapModeAsync(restoreMapMode, CancellationToken.None);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    SetAutoCalStatus("The Dolby Vision map mode could not be switched back: " + error.Message, true);
+                }
+            }
         }
     }
 
@@ -436,6 +473,9 @@ public partial class CalibrationPageViewModel
         Label = label,
         Measured = s.Measured,
         IsColor = s.IsColor,
+        Meter = s.Meter,
+        GreyDeltaEName = s.GreyDeltaEName,
+        ColorDeltaEName = s.ColorDeltaEName,
         Readings = s.Readings,
         Cards = s.Cards.ToList(),
         Luminance = s.Luminance,
@@ -446,6 +486,10 @@ public partial class CalibrationPageViewModel
         GreyError = s.GreyError,
         GreyErrorTitle = s.GreyErrorTitle,
         GreyRows = s.GreyRows.ToList(),
+        TwoPointLow = s.TwoPointLow,
+        TwoPointHigh = s.TwoPointHigh,
+        TwoPointLowTitle = s.TwoPointLowTitle,
+        TwoPointHighTitle = s.TwoPointHighTitle,
         Cie = s.Cie,
         ColorError = s.ColorError,
         ColorErrorTitle = s.ColorErrorTitle,
