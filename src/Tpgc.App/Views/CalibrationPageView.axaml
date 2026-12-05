@@ -193,6 +193,11 @@
               </ComboBox>
             </Grid>
             <TextBlock Classes="muted small" Text="{Binding MeterProfileNote}" TextWrapping="Wrap" IsVisible="{Binding MeterProfileNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding MeterSettingsExpanded}">
+              <TextBlock Classes="muted small" Text="{Binding MeterProfileSummary}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Content="Open Editor" Command="{Binding OpenMeterProfilesCommand}" Padding="8,0" MinHeight="22"
+                      ToolTip.Tip="Open the Meter Profiling workspace to import and manage CCSS and CCMX profiles" />
+            </Grid>
             <TextBlock Classes="muted small" Text="{Binding MeterCapabilityNote}" TextWrapping="Wrap" AutomationProperties.Name="Meter capability note"
                        IsVisible="{Binding MeterCapabilityNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -294,10 +299,43 @@
                       ToolTip.Tip="Patch size, delays, meter, pattern insertion and stabilization" AutomationProperties.Name="Measurement options" />
             </Grid>
             <TabStrip SelectedIndex="{Binding SeriesTab}">
+              <TabStrip.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </TabStrip.ItemsPanel>
+              <TabStrip.Styles>
+                <Style Selector="TabStripItem">
+                  <Setter Property="Padding" Value="9,4" />
+                  <Setter Property="MinWidth" Value="0" />
+                  <Setter Property="FontSize" Value="13" />
+                </Style>
+              </TabStrip.Styles>
               <TabStripItem Content="Greyscale" />
               <TabStripItem Content="Color" />
               <TabStripItem Content="Auto Cal" AutomationProperties.Name="Auto Cal tab" />
+              <TabStripItem Content="3D LUT" AutomationProperties.Name="3D LUT tab" />
+              <TabStripItem Content="Profiler" AutomationProperties.Name="Display Profiler tab" ToolTip.Tip="Display Profiler" />
             </TabStrip>
+            <StackPanel Spacing="8" IsVisible="{Binding IsLutTab}">
+              <TextBlock Classes="small" TextWrapping="Wrap"
+                         Text="Measure a lattice and solve a corrective 3D LUT in the 3D LUT workspace. Choose the profiling series, build, then load or download the LUT from LUT Tools." />
+              <WrapPanel Orientation="Horizontal">
+                <Button Content="Select series..." Command="{Binding OpenLutCommand}" CommandParameter="select" Margin="0,0,6,6"
+                        ToolTip.Tip="Choose the 3D LUT profiling series (lattice, skeleton or hybrid)" />
+                <Button Content="Custom Series..." Command="{Binding OpenLutCommand}" CommandParameter="custom" Margin="0,0,6,6"
+                        ToolTip.Tip="Create, edit and import lattices" />
+                <Button Classes="accent" Content="Build 3D LUT..." Command="{Binding OpenLutCommand}" CommandParameter="build" Margin="0,0,6,6"
+                        ToolTip.Tip="Measure the chosen series and solve a 3D LUT" />
+                <Button Content="LUT Tools" Command="{Binding OpenLutCommand}" CommandParameter="tools" Margin="0,0,6,6"
+                        ToolTip.Tip="View, import and download LUTs" />
+              </WrapPanel>
+            </StackPanel>
+            <StackPanel Spacing="8" IsVisible="{Binding IsProfilerTab}">
+              <TextBlock Classes="small" TextWrapping="Wrap"
+                         Text="Build and verify an ICC display profile for the computer driving the display (SDR, Windows HDR with MHC2) in the Display Profiling workspace." />
+              <Button Classes="accent" Content="Open Display Profiler" Command="{Binding OpenProfilerCommand}" HorizontalAlignment="Left" />
+            </StackPanel>
             <ComboBox ItemsSource="{Binding GreyscaleChoices}" SelectedItem="{Binding SelectedGreyscale}" HorizontalAlignment="Stretch"
                       IsVisible="{Binding IsGreyscaleTab}" />
             <TextBlock Classes="muted small" Text="{Binding LoadedCustomGreyName, StringFormat='Loaded: {0}'}" IsVisible="{Binding ShowLoadedCustomGrey}"
@@ -446,7 +484,7 @@
               </Border>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <Button Classes="accent" Content="Measure series" Command="{Binding MeasureGreyscaleCommand}" IsVisible="{Binding !IsAutoCalTab}" />
+              <Button Classes="accent" Content="Measure series" Command="{Binding MeasureGreyscaleCommand}" IsVisible="{Binding IsMeasureTab}" />
               <Button Content="Read" Command="{Binding ReadCommand}" />
               <Button Content="Continuous" Command="{Binding ContinuousCommand}" ToolTip.Tip="Read again and again until Stop" />
               <Button Content="Stop" Command="{Binding StopRunCommand}" />

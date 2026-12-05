@@ -85,12 +85,28 @@ public partial class MainViewModel : ViewModelBase
         Calibration.RunFull3dLut = lutPage.RunWorkflowAutoCalAsync;
         Calibration.RetryFull3dUpload = lutPage.UploadWorkflowPayloadAsync;
         Calibration.FullLatticeSeries = lutPage.WorkflowLatticeChoices;
+        Calibration.OpenLutWorkspace = what =>
+        {
+            SelectedSection = lutPage;
+            System.Windows.Input.ICommand? command = what switch
+            {
+                "select" => lutPage.OpenSelectSeriesCommand,
+                "custom" => lutPage.OpenCustomSeriesCommand,
+                "build" => lutPage.BuildCommand,
+                _ => null,
+            };
+            if (command?.CanExecute(null) == true) command.Execute(null);
+        };
+        var displayProfiling = new DisplayProfilingPageViewModel(generators, Meters, Settings, AppPaths.DataDirectory, store);
+        var meterProfiling = new MeterProfilingPageViewModel(generators, Meters, Settings);
+        Calibration.OpenDisplayProfiler = () => SelectedSection = displayProfiling;
+        Calibration.OpenMeterProfiler = () => SelectedSection = meterProfiling;
         Sections =
         [
             Calibration,
             lutPage,
-            new DisplayProfilingPageViewModel(generators, Meters, Settings, AppPaths.DataDirectory, store),
-            new MeterProfilingPageViewModel(generators, Meters, Settings),
+            displayProfiling,
+            meterProfiling,
             Patterns,
         ];
 
