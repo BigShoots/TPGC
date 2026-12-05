@@ -191,6 +191,12 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         _firstPoll = NewSignal();
     }
 
+    /// <summary>True while the patch window covers its display.</summary>
+    public bool IsFullscreen
+    {
+        get { lock (_gate) return _fullscreen; }
+    }
+
     /// <summary>Switches between covering the display and an ordinary window.</summary>
     public void SetFullscreen(bool fullscreen)
     {

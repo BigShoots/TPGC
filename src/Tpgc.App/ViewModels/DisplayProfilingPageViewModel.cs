@@ -111,7 +111,9 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         DeleteProfileCommand.NotifyCanExecuteChanged();
         InstallProfileCommand.NotifyCanExecuteChanged();
         InstallReportCommand.NotifyCanExecuteChanged();
+        FineTuneCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(InstallTip));
+        OnPropertyChanged(nameof(FineTuneTip));
     }
 
     // ---- 1 Profile ----

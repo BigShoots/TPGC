@@ -37,6 +37,9 @@ public sealed class IccProfileItem(IccProfileEntry entry)
     }.Where(s => s.Length > 0));
 
     public bool IsFineTuned => Entry.FineTuned;
+
+    /// <summary>The profile embeds its characterization and has a stage Fine tune can edit.</summary>
+    public bool IsTunable => Entry.Tunable;
 }
 
 /// <summary>A reading in the readings table.</summary>
@@ -113,7 +116,7 @@ public partial class DisplayProfilingPageViewModel
     private bool CanDeleteProfile(IccProfileItem? item) => !IsRunning && item is not null;
 
     private bool CanInstallProfile(IccProfileItem? item) =>
-        !IsRunning && !IsInstalling && item is not null && _generators.Current is Tpgc.PatchGenerator.BuiltInPatchGenerator;
+        !IsRunning && !IsInstalling && !IsFineTuning && item is not null && _generators.Current is Tpgc.PatchGenerator.BuiltInPatchGenerator;
 
     /// <summary>A profile is being installed through the built-in patch generator.</summary>
     [ObservableProperty]
