@@ -901,8 +901,12 @@ public partial class CalibrationPageViewModel
             if (result.Completed)
             {
                 SetWizardStatus("Committing the calibrated 1D LUT to the picture mode...");
+                // Full Auto Cal (SDR and HDR10) keeps this session open for the 3D LUT, tone map and shadow fix,
+                // and ends it once when the stages finish; Dolby Vision and a plain greyscale run end it here.
+                var hold = _wizardFull && Signal != SignalMode.DolbyVision;
                 var final = await _lg.RunAsync("Saving the LG calibration", _ =>
-                    calibration.Upload1dLutAsync(result.Dpg.Select(v => (double)v).ToArray(), new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = false }), CancellationToken.None);
+                    calibration.Upload1dLutAsync(result.Dpg.Select(v => (double)v).ToArray(), new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = hold }), CancellationToken.None);
+                _fullHoldSession = hold && final.Ok;
                 committed = final.Ok;
                 commit = final.Ok ? "The calibrated 1D LUT was saved to the picture mode." : "The final save was not confirmed: " + final.Message;
                 if (!final.Ok && calibration.IsActive) await _lg.RunAsync("Leaving LG calibration mode", _ => calibration.EndAsync(), CancellationToken.None);
