@@ -1,0 +1,38 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Tpgc.App.ViewModels"
+        x:Class="Tpgc.App.Views.ReportDialogWindow"
+        x:DataType="vm:ReportDialogViewModel"
+        Title="Generate Measurement Report" Width="480" SizeToContent="Height" MaxHeight="720"
+        ShowInTaskbar="False" CanResize="False" WindowStartupLocation="CenterOwner">
+  <Border Classes="window-body" Padding="16">
+    <StackPanel Spacing="10">
+      <TextBlock Classes="label" Text="Include series data" />
+      <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4" MaxHeight="360">
+        <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding Choices}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ReportChoice">
+                <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                  <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" />
+                  <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding Detail}" VerticalAlignment="Center" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Border>
+      <TextBlock Classes="label" Text="Output format" />
+      <StackPanel Orientation="Horizontal" Spacing="16">
+        <RadioButton GroupName="format" Content="HTML" IsChecked="{Binding !Pdf}" />
+        <RadioButton GroupName="format" Content="PDF" IsChecked="{Binding Pdf}" IsEnabled="{Binding PdfAvailable}"
+                     ToolTip.Tip="Printed by Microsoft Edge or Google Chrome, run in the background" />
+      </StackPanel>
+      <CheckBox Content="Open the report when it is saved" IsChecked="{Binding OpenWhenDone}" />
+      <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" Margin="0,6,0,0">
+        <Button Name="CancelButton" Content="Cancel" IsCancel="True" MinWidth="80" />
+        <Button Name="GenerateButton" Classes="accent" Content="Generate..." IsDefault="True" MinWidth="90" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>

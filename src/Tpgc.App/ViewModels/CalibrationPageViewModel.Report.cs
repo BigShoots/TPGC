@@ -1,0 +1,234 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Tpgc.App.Controls;
+using Tpgc.App.Services;
+using Tpgc.Calibration.Analysis;
+using Tpgc.Calibration.Reports;
+using Tpgc.Core.Patterns;
+
+namespace Tpgc.App.ViewModels;
+
+/// <summary>What the report keeps of one measured series: its charts, tables and headline figures.</summary>
+public sealed class ReportSnapshot
+{
+    public required string Key { get; init; }
+    public required string Label { get; set; }
+    public DateTime Measured { get; set; } = DateTime.Now;
+    public bool IsColor { get; init; }
+    public int Readings { get; set; }
+    public IReadOnlyList<ReportCard> Cards { get; set; } = [];
+
+    public ChartData? Luminance { get; set; }
+    public ChartData? Balance { get; set; }
+    public ChartData? Gamma { get; set; }
+    public string GammaTitle { get; set; } = "Gamma";
+    public ChartData? Eotf { get; set; }
+    public BarChartData? GreyError { get; set; }
+    public string GreyErrorTitle { get; set; } = "ΔE";
+    public IReadOnlyList<GreyResultRow> GreyRows { get; set; } = [];
+
+    public CieChartData? Cie { get; set; }
+    public BarChartData? ColorError { get; set; }
+    public string ColorErrorTitle { get; set; } = "Colour ΔE";
+    public IReadOnlyList<ColorResultRow> ColorRows { get; set; } = [];
+    public IReadOnlyList<ColorAverageDisplay> Averages { get; set; } = [];
+}
+
+/// <summary>One series offered in the report dialog.</summary>
+public sealed partial class ReportChoice(ReportSnapshot snapshot) : ObservableObject
+{
+    public ReportSnapshot Snapshot { get; } = snapshot;
+    public string Label => Snapshot.Label;
+    public string Detail => $"{Snapshot.Readings} readings · {Snapshot.Measured:HH:mm}";
+
+    [ObservableProperty]
+    public partial bool IsChecked { get; set; } = true;
+}
+
+/// <summary>The Generate Measurement Report dialog.</summary>
+public sealed partial class ReportDialogViewModel : ObservableObject
+{
+    public ObservableCollection<ReportChoice> Choices { get; } = [];
+
+    /// <summary>True for a PDF (printed by the system browser engine), false for HTML.</summary>
+    [ObservableProperty]
+    public partial bool Pdf { get; set; }
+
+    [ObservableProperty]
+    public partial bool OpenWhenDone { get; set; } = true;
+
+    public bool PdfAvailable => HtmlPrinter.Find() is not null;
+}
+
+// Generate Report of the PGenerator+ meter card: every series measured this session is kept as a
+// snapshot (scored with the analysis settings in force when it was last shown) and can be written
+// to one HTML or PDF report with its charts and tables.
+public partial class CalibrationPageViewModel
+{
+    private readonly List<ReportSnapshot> _snapshots = [];
+    private string? _runKey;
+    private string _runLabel = "";
+
+    /// <summary>Opens the report dialog; true when the user chose Generate.</summary>
+    public Func<ReportDialogViewModel, Task<bool>>? ShowReportDialog { get; set; }
+
+    /// <summary>Renders the charts of a snapshot to PNG pictures, on the UI thread.</summary>
+    public Func<ReportSnapshot, IReadOnlyList<ReportImage>>? RenderReportCharts { get; set; }
+
+    [ObservableProperty]
+    public partial string ReportStatus { get; set; } = "";
+
+    private string CurrentSeriesKey() => SeriesTab == 1
+        ? $"{SignalKey(Signal)}-color-{SelectedColor?.Key}"
+        : $"{SignalKey(Signal)}-grey-{SelectedGreyscale?.Key}";
+
+    private ReportSnapshot Snapshot(bool color)
+    {
+        var key = _runKey!;
+        var snapshot = _snapshots.FirstOrDefault(s => s.Key == key);
+        if (snapshot is null)
+        {
+            snapshot = new ReportSnapshot { Key = key, Label = _runLabel, IsColor = color };
+            _snapshots.Add(snapshot);
+        }
+        snapshot.Label = _runLabel;
+        snapshot.Measured = DateTime.Now;
+        return snapshot;
+    }
+
+    private void CaptureGreySnapshot(GreyscaleReport report)
+    {
+        if (_runKey is null || _greys.Count == 0 || !HasCharts) return;
+        var s = Snapshot(false);
+        s.Readings = _greys.Count;
+        s.Luminance = LuminanceChart;
+        s.Balance = BalanceChart;
+        s.Gamma = GammaChart;
+        s.GammaTitle = SecondChartLabel;
+        s.Eotf = EotfChart;
+        s.GreyError = ErrorChart;
+        s.GreyErrorTitle = GreyDeltaELabel;
+        s.GreyRows = GreyRows.ToList();
+        var ccts = report.Points.Where(p => p.StimulusPercent > 0 && p.Cct is not null).Select(p => p.Cct!.Value).ToList();
+        var cards = new List<ReportCard>
+        {
+            new($"Average {report.DeltaEName} (excl. 0%)", report.AverageDeltaE is { } a ? Inv($"{a:0.00}") : "--"),
+            new("Peak luminance", Inv($"{report.WhiteLuminance:0.0} cd/m²")),
+            new("Black level", Inv($"{report.BlackLuminance:0.0000} cd/m²")),
+            new("Contrast ratio", report.Contrast is { } c ? Inv($"{c:0}:1") : "--"),
+            new("Average CCT", ccts.Count > 0 ? Inv($"{ccts.Average():0} K") : "--"),
+        };
+        if (report.AverageGamma is { } gamma) cards.Add(new("Average gamma", Inv($"{gamma:0.00}")));
+        s.Cards = cards;
+    }
+
+    private void CaptureColorSnapshot(ColorReport report)
+    {
+        if (_runKey is null || !HasColors) return;
+        var s = Snapshot(true);
+        s.Readings = report.Points.Count;
+        s.Cie = CieData;
+        s.ColorError = DeltaEBars;
+        s.ColorErrorTitle = ColorDeltaELabel;
+        s.ColorRows = ColorRows.ToList();
+        s.Averages = ColorAverageRows.ToList();
+        s.Cards =
+        [
+            new("Peak luminance", report.White is { } w ? Inv($"{w.Y:0.0} cd/m²") : "--"),
+            new("Readings", report.Points.Count.ToString(CultureInfo.InvariantCulture)),
+            new($"Average {report.DeltaEName}", report.AverageDeltaE is { } a ? Inv($"{a:0.00}") : "--"),
+            new($"Highest {report.DeltaEName}", report.MaxDeltaE is { } m ? Inv($"{m:0.00}") : "--"),
+        ];
+    }
+
+    private static string Inv(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
+
+    private bool CanGenerateReport() => !IsBusy && _snapshots.Count > 0;
+
+    [RelayCommand(CanExecute = nameof(CanGenerateReport))]
+    private async Task GenerateReportAsync()
+    {
+        if (ShowReportDialog is null || PickSaveFile is null || RenderReportCharts is null) return;
+        var dialog = new ReportDialogViewModel();
+        foreach (var s in _snapshots) dialog.Choices.Add(new ReportChoice(s));
+        if (!await ShowReportDialog(dialog)) return;
+        var chosen = dialog.Choices.Where(c => c.IsChecked).Select(c => c.Snapshot).ToList();
+        if (chosen.Count == 0)
+        {
+            ReportStatus = "No reportable series data found.";
+            return;
+        }
+        var extension = dialog.Pdf ? ".pdf" : ".html";
+        var path = await PickSaveFile("tpgc_measurement_report" + extension, extension);
+        if (string.IsNullOrEmpty(path)) return;
+
+        ReportStatus = "Writing the report…";
+        try
+        {
+            var sections = chosen.Select(s => Section(s, RenderReportCharts(s))).ToList();
+            var html = HtmlReport.Write("Measurement report", $"TPGC · {_meters.CurrentChoice?.Label ?? "meter"}", DateTime.Now, sections);
+            if (dialog.Pdf)
+            {
+                await HtmlPrinter.PrintToPdfAsync(html, path);
+            }
+            else
+            {
+                await File.WriteAllTextAsync(path, html);
+            }
+            ReportStatus = $"Report saved: {Path.GetFileName(path)}.";
+            if (dialog.OpenWhenDone) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            ReportStatus = $"The report could not be written: {error.Message}";
+        }
+    }
+
+    private static ReportSection Section(ReportSnapshot s, IReadOnlyList<ReportImage> images)
+    {
+        var tables = new List<ReportTable>();
+        if (!s.IsColor)
+        {
+            tables.Add(new ReportTable("Greyscale measurements",
+                ["Patch", "Y cd/m²", "Target Y", "x", "y", "CCT", "Gamma", "R %", "G %", "B %", "ΔE"],
+                s.GreyRows.Select(r => (IReadOnlyList<ReportCell>)
+                [
+                    r.Step + "%", r.Luminance, r.TargetLuminance, r.X, r.Y, r.Cct, r.Gamma, r.Red, r.Green, r.Blue,
+                    new ReportCell(r.DeltaE, Hex(r.DeltaEBrush), true),
+                ]).ToList()));
+        }
+        else
+        {
+            tables.Add(new ReportTable("Series averages",
+                ["Group", "n", "Avg Δx", "Avg Δy", "Avg Y cd/m²", "Avg ΔE", "Max ΔE"],
+                s.Averages.Select(a => (IReadOnlyList<ReportCell>)
+                [
+                    new ReportCell(a.Group, Bold: a.Weight == FontWeight.SemiBold, Swatch: Hex(a.Swatch)),
+                    a.Count, a.AverageDx, a.AverageDy, a.AverageLuminance,
+                    new ReportCell(a.AverageDeltaE, Hex(a.AverageBrush), true),
+                    new ReportCell(a.MaxDeltaE, Hex(a.MaxBrush), true),
+                ]).ToList()));
+            tables.Add(new ReportTable("Colour readings",
+                ["Patch", "Y cd/m²", "x", "y", "Target x", "Target y", "Target Y", "Y err %", "ΔE"],
+                s.ColorRows.Select(r => (IReadOnlyList<ReportCell>)
+                [
+                    new ReportCell(r.Name, Swatch: Hex(r.TargetSwatch)),
+                    r.Luminance, r.X, r.Y, r.TargetX, r.TargetY, r.TargetLuminance, r.LuminanceError,
+                    new ReportCell(r.DeltaE, Hex(r.DeltaEBrush), true),
+                ]).ToList()));
+        }
+        return new ReportSection(s.Label, $"Measured {s.Measured:yyyy-MM-dd HH:mm} · {s.Readings} readings", s.Cards, images, tables);
+    }
+
+    private static string? Hex(IBrush? brush) =>
+        brush is ISolidColorBrush { Color: var c } && c.A > 0 ? $"#{c.R:X2}{c.G:X2}{c.B:X2}" : null;
+}

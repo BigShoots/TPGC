@@ -1,4 +1,7 @@
+using System.Collections.Generic;
 using System.Linq;
+using Tpgc.App.Controls;
+using Tpgc.Calibration.Reports;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
@@ -21,6 +24,8 @@ public partial class CalibrationPageView : UserControl
             model.PickSaveFile = PickSaveFileAsync;
             model.PickOpenFile = PickOpenFileAsync;
             model.ShowGreyEditor = ShowGreyEditorAsync;
+            model.ShowReportDialog = ShowReportDialogAsync;
+            model.RenderReportCharts = RenderReportCharts;
         }
     }
 
@@ -59,6 +64,40 @@ public partial class CalibrationPageView : UserControl
             FileTypeFilter = [new FilePickerFileType(string.Join(", ", patterns)) { Patterns = patterns }],
         });
         return files.Select(f => f.TryGetLocalPath()).FirstOrDefault(p => p is not null);
+    }
+
+    private async Task<bool> ShowReportDialogAsync(ReportDialogViewModel dialog)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return false;
+        return await new ReportDialogWindow { DataContext = dialog }.ShowDialog<bool>(owner);
+    }
+
+    /// <summary>The report pictures of a series, drawn by the same chart controls as the page.</summary>
+    private static IReadOnlyList<ReportImage> RenderReportCharts(ReportSnapshot s)
+    {
+        var images = new List<ReportImage>();
+        void Line(string title, ChartData? data)
+        {
+            if (data is not null) images.Add(new ReportImage(title, ChartImage.Render(new LineChart { Data = data }, 640, 340)));
+        }
+        void Bars(string title, BarChartData? data, bool wide = false)
+        {
+            if (data is not null) images.Add(new ReportImage(title, ChartImage.Render(new BarChart { Data = data }, wide ? 1300 : 640, 340), wide));
+        }
+        if (!s.IsColor)
+        {
+            Line("Luminance", s.Luminance);
+            Line("RGB balance (%)", s.Balance);
+            Line(s.GammaTitle, s.Gamma);
+            Line("EOTF", s.Eotf);
+            Bars(s.GreyErrorTitle, s.GreyError, wide: s.Eotf is null);
+        }
+        else
+        {
+            if (s.Cie is not null) images.Add(new ReportImage("Chromaticity (CIE 1931)", ChartImage.Render(new CieChart { Data = s.Cie }, 640, 560)));
+            Bars(s.ColorErrorTitle, s.ColorError, wide: s.Readings > 12);
+        }
+        return images;
     }
 
     private async Task<bool> ShowGreyEditorAsync(GreyProfileEditorViewModel editor)
