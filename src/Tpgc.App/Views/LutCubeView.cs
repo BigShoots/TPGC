@@ -37,6 +37,7 @@ public sealed class LutCubeView : Control
     private static IBrush BackgroundBrush => Tpgc.App.Controls.ChartTheme.PlotBrush;
     private static IBrush Footer => Tpgc.App.Controls.ChartTheme.LabelBrush;
     private static readonly Typeface Face = new("Inter");
+    private static readonly Typeface LabelFace = new("Inter", FontStyle.Normal, FontWeight.SemiBold);
 
     static LutCubeView()
     {
@@ -115,13 +116,21 @@ public sealed class LutCubeView : Control
             .Select(c => Project(c.Item1, c.Item2, c.Item3, w, h)).ToArray();
         int[][] edges = [[0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3], [2, 6], [3, 7], [4, 5], [4, 6], [5, 7], [6, 7]];
         foreach (var e in edges) context.DrawLine(EdgePen, new Point(corners[e[0]].X, corners[e[0]].Y), new Point(corners[e[1]].X, corners[e[1]].Y));
-        Label(context, "R", "#F14C4C", corners[1].X + 8, corners[1].Y + 4);
-        Label(context, "G", "#4CAF50", corners[2].X - 8, corners[2].Y - 6);
-        Label(context, "B", "#42A5F5", corners[4].X - 8, corners[4].Y + 10);
-        Label(context, "W", Tpgc.App.Controls.ChartTheme.IsLight ? "#2B2F33" : "#E8E8E8", corners[7].X + 8, corners[7].Y - 6);
+        // Every corner is named so the cube stays readable at any rotation; labels sit just outside the corner.
+        bool light = Tpgc.App.Controls.ChartTheme.IsLight;
+        string[] names = ["K", "R", "G", "Y", "B", "M", "C", "W"];
+        string[] colors = light
+            ? ["#6B7280", "#D93636", "#2E8B3A", "#A88A00", "#2F80D0", "#B03AB0", "#0E8C99", "#2B2F33"]
+            : ["#8A94A6", "#F14C4C", "#4CAF50", "#E0C341", "#42A5F5", "#D86BD8", "#3CC8D6", "#E8E8E8"];
+        double cx = w * 0.5, cy = h * 0.52;
+        for (int i = 0; i < 8; i++)
+        {
+            double dx = corners[i].X - cx, dy = corners[i].Y - cy, len = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+            Label(context, names[i], colors[i], corners[i].X + dx / len * 14, corners[i].Y + dy / len * 14);
+        }
         if (cube is null || !cube.Ok || cube.Size < 2)
         {
-            Text(context, "Select a solved LUT or import a .cube to view it here.", 8, h - 18, Footer);
+            Text(context, "Select a solved LUT or import a .cube to view it here.", 8, h - 20, Footer);
             return;
         }
         int n = cube.Size;
@@ -164,15 +173,19 @@ public sealed class LutCubeView : Control
             context.DrawEllipse(brush, dense ? null : outline, new Point(d.Out.X, d.Out.Y), mr, mr);
         }
         var footer = n + "³ LUT" + (axis.Count < n ? " · showing " + axis.Count + "³ subset" : "") + " · hollow = input node, filled = LUT output";
-        Text(context, footer, 8, h - 18, Footer);
+        Text(context, footer, 8, h - 20, Footer);
     }
 
     private static void Label(DrawingContext context, string text, string color, double x, double y)
-        => Text(context, text, x - 3, y - 10, new SolidColorBrush(Color.Parse(color)));
-
-    private static void Text(DrawingContext context, string text, double x, double y, IBrush brush)
     {
-        var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, 10, brush);
+        // Centred on (x, y).
+        var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 14, new SolidColorBrush(Color.Parse(color)));
+        context.DrawText(formatted, new Point(x - formatted.Width / 2, y - formatted.Height / 2));
+    }
+
+    private static void Text(DrawingContext context, string text, double x, double y, IBrush brush, double size = 12, Typeface? face = null)
+    {
+        var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face ?? Face, size, brush);
         context.DrawText(formatted, new Point(x, y));
     }
 }
