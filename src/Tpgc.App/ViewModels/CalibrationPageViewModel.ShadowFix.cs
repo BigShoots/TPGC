@@ -229,6 +229,14 @@ public partial class CalibrationPageViewModel
         }
     }
 
+    /// <summary>"model|picture mode" of the TV being calibrated, or null when either is unknown.</summary>
+    private string? ShadowSeedKey()
+    {
+        var model = _wizardTv?.Model is { Length: > 0 } m ? m : _lg?.Session?.ModelName ?? "";
+        var mode = _wizardTv?.PictureMode ?? "";
+        return model.Length > 0 && mode.Length > 0 ? model.Trim().ToUpperInvariant() + "|" + mode.Trim().ToLowerInvariant() : null;
+    }
+
     private LgShadowFixOptions ShadowOptions(IReadOnlyList<int> dpg, double peak, bool demo)
     {
         bool limited = _wizardOutput is not { } o || o.Range != SignalRange.Full;
@@ -237,6 +245,7 @@ public partial class CalibrationPageViewModel
         {
             BaseDpg = dpg,
             Peak = peak,
+            SeedCounts = !demo && ShadowSeedKey() is { } key && _settings.LgShadowSeeds.TryGetValue(key, out var seed) && seed > 0 ? seed : 0,
             InputMax = inputMax,
             Limited = limited,
             MaxLuma = MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000,
@@ -285,6 +294,19 @@ public partial class CalibrationPageViewModel
             return (false, "Shadow fix failed: " + error.Message);
         }
         await ClearPanelQuietlyAsync();
+        // Only a converged 5% count is a trustworthy start for the next run on this TV and picture mode.
+        if (!demo && result.Status == "converged" && result.MCounts > 0 && ShadowSeedKey() is { } seedKey)
+        {
+            _settings.LgShadowSeeds[seedKey] = result.MCounts;
+            try
+            {
+                _store?.Save(_settings);
+            }
+            catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+            {
+                // The seed only shortens later runs.
+            }
+        }
         ShadowFixStageText = "Saving the corrected tone curve to the TV";
 
         // Final smoothing of the low end, then one session: 3D LUT, then the tone map with the curve (which ends calibration mode).

@@ -166,6 +166,12 @@ public sealed class AppSettings
     /// </summary>
     public Dictionary<string, int[]> OutputProfiles { get; set; } = [];
 
+    /// <summary>
+    /// The 5% Shadow Fix count of the last converged run, per LG model and picture mode ("model|mode"):
+    /// the next run starts its first 5% correction there.
+    /// </summary>
+    public Dictionary<string, int> LgShadowSeeds { get; set; } = [];
+
     /// <summary>Insert neutral patches between measurement patches.</summary>
     public bool PatternInsertion { get; set; } = true;
 
