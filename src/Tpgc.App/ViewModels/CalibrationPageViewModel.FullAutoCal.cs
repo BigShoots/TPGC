@@ -321,7 +321,7 @@ public partial class CalibrationPageViewModel
             try
             {
                 var selection = await _lg.SelectPictureModeAsync(mode.Value, SignalToken, _wizardTv?.InputKey ?? "");
-                if (!selection.Verified && FullModeReportable)
+                if (!selection.Verified && !selection.Switched && (FullModeReportable || selection.ErrorCode == "unknown-picture-mode-label"))
                 {
                     SetWizardStatus($"The TV did not switch to {mode.Label}. Select it with the remote, then continue.", true);
                     return;
