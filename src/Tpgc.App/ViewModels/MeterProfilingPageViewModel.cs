@@ -185,7 +185,7 @@ public partial class MeterProfilingPageViewModel : PageViewModel
     {
         string detail = file.Format == CorrectionFormat.Ccmx
             ? (file.Instrument.Length > 0 ? file.Instrument : "")
-            : (file.Reference.Length > 0 ? "Ref: " + file.Reference : "");
+            : (file.Reference.Length > 0 ? "Ref: " + CorrectionLabels.Reference(file.Reference) : "");
         return new CorrectionRow(
             file,
             file.Format == CorrectionFormat.Ccmx ? "CCMX" : "CCSS",
@@ -479,7 +479,7 @@ public partial class MeterProfilingPageViewModel : PageViewModel
 
         var parts = new List<string> { spectrum.Title(SelectedRow?.File.FileName ?? "CCSS profile") };
         if (spectrum.Technology.Length > 0) parts.Add(spectrum.Technology);
-        if (spectrum.Reference.Length > 0) parts.Add("Ref: " + spectrum.Reference);
+        if (spectrum.Reference.Length > 0) parts.Add("Ref: " + CorrectionLabels.Reference(spectrum.Reference));
         parts.Add($"{spectrum.Bands} bands");
         parts.Add($"{Math.Round(spectrum.StartNm).ToString(CultureInfo.InvariantCulture)}-{Math.Round(spectrum.EndNm).ToString(CultureInfo.InvariantCulture)} nm");
         PreviewMeta = string.Join(" · ", parts);

@@ -42,6 +42,17 @@ public sealed class CorrectionLabelTests
         Assert.Equal(expected, CorrectionLabels.PrettyTechnology(text));
     }
 
+    [Theory]
+    [InlineData("LED IPS) - Colorimetry Research CR-250 4nm", "Colorimetry Research CR-250 4nm")]
+    [InlineData("K (QD-Mini-LED AHVA IPS) - UPRTEK MK550T 9nm", "UPRTEK MK550T 9nm")]
+    [InlineData("JETI 1501 HiRes 2nm", "JETI 1501 HiRes 2nm")]
+    [InlineData("Spectro (2nm)", "Spectro (2nm)")]
+    [InlineData(null, "")]
+    public void References_drop_file_name_fragments(string? text, string expected)
+    {
+        Assert.Equal(expected, CorrectionLabels.Reference(text));
+    }
+
     [Fact]
     public void Header_display_and_technology_make_the_label()
     {
