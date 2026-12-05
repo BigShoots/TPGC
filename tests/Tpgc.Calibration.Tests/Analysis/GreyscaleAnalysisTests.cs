@@ -19,6 +19,19 @@ public class GreyscaleAnalysisTests
     }
 
     [Fact]
+    public void The_reference_delta_e_2000_is_taken_against_the_target_white_point()
+    {
+        // A warm display: the measured white is off the D65 target.
+        var warm = new Chromaticity(0.3200, 0.3300);
+        var target = new GreyscaleTarget { Gamma = 2.2, Formula = DeltaEFormula.Itp, WhitePoint = D65 };
+        var report = GreyscaleAnalysis.Analyze(Ideal(2.2, 100, 0, warm), target);
+        var point = report.Points.Single(p => p.StimulusPercent == 50);
+        var expected = GreyscaleAnalysis.GreyDeltaE(point.Measured, point.TargetLuminance, D65, D65.ToXyz(100), target with { Formula = DeltaEFormula.De2000 });
+        Assert.Equal(expected, point.DeltaE2000!.Value, 9);
+        Assert.True(point.DeltaE2000 > 1, $"dE2000 {point.DeltaE2000}");
+    }
+
+    [Fact]
     public void A_perfect_display_has_no_error_and_the_target_gamma()
     {
         var report = GreyscaleAnalysis.Analyze(Ideal(2.2, 100, 0.05, D65), 2.2);

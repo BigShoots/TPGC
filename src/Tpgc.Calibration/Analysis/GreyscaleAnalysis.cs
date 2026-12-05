@@ -251,6 +251,8 @@ public static class GreyscaleAnalysis
         // L*a*b* is taken against the measured white, scaled by the Grey World weight.
         var gw = target.GrayWorld is > 0 and <= 1 ? target.GrayWorld : 1;
         var labWhite = whiteXyz.Y > 0 ? new CieXyz(whiteXyz.X * gw, whiteXyz.Y * gw, whiteXyz.Z * gw) : white.ToXyz(Math.Max(1, targetWhite) * gw);
+        // The reference ΔE 2000 normalizes to the target white point at the same white luminance.
+        var referenceLabWhite = white.ToXyz(labWhite.Y);
 
         double TargetAt(double level) => eotf is not null
             ? eotf.ChartTargetLuminance(level, targetWhite, targetBlack, pq && target.RollOff ? target.MasteringPeakNits : null) ?? 0
@@ -326,7 +328,7 @@ public static class GreyscaleAnalysis
                 Cct = cct,
                 BalanceNoise = basis,
                 DeltaE = deltaE,
-                DeltaE2000 = target.Formula == DeltaEFormula.De2000 ? deltaE : GreyDeltaE(measured, targetY, white, labWhite, target with { Formula = DeltaEFormula.De2000 }),
+                DeltaE2000 = target.Formula == DeltaEFormula.De2000 ? deltaE : GreyDeltaE(measured, targetY, white, referenceLabWhite, target with { Formula = DeltaEFormula.De2000 }),
                 DeltaEChroma = target.Reference == GreyReference.AbsoluteWithGamma
                     ? GreyDeltaE(measured, targetY, white, labWhite, target with { Reference = GreyReference.AbsoluteWithoutGamma })
                     : null,
