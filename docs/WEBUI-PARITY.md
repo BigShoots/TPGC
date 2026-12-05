@@ -957,13 +957,13 @@ Desktop layout: workspace card `meter3dLutWorkspaceCard` (nav target `3d-lut`, a
 
 ## 6. Display Profiler
 
-Opened from the Calibration workspace series tabs ("Display Profiler" button, `meterOpenIccProfileBuilder()`); on desktop layout it is its own workspace (`icc-profile`), on mobile a full-screen modal with a Close button. On open it copies Calibration controls into its linked selects, restores UI settings from localStorage (`pgen.iccUiSettings.v1`, last run `pgen.iccLastRun.v1`, build timing `pgen.iccBuildTiming.v2`), polls `GET /api/icc/companion/status` every 2 s, checks for a rebuildable last run and loads the profile history. Markup: icc_profile.html; behaviour: icc_profile.js; endpoints: PGICCProfile.pm / webui.pm. TPGC's Display Profiler page is a placeholder, so most rows are Missing. ArgyllCMS targen/colprof/profcheck run on the Pi, or are offloaded to the Companion. TPGC can run them locally because it has an ArgyllCMS path setting.
+Opened from the Calibration workspace series tabs ("Display Profiler" button, `meterOpenIccProfileBuilder()`); on desktop layout it is its own workspace (`icc-profile`), on mobile a full-screen modal with a Close button. On open it copies Calibration controls into its linked selects, restores UI settings from localStorage (`pgen.iccUiSettings.v1`, last run `pgen.iccLastRun.v1`, build timing `pgen.iccBuildTiming.v2`), polls `GET /api/icc/companion/status` every 2 s, checks for a rebuildable last run and loads the profile history. Markup: icc_profile.html; behaviour: icc_profile.js; endpoints: PGICCProfile.pm / webui.pm. TPGC's Display Profiling page covers profile building, measurement, the self-check report and the history; fine-tuning and OS install are still Missing. ArgyllCMS targen/colprof/profcheck run on the Pi, or are offloaded to the Companion. TPGC can run them locally because it has an ArgyllCMS path setting.
 
 ### Header
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Title "Display Profiler" + intro | Static text | "Create a display profile from Patch Companion or PGenerator+ HDMI measurements, then download the finished file." | - | Missing | Placeholder page only |
+| Title "Display Profiler" + intro | Static text | "Create a display profile from Patch Companion or PGenerator+ HDMI measurements, then download the finished file." | - | Done in TPGC | Display Profiling tab with a short intro in the Profile card |
 | Close | Button | Hidden in desktop layout | `meterCloseIccProfileBuilder()`: cancels a pending reuse prompt, hides the modal, stops the 2 s Companion poll | Missing | Desktop app uses a page and needs no close |
 | Top status bar "PGenerator+ Patch Companion [client]" | Status pill (global header) | Shown only when the Companion is connected; amber dot while a build is offloaded | Updated from `GET /api/icc/companion/status` | N/A (Pi only) | TPGC's local generator status already exists on the Generator page |
 
@@ -971,21 +971,21 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Profile name | Text input | maxlength 80, placeholder "Living Room Display", no default | Used for the ICC description tag and file name; required ("Enter a profile name") | Missing | |
-| Profile category | Select | sdr=SDR (default); kde-hdr=HDR; windows-sdr=SDR with MHC2; windows-hdr=HDR with MHC2 | `meterIccProfileTypeChanged()`: MHC2 types disable models without MHC2 support and fall back to clut; sets Calibration to "profile" for MHC2 types and "vcgt" for the others; resets the CICP defaults; the help tip shows description, compatibility and install text per type | Missing | HDR types need HDR10 output (HDMI) or the Companion's native HDR. TPGC has an HDR checkbox only |
-| Profile category help (?) | Tooltip | Text per type (description / compatibility / install steps for Windows Advanced Color or KDE Plasma 6.5.3+ / 6.7+) | `meterIccProfileInfo()` | Missing | |
-| Target response curve | Select (shown only for sdr/windows-sdr when Calibration is not "none") | srgb=sRGB (Windows default) (default); gamma22=Gamma 2.2; gamma24=Gamma 2.4; bt1886=BT.1886 | `meterIccSyncUi()`; the tip shows the note for the chosen curve | Missing | BT.1886 uses the measured black and white |
-| Algorithm type | Select | clut=XYZ cLUT + matrix (recommended) (default); xyz_clut=XYZ cLUT only; lab_clut=Lab cLUT only; xyz_clut_debug_matrix=XYZ cLUT + debug matrix; matrix=Shaper + matrix; matrix_only=Matrix only; single_curve_matrix=Single shaper + matrix; gamma_matrix=Gamma + matrix; single_gamma_matrix=Single gamma + matrix | `meterIccProfileModelChanged()` re-applies the patch preset for the model family (clut or matrix). Options without MHC2 support (xyz_clut, lab_clut, xyz_clut_debug_matrix, matrix_only) are disabled for MHC2 categories | Missing | Map to colprof -a options (debug matrix = -aY) |
-| B2A cLUT cube | Select (only for HDR category + clut-family model) | 33=33³; 65=65³ (default) | Grid of the explicit HDR B2A cLUT; does not change the MHC2 matrix or curves | Missing | |
-| Table resolution | Select | low=Low; medium=Medium; high=High (default); ultra=Ultra | colprof quality / table size; presets also set it (small=medium, medium/large=high) | Missing | colprof -q l/m/h/u |
-| Measurement deviation (%) | Number | min 0, max 5, step 0.05, blank by default (placeholder "0.50 (ArgyllCMS default)") | colprof -r (expected meter noise) | Missing | |
-| Calibration | Select | vcgt=Calibration with VCGT (default for non-MHC2); profile=Calibration without VCGT (default for MHC2 types); none=No calibration | `meterIccCalibrationModeChanged()`; "none" hides Target response curve and keeps the MHC2 identity | Missing | |
-| ICC format and CICP | Collapsible details | Collapsed | Groups the five rows below | Missing | |
-| ICC profile version | Select | auto=Automatic (recommended) (default: v4.4 for kde-hdr, v2.2 for others); 2.2=ICC v2.2; 4.4=ICC v4.4 with CICP | A note shows the effective version; CICP fields shown only when the effective version is 4.4 | Missing | |
-| Colour primaries (CICP) | Select | 1=1 - BT.709; 5=5 - BT.470 BG; 6=6 - SMPTE 170M; 9=9 - BT.2020 (markup default); 11=11 - DCI-P3; 12=12 - Display P3 D65 | `meterIccCicpChanged()`. On category change it resets to 9 for HDR types and 1 for SDR types | Missing | Describes the measured signal only |
-| Transfer characteristics (CICP) | Select | 1=1 - BT.709; 4=4 - Gamma 2.2; 5=5 - Gamma 2.8; 8=8 - Linear; 13=13 - sRGB; 14=14 - BT.2020 10-bit; 15=15 - BT.2020 12-bit; 16=16 - ST 2084 PQ (markup default); 18=18 - HLG | Default: HDR=16, SDR=13 | Missing | |
-| Matrix coefficients (CICP) | Select | 0=0 - Identity RGB (default); 1=1 - BT.709 YCbCr; 5=5 - BT.470 BG YCbCr; 6=6 - SMPTE 170M YCbCr; 9=9 - BT.2020 non-constant; 10=10 - BT.2020 constant | Default 0 for all types | Missing | |
-| Signal range (CICP) | Select | 1=1 - Full range (default); 0=0 - Narrow range | Default 1 | Missing | |
+| Profile name | Text input | maxlength 80, placeholder "Living Room Display", no default | Used for the ICC description tag and file name; required ("Enter a profile name") | Done in TPGC | |
+| Profile category | Select | sdr=SDR (default); kde-hdr=HDR; windows-sdr=SDR with MHC2; windows-hdr=HDR with MHC2 | `meterIccProfileTypeChanged()`: MHC2 types disable models without MHC2 support and fall back to clut; sets Calibration to "profile" for MHC2 types and "vcgt" for the others; resets the CICP defaults; the help tip shows description, compatibility and install text per type | Done in TPGC | HDR categories send HDR10 patches through the selected generator |
+| Profile category help (?) | Tooltip | Text per type (description / compatibility / install steps for Windows Advanced Color or KDE Plasma 6.5.3+ / 6.7+) | `meterIccProfileInfo()` | Done in TPGC | Tooltip on the drop-down and the ? marker |
+| Target response curve | Select (shown only for sdr/windows-sdr when Calibration is not "none") | srgb=sRGB (Windows default) (default); gamma22=Gamma 2.2; gamma24=Gamma 2.4; bt1886=BT.1886 | `meterIccSyncUi()`; the tip shows the note for the chosen curve | Done in TPGC | BT.1886 uses the measured black and white |
+| Algorithm type | Select | clut=XYZ cLUT + matrix (recommended) (default); xyz_clut=XYZ cLUT only; lab_clut=Lab cLUT only; xyz_clut_debug_matrix=XYZ cLUT + debug matrix; matrix=Shaper + matrix; matrix_only=Matrix only; single_curve_matrix=Single shaper + matrix; gamma_matrix=Gamma + matrix; single_gamma_matrix=Single gamma + matrix | `meterIccProfileModelChanged()` re-applies the patch preset for the model family (clut or matrix). Options without MHC2 support (xyz_clut, lab_clut, xyz_clut_debug_matrix, matrix_only) are disabled for MHC2 categories | Done in TPGC | colprof -a options; MHC2 categories list only models with matrix fallback tags |
+| B2A cLUT cube | Select (only for HDR category + clut-family model) | 33=33³; 65=65³ (default) | Grid of the explicit HDR B2A cLUT; does not change the MHC2 matrix or curves | Done in TPGC | |
+| Table resolution | Select | low=Low; medium=Medium; high=High (default); ultra=Ultra | colprof quality / table size; presets also set it (small=medium, medium/large=high) | Done in TPGC | colprof -q l/m/h/u |
+| Measurement deviation (%) | Number | min 0, max 5, step 0.05, blank by default (placeholder "0.50 (ArgyllCMS default)") | colprof -r (expected meter noise) | Done in TPGC | colprof -r |
+| Calibration | Select | vcgt=Calibration with VCGT (default for non-MHC2); profile=Calibration without VCGT (default for MHC2 types); none=No calibration | `meterIccCalibrationModeChanged()`; "none" hides Target response curve and keeps the MHC2 identity | Done in TPGC | HDR categories build without calibration curves (No calibration only) |
+| ICC format and CICP | Collapsible details | Collapsed | Groups the five rows below | Done in TPGC | Expander |
+| ICC profile version | Select | auto=Automatic (recommended) (default: v4.4 for kde-hdr, v2.2 for others); 2.2=ICC v2.2; 4.4=ICC v4.4 with CICP | A note shows the effective version; CICP fields shown only when the effective version is 4.4 | Done in TPGC | |
+| Colour primaries (CICP) | Select | 1=1 - BT.709; 5=5 - BT.470 BG; 6=6 - SMPTE 170M; 9=9 - BT.2020 (markup default); 11=11 - DCI-P3; 12=12 - Display P3 D65 | `meterIccCicpChanged()`. On category change it resets to 9 for HDR types and 1 for SDR types | Done in TPGC | Describes the measured signal only |
+| Transfer characteristics (CICP) | Select | 1=1 - BT.709; 4=4 - Gamma 2.2; 5=5 - Gamma 2.8; 8=8 - Linear; 13=13 - sRGB; 14=14 - BT.2020 10-bit; 15=15 - BT.2020 12-bit; 16=16 - ST 2084 PQ (markup default); 18=18 - HLG | Default: HDR=16, SDR=13 | Done in TPGC | |
+| Matrix coefficients (CICP) | Select | 0=0 - Identity RGB (default); 1=1 - BT.709 YCbCr; 5=5 - BT.470 BG YCbCr; 6=6 - SMPTE 170M YCbCr; 9=9 - BT.2020 non-constant; 10=10 - BT.2020 constant | Default 0 for all types | Done in TPGC | |
+| Signal range (CICP) | Select | 1=1 - Full range (default); 0=0 - Narrow range | Default 1 | Done in TPGC | |
 
 ### 2 Patch generator
 
@@ -993,94 +993,94 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 |---|---|---|---|---|---|
 | Patch generator | Select | companion=PGenerator+ Patch Companion on the target computer (default); local=PGenerator+ HDMI output | `meterIccPatternProviderChanged()` switches between the Companion and HDMI setup blocks and re-checks rebuild availability | Partial | TPGC's Generator page picks Built-in local window (the Companion equivalent: measures through the OS/GPU colour path), remote PGenerator or madTPG. There is no per-profiler selector |
 | Companion display mode | Select (Companion only) | window=Resizable window, patch fills window (default); fullscreen=Borderless fullscreen, controlled patch size | `meterIccCompanionDisplaySettingsChanged()` → `POST /api/icc/companion/settings` (window mode, patch size, correction); mirrored to the Calibration workspace selector; the note and tip update | Partial | TPGC has a "Cover the whole display" checkbox on the Generator page |
-| Correction note | Static note | "Profile builds always measure the uncorrected display path..." | The Companion is forced to correction "none" for the whole run, then restored afterwards | Missing | TPGC's built-in window must also bypass the OS profile/MHC2 while profiling |
+| Correction note | Static note | "Profile builds always measure the uncorrected display path..." | The Companion is forced to correction "none" for the whole run, then restored afterwards | Partial | The note is shown; TPGC does not switch off the OS profile, MHC2 or 3D LUT on the output by itself |
 | Download ICC Tools | Button | - | Opens the latest ICC Tools release page on GitHub in a new tab | N/A (Pi only) | Not needed: TPGC is the patch generator |
 | Release hint | Text | "Look for the Windows installer / Windows portable zip / KDE/Linux zip." | Guessed from the connected Companion's platform, otherwise from the browser | N/A (Pi only) | |
 | Companion status | Status line with dot | Red "Companion not connected" / green "Connected: client on display using renderer [swapchain, presentation, N-bit, peak/full-frame cd/m2] correction [...] (vX)" / amber while targen or colprof is offloaded to the Companion | `GET /api/icc/companion/status` every 2 s; 12 s grace period; adds a warning when the Companion is older than the latest GitHub release (GitHub API lookup, cached 6 h) | N/A (Pi only) | TPGC should still show the local display's HDR state, bit depth and peak luminance (Missing equivalent) |
 | Pair requests | Dynamic rows | Per request: "client (platform) wants to pair..." + 6-digit code + Approve / Deny | `POST /api/icc/companion/pair-decide` {request, action: approve or deny}; also rendered in the Calibration workspace | N/A (Pi only) | No pairing step in TPGC |
 | HDMI setup note | Static note (HDMI only) | "Connect PGenerator+ HDMI to the display being profiled..." | Uses this unit's output mode, range and patch size. At Start, if the output mode does not match the category (SDR vs HDR10), or settings are unsaved, a "Switch output mode?" / "Apply output settings?" modal offers Switch / Apply & Restart | N/A (Pi only) | For "remote PGenerator" in TPGC the output-mode check still applies |
-| Patch size | Select (HDMI, or Companion fullscreen) | Copied from Calibration Patch Size: 2=2% Window; 5=5% Window; 10=10% Window (default); 18=18% Window; 25=25% Window; 50=50% Window; 75=75% Window; 100=100% Full Field; apl_5=5% APL (window on black); apl_10=10% APL (window on black); apl_18=18% APL (window on grey); apl_25=25% APL (window on grey); apl_50=50% APL (window on grey) | `meterIccLinkedPatchSizeChanged()` writes it back to the Calibration Patch Size and pushes it to the Companion | Partial | TPGC has a window-size slider (1-100 %) and a Settings patch window %. No APL modes |
-| Input-switch delay in seconds | Number | default 0, min 0, max 300, step 1 | Countdown "Waiting to start" before the first patch | Missing | |
+| Patch size | Select (HDMI, or Companion fullscreen) | Copied from Calibration Patch Size: 2=2% Window; 5=5% Window; 10=10% Window (default); 18=18% Window; 25=25% Window; 50=50% Window; 75=75% Window; 100=100% Full Field; apl_5=5% APL (window on black); apl_10=10% APL (window on black); apl_18=18% APL (window on grey); apl_25=25% APL (window on grey); apl_50=50% APL (window on grey) | `meterIccLinkedPatchSizeChanged()` writes it back to the Calibration Patch Size and pushes it to the Companion | Done in TPGC | Same choices including the APL modes; a window size is written back to the shared patch window setting |
+| Input-switch delay in seconds | Number | default 0, min 0, max 300, step 1 | Countdown "Waiting to start" before the first patch | Done in TPGC | Countdown shown as Waiting to start |
 
 ### 3 Profiling test targets
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Preset | Select | small=Small; medium=Medium (default); large=Large; custom=Custom. Labels rewritten live as "Medium, N patches, M neutral" | `meterIccPatchPresetChanged()`. Presets per family: matrix small 55 / medium 95 / large 225 patches; clut small 175 / medium 425 / large 1000. Each preset also sets the white/black/grey/single-channel counts, emphasis, auto-precondition (on for clut) and table resolution | Missing | Changing any option below switches the preset to Custom |
-| Options | Collapsible details | Collapsed | Advanced targen options | Missing | |
-| Total patches | Range + number pair | default 425, min 34, max 11106, step 1; label "Total patches: N" | targen -f; the run summary warns when below the structured minimum and Start is disabled | Missing | |
-| White test patches | Number | default 4, 1-32, step 1 | targen -e | Missing | |
-| Black test patches | Number | default 4, 1-32, step 1 | targen -B | Missing | |
-| Grey / neutral axis steps | Number | default 49, 2-257, step 1; label shows "(N final patches)" | targen -g | Missing | |
-| Single channel steps | Number | default 17, 0-129, step 1 | targen -s | Missing | |
-| Multidimensional cube steps | Number | default 0, 0-21, step 1 | targen -m (full device cube; 0 = off) | Missing | Engine has lattice/cube series builders |
-| Cube surface steps | Number | default 0, 0-21, step 1 | targen -M | Missing | |
-| Body centered cubic steps | Number | default 0, 0-21, step 1 | targen -b | Missing | |
-| Neutral axis concentration | Range | 0-100 %, default 50 %, step 1 | targen -N (sent as a fraction) | Missing | |
-| Dark region concentration | Range | 0-100 %, default 20 %, step 1 | targen -V | Missing | |
-| Generate good optimized points rather than fast | Checkbox | Checked | targen -q (good vs fast OFPS) | Missing | |
-| Optional device ICC / pre-conditioning profile | Select | ""=None (default) + every stored profile (fine-tuned ones listed last, suffixed " - fine-tuned") | targen -c guide profile; filled from `GET /api/icc/profiles` | Missing | |
-| Auto-optimize from a 34-patch display pre-read | Checkbox | Checked (ignored when a pre-conditioning profile is chosen) | Measures 34 patches first (`POST /api/icc/precondition-patches`), then generates the optimized set (`POST /api/icc/patches`) | Missing | |
+| Preset | Select | small=Small; medium=Medium (default); large=Large; custom=Custom. Labels rewritten live as "Medium, N patches, M neutral" | `meterIccPatchPresetChanged()`. Presets per family: matrix small 55 / medium 95 / large 225 patches; clut small 175 / medium 425 / large 1000. Each preset also sets the white/black/grey/single-channel counts, emphasis, auto-precondition (on for clut) and table resolution | Done in TPGC | Changing any option below switches the preset to Custom |
+| Options | Collapsible details | Collapsed | Advanced targen options | Done in TPGC | Expander |
+| Total patches | Range + number pair | default 425, min 34, max 11106, step 1; label "Total patches: N" | targen -f; the run summary warns when below the structured minimum and Start is disabled | Done in TPGC | |
+| White test patches | Number | default 4, 1-32, step 1 | targen -e | Done in TPGC | |
+| Black test patches | Number | default 4, 1-32, step 1 | targen -B | Done in TPGC | |
+| Grey / neutral axis steps | Number | default 49, 2-257, step 1; label shows "(N final patches)" | targen -g | Done in TPGC | |
+| Single channel steps | Number | default 17, 0-129, step 1 | targen -s | Done in TPGC | |
+| Multidimensional cube steps | Number | default 0, 0-21, step 1 | targen -m (full device cube; 0 = off) | Done in TPGC | Engine has lattice/cube series builders |
+| Cube surface steps | Number | default 0, 0-21, step 1 | targen -M | Done in TPGC | |
+| Body centered cubic steps | Number | default 0, 0-21, step 1 | targen -b | Done in TPGC | |
+| Neutral axis concentration | Range | 0-100 %, default 50 %, step 1 | targen -N (sent as a fraction) | Done in TPGC | |
+| Dark region concentration | Range | 0-100 %, default 20 %, step 1 | targen -V | Done in TPGC | |
+| Generate good optimized points rather than fast | Checkbox | Checked | targen -q (good vs fast OFPS) | Done in TPGC | |
+| Optional device ICC / pre-conditioning profile | Select | ""=None (default) + every stored profile (fine-tuned ones listed last, suffixed " - fine-tuned") | targen -c guide profile; filled from `GET /api/icc/profiles` | Done in TPGC | |
+| Auto-optimize from a 34-patch display pre-read | Checkbox | Checked (ignored when a pre-conditioning profile is chosen) | Measures 34 patches first (`POST /api/icc/precondition-patches`), then generates the optimized set (`POST /api/icc/patches`) | Done in TPGC | |
 
 ### 4 Meter
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Display type | Select | Copied from the Calibration workspace Display type list (same options and selection) | `meterIccLinkedDisplayTypeChanged()` writes it back to the Calibration control | Partial | Exists on TPGC's Calibration page but is not linked into a profiler page |
-| Meter profile (CCSS / CCMX) | Select | Copied from the Calibration CCSS list, excluding custom_editor | `meterIccLinkedMeterProfileChanged()` writes it back; sent as ccss_override | Partial | TPGC picks the CCSS automatically from the display type and has no explicit selector (engine exists) |
-| Pattern insertion | Checkbox | Mirrors the Calibration "Pattern insertion" (default unchecked) | `meterIccLinkedPatternInsertionChanged()`; uses the Calibration timing and level settings | Missing | |
+| Display type | Select | Copied from the Calibration workspace Display type list (same options and selection) | `meterIccLinkedDisplayTypeChanged()` writes it back to the Calibration control | Partial | Shown in the Meter card from the Calibration tab settings; changed on the Calibration tab, not on this page |
+| Meter profile (CCSS / CCMX) | Select | Copied from the Calibration CCSS list, excluding custom_editor | `meterIccLinkedMeterProfileChanged()` writes it back; sent as ccss_override | Partial | The correction in use is shown and recorded with the readings; no selector on this page |
+| Pattern insertion | Checkbox | Mirrors the Calibration "Pattern insertion" (default unchecked) | `meterIccLinkedPatternInsertionChanged()`; uses the Calibration timing and level settings | Done in TPGC | Own checkbox and black time in ms on this page; not mirrored to the Calibration tab |
 
 ### 5 Review and build
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Run summary | Text | - | "<generator> output: SDR/HDR10. Algorithm: X at Y table resolution. B2A cLUT: N³. ICC vX ..." or "Increase total patches to at least N..." | Missing | |
-| Progress | Label + "n / N" count + bar | Hidden until a run starts; indeterminate during the build | Labels include "Preparing display pre-read", "Optimizing patch set", "Waiting to start", "Reusing N patches; starting meter", "Building ICC profile". Polls `GET /api/meter/series/status` every 1 s, with an ETA and a build time estimate (localStorage) | Partial | TPGC has a progress bar on the Calibration page only |
-| Status | Text (role=status) | - | Stage messages for the multi-stage Windows HDR MHC2 flow (null MHC2 seed → apply → active MHC2 path measurement → peak probe → final feedback) | Missing | |
-| Rebuild Last Run (N Measurements) | Button (shown when ≥16 compatible saved readings with the required anchors exist) | - | `meterIccRetryBuild()`: `GET /api/icc/reusable?signature=...` then `POST /api/icc/build` using the current algorithm and table resolution | Missing | |
-| Stop | Button (danger; shown while running) | - | `meterIccStop()` → `POST /api/meter/stop` | Partial | TPGC Stop exists on the Calibration page |
-| Start Profiling | Button (primary) | Disabled with no meter, meter settings still loading, Companion missing, busy, or patch count too low (hover gives the reason); label changes to "Profiling..." / "Building Profile..." | `meterIccStart()`: checks name and meter; Companion settings → correction "none"; patch generation via `POST /api/icc/patches` or `/api/icc/precondition-patches`; `POST /api/meter/series` (custom colours series, observer 1931_2; for the Companion: signal_mode, full range, max_luma 1000); poll; then `POST /api/icc/build` (long timeout). Afterwards opens Profile Check and refreshes history | Missing | Engine exists (series runner); ArgyllCMS wrapper needed |
+| Run summary | Text | - | "<generator> output: SDR/HDR10. Algorithm: X at Y table resolution. B2A cLUT: N³. ICC vX ..." or "Increase total patches to at least N..." | Done in TPGC | |
+| Progress | Label + "n / N" count + bar | Hidden until a run starts; indeterminate during the build | Labels include "Preparing display pre-read", "Optimizing patch set", "Waiting to start", "Reusing N patches; starting meter", "Building ICC profile". Polls `GET /api/meter/series/status` every 1 s, with an ETA and a build time estimate (localStorage) | Partial | Label, n / N count and bar, with a build time estimate learned from earlier builds; no ETA while measuring |
+| Status | Text (role=status) | - | Stage messages for the multi-stage Windows HDR MHC2 flow (null MHC2 seed → apply → active MHC2 path measurement → peak probe → final feedback) | Partial | Build stage messages and the result summary; the multi-stage Windows HDR MHC2 feedback flow is not implemented |
+| Rebuild Last Run (N Measurements) | Button (shown when ≥16 compatible saved readings with the required anchors exist) | - | `meterIccRetryBuild()`: `GET /api/icc/reusable?signature=...` then `POST /api/icc/build` using the current algorithm and table resolution | Done in TPGC | Also works with no meter connected, from the newest saved readings of the category |
+| Stop | Button (danger; shown while running) | - | `meterIccStop()` → `POST /api/meter/stop` | Done in TPGC | TPGC Stop exists on the Calibration page |
+| Start Profiling | Button (primary) | Disabled with no meter, meter settings still loading, Companion missing, busy, or patch count too low (hover gives the reason); label changes to "Profiling..." / "Building Profile..." | `meterIccStart()`: checks name and meter; Companion settings → correction "none"; patch generation via `POST /api/icc/patches` or `/api/icc/precondition-patches`; `POST /api/meter/series` (custom colours series, observer 1931_2; for the Companion: signal_mode, full range, max_luma 1000); poll; then `POST /api/icc/build` (long timeout). Afterwards opens Profile Check and refreshes history | Done in TPGC | targen, measurement through the selected generator and meter (SeriesRunner), colprof and profcheck all run locally |
 
 ### Reuse Previous Test Patch Read Results? (modal)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Message | Text | - | Explains how many saved patches match exactly, for the pre-read case and the final set (data from `GET /api/icc/reusable`) | Missing | Match by signature: display, input, meter, correction, settings |
-| Cancel | Button | - | Aborts the start | Missing | |
-| Start All New Test Patch Reads | Button | - | Measures everything fresh | Missing | |
-| Reuse ... (dynamic label) | Button (primary) | "Reuse N Matching Reads" / "Reuse as Display Pre-read" / "Reuse N + Measure M" / "Use Pre-read + Reuse N" | Reuses the matching readings | Missing | |
+| Message | Text | - | Explains how many saved patches match exactly, for the pre-read case and the final set (data from `GET /api/icc/reusable`) | Done in TPGC | Match by signature: display, input, meter, correction, settings |
+| Cancel | Button | - | Aborts the start | Done in TPGC | |
+| Start All New Test Patch Reads | Button | - | Measures everything fresh | Done in TPGC | |
+| Reuse ... (dynamic label) | Button (primary) | "Reuse N Matching Reads" / "Reuse as Display Pre-read" / "Reuse N + Measure M" / "Use Pre-read + Reuse N" | Reuses the matching readings | Done in TPGC | |
 
 ### Profile History
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Profile list | List rows, newest first | "Loading profiles..." / "No ICC profiles have been created yet." / "Could not load created profiles." | `GET /api/icc/profiles` (name, mtime, finetune, tunable, has_mhc2, has_clut, validation, tune_mode, tune_color) | Missing | TPGC: folder of .icc files in the data folder |
-| Name + "fine-tuned" badge + date | Text | Date as locale short date and time, or "date unknown" | - | Missing | |
-| Download | Button | - | `GET /api/icc/download?file=` | Missing | Local app: Save as / Open folder |
-| Install & Apply | Button (only when the Companion v1.4.11+ is connected) | - | `POST /api/icc/companion/profile-install` {file}, then polls `GET /api/icc/companion/profile-install-status?job=` every 750 ms for up to 120 s, then cycles the Companion fullscreen | Missing | TPGC needs a local equivalent: install into the OS colour system (Windows WCS/MHC2 default, macOS ColorSync) and assign to the display |
-| Fine tune | Button (disabled unless profile.tunable; Companion v1.4.11+ only) | - | `meterIccFineTuneOffer()`. Profiles with MHC2 + cLUT open the Fine-tune mode modal (data from `GET /api/icc/measurements?file=`). Otherwise runs grey/colour passes: apply profile → `POST /api/meter/series` → `POST /api/icc/finetune` | Missing | Needs local profile apply |
-| Self-check | Button (disabled when there is no saved validation) | - | Opens Profile Check via `GET /api/icc/validation?file=` | Missing | profcheck |
-| 3D LUT | Button (disabled unless has_clut) | - | `POST /api/icc/to-cube` {file, size: 65} → opens the 3D LUT Created modal; adds the LUT to the 3D LUT library | Missing | |
-| × (delete) | Button (danger) | - | `POST /api/icc/delete` {file} | Missing | |
+| Profile list | List rows, newest first | "Loading profiles..." / "No ICC profiles have been created yet." / "Could not load created profiles." | `GET /api/icc/profiles` (name, mtime, finetune, tunable, has_mhc2, has_clut, validation, tune_mode, tune_color) | Done in TPGC | icc-profiles folder in the data folder, with Open folder |
+| Name + "fine-tuned" badge + date | Text | Date as locale short date and time, or "date unknown" | - | Done in TPGC | Also shows signal mode and the tags the profile holds |
+| Download | Button | - | `GET /api/icc/download?file=` | Done in TPGC | Save as... copies the profile |
+| Install & Apply | Button (only when the Companion v1.4.11+ is connected) | - | `POST /api/icc/companion/profile-install` {file}, then polls `GET /api/icc/companion/profile-install-status?job=` every 750 ms for up to 120 s, then cycles the Companion fullscreen | Missing | Needs an OS colour-system install (Windows WCS/MHC2, macOS ColorSync); not built yet |
+| Fine tune | Button (disabled unless profile.tunable; Companion v1.4.11+ only) | - | `meterIccFineTuneOffer()`. Profiles with MHC2 + cLUT open the Fine-tune mode modal (data from `GET /api/icc/measurements?file=`). Otherwise runs grey/colour passes: apply profile → `POST /api/meter/series` → `POST /api/icc/finetune` | Missing | Needs local profile apply; not built yet |
+| Self-check | Button (disabled when there is no saved validation) | - | Opens Profile Check via `GET /api/icc/validation?file=` | Done in TPGC | Shows the saved profcheck report in the Profile check panel |
+| 3D LUT | Button (disabled unless has_clut) | - | `POST /api/icc/to-cube` {file, size: 65} → opens the 3D LUT Created modal; adds the LUT to the 3D LUT library | Done in TPGC | 65-point .cube into the 3D LUT library; also for matrix/TRC profiles |
+| × (delete) | Button (danger) | - | `POST /api/icc/delete` {file} | Done in TPGC | Delete, with a confirmation |
 
 ### Profile Check (validation modal)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| File name | Text | - | Profile file | Missing | |
-| Download Profile | Button | - | `GET /api/icc/download?file=` | Missing | |
-| Install & Apply | Button (Companion v1.4.11+ only) | - | Same as the history row | Missing | Local OS install needed |
-| Close | Button | - | `meterIccCloseValidation()` | Missing | |
-| Rating | Text, coloured | Excellent / Good / Fair / Poor "profile fit" | Excellent ≤1.0 avg, ≤1.5 RMS, ≤4.0 peak; Good ≤2.0/2.5/7.0; Fair ≤3.0/4.0/10.0; otherwise Poor | Missing | |
-| Stat tiles | 5 tiles | Average ΔE00, RMS ΔE00, Peak ΔE00, Median ΔE00, 95th percentile (3 decimals) | From profcheck results | Missing | |
-| Meta line | Text | - | Model label; table resolution; characterization patch count; engine | Missing | |
-| Profile structure | Text | - | ICC version, class, colour space → PCS, rendering intent, tag count, ... | Missing | |
-| Saved characterization | Text | - | White xy + cd/m2, black cd/m2, ... | Missing | |
-| Fit distribution | Text | - | % of patches at ΔE00 ≤1, ≤2, ≤3 | Missing | |
-| Rating scale | Text | Static thresholds | - | Missing | |
-| MHC2 check | Green panel (only when the MHC2 check passed) | - | Matrix round-trip max error, headroom scale %, curve point count, metadata white | Missing | |
-| Largest profile-fit errors | Table | Columns: Patch, RGB %, ΔE00 | worst_patches; "No per-patch error details were returned." | Missing | |
-| Note | Text | - | result.note | Missing | |
+| File name | Text | - | Profile file | Done in TPGC | Shown in a panel beside the history instead of a modal |
+| Download Profile | Button | - | `GET /api/icc/download?file=` | Done in TPGC | Save as... on the history row |
+| Install & Apply | Button (Companion v1.4.11+ only) | - | Same as the history row | Missing | Local OS install not built yet |
+| Close | Button | - | `meterIccCloseValidation()` | Done in TPGC | Not needed: the report is an always-visible panel |
+| Rating | Text, coloured | Excellent / Good / Fair / Poor "profile fit" | Excellent ≤1.0 avg, ≤1.5 RMS, ≤4.0 peak; Good ≤2.0/2.5/7.0; Fair ≤3.0/4.0/10.0; otherwise Poor | Done in TPGC | |
+| Stat tiles | 5 tiles | Average ΔE00, RMS ΔE00, Peak ΔE00, Median ΔE00, 95th percentile (3 decimals) | From profcheck results | Done in TPGC | |
+| Meta line | Text | - | Model label; table resolution; characterization patch count; engine | Done in TPGC | Plus a line with the build settings, meter and measurement date |
+| Profile structure | Text | - | ICC version, class, colour space → PCS, rendering intent, tag count, ... | Done in TPGC | Details tab |
+| Saved characterization | Text | - | White xy + cd/m2, black cd/m2, ... | Done in TPGC | Details tab |
+| Fit distribution | Text | - | % of patches at ΔE00 ≤1, ≤2, ≤3 | Done in TPGC | Details tab and the fit distribution chart |
+| Rating scale | Text | Static thresholds | - | Done in TPGC | Details tab |
+| MHC2 check | Green panel (only when the MHC2 check passed) | - | Matrix round-trip max error, headroom scale %, curve point count, metadata white | Done in TPGC | |
+| Largest profile-fit errors | Table | Columns: Patch, RGB %, ΔE00 | worst_patches; "No per-patch error details were returned." | Done in TPGC | Every patch, largest first, with a colour swatch; plus a bar chart of the largest |
+| Note | Text | - | result.note | Done in TPGC | Details tab |
 
 ### Fine-tune mode (modal)
 
@@ -1117,14 +1117,14 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Summary | Text | - | "Converted file (SDR/HDR10, BToA cLUT or matrix/TRC) into N×N×N name..." | Missing | |
-| Close | Button | - | Closes | Missing | |
-| View in 3D LUT Workspace | Button | - | Opens LUT Tools with the LUT loaded in the cube viewer | Missing | TPGC 3D LUT page is a placeholder |
-| Download .cube | Button (primary) | - | `GET /api/3d-lut/cube?file=` | Missing | |
+| Summary | Text | - | "Converted file (SDR/HDR10, BToA cLUT or matrix/TRC) into N×N×N name..." | Done in TPGC | |
+| Close | Button | - | Closes | Done in TPGC | |
+| View in 3D LUT Workspace | Button | - | Opens LUT Tools with the LUT loaded in the cube viewer | Missing | The LUT is listed in the 3D LUT workspace library; there is no jump to that page from here |
+| Download .cube | Button (primary) | - | `GET /api/3d-lut/cube?file=` | Done in TPGC | Save .cube... |
 
 ### Charts / gamut views
 
-The Display Profiler has no gamut chart or plots. Results appear as text and tables (Profile Check, fine-tune report). Gamut and 3D cube views live in the 3D LUT workspace, so there is nothing to inventory here.
+The Display Profiler has no gamut chart or plots. Results appear as text and tables (Profile Check, fine-tune report). Gamut and 3D cube views live in the 3D LUT workspace. TPGC adds four charts to its profile check: largest profile-fit errors, fit distribution, measured primaries and white on CIE 1931 xy, and the grey response against the target with the VCGT curves.
 
 ## 7. Meter Profiler
 
