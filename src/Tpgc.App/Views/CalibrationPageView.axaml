@@ -33,10 +33,61 @@
 
       <Border Classes="card">
         <StackPanel Spacing="14">
+          <TextBlock Classes="h2" Text="Targets" />
+          <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="10">
+            <TextBlock Classes="label" Text="SIGNAL" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding SignalChoices}" SelectedItem="{Binding SelectedSignal}" HorizontalAlignment="Stretch" />
+            <TextBlock Grid.Column="2" Classes="label" Text="COLOUR SPACE" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="3" ItemsSource="{Binding GamutChoices}" SelectedItem="{Binding SelectedGamut}" HorizontalAlignment="Stretch" />
+            <TextBlock Grid.Row="1" Classes="label" Text="GAMMA / EOTF" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding EotfChoices}" SelectedItem="{Binding SelectedEotf}" HorizontalAlignment="Stretch" />
+          </Grid>
+          <WrapPanel Orientation="Horizontal">
+            <CheckBox Content="Custom white point" IsChecked="{Binding CustomWhiteEnabled}" Margin="0,0,14,6" />
+            <TextBlock Classes="label" Text="x" VerticalAlignment="Center" Margin="0,0,6,6" />
+            <NumericUpDown Value="{Binding CustomWhiteX}" Minimum="0.001" Maximum="0.999" Increment="0.0001" FormatString="0.0000"
+                           PlaceholderText="0.3127" Width="165" IsEnabled="{Binding CustomWhiteEnabled}" Margin="0,0,12,6" />
+            <TextBlock Classes="label" Text="y" VerticalAlignment="Center" Margin="0,0,6,6" />
+            <NumericUpDown Value="{Binding CustomWhiteY}" Minimum="0.001" Maximum="0.999" Increment="0.0001" FormatString="0.0000"
+                           PlaceholderText="0.3290" Width="165" IsEnabled="{Binding CustomWhiteEnabled}" Margin="0,0,12,6" />
+            <Button Content="Use measured" Command="{Binding UseMeasuredWhitePointCommand}" Margin="0,0,0,6" />
+          </WrapPanel>
+          <WrapPanel Orientation="Horizontal" IsVisible="{Binding IsPqTarget}">
+            <CheckBox Content="HDR roll-off (BT.2390)" IsChecked="{Binding HdrRollOff}" Margin="0,0,14,6" />
+            <TextBlock Classes="label" Text="MASTERING PEAK (CD/M²)" VerticalAlignment="Center" Margin="0,0,8,6" />
+            <NumericUpDown Value="{Binding MasteringPeakNits}" Minimum="100" Maximum="10000" Increment="100" FormatString="0"
+                           Width="130" IsEnabled="{Binding HdrRollOff}" Margin="0,0,0,6" />
+          </WrapPanel>
+          <Grid ColumnDefinitions="Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+            <TextBlock Classes="label" Text="TARGET WHITE (CD/M²)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding TargetWhiteNits}" Minimum="0" Maximum="10000" Increment="1" FormatString="0.##"
+                           Width="150" IsEnabled="{Binding TargetWhiteFixed}" />
+            <CheckBox Grid.Column="2" Content="Use measured" IsChecked="{Binding TargetWhiteFollowsMeasured}" />
+            <Button Grid.Column="3" Content="Measure white" Command="{Binding MeasureTargetWhiteCommand}" />
+            <TextBlock Grid.Row="1" Classes="label" Text="TARGET BLACK (CD/M²)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding TargetBlackNits}" Minimum="0" Maximum="100" Increment="0.001" FormatString="0.####"
+                           Width="150" IsEnabled="{Binding TargetBlackFixed}" />
+            <CheckBox Grid.Row="1" Grid.Column="2" Content="Use measured" IsChecked="{Binding TargetBlackFollowsMeasured}" />
+            <Button Grid.Row="1" Grid.Column="3" Content="Measure black" Command="{Binding MeasureTargetBlackCommand}" />
+          </Grid>
+          <TextBlock Classes="muted" Text="{Binding TargetStatus}" TextWrapping="Wrap"
+                     IsVisible="{Binding TargetStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="14">
           <TextBlock Classes="h2" Text="Measure" />
+          <TabStrip SelectedIndex="{Binding SeriesTab}">
+            <TabStripItem Content="Greyscale" />
+            <TabStripItem Content="Color" />
+          </TabStrip>
           <StackPanel Orientation="Horizontal" Spacing="10">
             <Button Classes="accent" Content="Read" Command="{Binding ReadCommand}" />
-            <ComboBox ItemsSource="{Binding SeriesChoices}" SelectedItem="{Binding SelectedSeries}" Width="260" />
+            <ComboBox ItemsSource="{Binding GreyscaleChoices}" SelectedItem="{Binding SelectedGreyscale}" Width="320"
+                      IsVisible="{Binding IsGreyscaleTab}" />
+            <ComboBox ItemsSource="{Binding ColorChoices}" SelectedItem="{Binding SelectedColor}" Width="320"
+                      IsVisible="{Binding IsColorTab}" />
             <Button Content="Measure series" Command="{Binding MeasureGreyscaleCommand}" />
             <Button Content="Stop" Command="{Binding StopRunCommand}" />
           </StackPanel>
