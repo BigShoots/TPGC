@@ -64,6 +64,13 @@ public partial class MainViewModel : ViewModelBase
         var archive = new LgCalibrationArchive(AppPaths.DataDirectory);
         Calibration.LgArchive = archive;
         LgPage.Archive = archive;
+        LgPage.ReadGeneratorState = async () =>
+        {
+            if (generators.Current is not Tpgc.Generators.PGenerator.PGeneratorRemoteGenerator device || !device.IsConnected) return null;
+            var output = await device.GetConfigAsync();
+            int? map = output.Raw.TryGetValue("dv_map_mode", out var text) && int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
+            return new LgRestoreGeneratorState(Tpgc.Generators.PGenerator.PGeneratorRemoteGenerator.SignalModeToken(output.Signal), map);
+        };
         lutPage.Lut3dUploaded = (payload, signal, label) =>
         {
             try

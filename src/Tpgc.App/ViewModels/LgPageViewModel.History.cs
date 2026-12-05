@@ -115,9 +115,15 @@ public partial class LgPageViewModel
             _ => r.Lut3d is { Length: > 0 } ? "the 3D LUT and the 1D curve" : "the 1D curve",
         };
         Ask("Reupload calibration",
-            $"Write {what} of {KindLabel(r.Kind)} ({row.Detail}) to the {(r.PictureMode.Length > 0 ? r.PictureMode : "current")} picture mode? The TV enters calibration mode for the upload and leaves it afterwards; whatever that picture mode holds now is replaced.",
+            $"Write {what} of {KindLabel(r.Kind)} ({row.Detail}) to the {(r.PictureMode.Length > 0 ? r.PictureMode : "current")} picture mode? Select the matching signal on the generator first. The TV enters calibration mode for the upload and leaves it afterwards, also when the upload fails; whatever that picture mode holds now is replaced.",
             "Reupload", () => ReuploadCoreAsync(r));
     }
+
+    /// <summary>
+    /// Reads what the pattern generator is sending (signal and Dolby Vision map mode) for the
+    /// reupload checks; null when no generator reports it. Set by the main view model.
+    /// </summary>
+    public Func<Task<LgRestoreGeneratorState?>>? ReadGeneratorState { get; set; }
 
     private async Task ReuploadCoreAsync(LgCalibrationRecord r)
     {
@@ -125,30 +131,26 @@ public partial class LgPageViewModel
         HistoryStatus = "Uploading...";
         try
         {
-            var result = await _lg.RunAsync("Reuploading a saved calibration", async _ =>
+            LgRestoreGeneratorState? generator = null;
+            if (ReadGeneratorState is { } read)
             {
-                var session = _lg.Session ?? throw new InvalidOperationException("The TV is not connected.");
-                var calibration = await LgCalibrationSession.ForPictureModeAsync(session, r.PictureMode.Length > 0 ? r.PictureMode : null, r.Signal);
-                if (r.DvConfig is { } dv)
-                    return await calibration.UploadDolbyVisionConfigAsync(dv);
-                var start = await calibration.StartAsync();
-                if (!start.Ok) return start;
-                var keep = new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true };
-                var last = new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = false };
-                if (r.Lut3d is { Length: > 0 } lut)
+                try
                 {
-                    var up = await calibration.Upload3dLutAsync(lut, options: r.Dpg is null ? last : keep);
-                    if (!up.Ok || r.Dpg is null)
-                    {
-                        if (!up.Ok) await calibration.EndAsync();
-                        return new LgCalibrationResult { Ok = up.Ok, Message = up.Message };
-                    }
+                    generator = await read();
                 }
-                var dpg = r.Dpg!.Select(v => (double)v).ToArray();
-                return r.Signal == "hdr10" && r.Peak > 0
-                    ? await calibration.UploadToneMapAsync(r.Peak, dpg, last)
-                    : await calibration.Upload1dLutAsync(dpg, last);
-            });
+                catch (Exception)
+                {
+                    // An unreadable generator is treated as unknown; its checks are skipped.
+                }
+            }
+            // Refusals that need no TV traffic are reported before the TV lane is taken.
+            if (LgCalibrationRestore.Validate(r, generator) is { } refusal)
+            {
+                HistoryStatus = "Reupload refused: " + refusal.Message;
+                return;
+            }
+            var session = _lg.Session ?? throw new InvalidOperationException("The TV is not connected.");
+            var result = await _lg.RunAsync("Reuploading a saved calibration", _ => LgCalibrationRestore.RestoreAsync(session, r, generator));
             HistoryStatus = result.Ok ? $"{KindLabel(r.Kind)} reuploaded to {(r.PictureMode.Length > 0 ? r.PictureMode : "the picture mode")}." : "Reupload failed: " + result.Message;
         }
         catch (Exception error)

@@ -336,8 +336,10 @@ public sealed class LgService : IAsyncDisposable
         var session = Session ?? throw new LgException("The TV is not connected.");
         return RunAsync("Leaving LG calibration mode", async _ =>
         {
-            var calibration = _calibration ?? await LgCalibrationSession.ForPictureModeAsync(session, pictureMode, signal, cancellationToken);
-            var result = await calibration.EndAsync(cancellationToken);
+            // CAL_END is never blocked: an unknown or unmapped mode is ended without a picture mode.
+            var result = _calibration is { } held
+                ? await held.EndAsync(cancellationToken)
+                : await LgCalibrationSession.EndForPictureModeAsync(session, pictureMode, signal, cancellationToken);
             if (result.Ok) _calibration = null;
             return result;
         }, cancellationToken);
