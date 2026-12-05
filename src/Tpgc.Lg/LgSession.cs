@@ -181,6 +181,12 @@ public sealed partial class LgSession : IAsyncDisposable
     /// <summary>Set the first time the TV refuses a calibration command for lack of permission; null otherwise.</summary>
     public LgCalibrationPermissionDenial? CalibrationPermissionDenial { get; private set; }
 
+    /// <summary>
+    /// The panel-light fallback route that last changed this TV's panel light, tried first next
+    /// time (each acknowledged-but-ignored route costs seconds of polling). Empty when none is known.
+    /// </summary>
+    public string PanelLightRoute { get; internal set; } = string.Empty;
+
     /// <summary>The retail model name.</summary>
     public string ModelName => LgIdentity.ModelName(SystemInfo, SoftwareInfo, HelloInfo);
 

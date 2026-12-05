@@ -134,6 +134,12 @@ public sealed record LgPictureWriteResult
 
     /// <summary>The last reply received.</summary>
     public LgMessage? Response { get; init; }
+
+    /// <summary>
+    /// A short code when the write was refused before or after sending: "ddc-only-white-balance",
+    /// "non-writable-picture-mode", "panel-light-rejected", or empty.
+    /// </summary>
+    public string ErrorCode { get; init; } = string.Empty;
 }
 
 /// <summary>What the TV says its picture mode is, compared with what the caller wants.</summary>
@@ -632,13 +638,28 @@ public sealed partial class LgTvClient
         scope ??= new LgPictureScope();
         var keyList = keys.ToArray();
         var settings = new JsonObject();
+        var category = NormalizeCategory(scope.Category);
+        if (_session.Generation.DdcOnlyWhiteBalance && category.StartsWith("picture", StringComparison.Ordinal))
+        {
+            // These sets keep white balance in the calibration 1D LUT and do not report the
+            // picture mode, colour temperature or white balance over the settings service.
+            foreach (var key in keyList.Where(DdcOnlyUnreadable))
+            {
+                if (readErrors is not null)
+                {
+                    readErrors[key] = "Not read on this LG generation: white balance lives in the calibration 1D LUT.";
+                }
+            }
+
+            keyList = keyList.Where(k => !DdcOnlyUnreadable(k)).ToArray();
+        }
+
         if (keyList.Length == 0)
         {
             return settings;
         }
 
         var timeout = _session.Timeout(2);
-        var category = NormalizeCategory(scope.Category);
         IReadOnlyList<JsonObject> payloads;
         if (writeScope is not null)
         {
@@ -706,13 +727,52 @@ public sealed partial class LgTvClient
         return settings;
     }
 
+    /// <summary>The panel-light settings, written and verified with their own route ladder.</summary>
+    public static IReadOnlyList<string> PanelLightKeys { get; } = ["backlight", "oledLight", "oledPixelBrightness"];
+
+    /// <summary>How many times a panel-light fallback route is polled for the new value before it is called ineffective.</summary>
+    public int PanelLightRoutePolls { get; set; } = 8;
+
+    /// <summary>The pause between those polls, and between panel-light readback attempts.</summary>
+    public TimeSpan PanelLightPollInterval { get; set; } = TimeSpan.FromMilliseconds(400);
+
+    /// <summary>How many times a panel-light write is read back before it is reported unverified.</summary>
+    public int PanelLightReadbackAttempts { get; set; } = 14;
+
+    [GeneratedRegex(@"^(?:expert1|expert2|isfexpert1|isfexpert2|technicolorexpert|filmmaker|filmmakermode|cinema|cinemahome|game|hdr_cinema|hdr_cinema_bright|hdr_filmmaker|hdr_filmmakermode|hdr_game|hdr_technicolorexpert|dolby_hdr_[a-z_]+)$")]
+    private static partial Regex WhiteBalanceModes();
+
+    [GeneratedRegex(@"\A-?\d+(?:\.\d+)?\z")]
+    private static partial Regex PlainNumber();
+
+    /// <summary>True for the white-balance keys: whiteBalance* and adjustingLuminance*.</summary>
+    public static bool IsWhiteBalanceKey(string key)
+        => key.StartsWith("whiteBalance", StringComparison.Ordinal) || key.StartsWith("adjustingLuminance", StringComparison.Ordinal);
+
     /// <summary>
-    /// Writes picture settings. The public settings route is tried first with
-    /// the scope's picture mode and input as the dimension. When the TV
-    /// answers that it does not support the key in that form, the full
-    /// dimension, the scoped category and then the same two through the
-    /// internal-service bridge are tried. When the TV refuses for lack of
-    /// permission, the bridge is tried with the scoped category.
+    /// True when the TV accepts native white-balance writes in this picture mode: the Expert,
+    /// ISF, Filmmaker, Cinema, Technicolor and Game modes and every Dolby Vision mode, judged by
+    /// the mode's calibration name.
+    /// </summary>
+    public static bool WhiteBalanceWritableMode(string? pictureMode, LgCapabilityProfile? profile = null, string? signalMode = null)
+    {
+        var calibration = LgPictureModes.CalibrationMode(pictureMode, profile, signalMode);
+        var name = (calibration.Length != 0 ? calibration : pictureMode ?? string.Empty).ToLowerInvariant();
+        return name.Length != 0 && WhiteBalanceModes().IsMatch(name);
+    }
+
+    /// <summary>
+    /// Writes picture settings. The public settings route is tried first with the scope's
+    /// picture mode and input as the dimension (panel light goes without one). When the TV
+    /// answers that it does not support the key in that form, the full dimension, the scoped
+    /// category and then the same two through the internal-service bridge are tried. When the
+    /// TV refuses for lack of permission, the bridge is tried with the scoped category.
+    /// Panel light has its own ladder (see <see cref="PanelLightKeys"/>): a fallback route is
+    /// accepted only once the TV's active picture settings hold the new value, and the route
+    /// that worked is tried first next time.
+    /// White-balance writes carry the active picture mode inside the settings, are refused
+    /// outside the modes that accept them, and are refused on generations that take white
+    /// balance only as a 1D LUT upload. Keys whose contract asks for it add current_app.
     /// </summary>
     /// <param name="settings">The setting names and values to write.</param>
     /// <param name="scope">Where to write.</param>
@@ -726,9 +786,47 @@ public sealed partial class LgTvClient
         var category = NormalizeCategory(scope.Category);
         var input = NormalizeTvInput(scope.TvInput);
         var mode = scope.PictureMode;
+        var toApply = (JsonObject)settings.DeepClone();
+        var keys = toApply.Select(p => p.Key).ToList();
+        var whiteBalance = keys.Any(IsWhiteBalanceKey);
+        var panelLightOnly = category == "picture" && keys.Count != 0 && keys.All(k => PanelLightKeys.Contains(k, StringComparer.Ordinal));
+        if (whiteBalance && _session.Generation.DdcOnlyWhiteBalance)
+        {
+            return new LgPictureWriteResult
+            {
+                ErrorCode = "ddc-only-white-balance",
+                Message = "This LG TV (2021 or older) takes white balance only as a 1D LUT uploaded in calibration mode; its white balance cannot be written through the picture settings, and TPGC does not build that 1D upload from the white-balance controls. Use Greyscale Auto Cal on this TV. Nothing was sent.",
+                Payload = new JsonObject { ["category"] = category, ["settings"] = toApply.DeepClone() },
+            };
+        }
 
-        var payload = new JsonObject { ["category"] = category, ["settings"] = settings.DeepClone() };
-        if (category == "picture" && mode.Length != 0)
+        var contracts = LgSettingContracts.For(_session.Capabilities, keys, scope.SignalMode, mode);
+        if (whiteBalance && mode.Length != 0)
+        {
+            // The mode list predates live proof: a mode the capability data records as verified,
+            // with none of the white-balance keys hidden in it, is writable too.
+            var writable = WhiteBalanceWritableMode(mode, _session.Capabilities, scope.SignalMode)
+                || keys.Where(IsWhiteBalanceKey).All(k => contracts.TryGetValue(k, out var c) && c.Availability == "available");
+            if (!writable)
+            {
+                return new LgPictureWriteResult
+                {
+                    ErrorCode = "non-writable-picture-mode",
+                    Message = $"LG TV is on picture mode '{mode}'. White-balance writes are only accepted on Expert/ISF/Filmmaker/Cinema modes; switch the TV to one of those before adjusting RGB. Nothing was sent.",
+                    Payload = new JsonObject { ["category"] = category, ["settings"] = toApply.DeepClone() },
+                };
+            }
+
+            toApply["pictureMode"] = mode;
+        }
+
+        var payload = new JsonObject { ["category"] = category, ["settings"] = toApply.DeepClone() };
+        if (keys.Any(k => contracts.TryGetValue(k, out var c) && LgJson.IsTruthy((c.Control["write"] as JsonObject)?["current_app"])))
+        {
+            payload["current_app"] = true;
+        }
+
+        if (category == "picture" && mode.Length != 0 && !panelLightOnly)
         {
             var dimension = new JsonObject { ["pictureMode"] = mode };
             if (input.Length != 0)
@@ -750,16 +848,33 @@ public sealed partial class LgTvClient
         var failure = LgResponses.Failure(response);
         var failed = failure.Failed;
         var message = failure.Message;
-        if (failed && category == "picture" && input.Length != 0 && mode.Length != 0 && ScopeFallbackError().IsMatch(message))
+        if (failed && panelLightOnly)
+        {
+            var ladder = await PanelLightFallbackAsync(toApply, input, mode, timeout, cancellationToken).ConfigureAwait(false);
+            if (ladder.Accepted)
+            {
+                failed = false;
+                message = string.Empty;
+                response = ladder.Response!;
+                payload = ladder.Payload!;
+                route = ladder.Route;
+            }
+            else if (ladder.Message.Length != 0)
+            {
+                message = ladder.Message;
+            }
+        }
+
+        if (failed && !panelLightOnly && category == "picture" && input.Length != 0 && mode.Length != 0 && ScopeFallbackError().IsMatch(message))
         {
             var scopedCategory = $"picture${input}.{mode}.2d.x";
             JsonObject Full() => new()
             {
                 ["category"] = "picture",
                 ["dimension"] = new JsonObject { ["input"] = input, ["pictureMode"] = mode, ["_3dStatus"] = "2d" },
-                ["settings"] = settings.DeepClone(),
+                ["settings"] = toApply.DeepClone(),
             };
-            JsonObject Scoped() => new() { ["category"] = scopedCategory, ["settings"] = settings.DeepClone() };
+            JsonObject Scoped() => new() { ["category"] = scopedCategory, ["settings"] = toApply.DeepClone() };
             var fallbacks = new[]
             {
                 new LgPictureWriteCandidate("settings/setSystemSettings", false, Full()),
@@ -784,12 +899,12 @@ public sealed partial class LgTvClient
             }
         }
 
-        if (failed && message.Contains("insufficient permissions", StringComparison.OrdinalIgnoreCase))
+        if (failed && !panelLightOnly && message.Contains("insufficient permissions", StringComparison.OrdinalIgnoreCase))
         {
             var bridgePayload = payload;
             if (category == "picture" && input.Length != 0 && mode.Length != 0)
             {
-                bridgePayload = new JsonObject { ["category"] = $"picture${input}.{mode}.2d.x", ["settings"] = settings.DeepClone() };
+                bridgePayload = new JsonObject { ["category"] = $"picture${input}.{mode}.2d.x", ["settings"] = toApply.DeepClone() };
             }
 
             var reply = await _session.LunaRequestAsync("set_picture_settings_luna", SettingsBridgePath, bridgePayload, timeout, "luna", cancellationToken).ConfigureAwait(false);
@@ -814,13 +929,27 @@ public sealed partial class LgTvClient
 
         if (failed)
         {
+            if (panelLightOnly)
+            {
+                return new LgPictureWriteResult
+                {
+                    ErrorCode = "panel-light-rejected",
+                    Message = "LG TV rejected the panel-light control for this picture mode" + (message.Length != 0 ? $" ({message})." : "."),
+                    Payload = payload,
+                    Response = response,
+                    PermissionDenied = LgResponses.IsPermissionDenial(response),
+                };
+            }
+
             return new LgPictureWriteResult { Message = message, Payload = payload, Response = response, PermissionDenied = LgResponses.IsPermissionDenial(response) };
         }
 
         var readback = new JsonObject();
         if (readbackKeys is not null)
         {
-            readback = await GetPictureSettingsAsync(readbackKeys, scope, payload, null, cancellationToken).ConfigureAwait(false);
+            readback = panelLightOnly
+                ? await PanelLightReadbackAsync(readbackKeys.ToArray(), toApply, payload, timeout, cancellationToken).ConfigureAwait(false)
+                : await GetPictureSettingsAsync(readbackKeys, scope, payload, null, cancellationToken).ConfigureAwait(false);
         }
 
         return new LgPictureWriteResult
@@ -832,6 +961,180 @@ public sealed partial class LgTvClient
             Readback = readback,
             Response = response,
         };
+    }
+
+    /// <summary>
+    /// The panel-light fallback routes, in order: the bridge with the full dimension, with the
+    /// mode only and with none, then the scoped category over the public route and the bridge.
+    /// The route that last worked on this TV goes first. A route that answers is accepted only
+    /// when the plain active read then holds the value (polled, as some sets apply the write a
+    /// second or more after acknowledging it), or the value cannot be read at all.
+    /// </summary>
+    private async Task<(bool Accepted, string Route, JsonObject? Payload, LgMessage? Response, string Message)> PanelLightFallbackAsync(JsonObject toApply, string input, string mode, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var routes = new List<(string Label, bool Luna, JsonObject Payload)>();
+        if (input.Length != 0 && mode.Length != 0)
+        {
+            routes.Add(("luna-dimension", true, new JsonObject
+            {
+                ["category"] = "picture",
+                ["dimension"] = new JsonObject { ["input"] = input, ["pictureMode"] = mode, ["_3dStatus"] = "2d" },
+                ["settings"] = toApply.DeepClone(),
+            }));
+        }
+
+        if (mode.Length != 0)
+        {
+            routes.Add(("luna-mode-dimension", true, new JsonObject
+            {
+                ["category"] = "picture",
+                ["dimension"] = new JsonObject { ["pictureMode"] = mode },
+                ["settings"] = toApply.DeepClone(),
+            }));
+        }
+
+        routes.Add(("luna-picture", true, new JsonObject { ["category"] = "picture", ["settings"] = toApply.DeepClone() }));
+        if (input.Length != 0 && mode.Length != 0)
+        {
+            var scoped = $"picture${input}.{mode}.2d.x";
+            routes.Add(("ssap-scoped", false, new JsonObject { ["category"] = scoped, ["settings"] = toApply.DeepClone() }));
+            routes.Add(("luna-scoped", true, new JsonObject { ["category"] = scoped, ["settings"] = toApply.DeepClone() }));
+        }
+
+        var preferred = _session.PanelLightRoute;
+        if (preferred.Length != 0 && routes.Any(r => r.Label == preferred))
+        {
+            routes = routes.Where(r => r.Label == preferred).Concat(routes.Where(r => r.Label != preferred)).ToList();
+        }
+
+        var keys = toApply.Select(p => p.Key).Order(StringComparer.Ordinal).ToArray();
+        var message = string.Empty;
+        foreach (var (label, luna, payload) in routes)
+        {
+            var reply = luna
+                ? await _session.LunaRequestAsync("set_picture_settings_panel_light_fallback", SettingsBridgePath, payload, timeout, "luna", cancellationToken).ConfigureAwait(false)
+                : await _session.RequestAsync("set_picture_settings_scoped", "settings/setSystemSettings", payload, timeout, cancellationToken).ConfigureAwait(false);
+            if (reply is null || LgResponses.Failure(reply).Failed)
+            {
+                continue;
+            }
+
+            var now = new JsonObject();
+            var noEffect = new List<string>();
+            for (var poll = 0; poll < PanelLightRoutePolls; poll++)
+            {
+                if (poll != 0 && PanelLightPollInterval > TimeSpan.Zero)
+                {
+                    await Task.Delay(PanelLightPollInterval, cancellationToken).ConfigureAwait(false);
+                }
+
+                var read = await _session.RequestAsync("get_panel_light_after_fallback_" + poll.ToString(CultureInfo.InvariantCulture), "settings/getSystemSettings",
+                    new JsonObject { ["category"] = "picture", ["keys"] = KeyArray(keys) }, timeout, cancellationToken).ConfigureAwait(false);
+                now = read?.Payload?["settings"] as JsonObject ?? new JsonObject();
+                noEffect = keys.Where(k => PlainNumeric(now[k]) is { } seen && PlainNumeric(toApply[k]) is { } wanted && Math.Abs(seen - wanted) > 0.01).ToList();
+                if (noEffect.Count == 0)
+                {
+                    break;
+                }
+            }
+
+            if (noEffect.Count != 0)
+            {
+                message = "LG TV accepted the panel-light write but the active setting stayed at " + string.Join(", ", noEffect.Select(k => $"{k}={LgJson.Text(now[k])}"));
+                continue;
+            }
+
+            _session.PanelLightRoute = label;
+            return (true, luna ? "luna.settings" : "ssap.settings", payload, reply, string.Empty);
+        }
+
+        return (false, string.Empty, null, null, message);
+    }
+
+    /// <summary>
+    /// Reads a panel-light write back, key by key, in the write's scope and in the plain active
+    /// scope (on some sets a read in the write's dimension keeps the old value after the TV has
+    /// applied the write), retrying until every written value is seen.
+    /// </summary>
+    private async Task<JsonObject> PanelLightReadbackAsync(string[] keys, JsonObject toApply, JsonObject writePayload, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var payloads = new List<JsonObject>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        void Add(JsonObject source)
+        {
+            var category = LgJson.TextIfSet(source, "category");
+            var dimension = source["dimension"] as JsonObject;
+            if (category.Length == 0 || !seen.Add(category + "|" + (dimension is null ? string.Empty : LgJson.Canonical(dimension))))
+            {
+                return;
+            }
+
+            var entry = new JsonObject { ["category"] = category };
+            if (dimension is not null)
+            {
+                entry["dimension"] = dimension.DeepClone();
+            }
+
+            payloads.Add(entry);
+        }
+
+        Add(writePayload);
+        Add(new JsonObject { ["category"] = "picture" });
+        bool Holds(JsonObject after, string key) => after.ContainsKey(key)
+            && (!toApply.ContainsKey(key) || Math.Abs((PlainNumeric(after[key]) ?? 0) - (PlainNumeric(toApply[key]) ?? 0)) <= 0.1);
+
+        var settings = new JsonObject();
+        var attempts = Math.Max(1, PanelLightReadbackAttempts);
+        for (var attempt = 0; attempt < attempts; attempt++)
+        {
+            settings = new JsonObject();
+            foreach (var basePayload in payloads)
+            {
+                foreach (var key in keys)
+                {
+                    if (Holds(settings, key))
+                    {
+                        continue;
+                    }
+
+                    var single = LgJson.CloneObject(basePayload);
+                    single["keys"] = new JsonArray(JsonValue.Create(key));
+                    var reply = await _session.RequestAsync("get_picture_panel_light_after_" + UnsafeIdCharacter().Replace(key, "_") + "_" + attempt.ToString(CultureInfo.InvariantCulture),
+                        "settings/getSystemSettings", single, timeout, cancellationToken).ConfigureAwait(false);
+                    if (!LgResponses.Failure(reply).Failed && reply?.Payload?["settings"] is JsonObject values && values.ContainsKey(key))
+                    {
+                        settings[key] = values[key]?.DeepClone();
+                    }
+                }
+            }
+
+            if (settings.Count != 0 && toApply.All(p => Holds(settings, p.Key)))
+            {
+                break;
+            }
+
+            if (attempt < attempts - 1 && PanelLightPollInterval > TimeSpan.Zero)
+            {
+                await Task.Delay(PanelLightPollInterval, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return settings;
+    }
+
+    /// <summary>Keys a TV that takes white balance only as a 1D upload is never asked for over the settings service.</summary>
+    public static bool DdcOnlyUnreadable(string key)
+        => key is "pictureMode" or "colorTemperature" || key.StartsWith("whiteBalance", StringComparison.Ordinal) || key == "adjustingLuminance";
+
+    private static double? PlainNumeric(JsonNode? node)
+    {
+        if (node is not JsonValue)
+        {
+            return null;
+        }
+
+        var text = LgJson.Text(node);
+        return PlainNumber().IsMatch(text) && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : null;
     }
 
     /// <summary>Raises the volume one step.</summary>
