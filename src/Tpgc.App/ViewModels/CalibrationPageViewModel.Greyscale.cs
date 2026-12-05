@@ -163,6 +163,7 @@ public partial class CalibrationPageViewModel
         _settings.TwoPointHigh = TwoPointHigh;
         SaveSettingsQuietly();
         RebuildThumbs();
+        UpdateTwoPointResults(_greyReport);
     }
 
     partial void OnUseCustomGreyscaleChanged(bool value)

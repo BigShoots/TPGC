@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 420**, **Partial 45**, **Missing 154**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 424**, **Partial 45**, **Missing 150**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 2 | 6 | 10 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 154 | 17 | 79 | 4 |
+| 3. Calibration | 158 | 17 | 75 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -210,9 +210,9 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
 | Card title "Calibration" + drag handle | Header | n/a | Drag the card to reorder it in the desktop workspace | N/A (Pi only) | WebUI layout feature. TPGC uses fixed pages |
-| Collapse settings (▾) `meterConfigToggle` | Toggle button | Default expanded | Collapses/expands the meter and target settings grid. State kept in localStorage (`meterToggleConfiguration`) | Missing | |
+| Collapse settings (▾) `meterConfigToggle` | Toggle button | Default expanded | Collapses/expands the meter and target settings grid. State kept in localStorage (`meterToggleConfiguration`) | Done in TPGC | ▾/▸ on the Meter card folds the instrument and display type and the whole Targets card into a one-line summary (correction · signal · EOTF · colour space); remembered in the settings |
 | Meter `meterMeasurementPort` | Dropdown | Filled from the detected meter inventory: one option per connected meter (value=port number, label=meter name). Placeholder "Meter". Disabled when no meters. Keeps the current choice, else the detected meter, else the first | Selects the meter for Read Once, Continuous and series (`meterPopulateRoleSelects`). Saved as measurement_meter_port | Done in TPGC | TPGC has an instrument combo + "Look for meters" |
-| Meter help tip (?) | Tooltip | "Used for Read Once, Continuous, and series measurements." | Info only | Missing | Cosmetic |
+| Meter help tip (?) | Tooltip | "Used for Read Once, Continuous, and series measurements." | Info only | Done in TPGC | ? beside the Meter heading |
 | Display Type `meterDisplayType` | Dropdown (optgroups) | Measurement mode: non_refresh=Non-refresh display (default, first option); refresh=Refresh display. OLED and emissive: oled=OLED; qdoled=QD-OLED; amoled=AMOLED; oled_generic=WOLED; plasma=Plasma; crt=CRT. LCD: lcd=LCD; lcd_ccfl=CCFL; lcd_ccfl_ips=CCFL IPS; lcd_ccfl_pva=CCFL PVA; lcd_ccfl_tft=CCFL TFT; lcd_wgccfl=Wide Gamut CCFL; lcd_wgccfl_ips=Wide Gamut CCFL IPS; lcd_wgccfl_pva=Wide Gamut CCFL PVA; lcd_wgccfl_tft=Wide Gamut CCFL TFT; lcd_wled=White LED; lcd_wled_ips=White LED IPS; lcd_wled_pva=White LED PVA; lcd_wled_tft=White LED TFT; lcd_rgbled=RGB LED; lcd_rgbled_ips=RGB LED IPS; lcd_rgbled_pva=RGB LED PVA; lcd_rgbled_tft=RGB LED TFT; lcd_rgphosphor=RG Phosphor; lcd_rgphosphor_ips=RG Phosphor IPS; lcd_rgphosphor_pva=RG Phosphor PVA; lcd_rgphosphor_tft=RG Phosphor TFT; lcd_pfsphosphor=PFS Phosphor; lcd_pfsphosphor_ips=PFS Phosphor IPS; lcd_pfsphosphor_pva=PFS Phosphor PVA; lcd_pfsphosphor_tft=PFS Phosphor TFT; lcd_gbled=GB-R Phosphor; lcd_gbled_ips=GB-R Phosphor IPS; lcd_gbled_pva=GB-R Phosphor PVA; lcd_gbled_tft=GB-R Phosphor TFT. Projector: projector_ccss=DLP Projector; projector_rgb=DLP Projector, RGB Filter Wheel; projector_rgbw=DLP Projector, RGBW Filter Wheel; projector_rgbcmy=DLP Projector, RGBCMY Filter Wheel. Other: unknown=Unknown | Panel technology (ArgyllCMS -t technologies). Changing it resets Meter Profile to Auto (the technology default) and sets a default patch size: QD-OLED 2%, OLED/AMOLED 10%, LCD/projector/refresh modes 100%. Saved as display_type | Partial | TPGC has 7 types (No correction, LG WRGB OLED, QD-OLED, LCD WLED, LCD RGB LED, LCD KSF, Projector) that auto-pick a CCSS. No refresh/non-refresh modes and no patch size default |
 | Meter Profile (CCSS / CCMX) `meterCcssProfile` | Dropdown | custom_editor=Profile Editor... (opens the Meter Profiler editor); ""=Auto (<technology default label>) (default), e.g. "Auto (WOLED family (built-in))", "Auto (QD-OLED (built-in))", "Auto (LCD, no built-in correction)"; none=No Correction (disabled for SpyderX); then one option per library file from GET /api/ccss/all (value ccss_<file> or custom_<file>, label "[CCSS] name" / "[CCMX] name" + " (custom)", sorted by name). Incompatible files are listed but disabled (SpyderX: CCSS disabled; a CCMX made for another meter is disabled) | Correction applied to reads. Saved as ccss_override. For spectrophotometers it is disabled with an explanation and the Auto label reads "Spectrophotometer native (no correction)". For SpyderX the Auto label reads "SpyderX native: <mode>" | Partial | TPGC display type lists the technology presets and every installed and custom CCSS/CCMX (from the Meter Profiling page). No Auto label per technology and no disabling of incompatible files |
 | SpyderX capability note `meterCcssCapabilityNote` | Text | Hidden unless SpyderX | "SpyderX supports matching CCMX profiles, but not CCSS profiles." | Missing | |
@@ -463,8 +463,8 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 #### Two-point greyscale result footer (end of the two-point panel)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Grey ΔE (meterTwoPointDeltaEForm) | select | deitp=ΔE ITP (default); deluv76=ΔE76 (Luv); de2000=ΔE2000; de94=ΔE94; de76lab=ΔE76 (Lab); decmc=ΔE CMC(1:1); de2000_jnd=ΔE2000 JND | meterOnTwoPointDeltaEFormChange(): local. Changes the Delta E shown as the 4th bar in each Low/High two-point result | Missing | TPGC has a Greyscale 2-point series but only one fixed dE |
-| Hint text | static text | "Each result shows RGB balance and Delta E." | - | Missing | |
+| Grey ΔE (meterTwoPointDeltaEForm) | select | deitp=ΔE ITP (default); deluv76=ΔE76 (Luv); de2000=ΔE2000; de94=ΔE94; de76lab=ΔE76 (Lab); decmc=ΔE CMC(1:1); de2000_jnd=ΔE2000 JND | meterOnTwoPointDeltaEFormChange(): local. Changes the Delta E shown as the 4th bar in each Low/High two-point result | Done in TPGC | Two-point panel: Low and High results as R/G/B balance bars plus a ΔE bar; Grey ΔE picks the formula of that bar (all greyscale formulas), saved separately from the chart ΔE |
+| Hint text | static text | "Each result shows RGB balance and Delta E." | - | Done in TPGC |  |
 
 #### Greyscale charts wrapper (chartsGreyscaleFullWrap), live RGB rail
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |

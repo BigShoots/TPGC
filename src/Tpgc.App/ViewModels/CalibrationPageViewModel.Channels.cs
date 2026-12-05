@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Tpgc.App.Controls;
 using Tpgc.Calibration.Analysis;
 using Tpgc.Core.Color;
@@ -34,6 +35,24 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial bool ShowAbovePeak { get; set; }
 
+    /// <summary>The meter and target settings are folded away (PGenerator+ meterConfigToggle).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MeterSettingsExpanded), nameof(MeterToggleGlyph), nameof(MeterToggleTip))]
+    public partial bool MeterSettingsCollapsed { get; set; }
+
+    public bool MeterSettingsExpanded => !MeterSettingsCollapsed;
+    public string MeterToggleGlyph => MeterSettingsCollapsed ? "▸" : "▾";
+    public string MeterToggleTip => MeterSettingsCollapsed ? "Show the meter and target settings" : "Hide the meter and target settings";
+
+    [RelayCommand]
+    private void ToggleMeterSettings() => MeterSettingsCollapsed = !MeterSettingsCollapsed;
+
+    partial void OnMeterSettingsCollapsedChanged(bool value)
+    {
+        _settings.MeterSettingsCollapsed = value;
+        SaveSettingsQuietly();
+    }
+
     partial void OnShowAbovePeakChanged(bool value)
     {
         _settings.GammaShowAbovePeak = value;
@@ -44,6 +63,7 @@ public partial class CalibrationPageViewModel
     private void LoadChannelOptions()
     {
         ShowAbovePeak = _settings.GammaShowAbovePeak;
+        MeterSettingsCollapsed = _settings.MeterSettingsCollapsed;
         PerChannelGamma = _settings.PerChannelGamma;
         EotfPerChannel = _settings.EotfPerChannel;
     }

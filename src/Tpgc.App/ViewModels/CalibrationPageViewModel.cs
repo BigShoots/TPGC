@@ -278,6 +278,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         var target = GreyOptions(AnalysisTarget() with { Mode = _runSignal });
         var report = GreyscaleAnalysis.Analyze(_greys, target);
         _greyReport = report;
+        UpdateTwoPointResults(report);
         var greySplit = GreySeparateLuminance && GreyRefIncludesGamma;
         _greyHover = GreyHoverDetails(report, greySplit);
         GreyDeltaELabel = greySplit ? report.DeltaELabel.Replace(")", " + luminance split)") : report.DeltaELabel;

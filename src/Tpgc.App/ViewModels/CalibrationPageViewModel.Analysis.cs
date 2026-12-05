@@ -85,6 +85,7 @@ public partial class CalibrationPageViewModel
             GreySeparateLuminance = _settings.GreySeparateLuminance;
             SelectedBalanceFormula = BalanceFormulaChoices.FirstOrDefault(c => c.Key == _settings.RgbBalanceFormula) ?? BalanceFormulaChoices[0];
             ColorSeparateLuminance = _settings.ColorSeparateLuminance;
+            LoadTwoPointFormula();
             SelectedMeterNoise = MeterNoiseChoices.FirstOrDefault(c => c.Key == _settings.MeterNoiseSource) ?? MeterNoiseChoices[0];
         }
         finally
