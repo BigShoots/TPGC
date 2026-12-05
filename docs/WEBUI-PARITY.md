@@ -45,11 +45,11 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 533**, **Partial 25**, **Missing 53**, **N/A 243** (854 rows).
+Rows per status: **Done in TPGC 535**, **Partial 25**, **Missing 51**, **N/A 243** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
-| 0. Application shell (header, navigation, global overlays) | 12 | 1 | 3 | 11 |
+| 0. Application shell (header, navigation, global overlays) | 14 | 1 | 1 | 11 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
 | 3. Calibration | 228 | 5 | 14 | 7 |
@@ -72,12 +72,12 @@ Rows per status: **Done in TPGC 533**, **Partial 25**, **Missing 53**, **N/A 243
 |---|---|---|---|---|---|
 | Logo + version `verDisplay` | Display | "v<version>" | From GET /api/info (version) | Done in TPGC | TPGC shows its own version in the title bar |
 | Layout switch (header) | Two-button toggle | tablet=Tablet (default); desktop=Desktop (needs a window at least 1024 px wide) | `pgSetLayoutPreference()`, browser-local (localStorage) | N/A (Pi only) | Web layout modes; TPGC is a desktop app with one layout |
-| Update Available `updateBtn` | Button (hidden until an update is found) | | Scrolls to the Software Update card (`showUpdateCard`) | Missing | Remote PGenerator: offer "PGenerator update available" when a networked PGenerator is in use; TPGC's own updater is separate |
+| Update Available `updateBtn` | Button (hidden until an update is found) | | Scrolls to the Software Update card (`showUpdateCard`) | Done | When a network PGenerator is connected, TPGC runs its update check once; a newer release shows a "PGenerator x.y available" badge in the status bar that opens the device's web page to install it |
 | Power `pwrBtn` | Icon button | Online/offline colour | Confirm, then POST /api/power (shuts the Pi down) | N/A (Pi only) | Remote PGenerator: could be offered as "Shut down PGenerator" |
 | Reboot `rebootBtn` | Icon button | | Confirm, then POST /api/reboot | N/A (Pi only) | Remote PGenerator |
 | Connection status `statusDot`/`statusText` | Status dot + text | Online / Offline | Polled GET /api/ping and /api/stats | Done in TPGC | Status bar, every page: generator dot (green when connected) and name; click opens the Pattern Generator window |
 | CPU temperature `tempDisplay` | Text | "<n>°C" | GET /api/info (temperature) | N/A (Pi only) | |
-| Calibration software status `calStatusWrap` | Dot + text | "Cal: none" or the software name (green) | GET /api/info (calibration.connected, software) | Missing | Only relevant once Tpgc.Server (network pattern-target mode) exists |
+| Calibration software status `calStatusWrap` | Dot + text | "Cal: none" or the software name (green) | GET /api/info (calibration.connected, software) | Done | Status bar item "Cal: none" / "Cal: Resolve" with a green dot while HCFR, DisplayCAL or other Resolve software drives the generator; tooltip shows the address and last patch |
 | Meter status `meterStatusWrap` | Dot + text | Hidden until a meter is seen; meter name | GET /api/meter/status | Done in TPGC | Status bar, every page: meter dot and name; click goes to Calibration |
 | Display (LG) status `lgTopStatusWrap` | Dot + text | Hidden until an LG TV is configured; connected/disconnected | LG status poll | Done in TPGC | Status bar, every page: TV name (model), "calibration mode" while held, or "No TV control"; click opens the LG TV window |
 | Patch Companion status `iccCompanionTopStatusWrap` | Dot + text | Hidden unless a Companion is connected | Companion status poll | N/A (Pi only) | TPGC runs the patch generator locally |
