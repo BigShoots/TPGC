@@ -22,6 +22,7 @@ public partial class MainViewModel : ViewModelBase
         Pages =
         [
             new GeneratorPageViewModel(generators, store, Settings, Lg),
+            new OutputPageViewModel(generators),
             new PatternsPageViewModel(generators, Settings, Lg),
             new CalibrationPageViewModel(generators, Meters, Settings, Sessions, sessionPage.Refresh, store, Lg),
             new PlaceholderPageViewModel("3D LUT", Icons.Cube, "Import, build and export 3D LUTs."),

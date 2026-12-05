@@ -44,19 +44,19 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 21**, **Partial 80**, **Missing 685**, **N/A (Pi only) 71** (857 rows). Two Calibration rows are marked Partial because of colour charts present in the TPGC working tree but not yet committed.
+Rows per status: **Done in TPGC 108**, **Partial 71**, **Missing 603**, **N/A (Pi only) 72** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A (Pi only) |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 1 | 6 | 11 | 9 |
-| 1. Output | 0 | 2 | 21 | 6 |
-| 2. Patterns | 0 | 1 | 18 | 0 |
+| 1. Output | 23 | 0 | 0 | 6 |
+| 2. Patterns | 10 | 2 | 7 | 0 |
 | 3. Calibration | 8 | 30 | 212 | 4 |
-| 4. Automation | 0 | 15 | 150 | 0 |
+| 4. Automation | 0 | 15 | 147 | 0 |
 | 5. 3D LUT | 0 | 3 | 69 | 0 |
 | 6. Display Profiler | 0 | 7 | 85 | 6 |
 | 7. Meter Profiler | 0 | 0 | 33 | 0 |
-| 8. LG Display | 9 | 14 | 64 | 1 |
+| 8. LG Display | 63 | 6 | 17 | 2 |
 | 9. Connectivity | 0 | 0 | 6 | 17 |
 | 10. UI Settings | 0 | 0 | 3 | 1 |
 | 11. Session | 3 | 2 | 7 | 1 |
@@ -117,39 +117,39 @@ For TPGC every item here applies to the **PGenerator** generator (remote PGenera
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Defaults | Button | | Loads the defaults above into the form (local); Apply still needed | Missing | Remote PGenerator |
+| Defaults | Button | | Loads the defaults above into the form (local); Apply still needed | Done in TPGC | Remote PGenerator |
 | HDMI port picture `hdmiPortVisual` | Display | Hidden unless the port matters | Shows which Pi HDMI port to use | N/A (Pi only) | |
-| Resolution `mode_idx` | Dropdown (dynamic) | One option per connector mode from GET /api/modes: value=mode idx, label "<W>x<H> @ <Hz>" (refresh trimmed, e.g. 23.976, 24, 59.94, 60); default = preferred mode | Saved as mode_idx | Missing | Remote PGenerator: engine exists. Built-in: read-only (desktop mode of the chosen display) |
-| Signal Mode `signal_mode` | Dropdown | sdr=SDR (default); hdr10=HDR10 (PQ); hlg=HLG; dv=Dolby Vision | Changing it sets per-mode defaults: SDR -> EOTF 0, BT.709, RGB, 8-bit, primaries 0; HDR10 -> EOTF 2, BT.2020, primaries 2 (P3 D65), 10-bit; HLG -> EOTF 3, BT.2020, primaries 1, 10-bit; DV -> transport defaults, EOTF 2, BT.2020, primaries 1, Max/Min Luma from the display's DV block if still at factory values. Also resets the calibration target gamut, gamma and pattern-insertion defaults | Partial | TPGC has only an HDR checkbox on the test patch (SDR/HDR10). No HLG/DV choice; engine exists for PGenerator (SetSignalModeAsync) |
-| Bit Depth `max_bpc` | Dropdown | 8=8-bit (default); 10=10-bit; 12=12-bit. Filtered by `updateDropdowns()` (YCbCr 4:2:2 is 10/12-bit only; the DV RGB tunnel forces its own depth) | Saved as max_bpc | Missing | Remote PGenerator; Built-in read-only |
-| Color Format `color_format` | Dropdown | 0=RGB (default); 1=YCbCr 4:4:4; 2=YCbCr 4:2:2 | Saved; `uiEnforceQuantRangeForColorFormat()` forces Limited range for YCbCr | Missing | Remote PGenerator; Built-in read-only |
-| Colorimetry `colorimetry` | Dropdown | 2=BT.709 (default for SDR); 9=BT.2020 (automatic for HDR10/HLG/DV) | Saved; sent in the AVI infoframe | Missing | Remote PGenerator |
-| Range `rgb_quant_range` | Dropdown | 0=Default; 1=Limited (16-235); 2=Full (0-255) (default) | Saved; patches are encoded to match | Missing | Remote PGenerator. TPGC SeriesOptions has Range, no UI |
+| Resolution `mode_idx` | Dropdown (dynamic) | One option per connector mode from GET /api/modes: value=mode idx, label "<W>x<H> @ <Hz>" (refresh trimmed, e.g. 23.976, 24, 59.94, 60); default = preferred mode | Saved as mode_idx | Done in TPGC | Remote PGenerator: engine exists. Built-in: read-only (desktop mode of the chosen display) |
+| Signal Mode `signal_mode` | Dropdown | sdr=SDR (default); hdr10=HDR10 (PQ); hlg=HLG; dv=Dolby Vision | Changing it sets per-mode defaults: SDR -> EOTF 0, BT.709, RGB, 8-bit, primaries 0; HDR10 -> EOTF 2, BT.2020, primaries 2 (P3 D65), 10-bit; HLG -> EOTF 3, BT.2020, primaries 1, 10-bit; DV -> transport defaults, EOTF 2, BT.2020, primaries 1, Max/Min Luma from the display's DV block if still at factory values. Also resets the calibration target gamut, gamma and pattern-insertion defaults | Done in TPGC | TPGC has only an HDR checkbox on the test patch (SDR/HDR10). No HLG/DV choice; engine exists for PGenerator (SetSignalModeAsync) |
+| Bit Depth `max_bpc` | Dropdown | 8=8-bit (default); 10=10-bit; 12=12-bit. Filtered by `updateDropdowns()` (YCbCr 4:2:2 is 10/12-bit only; the DV RGB tunnel forces its own depth) | Saved as max_bpc | Done in TPGC | Remote PGenerator; Built-in read-only |
+| Color Format `color_format` | Dropdown | 0=RGB (default); 1=YCbCr 4:4:4; 2=YCbCr 4:2:2 | Saved; `uiEnforceQuantRangeForColorFormat()` forces Limited range for YCbCr | Done in TPGC | Remote PGenerator; Built-in read-only |
+| Colorimetry `colorimetry` | Dropdown | 2=BT.709 (default for SDR); 9=BT.2020 (automatic for HDR10/HLG/DV) | Saved; sent in the AVI infoframe | Done in TPGC | Remote PGenerator |
+| Range `rgb_quant_range` | Dropdown | 0=Default; 1=Limited (16-235); 2=Full (0-255) (default) | Saved; patches are encoded to match | Done in TPGC | Remote PGenerator. TPGC SeriesOptions has Range, no UI |
 
 ### HDR Metadata (`hdrCard`, shown for HDR10 and HLG)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| EOTF `eotf` | Dropdown | 0=SDR Gamma (default); 1=HDR Gamma; 2=ST.2084 (PQ); 3=HLG | Saved as eotf (DRM infoframe) | Missing | Remote PGenerator. Built-in: OS HDR switch only |
-| Primaries `primaries` | Dropdown | 0=Custom / BT.709 (default); 1=BT.2020 / D65; 2=DCI-P3 / D65; 3=DCI-P3 / DCI | Mastering display primaries in the DRM infoframe; also picks the automatic target gamut | Missing | engine exists (SeriesOptions.Primaries) |
-| Max Luma (nits) `max_luma` | Number | default 1000; 0-10000; step 1 | Mastering display max luminance; also the PQ target peak | Partial | TPGC has AppSettings.HdrMasteringPeakNits (1000) for the PQ roll-off, no UI |
-| Min Luma (nits) `min_luma` | Number | default 0.005; 0-100; step 0.0001 | Mastering display min luminance | Missing | engine exists (SeriesOptions.MinLuminance) |
-| MaxCLL `max_cll` | Number | default 1000; 0-10000; step 1 | Content light level | Missing | engine exists (SeriesOptions.MaxCll) |
-| MaxFALL `max_fall` | Number | default 400; 0-10000; step 1 | Frame-average light level | Missing | engine exists (SeriesOptions.MaxFall) |
-| Field validation | Behaviour | Invalid values flagged and not sent | Local | Missing | |
+| EOTF `eotf` | Dropdown | 0=SDR Gamma (default); 1=HDR Gamma; 2=ST.2084 (PQ); 3=HLG | Saved as eotf (DRM infoframe) | Done in TPGC | Remote PGenerator. Built-in: OS HDR switch only |
+| Primaries `primaries` | Dropdown | 0=Custom / BT.709 (default); 1=BT.2020 / D65; 2=DCI-P3 / D65; 3=DCI-P3 / DCI | Mastering display primaries in the DRM infoframe; also picks the automatic target gamut | Done in TPGC | engine exists (SeriesOptions.Primaries) |
+| Max Luma (nits) `max_luma` | Number | default 1000; 0-10000; step 1 | Mastering display max luminance; also the PQ target peak | Done in TPGC | TPGC has AppSettings.HdrMasteringPeakNits (1000) for the PQ roll-off, no UI |
+| Min Luma (nits) `min_luma` | Number | default 0.005; 0-100; step 0.0001 | Mastering display min luminance | Done in TPGC | engine exists (SeriesOptions.MinLuminance) |
+| MaxCLL `max_cll` | Number | default 1000; 0-10000; step 1 | Content light level | Done in TPGC | engine exists (SeriesOptions.MaxCll) |
+| MaxFALL `max_fall` | Number | default 400; 0-10000; step 1 | Frame-average light level | Done in TPGC | engine exists (SeriesOptions.MaxFall) |
+| Field validation | Behaviour | Invalid values flagged and not sent | Local | Done in TPGC | |
 
 ### Dolby Vision (`dvCard`, shown for Dolby Vision)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Transport `dv_transport` | Dropdown | standard=Standard (default; RGB 8-bit tunnel); lldv=Low Latency (LLDV; YCbCr 4:2:2 12-bit) | Sets is_std_dovi/is_ll_dovi, colour format, depth and range on Apply | Missing | Remote PGenerator only. engine exists (SeriesOptions.DvInterface) |
-| Map Mode `dv_map_mode` | Dropdown | 2=Relative (Calibration) (default); 1=Absolute (Mastering) | Selects dv_metadata and the calibration gamma target | Missing | engine exists (SeriesOptions.DvMapMode) |
-| Max Luma (nits) `dv_max_luma` | Number | default 1000; 0-10000 | DV mastering peak | Missing | Remote PGenerator |
-| Min Luma (nits) `dv_min_luma` | Number | default 0.005; 0-100; step 0.0001 | DV mastering black | Missing | Remote PGenerator |
-| MaxCLL `dv_max_cll` | Number | default 1000; 0-10000 | | Missing | Remote PGenerator |
-| MaxFALL `dv_max_fall` | Number | default 400; 0-10000 | | Missing | Remote PGenerator |
-| Display DV block `dvDisplayInfo` | Display | Facts from the display EDID Dolby Vision block (peak, black, interfaces) + warnings list | From GET /api/capabilities | Missing | Remote PGenerator (reads the TV EDID) |
-| Use display peak & black `dvUseDisplayBtn` | Button | | Copies the EDID peak/black into DV Max/Min Luma (local; Apply needed) | Missing | Remote PGenerator |
+| Transport `dv_transport` | Dropdown | standard=Standard (default; RGB 8-bit tunnel); lldv=Low Latency (LLDV; YCbCr 4:2:2 12-bit) | Sets is_std_dovi/is_ll_dovi, colour format, depth and range on Apply | Done in TPGC | Remote PGenerator only. engine exists (SeriesOptions.DvInterface) |
+| Map Mode `dv_map_mode` | Dropdown | 2=Relative (Calibration) (default); 1=Absolute (Mastering) | Selects dv_metadata and the calibration gamma target | Done in TPGC | engine exists (SeriesOptions.DvMapMode) |
+| Max Luma (nits) `dv_max_luma` | Number | default 1000; 0-10000 | DV mastering peak | Done in TPGC | Remote PGenerator |
+| Min Luma (nits) `dv_min_luma` | Number | default 0.005; 0-100; step 0.0001 | DV mastering black | Done in TPGC | Remote PGenerator |
+| MaxCLL `dv_max_cll` | Number | default 1000; 0-10000 | | Done in TPGC | Remote PGenerator |
+| MaxFALL `dv_max_fall` | Number | default 400; 0-10000 | | Done in TPGC | Remote PGenerator |
+| Display DV block `dvDisplayInfo` | Display | Facts from the display EDID Dolby Vision block (peak, black, interfaces) + warnings list | From GET /api/capabilities | Done in TPGC | Remote PGenerator (reads the TV EDID) |
+| Use display peak & black `dvUseDisplayBtn` | Button | | Copies the EDID peak/black into DV Max/Min Luma (local; Apply needed) | Done in TPGC | Remote PGenerator |
 
 ### Idle Screen (`idleCardPanel`)
 
@@ -165,7 +165,7 @@ For TPGC every item here applies to the **PGenerator** generator (remote PGenera
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| "Settings changed" + Apply & Restart | Bar + button | Shown when the form differs from the saved config | `applySettings()`: if a series or continuous read is running, asks "Stop & apply"; then POST /api/config with mode_idx, max_bpc, color_format, colorimetry, rgb_quant_range and the per-mode HDR/DV keys (is_sdr, is_hdr, eotf, primaries, max_luma, min_luma, max_cll, max_fall, is_ll_dovi, is_std_dovi, dv_status, dv_interface, dv_metadata, dv_map_mode, dv_color_space); waits for the renderer restart; reloads config, info and modes; refreshes the LG picture mode | Missing | Remote PGenerator: engine exists |
+| "Settings changed" + Apply & Restart | Bar + button | Shown when the form differs from the saved config | `applySettings()`: if a series or continuous read is running, asks "Stop & apply"; then POST /api/config with mode_idx, max_bpc, color_format, colorimetry, rgb_quant_range and the per-mode HDR/DV keys (is_sdr, is_hdr, eotf, primaries, max_luma, min_luma, max_cll, max_fall, is_ll_dovi, is_std_dovi, dv_status, dv_interface, dv_metadata, dv_map_mode, dv_color_space); waits for the renderer restart; reloads config, info and modes; refreshes the LG picture mode | Done in TPGC | Remote PGenerator: engine exists |
 
 ## 2. Patterns
 
@@ -175,24 +175,24 @@ The WebUI Patterns workspace is the Diagnostic Patterns card. Every tile calls P
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Intro text | Text | "Set the TV's basic picture controls before calibrating..." | Info | Missing | |
-| Now showing `diagNow` + Stop `diagStopBtn` | Status line + button | "No diagnostic pattern" / name of the pattern; Stop disabled when idle | Stop: POST /api/pattern {name:"stop"} | Partial | TPGC Generator page has Stop for the whole generator, not per pattern |
-| Pattern info `diagInfo` | Info panel | Details of the selected pattern (what to look for) | Local | Missing | |
+| Intro text | Text | "Set the TV's basic picture controls before calibrating..." | Info | Done in TPGC | |
+| Now showing `diagNow` + Stop `diagStopBtn` | Status line + button | "No diagnostic pattern" / name of the pattern; Stop disabled when idle | Stop: POST /api/pattern {name:"stop"} | Done in TPGC | Patterns page: Now showing and Stop; pressing the showing tile again also stops |
+| Pattern info `diagInfo` | Info panel | Details of the selected pattern (what to look for) | Local | Done in TPGC | |
 | AVS SDR note `diagAvsHd709SdrNote` | Warning | Shown when an AVS video is chosen outside SDR | "Switch Signal Mode to SDR and apply" | Missing | |
-| Brightness: Black Clipping (test image) | Tile | black_clipping | POST /api/pattern | Missing | Built-in and remote PGenerator |
+| Brightness: Black Clipping (test image) | Tile | black_clipping | POST /api/pattern | Done in TPGC | Built-in and remote PGenerator |
 | Brightness: Black Clipping (AVS video, SDR) | Tile | avs_hd_709_black_clipping | POST /api/pattern | Missing | Needs video playback in the built-in generator (plan: later work) |
-| Contrast: White Clipping (test image) | Tile | white_clipping | POST /api/pattern | Missing | |
+| Contrast: White Clipping (test image) | Tile | white_clipping | POST /api/pattern | Done in TPGC | |
 | Contrast: White Clipping (AVS video, SDR) | Tile | avs_hd_709_white_clipping | POST /api/pattern | Missing | Video |
 | Contrast: APL Clipping (AVS video, SDR) | Tile | avs_hd_709_apl_clipping | POST /api/pattern | Missing | Video |
-| Color: Color Bars (test image) | Tile | color_bars | POST /api/pattern | Missing | |
+| Color: Color Bars (test image) | Tile | color_bars | POST /api/pattern | Done in TPGC | |
 | Color: Flashing Color Bars (AVS video, SDR) | Tile | avs_hd_709_flashing_color_bars | POST /api/pattern | Missing | Video |
-| Gradation: Gray Ramp (test image) | Tile | gray_ramp | POST /api/pattern | Missing | |
-| Picture size: Overscan (test image) | Tile | overscan | POST /api/pattern | Missing | |
+| Gradation: Gray Ramp (test image) | Tile | gray_ramp | POST /api/pattern | Done in TPGC | |
+| Picture size: Overscan (test image) | Tile | overscan | POST /api/pattern | Done in TPGC | Not available through the LG internal generator (lines finer than its smallest box) |
 | Picture size: Sharpness & Overscan (AVS video, SDR) | Tile | avs_hd_709_sharpness_overscan | POST /api/pattern | Missing | Video |
-| Tile thumbnails | Display | Built-in thumbnails per tile (`diagAddBuiltinThumbs`) | Local | Missing | |
-| Your patterns grid `diagCustomGrid` | Tile grid | One tile per uploaded image or video, with Delete | Show: POST /api/pattern {name:"uploaded_diag_image" or "uploaded_diag_video", filename, signal_mode, max_luma}; Delete: confirm, POST /api/diagnostic/delete {kind, filename} | Missing | TPGC: a local media library in the user's data folder |
-| + Add images or videos `diagAddTile` | Tile + file picker (multiple) | Accepts PNG, JPEG, BMP, PPM, GIF, MP4, M4V, MOV, WEBM, MKV, AVI, HEVC/H.265, H.264, TS, M2TS | Upload in 192 KiB base64 chunks to POST /api/diagnostic/upload {kind, upload_id, filename, offset, total_size, is_final, content}. Videos are also decoded in the browser into a PNG frame sequence (limited range unless full), each frame POST /api/diagnostic/video-sequence | Missing | |
-| Download all `diagDownloadAllBtn` | Button (shown when there are uploads) | | POST /api/diagnostic/download-all, returns a zip | Missing | TPGC: open folder is enough |
+| Tile thumbnails | Display | Built-in thumbnails per tile (`diagAddBuiltinThumbs`) | Local | Done in TPGC | |
+| Your patterns grid `diagCustomGrid` | Tile grid | One tile per uploaded image or video, with Delete | Show: POST /api/pattern {name:"uploaded_diag_image" or "uploaded_diag_video", filename, signal_mode, max_luma}; Delete: confirm, POST /api/diagnostic/delete {kind, filename} | Partial | Local library in the TPGC data folder with a two-press Delete; shown by this computer only, not yet sent to a PGenerator |
+| + Add images or videos `diagAddTile` | Tile + file picker (multiple) | Accepts PNG, JPEG, BMP, PPM, GIF, MP4, M4V, MOV, WEBM, MKV, AVI, HEVC/H.265, H.264, TS, M2TS | Upload in 192 KiB base64 chunks to POST /api/diagnostic/upload {kind, upload_id, filename, offset, total_size, is_final, content}. Videos are also decoded in the browser into a PNG frame sequence (limited range unless full), each frame POST /api/diagnostic/video-sequence | Partial | Images only (PNG, JPEG, BMP, GIF); videos later |
+| Download all `diagDownloadAllBtn` | Button (shown when there are uploads) | | POST /api/diagnostic/download-all, returns a zip | Done in TPGC | Open folder |
 | Upload status `diagUploadStatus` + Adding files modal | Progress text / modal list | Per-file progress, Close, Upload | Local | Missing | |
 
 ## 3. Calibration

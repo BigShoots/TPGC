@@ -44,7 +44,7 @@ public sealed class PGeneratorOutputFormTests
     [Fact]
     public void Dolby_vision_takes_the_display_peak_and_black_when_luma_is_factory()
     {
-        var form = new PGeneratorOutputForm();
+        var form = new PGeneratorOutputForm { BitDepth = 10 };
         Assert.True(form.ChangeSignal("dv", Tv));
         Assert.Equal(813, form.MaxLuma);
         Assert.Equal(0.0008, form.MinLuma, 6);

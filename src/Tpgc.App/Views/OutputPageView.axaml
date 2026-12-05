@@ -1,0 +1,123 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             x:Class="Tpgc.App.Views.OutputPageView"
+             x:DataType="vm:OutputPageViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="20" MaxWidth="980" HorizontalAlignment="Left">
+
+      <Border Classes="card" IsVisible="{Binding !HasDevice}">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="h2" Text="Output" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding NoDeviceText}" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" IsVisible="{Binding HasDevice}">
+        <StackPanel Spacing="14">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="h2" Text="Display Settings" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+              <Button Content="Reload" Command="{Binding ReloadCommand}" />
+              <Button Content="Defaults" Command="{Binding DefaultsCommand}" />
+            </StackPanel>
+          </Grid>
+          <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="10">
+            <TextBlock Classes="label" Text="RESOLUTION" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}" MinWidth="260"
+                      AutomationProperties.Name="Resolution" />
+            <TextBlock Grid.Row="1" Classes="label" Text="SIGNAL MODE" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Signals}" SelectedItem="{Binding SelectedSignal}" MinWidth="260"
+                      AutomationProperties.Name="Signal Mode" />
+            <TextBlock Grid.Row="2" Classes="label" Text="BIT DEPTH" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding BitDepths}" SelectedItem="{Binding SelectedBitDepth}" MinWidth="260"
+                      AutomationProperties.Name="Bit Depth" />
+            <TextBlock Grid.Row="3" Classes="label" Text="COLOR FORMAT" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat}" MinWidth="260"
+                      AutomationProperties.Name="Color Format" />
+            <TextBlock Grid.Row="4" Classes="label" Text="COLORIMETRY" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding ColorimetryChoices}" SelectedItem="{Binding SelectedColorimetry}" MinWidth="260"
+                      AutomationProperties.Name="Colorimetry" />
+            <TextBlock Grid.Row="5" Classes="label" Text="RANGE" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="5" Grid.Column="1" ItemsSource="{Binding Ranges}" SelectedItem="{Binding SelectedRange}" MinWidth="260"
+                      AutomationProperties.Name="Range" />
+          </Grid>
+          <TextBlock Classes="muted small" TextWrapping="Wrap"
+                     Text="Only the bit depths and colour formats the display and the HDMI link can carry at the chosen resolution are offered. YCbCr is sent in limited range." />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" IsVisible="{Binding IsHdr}">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="h2" Text="HDR Metadata" />
+          <Grid ColumnDefinitions="180,200,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="10">
+            <TextBlock Classes="label" Text="EOTF" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding EotfChoices}" SelectedItem="{Binding SelectedEotf}" MinWidth="260"
+                      AutomationProperties.Name="EOTF" />
+            <TextBlock Grid.Row="1" Classes="label" Text="PRIMARIES" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding PrimariesChoices}" SelectedItem="{Binding SelectedPrimaries}" MinWidth="260"
+                      AutomationProperties.Name="Primaries" />
+            <TextBlock Grid.Row="2" Classes="label" Text="MAX LUMA (NITS)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding MaxLuma}" Minimum="0" Maximum="10000" Increment="1" FormatString="0" />
+            <TextBlock Grid.Row="2" Grid.Column="2" Classes="muted small" VerticalAlignment="Center" Text="Mastering display peak; also the PQ target peak." TextWrapping="Wrap" />
+            <TextBlock Grid.Row="3" Classes="label" Text="MIN LUMA (NITS)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding MinLuma}" Minimum="0" Maximum="100" Increment="0.0001" FormatString="0.####" />
+            <TextBlock Grid.Row="3" Grid.Column="2" Classes="muted small" VerticalAlignment="Center" Text="Mastering display black." />
+            <TextBlock Grid.Row="4" Classes="label" Text="MAXCLL" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="4" Grid.Column="1" Value="{Binding MaxCll}" Minimum="0" Maximum="10000" Increment="1" FormatString="0" />
+            <TextBlock Grid.Row="4" Grid.Column="2" Classes="muted small" VerticalAlignment="Center" Text="Maximum content light level." />
+            <TextBlock Grid.Row="5" Classes="label" Text="MAXFALL" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="5" Grid.Column="1" Value="{Binding MaxFall}" Minimum="0" Maximum="10000" Increment="1" FormatString="0" />
+            <TextBlock Grid.Row="5" Grid.Column="2" Classes="muted small" VerticalAlignment="Center" Text="Maximum frame-average light level." />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" IsVisible="{Binding IsDv}">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="h2" Text="Dolby Vision" />
+          <Grid ColumnDefinitions="180,200,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="10">
+            <TextBlock Classes="label" Text="TRANSPORT" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding TransportChoices}" SelectedItem="{Binding SelectedTransport}" MinWidth="300"
+                      AutomationProperties.Name="Transport" />
+            <TextBlock Grid.Row="1" Classes="label" Text="MAP MODE" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding MapModeChoices}" SelectedItem="{Binding SelectedMapMode}" MinWidth="300"
+                      AutomationProperties.Name="Map Mode" />
+            <TextBlock Grid.Row="2" Classes="label" Text="MAX LUMA (NITS)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding MaxLuma}" Minimum="0" Maximum="10000" Increment="1" FormatString="0" />
+            <TextBlock Grid.Row="3" Classes="label" Text="MIN LUMA (NITS)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding MinLuma}" Minimum="0" Maximum="100" Increment="0.0001" FormatString="0.####" />
+            <TextBlock Grid.Row="4" Classes="label" Text="MAXCLL" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="4" Grid.Column="1" Value="{Binding MaxCll}" Minimum="0" Maximum="10000" Increment="1" FormatString="0" />
+            <TextBlock Grid.Row="5" Classes="label" Text="MAXFALL" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="5" Grid.Column="1" Value="{Binding MaxFall}" Minimum="0" Maximum="10000" Increment="1" FormatString="0" />
+          </Grid>
+          <Border Background="#161A2E" CornerRadius="6" Padding="12" IsVisible="{Binding HasDvDisplay}">
+            <StackPanel Spacing="8">
+              <TextBlock Text="{Binding DvDisplayFacts}" TextWrapping="Wrap" />
+              <TextBlock Classes="error" Text="{Binding DvWarnings}" TextWrapping="Wrap"
+                         IsVisible="{Binding DvWarnings, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <Button Content="Use display peak &amp; black" Command="{Binding UseDisplayLumaCommand}" HorizontalAlignment="Left" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" IsVisible="{Binding HasDevice}">
+        <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Button Classes="accent" Content="Apply &amp; Restart" Command="{Binding ApplyCommand}" />
+            <TextBlock Text="Settings changed" VerticalAlignment="Center" IsVisible="{Binding Changed}" FontWeight="SemiBold" />
+            <TextBlock Classes="muted" Text="{Binding Status}" VerticalAlignment="Center" TextWrapping="Wrap" />
+          </StackPanel>
+          <TextBlock Classes="error" Text="{Binding Problems}" TextWrapping="Wrap"
+                     IsVisible="{Binding Problems, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
+                     IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <TextBlock Classes="muted small" TextWrapping="Wrap"
+                     Text="Apply sends every setting together; the PGenerator restarts its renderer, which takes a few seconds. The TV may need its picture mode set again after a signal mode change." />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
