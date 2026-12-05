@@ -170,10 +170,11 @@ public partial class CalibrationPageViewModel
         _ => TargetGamma.Bt1886,
     };
 
-    /// <summary>Target colour space: the chosen one, else BT.709 for SDR and BT.2020 for HDR.</summary>
+    /// <summary>Target colour space: the chosen one, else the series' Auto gamut (P3 for HDR10 and
+    /// Dolby Vision, BT.2020 for HLG, BT.709 for SDR), so the chart and the scoring agree.</summary>
     public RgbColorSpace TargetSpace =>
         (SelectedGamut?.Key is { } key && key != "auto" ? RgbColorSpace.FromKey(key) : null)
-        ?? (IsHdr ? RgbColorSpace.Bt2020 : RgbColorSpace.Bt709);
+        ?? SeriesBuilder.TargetGamut(SignalOptions() with { TargetGamut = null });
 
     /// <summary>The target white chromaticity: the custom one when enabled and valid, else the colour space white.</summary>
     public Chromaticity TargetWhitePoint =>
