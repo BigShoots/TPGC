@@ -233,6 +233,7 @@ public partial class CalibrationPageViewModel
         GreyscaleChoices.Add(new KeyChoice("Greyscale 21 point", "21"));
         if (Signal == SignalMode.Hdr10) GreyscaleChoices.Add(new KeyChoice("Greyscale HDR 30 point", "30"));
         GreyscaleChoices.Add(new KeyChoice("Greyscale 101 point", "101"));
+        GreyscaleChoices.Add(new KeyChoice(Signal == SignalMode.Sdr ? "Greyscale LG ladder" : "Greyscale LG HDR ladder", LgLadderKey));
         SelectedGreyscale = GreyscaleChoices.FirstOrDefault(c => c.Key == keep) ?? GreyscaleChoices.First(c => c.Key == "21");
     }
 
@@ -430,6 +431,7 @@ public partial class CalibrationPageViewModel
                 "11" => GreyscaleSet.Points11,
                 "30" => GreyscaleSet.Points30,
                 "101" => GreyscaleSet.Points101,
+                LgLadderKey => GreyscaleSet.Lg26,
                 _ => GreyscaleSet.Points21,
             },
         };
