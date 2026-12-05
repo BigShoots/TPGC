@@ -37,10 +37,10 @@ public sealed class LineChart : Control
     public static readonly StyledProperty<ChartData?> DataProperty =
         AvaloniaProperty.Register<LineChart, ChartData?>(nameof(Data));
 
-    private static readonly IBrush GridBrush = new SolidColorBrush(Color.Parse("#232842"));
-    private static readonly IBrush AxisBrush = new SolidColorBrush(Color.Parse("#3A4168"));
-    private static readonly IBrush LabelBrush = new SolidColorBrush(Color.Parse("#8089AD"));
-    private static readonly IBrush ReferenceBrush = new SolidColorBrush(Color.Parse("#9AA3C7"));
+    private static readonly IBrush GridBrush = new SolidColorBrush(Color.Parse("#333337"));
+    private static readonly IBrush AxisBrush = new SolidColorBrush(Color.Parse("#4A4A50"));
+    private static readonly IBrush LabelBrush = new SolidColorBrush(Color.Parse("#9A9A9A"));
+    private static readonly IBrush ReferenceBrush = new SolidColorBrush(Color.Parse("#B0B0B0"));
     private static readonly Typeface LabelFace = new("Inter");
 
     static LineChart()

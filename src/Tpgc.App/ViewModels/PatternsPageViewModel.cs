@@ -21,7 +21,7 @@ public sealed partial class PatternTile(DiagnosticPattern pattern, Bitmap thumbn
 {
     public DiagnosticPattern Pattern { get; } = pattern;
     public string Title { get; } = DiagnosticPatterns.Title(pattern);
-    public string Group { get; } = DiagnosticPatterns.Group(pattern).ToUpperInvariant();
+    public string Group { get; } = DiagnosticPatterns.Group(pattern);
     public Bitmap Thumbnail { get; } = thumbnail;
 
     [ObservableProperty]

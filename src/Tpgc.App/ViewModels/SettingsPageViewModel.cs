@@ -29,7 +29,7 @@ public partial class SettingsPageViewModel : PageViewModel
         ArgyllText = argyll ?? "Missing from this installation";
     }
 
-    public override string Title => "Settings";
+    public override string Title => "Preferences";
     public override string Icon => Icons.Gear;
 
     public string Version => typeof(SettingsPageViewModel).Assembly.GetName().Version?.ToString(3) ?? "";

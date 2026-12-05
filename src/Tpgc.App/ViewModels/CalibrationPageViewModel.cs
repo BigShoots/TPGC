@@ -198,7 +198,7 @@ public partial class CalibrationPageViewModel : PageViewModel
     private SignalMode _runSignal = SignalMode.Sdr;
 
     [ObservableProperty]
-    public partial string SecondChartLabel { get; set; } = "GAMMA";
+    public partial string SecondChartLabel { get; set; } = "Gamma";
 
     /// <summary>Rebuilds the greyscale charts from the levels measured so far.</summary>
     private void UpdateCharts()
@@ -208,7 +208,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         GreyDeltaELabel = report.DeltaELabel;
         var pq = target.IsPq;
         HasCharts = report.Points.Count > 1;
-        SecondChartLabel = pq ? "LUMINANCE ERROR (%)" : "GAMMA";
+        SecondChartLabel = pq ? "Luminance error (%)" : "Gamma";
         if (!HasCharts) return;
 
         static IReadOnlyList<Point> Line(GreyscaleReport report, Func<GreyscalePoint, double?> value) =>
@@ -282,7 +282,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             YStep = errorTop / 5,
             YFormat = errorTop <= 5 ? "0.0" : "0",
             Reference = 3,
-            Lines = [new ChartLine(report.DeltaEName, Color.Parse("#7C8CFF"), Line(report, p => p.StimulusPercent > 0 ? p.DeltaE : null))],
+            Lines = [new ChartLine(report.DeltaEName, Color.Parse("#4FA3E0"), Line(report, p => p.StimulusPercent > 0 ? p.DeltaE : null))],
         };
 
         var parts = new List<string> { $"White {report.WhiteLuminance:F1} cd/m²", $"black {report.BlackLuminance:F4} cd/m²" };

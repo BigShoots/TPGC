@@ -1,11 +1,19 @@
+using System;
 using System.Collections.ObjectModel;
+using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Tpgc.App.Services;
 using Tpgc.Calibration.Sessions;
 using Tpgc.Core.Settings;
 
 namespace Tpgc.App.ViewModels;
 
+/// <summary>
+/// The main window: the work sections on its tabs (Calibration, 3D LUT, Display Profiling,
+/// Meter Profiling, Patterns) and the device and settings pages, which open in their own
+/// windows from the menus.
+/// </summary>
 public partial class MainViewModel : ViewModelBase
 {
     public MainViewModel() : this(new GeneratorService(), new SettingsStore(AppPaths.DataDirectory)) { }
@@ -18,43 +26,114 @@ public partial class MainViewModel : ViewModelBase
         Meters = new MeterService(generators);
         Lg = new LgService(AppPaths.DataDirectory);
         Sessions = new SessionStore(System.IO.Path.Combine(AppPaths.DataDirectory, "sessions"));
-        var sessionPage = new SessionPageViewModel(Sessions);
-        Pages =
+
+        SessionsPage = new SessionPageViewModel(Sessions);
+        GeneratorPage = new GeneratorPageViewModel(generators, store, Settings, Lg);
+        OutputPage = new OutputPageViewModel(generators);
+        LgPage = new LgPageViewModel(Lg, store, Settings);
+        PreferencesPage = new SettingsPageViewModel(store, Settings);
+        Calibration = new CalibrationPageViewModel(generators, Meters, Settings, Sessions, SessionsPage.Refresh, store, Lg);
+        Patterns = new PatternsPageViewModel(generators, Settings, Lg);
+
+        Sections =
         [
-            new GeneratorPageViewModel(generators, store, Settings, Lg),
-            new OutputPageViewModel(generators),
-            new PatternsPageViewModel(generators, Settings, Lg),
-            new CalibrationPageViewModel(generators, Meters, Settings, Sessions, sessionPage.Refresh, store, Lg),
-            new PlaceholderPageViewModel("3D LUT", Icons.Cube, "Import, build and export 3D LUTs."),
-            new PlaceholderPageViewModel("Display Profiler", Icons.Document, "ICC profiles for computer displays."),
-            new PlaceholderPageViewModel("Meter Profiler", Icons.Probe, "Spectral corrections for colorimeters."),
-            new LgPageViewModel(Lg, store, Settings),
-            sessionPage,
-            new SettingsPageViewModel(store, Settings),
+            Calibration,
+            new PlaceholderPageViewModel("3D LUT", Icons.Cube, "Build 3D LUTs from a measured profiling series, and import, export and upload them."),
+            new PlaceholderPageViewModel("Display Profiling", Icons.Document, "ICC profiles for computer displays."),
+            new PlaceholderPageViewModel("Meter Profiling", Icons.Probe, "Spectral corrections for colorimeters."),
+            Patterns,
         ];
-        // A development run can open on another page: TPGC_START_PAGE names its title.
-        var start = System.Environment.GetEnvironmentVariable("TPGC_START_PAGE");
-        SelectedPage = System.Linq.Enumerable.FirstOrDefault(Pages, page => page.Title == start) ?? Pages[0];
+
+        Generators.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
+        Meters.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
+        Lg.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
+        RefreshStatus();
+
+        // A development run can open on another section or window: TPGC_START_PAGE names its title.
+        var start = Environment.GetEnvironmentVariable("TPGC_START_PAGE");
+        SelectedSection = Sections.FirstOrDefault(page => page.Title == start) ?? Sections[0];
+        StartWindow = WindowPages.FirstOrDefault(page => page.Title == start);
     }
 
     public GeneratorService Generators { get; }
-
     public SettingsStore Store { get; }
-
     public AppSettings Settings { get; }
-
     public MeterService Meters { get; }
-
     public LgService Lg { get; }
-
     public SessionStore Sessions { get; }
 
-    public ObservableCollection<PageViewModel> Pages { get; }
+    public CalibrationPageViewModel Calibration { get; }
+    public PatternsPageViewModel Patterns { get; }
+    public SessionPageViewModel SessionsPage { get; }
+    public GeneratorPageViewModel GeneratorPage { get; }
+    public OutputPageViewModel OutputPage { get; }
+    public LgPageViewModel LgPage { get; }
+    public SettingsPageViewModel PreferencesPage { get; }
+
+    /// <summary>The work sections on the main window's tabs.</summary>
+    public ObservableCollection<PageViewModel> Sections { get; }
+
+    /// <summary>The pages that open in their own windows.</summary>
+    public PageViewModel[] WindowPages => [GeneratorPage, OutputPage, LgPage, SessionsPage, PreferencesPage];
+
+    /// <summary>A window to open when the application starts, for development runs.</summary>
+    public PageViewModel? StartWindow { get; }
 
     [ObservableProperty]
-    public partial PageViewModel SelectedPage { get; set; }
+    public partial PageViewModel SelectedSection { get; set; }
+
+    [ObservableProperty]
+    public partial string GeneratorStatus { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool GeneratorReady { get; set; }
+
+    [ObservableProperty]
+    public partial string MeterStatus { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool MeterReady { get; set; }
+
+    [ObservableProperty]
+    public partial string DisplayStatus { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool DisplayReady { get; set; }
 
     public string Version => typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "";
+
+    /// <summary>Asks the main window to open a page in its own window.</summary>
+    public event Action<PageViewModel>? OpenWindowRequested;
+
+    [RelayCommand]
+    private void OpenWindow(string title)
+    {
+        if (WindowPages.FirstOrDefault(p => p.Title == title) is { } page) OpenWindowRequested?.Invoke(page);
+    }
+
+    [RelayCommand]
+    private void ShowSection(string title)
+    {
+        if (Sections.FirstOrDefault(p => p.Title == title) is { } page) SelectedSection = page;
+    }
+
+    [RelayCommand]
+    private void OpenDataFolder()
+    {
+        System.IO.Directory.CreateDirectory(AppPaths.DataDirectory);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = AppPaths.DataDirectory, UseShellExecute = true });
+    }
+
+    private void RefreshStatus()
+    {
+        var generator = Generators.Current;
+        GeneratorReady = generator?.IsConnected == true;
+        GeneratorStatus = generator is null ? "No pattern generator" : generator.Info.DisplayName;
+        MeterReady = Meters.Current is not null;
+        MeterStatus = Meters.CurrentChoice?.Label ?? "No meter";
+        DisplayReady = Lg.IsConnected;
+        DisplayStatus = Lg.IsConnected ? "LG TV connected" : "No TV control";
+    }
 }
 
 internal static class Icons
