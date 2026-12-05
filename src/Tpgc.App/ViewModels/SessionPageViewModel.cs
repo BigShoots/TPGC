@@ -181,6 +181,7 @@ public partial class SessionPageViewModel : PageViewModel
             await File.WriteAllBytesAsync(path, HcfrChc.Serialize(export.Document));
             FormatNote = $"Exported {export.Document.ValidCount} {(signal == SignalMode.Sdr ? "SDR" : signal.ToString().ToUpperInvariant())} measurements to {Path.GetFileName(path)} (HCFR v17) from: {string.Join(", ", export.Sources)}."
                 + (export.Warnings.Count > 0 ? " " + string.Join(" ", export.Warnings) : "");
+            Tpgc.App.Services.Toasts.Show($"Exported {Path.GetFileName(path)}.");
         }
         catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
         {

@@ -18,6 +18,7 @@
     <KeyBinding Gesture="Ctrl+OemComma" Command="{Binding OpenWindowCommand}" CommandParameter="Preferences" />
   </Window.KeyBindings>
 
+  <Grid>
   <DockPanel>
     <Menu DockPanel.Dock="Top" Classes="main">
       <MenuItem Header="_File">
@@ -116,4 +117,23 @@
       </TabControl.ItemTemplate>
     </TabControl>
   </DockPanel>
+    <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,18,40" MaxWidth="460"
+            IsVisible="{Binding ToastVisible}" CornerRadius="6" Padding="12,8" BorderThickness="1"
+            Background="{DynamicResource MenuBrush}" BorderBrush="{DynamicResource StrongLineBrush}"
+            Classes.error="{Binding ToastError}" AutomationProperties.Name="Notification">
+      <Border.Styles>
+        <Style Selector="Border.error"><Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" /></Style>
+      </Border.Styles>
+      <Border.Transitions>
+        <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.15" /></Transitions>
+      </Border.Transitions>
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="#4CAF50" IsVisible="{Binding !ToastError}" />
+        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{DynamicResource ErrorBrush}" IsVisible="{Binding ToastError}" />
+        <TextBlock Grid.Column="1" Text="{Binding ToastText}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.Name="Notification text" />
+        <Button Grid.Column="2" Content="✕" Padding="6,0" MinHeight="20" FontSize="11" Background="Transparent" BorderThickness="0"
+                Command="{Binding DismissToastCommand}" AutomationProperties.Name="Dismiss notification" ToolTip.Tip="Dismiss" />
+      </Grid>
+    </Border>
+  </Grid>
 </Window>

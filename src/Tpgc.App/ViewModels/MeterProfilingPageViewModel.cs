@@ -333,6 +333,7 @@ public partial class MeterProfilingPageViewModel : PageViewModel
             }
 
             SetListStatus($"Saved {Path.GetFileName(path)}.");
+            Tpgc.App.Services.Toasts.Show($"Saved {Path.GetFileName(path)}.");
         }
         catch (Exception error) when (error is FormatException or IOException or UnauthorizedAccessException)
         {

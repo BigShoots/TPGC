@@ -3,6 +3,7 @@
              xmlns:vm="using:Tpgc.App.ViewModels"
              x:Class="Tpgc.App.Views.OutputPageView"
              x:DataType="vm:OutputPageViewModel">
+  <Grid>
   <ScrollViewer>
     <StackPanel Spacing="10" HorizontalAlignment="Left">
 
@@ -120,4 +121,16 @@
       </Border>
     </StackPanel>
   </ScrollViewer>
+    <Border Background="{DynamicResource OverlayBrush}" IsVisible="{Binding IsApplying}" AutomationProperties.Name="Applying settings">
+      <Border Classes="card" HorizontalAlignment="Center" VerticalAlignment="Center" Width="340" Padding="20,16">
+        <StackPanel Spacing="10" HorizontalAlignment="Center">
+          <TextBlock Classes="h2" FontSize="14" Text="{Binding ApplyingTitle}" HorizontalAlignment="Center" />
+          <Arc Classes="spinner" HorizontalAlignment="Center" IsVisible="{Binding !ApplyDone}" />
+          <TextBlock Text="✓" FontSize="28" Foreground="#4CAF50" HorizontalAlignment="Center" IsVisible="{Binding ApplyDone}" />
+          <TextBlock Classes="muted small" TextWrapping="Wrap" TextAlignment="Center"
+                     Text="The display will go black for a moment while the PGenerator restarts its renderer." IsVisible="{Binding !ApplyDone}" />
+        </StackPanel>
+      </Border>
+    </Border>
+  </Grid>
 </UserControl>

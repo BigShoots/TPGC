@@ -129,6 +129,7 @@ public partial class DisplayProfilingPageViewModel
         {
             File.Copy(source, target, overwrite: true);
             StatusText = "Saved " + Path.GetFileName(target) + ".";
+            Tpgc.App.Services.Toasts.Show(StatusText);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -241,6 +242,7 @@ public partial class DisplayProfilingPageViewModel
         {
             File.Copy(cube.Path, target, overwrite: true);
             StatusText = "Saved " + Path.GetFileName(target) + ".";
+            Tpgc.App.Services.Toasts.Show(StatusText);
             IsCubeOpen = false;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

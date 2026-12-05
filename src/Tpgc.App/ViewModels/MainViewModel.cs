@@ -26,6 +26,7 @@ public partial class MainViewModel : ViewModelBase
         Settings = store.Load();
         UiPreferences.SetZoom(Settings.InterfaceZoom);
         ThemeService.Apply(Settings.Theme);
+        HookToasts();
         Meters = new MeterService(generators);
         MeterPrompt = new MeterPromptViewModel(generators, Settings);
         Meters.PromptHandler = MeterPrompt;
@@ -76,6 +77,7 @@ public partial class MainViewModel : ViewModelBase
                     Lut3d = payload,
                     Note = label,
                 });
+                    Tpgc.App.Services.Toasts.Show("3D LUT uploaded to the TV and kept in the LG calibration history.");
             }
             catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
             {
@@ -121,6 +123,9 @@ public partial class MainViewModel : ViewModelBase
         var start = Environment.GetEnvironmentVariable("TPGC_START_PAGE");
         SelectedSection = Sections.FirstOrDefault(page => page.Title == start) ?? Sections[0];
         StartWindow = WindowPages.FirstOrDefault(page => page.Title == start);
+
+        // A development run can show a notification (TPGC_DEMO_TOAST holds its text) to check the corner box.
+        if (Environment.GetEnvironmentVariable("TPGC_DEMO_TOAST") is { Length: > 0 } toast) Toasts.Show(toast);
 
         // A development run can show a meter setup step (TPGC_DEMO_METER_PROMPT names the kind) to check the strip.
         if (Enum.TryParse<Tpgc.Meters.MeterPromptKind>(Environment.GetEnvironmentVariable("TPGC_DEMO_METER_PROMPT"), out var demo))

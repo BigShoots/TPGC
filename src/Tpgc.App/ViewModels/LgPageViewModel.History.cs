@@ -180,6 +180,7 @@ public partial class LgPageViewModel
                     if (text is null) throw new InvalidDataException("The saved 3D LUT is not a cube.");
                     await File.WriteAllTextAsync(path, text);
                     HistoryStatus = "Saved " + Path.GetFileName(path) + ".";
+                    Tpgc.App.Services.Toasts.Show(HistoryStatus);
                     break;
                 }
                 case "dv":
@@ -188,6 +189,7 @@ public partial class LgPageViewModel
                     if (path is null) return;
                     await File.WriteAllTextAsync(path, System.Text.Json.JsonSerializer.Serialize(r.DvConfig, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
                     HistoryStatus = "Saved " + Path.GetFileName(path) + ".";
+                    Tpgc.App.Services.Toasts.Show(HistoryStatus);
                     break;
                 }
                 default:
@@ -198,6 +200,7 @@ public partial class LgPageViewModel
                     if (r.Lut3d is { Length: > 0 } lut && LgCalibrationArchive.CubeText(lut, KindLabel(r.Kind) + " " + r.PictureMode) is { } cube)
                         await File.WriteAllTextAsync(Path.ChangeExtension(path, null) + "_3dlut.cube", cube);
                     HistoryStatus = "Saved " + Path.GetFileName(path) + (r.Lut3d is { Length: > 0 } ? " and its 3D LUT as a .cube." : ".");
+                    Tpgc.App.Services.Toasts.Show(HistoryStatus);
                     break;
                 }
             }
