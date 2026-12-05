@@ -128,6 +128,15 @@ public sealed partial class LgTvClient
             toSend = normalized.Value?.DeepClone() ?? toSend;
         }
 
+        // Some TVs hold integers as text (sharpness "10"); keep the TV's own form so a
+        // write and its undo leave the setting exactly as it was.
+        if (observed is JsonValue seen && seen.TryGetValue<string>(out var seenText)
+            && long.TryParse(seenText, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)
+            && toSend is JsonValue number && number.TryGetValue<long>(out var integer))
+        {
+            toSend = JsonValue.Create(integer.ToString(CultureInfo.InvariantCulture));
+        }
+
         var write = await SetPictureSettingsAsync(new JsonObject { [key] = toSend.DeepClone() }, scope, [key, "pictureMode"], cancellationToken).ConfigureAwait(false);
         if (!write.Accepted)
         {
@@ -151,12 +160,16 @@ public sealed partial class LgTvClient
             Readback = readback?.DeepClone(),
             PictureMode = mode,
             Message = agree
-                ? $"{key} set to {LgJson.Text(readback)}."
+                ? $"{key} set to {Shown(readback)}."
                 : readback is null
                     ? "The TV accepted the command but did not report the new value."
-                    : $"The TV accepted the command but reads back {LgJson.Text(readback)}.",
+                    : $"The TV accepted the command but reads back {Shown(readback)}.",
         };
     }
+
+    private static string Shown(JsonNode? value) => value is JsonObject map && map["unknown"] is { } active
+        ? LgJson.Text(active)
+        : value is JsonObject or JsonArray ? value.ToJsonString() : LgJson.Text(value);
 
     /// <summary>
     /// Resets the picture settings of a picture mode to the TV's defaults.
