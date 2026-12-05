@@ -177,6 +177,7 @@ public partial class CalibrationPageViewModel : PageViewModel
     {
         var hdr = _runSignal != SignalMode.Sdr;
         var report = ColorAnalysis.Analyze(_colorReadings, hdr, options: ColorOptions());
+        _colorReport = report;
         ColorDeltaELabel = report.DeltaELabel;
         HasColors = report.Points.Count > 0;
         if (!HasColors) return;
@@ -237,6 +238,7 @@ public partial class CalibrationPageViewModel : PageViewModel
     {
         var target = GreyOptions(AnalysisTarget() with { Mode = _runSignal });
         var report = GreyscaleAnalysis.Analyze(_greys, target);
+        _greyReport = report;
         GreyDeltaELabel = report.DeltaELabel;
         var pq = target.IsPq;
         HasCharts = report.Points.Count > 1;
@@ -559,6 +561,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         GreyRows.Clear();
         ColorRows.Clear();
         _colorReadings.Clear();
+        _greyReport = null;
+        _colorReport = null;
         HasCharts = false;
         HasColors = false;
         SummaryText = "";
@@ -605,6 +609,7 @@ public partial class CalibrationPageViewModel : PageViewModel
                 }
                 _colorReadings.Add(new ColorInput(reading.Step, new CieXyz(reading.Measurement.X, reading.Measurement.Y, reading.Measurement.Z)));
                 if (ColorAnalysis.IsColor(reading.Step)) UpdateColorCharts();
+                ShowLive(reading.Step, new CieXyz(reading.Measurement.X, reading.Measurement.Y, reading.Measurement.Z));
             }
         });
         try
@@ -686,6 +691,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         LastChromaticity = row.X.Length > 0 ? $"x {row.X}   y {row.Y}" : "";
         LastCct = row.Cct.Length > 0 ? $"{row.Cct} K" : "";
         LastXyz = row.Xyz;
+        ShowLive("", _lastXyz.Value);
     }
 
     internal static ReadingRow Row(string name, Measurement measurement)

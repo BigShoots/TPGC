@@ -47,6 +47,39 @@
     <Style Selector="Border.row:pointerover">
       <Setter Property="Background" Value="{StaticResource HoverBrush}" />
     </Style>
+    <Style Selector="Border.live">
+      <Setter Property="Background" Value="#181919" />
+      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
+    <Style Selector="Grid.live > TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+    </Style>
+    <Style Selector="Grid.live > TextBlock.head">
+      <Setter Property="FontFamily" Value="Segoe UI" />
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="Grid.live > TextBlock.key">
+      <Setter Property="FontFamily" Value="Segoe UI" />
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+    <Style Selector="Grid.live > TextBlock.value">
+      <Setter Property="Foreground" Value="{StaticResource BrightTextBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Grid.live > TextBlock.target">
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    </Style>
+    <Style Selector="Grid.live > TextBlock.delta">
+      <Setter Property="Foreground" Value="#E2C08D" />
+    </Style>
     <Style Selector="TextBlock.big">
       <Setter Property="FontSize" Value="18" />
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -148,15 +181,51 @@
             <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="4" IsVisible="{Binding IsRunningSeries}" />
             <TextBlock Classes="muted small" Text="{Binding ProgressText}" TextWrapping="Wrap"
                        IsVisible="{Binding ProgressText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="14" Margin="0,4,0,0">
-              <TextBlock Classes="label" Text="Luminance" />
-              <TextBlock Grid.Column="1" Classes="label" Text="Chromaticity" />
-              <TextBlock Grid.Column="2" Classes="label" Text="CCT" />
-              <TextBlock Grid.Row="1" Classes="big" Text="{Binding LastLuminance}" />
-              <TextBlock Grid.Row="1" Grid.Column="1" Classes="big" Text="{Binding LastChromaticity}" />
-              <TextBlock Grid.Row="1" Grid.Column="2" Classes="big" Text="{Binding LastCct}" />
-            </Grid>
-            <TextBlock Classes="muted small" Text="{Binding LastXyz}" />
+            <Border Classes="live" IsVisible="{Binding Live, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="label" Text="{Binding Live.Name}" FontWeight="SemiBold" Foreground="{StaticResource BrightTextBrush}" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" IsVisible="{Binding Live.HasDeltaE}">
+                    <TextBlock Classes="label" Text="{Binding Live.DeltaEName}" VerticalAlignment="Center" />
+                    <Border Background="{Binding Live.DeltaEBrush}" CornerRadius="3" Padding="6,1">
+                      <TextBlock Text="{Binding Live.DeltaE}" FontWeight="SemiBold" Foreground="#121314" AutomationProperties.Name="Live delta E" />
+                    </Border>
+                  </StackPanel>
+                </Grid>
+                <StackPanel Spacing="8">
+                  <Grid Classes="live" ColumnDefinitions="Auto,1.25*,1.25*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="2">
+                    <TextBlock Grid.Column="1" Classes="head" Text="Measured" />
+                    <TextBlock Grid.Column="2" Classes="head" Text="Target" />
+                    <TextBlock Grid.Column="3" Classes="head" Text="Deviation" />
+                    <TextBlock Grid.Row="1" Classes="key" Text="Y cd/m²" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="value" Text="{Binding Live.Luminance}" AutomationProperties.Name="Live luminance" />
+                    <TextBlock Grid.Row="1" Grid.Column="2" Classes="target" Text="{Binding Live.TargetLuminance}" />
+                    <TextBlock Grid.Row="1" Grid.Column="3" Classes="delta" Text="{Binding Live.DeltaLuminance}" />
+                    <TextBlock Grid.Row="2" Classes="key" Text="x" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="value" Text="{Binding Live.X}" />
+                    <TextBlock Grid.Row="2" Grid.Column="2" Classes="target" Text="{Binding Live.TargetX}" />
+                    <TextBlock Grid.Row="2" Grid.Column="3" Classes="delta" Text="{Binding Live.DeltaX}" />
+                    <TextBlock Grid.Row="3" Classes="key" Text="y" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Classes="value" Text="{Binding Live.Y}" />
+                    <TextBlock Grid.Row="3" Grid.Column="2" Classes="target" Text="{Binding Live.TargetY}" />
+                    <TextBlock Grid.Row="3" Grid.Column="3" Classes="delta" Text="{Binding Live.DeltaY}" />
+                    <TextBlock Grid.Row="4" Classes="key" Text="u′ v′" />
+                    <TextBlock Grid.Row="4" Grid.Column="1" Classes="value" Text="{Binding Live.Uv}" />
+                    <TextBlock Grid.Row="4" Grid.Column="2" Classes="target" Text="{Binding Live.TargetUv}" />
+                    <TextBlock Grid.Row="4" Grid.Column="3" Classes="delta" Text="{Binding Live.DeltaUv}" ToolTip.Tip="Distance in u′v′" />
+                    <TextBlock Grid.Row="5" Classes="key" Text="CCT" />
+                    <TextBlock Grid.Row="5" Grid.Column="1" Classes="value" Text="{Binding Live.Cct}" />
+                    <TextBlock Grid.Row="5" Grid.Column="2" Classes="target" Text="{Binding Live.TargetCct}" />
+                  </Grid>
+                  <c:BalanceBars Height="96"
+                                 Red="{Binding Live.Red}" Green="{Binding Live.Green}" Blue="{Binding Live.Blue}"
+                                 IsVisible="{Binding Live.HasBalance}" ToolTip.Tip="RGB balance: 100 is neutral at the target white" />
+                </StackPanel>
+                <TextBlock Classes="muted small" Text="{Binding Live.Xyz, StringFormat='Measured  {0}'}" />
+                <TextBlock Classes="muted small" Text="{Binding Live.TargetXyz, StringFormat='Target    {0}'}"
+                           IsVisible="{Binding Live.TargetXyz, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+            </Border>
           </StackPanel>
         </Border>
 
