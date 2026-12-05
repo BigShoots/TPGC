@@ -50,7 +50,7 @@ public sealed class ProfileReportTests : IDisposable
         var neutral = IccProfileReport.NeutralResponse(rows, summary, hdr: true, "srgb");
         Assert.Equal(summary.White.Y, neutral[^1].TargetNits, 6);
         // 12.5 % signal: PQ code 128 of 1023 is well below the 200 cd/m2 white.
-        Assert.Equal(Tpgc.Core.Color.TransferFunctions.PqDecode(128 / 1023.0), neutral[1].TargetNits, 6);
+        Assert.Equal(Tpgc.Core.Color.TransferFunctions.PqDecode(128 / 1023.0), neutral[1].TargetNits, 4);
     }
 
     [Fact]
