@@ -71,14 +71,14 @@ public partial class MainViewModel : ViewModelBase
             int? map = output.Raw.TryGetValue("dv_map_mode", out var text) && int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
             return new LgRestoreGeneratorState(Tpgc.Generators.PGenerator.PGeneratorRemoteGenerator.SignalModeToken(output.Signal), map);
         };
-        lutPage.Lut3dUploaded = (payload, signal, label) =>
+        lutPage.Lut3dUploaded = (payload, signal, label, pictureMode) =>
         {
             try
             {
                 archive.Save(new LgCalibrationRecord
                 {
                     Model = Lg.Session?.ModelName ?? "",
-                    PictureMode = Lg.CalibrationPictureMode,
+                    PictureMode = pictureMode.Length > 0 ? pictureMode : Lg.CalibrationPictureMode,
                     Signal = signal,
                     Kind = "3d_lut",
                     Lut3d = payload,

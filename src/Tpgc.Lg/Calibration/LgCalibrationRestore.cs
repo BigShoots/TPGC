@@ -32,9 +32,12 @@ public static class LgCalibrationRestore
 
         if (group == "dv")
         {
-            if (generator?.DvMapMode is { } map && map != 2)
+            // As the reference: the map mode must be known to be Relative, since CAL_START in another map
+            // mode makes the TV answer with a driver error.
+            if (generator?.DvMapMode is not 2)
             {
-                var seen = map == 1 ? "Absolute (1)" : $"'{map}'";
+                var map = generator?.DvMapMode;
+                var seen = map is null ? "not known (connect a PGenerator sending Dolby Vision)" : map == 1 ? "Absolute (1)" : $"'{map}'";
                 return Refuse("dv-map-mode-not-relative", $"Dolby Vision reupload requires the DV map mode Relative (2); the generator is set to {seen}. Set the DV map mode to Relative in the generator's output settings, then reupload. Nothing was sent to the TV.");
             }
 
@@ -156,7 +159,10 @@ public static class LgCalibrationRestore
 
         if (record.Lut3d is { Length: > 0 } lut)
         {
-            var up = await calibration.Upload3dLutAsync(lut, options: held, cancellationToken: cancellationToken).ConfigureAwait(false);
+            // An HDR10 3D LUT lives in the BT.2020 slot (with its identity matrix), as the AutoCal uploads it.
+            var up = record.Signal == "hdr10"
+                ? await calibration.Upload3dLutAsync(lut, LgCalibrationCommands.Bt2020Lut3d, LgCalibrationCommands.GetLut3d, held, cancellationToken).ConfigureAwait(false)
+                : await calibration.Upload3dLutAsync(lut, options: held, cancellationToken: cancellationToken).ConfigureAwait(false);
             if (!up.Ok || group == "3d")
             {
                 return up;
