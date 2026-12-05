@@ -566,9 +566,14 @@ public partial class MeterProfilingPageViewModel : PageViewModel
         {
             byte[] content = await File.ReadAllBytesAsync(ImportPath);
             ImportResult result = await _catalog.Store.ImportAsync(content, Path.GetFileName(ImportPath), ImportName.Trim(), ImportTechnology?.Key, ImportReplace);
+            // A CCSS suits any colorimeter, so it becomes the display type at once; a CCMX
+            // belongs to one meter and is left for the user to choose.
+            bool use = result.Format == CorrectionFormat.Ccss;
+            if (use) _requestedKey = "custom_" + result.FileName;
             _catalog.Refresh();
             SelectFile(result.FileName);
-            SetImportStatus($"{result.Message}: {result.FileName}", false, clear: true);
+            if (use) _catalog.RequestUse(_requestedKey!);
+            SetImportStatus($"{result.Message}: {result.FileName}" + (use ? ", selected for measurements" : ""), false, clear: true);
             ImportPath = "";
             ImportName = "";
         }
