@@ -11,6 +11,27 @@ public class SettingsStoreTests : IDisposable
         if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true);
     }
 
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(5, null)]
+    [InlineData(10, null)]
+    [InlineData(18, 18)]
+    [InlineData(50, 50)]
+    public void Apl_presets_above_ten_ask_for_a_constant_apl(int preset, int? apl)
+    {
+        Assert.Equal(apl, new AppSettings { PatchAplPreset = preset }.MeasurementAplPercent);
+    }
+
+    [Fact]
+    public void Apl_preset_round_trips()
+    {
+        var store = new SettingsStore(_folder);
+        var settings = store.Load();
+        settings.PatchAplPreset = 25;
+        store.Save(settings);
+        Assert.Equal(25, new SettingsStore(_folder).Load().PatchAplPreset);
+    }
+
     [Fact]
     public void Missing_file_gives_defaults()
     {

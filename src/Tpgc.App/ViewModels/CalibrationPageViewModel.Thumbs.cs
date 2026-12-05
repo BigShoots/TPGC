@@ -72,7 +72,7 @@ public partial class CalibrationPageViewModel
         try
         {
             var (options, _) = CurrentSeries();
-            var series = SeriesBuilder.Build(options with { WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100) });
+            var series = SeriesBuilder.Build(options with { WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100), AplPercent = _settings.MeasurementAplPercent });
             var steps = series.Steps.Where(s => s.Kind != SeriesStepKind.Reference).ToList();
             // Greyscale reads from dark to bright on the strip whatever order it is measured in.
             if (steps.All(s => s.Kind == SeriesStepKind.Greyscale && s.StimulusPercent is not null))

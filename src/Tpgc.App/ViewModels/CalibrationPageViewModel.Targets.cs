@@ -457,7 +457,7 @@ public partial class CalibrationPageViewModel
             return;
         }
         if (_meters.Current is not { } meter) return;
-        var series = SeriesBuilder.Build(SignalOptions() with { Type = SeriesType.Greyscale, Greyscale = GreyscaleSet.Points11, WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100) });
+        var series = SeriesBuilder.Build(SignalOptions() with { Type = SeriesType.Greyscale, Greyscale = GreyscaleSet.Points11, WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100), AplPercent = _settings.MeasurementAplPercent });
         var step = series.Steps.FirstOrDefault(s => s.StimulusPercent == percent);
         if (step is null) return;
         IsBusy = true;

@@ -24,7 +24,8 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         _store = store;
         _settings = settings;
         _loading = true;
-        PatchWindowPercent = WindowChoices.FirstOrDefault(c => c.Value == settings.PatchWindowPercent) ?? WindowChoices[2];
+        PatchWindowPercent = (settings.PatchAplPreset > 0 ? PatchSizeChoices.FirstOrDefault(c => c.Value == AplCode + settings.PatchAplPreset) : null)
+            ?? PatchSizeChoices.FirstOrDefault(c => c.Value == settings.PatchWindowPercent) ?? PatchSizeChoices[2];
         MeterDelaySeconds = settings.SettleMilliseconds / 1000.0;
         PatternDelaySeconds = settings.PatternDelayMilliseconds / 1000.0;
         RefreshRate = RefreshChoices.FirstOrDefault(c => c.Key == settings.MeterRefreshRate) ?? RefreshChoices[0];
@@ -58,6 +59,20 @@ public partial class MeasurementOptionsViewModel : PageViewModel
     [
         new("2% window", 2), new("5% window", 5), new("10% window", 10), new("18% window", 18),
         new("25% window", 25), new("50% window", 50), new("75% window", 75), new("100% full field", 100),
+    ];
+
+    // APL presets are coded as 1000 + APL: 5 % and 10 % are the window on black, 18 % and up a
+    // 10 % window on a grey surround that keeps the average picture level constant.
+    private const int AplCode = 1000;
+
+    /// <summary>The measurement patch sizes: the windows, then the APL presets.</summary>
+    public IReadOnlyList<IntChoice> PatchSizeChoices { get; } =
+    [
+        new("2% window", 2), new("5% window", 5), new("10% window", 10), new("18% window", 18),
+        new("25% window", 25), new("50% window", 50), new("75% window", 75), new("100% full field", 100),
+        new("5% APL (window on black)", AplCode + 5), new("10% APL (window on black)", AplCode + 10),
+        new("18% APL (window on grey)", AplCode + 18), new("25% APL (window on grey)", AplCode + 25),
+        new("50% APL (window on grey)", AplCode + 50),
     ];
 
     public IReadOnlyList<KeyChoice> RefreshChoices { get; } =
@@ -111,7 +126,10 @@ public partial class MeasurementOptionsViewModel : PageViewModel
 
     private void Save()
     {
-        _settings.PatchWindowPercent = PatchWindowPercent?.Value ?? 10;
+        var size = PatchWindowPercent?.Value ?? 10;
+        _settings.PatchAplPreset = size > AplCode ? size - AplCode : 0;
+        // 5 % and 10 % APL are that window on black; the grey-surround presets use a 10 % window.
+        _settings.PatchWindowPercent = size > AplCode ? size - AplCode <= 10 ? size - AplCode : 10 : size;
         _settings.SettleMilliseconds = (int)Math.Round(Math.Clamp(MeterDelaySeconds, 0, 30) * 1000);
         _settings.PatternDelayMilliseconds = (int)Math.Round(Math.Clamp(PatternDelaySeconds, 0, 30) * 1000);
         _settings.MeterRefreshRate = RefreshRate?.Key ?? "";

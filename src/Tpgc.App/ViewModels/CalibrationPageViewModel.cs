@@ -733,7 +733,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         MeasurementSeries series;
         try
         {
-            series = SeriesBuilder.Build(seriesOptions with { WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100) });
+            series = SeriesBuilder.Build(seriesOptions with { WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100), AplPercent = _settings.MeasurementAplPercent });
         }
         catch (ArgumentException error)
         {

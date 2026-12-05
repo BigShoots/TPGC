@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 425**, **Partial 44**, **Missing 150**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 426**, **Partial 43**, **Missing 150**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 2 | 6 | 10 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 159 | 16 | 75 | 4 |
+| 3. Calibration | 160 | 15 | 75 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -267,7 +267,7 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Patch Size `meterPatchSize` | Dropdown | 2=2% Window; 5=5% Window; 10=10% Window (default); 18=18% Window; 25=25% Window; 50=50% Window; 75=75% Window; 100=100% Full Field; (disabled separator "APL"); apl_5=5% APL (window on black); apl_10=10% APL (window on black); apl_18=18% APL (window on grey); apl_25=25% APL (window on grey); apl_50=50% APL (window on grey) | Measurement patch area. APL options add a background to hold a constant APL. Set automatically by Display Type. Saved as patch_size | Partial | Measurement Options window: 2-100% windows. No APL modes yet |
+| Patch Size `meterPatchSize` | Dropdown | 2=2% Window; 5=5% Window; 10=10% Window (default); 18=18% Window; 25=25% Window; 50=50% Window; 75=75% Window; 100=100% Full Field; (disabled separator "APL"); apl_5=5% APL (window on black); apl_10=10% APL (window on black); apl_18=18% APL (window on grey); apl_25=25% APL (window on grey); apl_50=50% APL (window on grey) | Measurement patch area. APL options add a background to hold a constant APL. Set automatically by Display Type. Saved as patch_size | Done in TPGC | Measurement Options: 2-100 % windows plus 5 % / 10 % APL (window on black) and 18 / 25 / 50 % APL (10 % window on a grey surround set per patch for constant APL), used by every calibration and 3D LUT series. The display-type patch-size default is tracked on the Display Type row |
 | Pattern Delay `meterPatternDelay` | Text (decimal) | Default 0 sec | Wait after a new pattern appears, before Meter Delay starts. Saved as pattern_delay (ms) | Done | Measurement Options window |
 | Observer `meterChromaticityChart` | Dropdown | cie1931_2=CIE 1931 xy (2°) (default); cie1964_10=CIE 1964 xy (10°); cie1976_2=CIE 1976 u′v′ (2°); cie1976_10=CIE 1976 u′v′ (10°); cie2015_2=CIE 170-2 xF yF (2°); cie2015_10=CIE 170-2 xF yF (10°); ciemb_2=MacLeod-Boynton lMB sMB (2°); ciemb_10=MacLeod-Boynton lMB sMB (10°); cieopp_2=Cone-Opponent Polar (2°) | Sets the ArgyllCMS observer for new readings and the chromaticity view the charts use (`meterOnChromaticityChartChange`). Existing readings are not converted. MacLeod-Boynton unlocks the MB-only series | Partial | Measurement Options window: CIE 1931 2°, 1964 10°, 170-2 2° and 10° for spectrometers. No u′v′, MacLeod-Boynton or cone-opponent chart views |
 | Pattern Insertion `meterPatchInsert` | Checkbox | Default on | Inserts neutral patches between measurement patterns to stabilise the display. Saved as patch_insert | Done | Measurement Options window |
