@@ -21,6 +21,8 @@ public sealed class PatternWindow : Window
     public PatternWindow()
     {
         Background = Brushes.Black;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        WindowDecorations = Avalonia.Controls.WindowDecorations.None;
         Topmost = true;
         ShowInTaskbar = false;
         CanResize = false;
@@ -41,18 +43,50 @@ public sealed class PatternWindow : Window
             ?? all.FirstOrDefault();
     }
 
-    /// <summary>Moves to the display and fills it.</summary>
+    /// <summary>Moves to the display and covers it.</summary>
+    /// <remarks>
+    /// A borderless window sized from the display's own scaling. Full-screen mode is not used:
+    /// on a display scaled differently from the main one it made the window too large.
+    /// </remarks>
     public void PlaceOn(string? display)
     {
-        if (FindScreen(display) is { } screen)
-        {
-            WindowState = WindowState.Normal;
-            Position = screen.Bounds.Position;
-            Width = screen.Bounds.Width / screen.Scaling;
-            Height = screen.Bounds.Height / screen.Scaling;
-        }
-        WindowState = WindowState.FullScreen;
+        if (FindScreen(display) is not { } screen) return;
+        _screen = screen;
+        Position = screen.Bounds.Position;
+        Width = screen.Bounds.Width / screen.Scaling;
+        Height = screen.Bounds.Height / screen.Scaling;
+        if (IsVisible) Cover(screen);
     }
+
+    private Screen? _screen;
+
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        if (_screen is { } screen) Cover(screen);
+    }
+
+    /// <summary>
+    /// Sizes the window to the display in physical pixels. On Windows this goes through the
+    /// window handle, because with displays at different scaling the window would otherwise be
+    /// sized with the scaling of the display it was created on.
+    /// </summary>
+    private void Cover(Screen screen)
+    {
+        var bounds = screen.Bounds;
+        if (OperatingSystem.IsWindows() && TryGetPlatformHandle()?.Handle is { } handle && handle != IntPtr.Zero)
+        {
+            const uint showWindow = 0x0040, noActivate = 0x0010;
+            SetWindowPos(handle, new IntPtr(-1), bounds.X, bounds.Y, bounds.Width, bounds.Height, showWindow | noActivate);
+            return;
+        }
+        Position = bounds.Position;
+        Width = bounds.Width / DesktopScaling;
+        Height = bounds.Height / DesktopScaling;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
 
     /// <summary>Pixel size of the display the window is on, or will be put on.</summary>
     public PixelSize PixelSizeFor(string? display) => FindScreen(display)?.Bounds.Size ?? new PixelSize(1920, 1080);

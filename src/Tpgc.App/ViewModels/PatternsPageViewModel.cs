@@ -310,9 +310,13 @@ public partial class PatternsPageViewModel : PageViewModel
                 _window = null;
                 MarkShowing("", null);
             };
+            _window.PlaceOn(SelectedDisplay?.Name);
             _window.Show();
         }
-        _window.PlaceOn(SelectedDisplay?.Name);
+        else
+        {
+            _window.PlaceOn(SelectedDisplay?.Name);
+        }
         return _window;
     }
 
