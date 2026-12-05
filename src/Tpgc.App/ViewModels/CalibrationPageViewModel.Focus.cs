@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Tpgc.Calibration.Series;
 
 namespace Tpgc.App.ViewModels;
@@ -46,6 +47,49 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial bool CieShowLocus { get; set; } = true;
 
+    public IReadOnlyList<KeyChoice> CieDiagramChoices { get; } = [new("CIE 1931 xy", "xy"), new("CIE 1976 u′v′", "uv")];
+
+    [ObservableProperty]
+    public partial KeyChoice? SelectedCieDiagram { get; set; }
+
+    public string CieDiagram => SelectedCieDiagram?.Key ?? "xy";
+
+    public string CieChartLabel => CieDiagram == "uv" ? "Chromaticity (CIE 1976 u′v′)" : "Chromaticity (CIE 1931 xy)";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CieRingsActive))]
+    public partial bool CieShowRings { get; set; } = true;
+
+    /// <summary>Rings show the luminance error, so they are drawn only when the colour ΔE includes it.</summary>
+    public bool CieRingsActive => CieShowRings && ColorIncludeLuminance;
+
+    /// <summary>The chromaticity chart takes the full width of the chart row.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CieColumnSpan), nameof(CieExpandGlyph), nameof(CieExpandTip))]
+    public partial bool CieExpanded { get; set; }
+
+    public int CieColumnSpan => CieExpanded ? 2 : 1;
+    public string CieExpandGlyph => CieExpanded ? "⤡" : "⤢";
+    public string CieExpandTip => CieExpanded ? "Collapse the chromaticity chart" : "Expand the chromaticity chart to full width";
+
+    [RelayCommand]
+    private void ToggleCieExpand() => CieExpanded = !CieExpanded;
+
+    partial void OnSelectedCieDiagramChanged(KeyChoice? value)
+    {
+        OnPropertyChanged(nameof(CieDiagram));
+        OnPropertyChanged(nameof(CieChartLabel));
+        if (value is null || value.Key == _settings.CieDiagram) return;
+        _settings.CieDiagram = value.Key;
+        SaveSettingsQuietly();
+    }
+
+    partial void OnCieShowRingsChanged(bool value)
+    {
+        _settings.CieShowRings = value;
+        SaveSettingsQuietly();
+    }
+
     private void LoadChartOptions()
     {
         Tpgc.App.Services.UiPreferences.Changed -= OnUiPreferencesChanged;
@@ -56,6 +100,8 @@ public partial class CalibrationPageViewModel
         CieShowTargets = _settings.CieShowTargets;
         CieShowGamut = _settings.CieShowGamut;
         CieShowLocus = _settings.CieShowLocus;
+        CieShowRings = _settings.CieShowRings;
+        SelectedCieDiagram = CieDiagramChoices.FirstOrDefault(c => c.Key == _settings.CieDiagram) ?? CieDiagramChoices[0];
     }
 
     private void OnUiPreferencesChanged() => ChartFocus = _settings.ChartFocus;

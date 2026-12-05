@@ -206,6 +206,12 @@ public sealed class AppSettings
     public bool CieShowGamut { get; set; } = true;
 
     public bool CieShowLocus { get; set; } = true;
+
+    /// <summary>Chromaticity chart view: "xy" (CIE 1931) or "uv" (CIE 1976 u′v′).</summary>
+    public string CieDiagram { get; set; } = "xy";
+
+    /// <summary>Luminance-error rings on the chromaticity chart (drawn when the colour ΔE includes luminance).</summary>
+    public bool CieShowRings { get; set; } = true;
 }
 
 /// <summary>Loads and saves <see cref="AppSettings"/>. Saving replaces the file in one step.</summary>

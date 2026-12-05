@@ -766,24 +766,31 @@
 
       <!-- Colour charts -->
       <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="6" IsVisible="{Binding IsColorTab}">
-        <Border Classes="chart">
+        <Border Classes="chart" Grid.ColumnSpan="{Binding CieColumnSpan}">
           <DockPanel>
             <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
-              <TextBlock Classes="label" Text="Chromaticity (CIE 1931)" VerticalAlignment="Center" />
+              <TextBlock Classes="label" Text="{Binding CieChartLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                <ComboBox Classes="mini" ItemsSource="{Binding CieDiagramChoices}" SelectedItem="{Binding SelectedCieDiagram}" AutomationProperties.Name="CIE diagram"
+                          ToolTip.Tip="Chromaticity diagram: CIE 1931 xy or the more perceptually even CIE 1976 u′v′" />
+                <CheckBox Classes="mini" Content="ΔY rings" IsChecked="{Binding CieShowRings}" AutomationProperties.Name="CIE luminance rings"
+                          ToolTip.Tip="Rings around measured dots sized by the luminance error: green under 1 %, orange under 3 %, red beyond; ▲ brighter, ▼ dimmer. Drawn when Include luminance error (color) is on" />
                 <CheckBox Classes="mini" Content="Targets" IsChecked="{Binding CieShowTargets}" AutomationProperties.Name="CIE targets"
                           ToolTip.Tip="Target squares, also for patches not measured yet" />
                 <CheckBox Classes="mini" Content="Gamut" IsChecked="{Binding CieShowGamut}" AutomationProperties.Name="CIE gamut"
                           ToolTip.Tip="Dashed target gamut with R, G, B labels, and the measured gamut outline" />
                 <CheckBox Classes="mini" Content="Locus" IsChecked="{Binding CieShowLocus}" AutomationProperties.Name="CIE locus"
                           ToolTip.Tip="Spectral locus outline and colour fill" />
+                <Button Content="{Binding CieExpandGlyph}" Command="{Binding ToggleCieExpandCommand}" Padding="6,0" MinHeight="20"
+                        ToolTip.Tip="{Binding CieExpandTip}" AutomationProperties.Name="Expand CIE chart" />
               </StackPanel>
             </Grid>
             <c:CieChart Data="{Binding CieData}" FocusName="{Binding FocusPatch}" PointClicked="OnChartLabel"
-                        ShowTargets="{Binding CieShowTargets}" ShowGamut="{Binding CieShowGamut}" ShowLocus="{Binding CieShowLocus}" />
+                        ShowTargets="{Binding CieShowTargets}" ShowGamut="{Binding CieShowGamut}" ShowLocus="{Binding CieShowLocus}"
+                        Diagram="{Binding CieDiagram}" LuminanceRings="{Binding CieRingsActive}" />
           </DockPanel>
         </Border>
-        <Border Grid.Column="1" Classes="chart">
+        <Border Grid.Column="1" Classes="chart" IsVisible="{Binding !CieExpanded}">
           <DockPanel>
             <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding ColorDeltaELabel}" Margin="0,0,0,4" />
             <c:BarChart Data="{Binding DeltaEBars}" FocusLabel="{Binding FocusBar}" LiveLabel="{Binding LiveBar}" BarClicked="OnChartLabel" />
