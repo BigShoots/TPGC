@@ -71,6 +71,22 @@ public sealed class PGeneratorRemoteGeneratorTests
     }
 
     [Fact]
+    public async Task Update_check_reads_the_device_answer_and_tolerates_failures()
+    {
+        await using var fake = new FakePGenerator();
+        await using var generator = await ConnectAsync(fake);
+        fake.Override = r => Task.FromResult<FakeResponse?>(r.Path == "/api/update/check"
+            ? new FakeResponse(200, "{\"status\":\"ok\",\"current\":\"2.16.1\",\"latest\":\"2.17.0\",\"update_available\":true,\"published\":\"2026-11-30T10:00:00Z\",\"changelog\":\"\"}")
+            : null);
+        Assert.Equal(new PGeneratorUpdateInfo("2.16.1", "2.17.0", true, "2026-11-30"), await generator.CheckUpdateAsync());
+        fake.Override = r => Task.FromResult<FakeResponse?>(r.Path == "/api/update/check"
+            ? new FakeResponse(200, "{\"status\":\"error\",\"message\":\"no internet\"}") : null);
+        Assert.Null(await generator.CheckUpdateAsync());
+        fake.Override = r => Task.FromResult<FakeResponse?>(r.Path == "/api/update/check" ? new FakeResponse(404, "nope") : null);
+        Assert.Null(await generator.CheckUpdateAsync());
+    }
+
+    [Fact]
     public async Task Capabilities_describe_a_full_hardware_generator()
     {
         await using var fake = new FakePGenerator();

@@ -38,6 +38,9 @@ public sealed record PGeneratorRemoteOptions
 /// <param name="UiBuild">Build identifier of the device's web interface, from the liveness probe.</param>
 public sealed record PGeneratorDeviceInfo(string Hostname, string Version, string Model, string Resolution, string UiBuild);
 
+/// <summary>What the device's own update check found: its version, the latest release and whether that is newer.</summary>
+public sealed record PGeneratorUpdateInfo(string Current, string Latest, bool Available, string Published);
+
 /// <summary>Pixel encoding on the HDMI output.</summary>
 public enum PGeneratorColorFormat
 {
