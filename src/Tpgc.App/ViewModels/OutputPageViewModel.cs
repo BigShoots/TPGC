@@ -45,6 +45,11 @@ public partial class OutputPageViewModel : PageViewModel
         _ = AttachAsync();
         // A development run can show the Applying Settings overlay (TPGC_DEMO_APPLYING) to check its layout.
         IsApplying = Environment.GetEnvironmentVariable("TPGC_DEMO_APPLYING") == "1";
+        _pingTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        _pingTimer.Tick += async (_, _) => await PingAsync();
+        _pingTimer.Start();
+        // A development run can show the offline mask (TPGC_DEMO_OFFLINE) to check its layout.
+        if (Environment.GetEnvironmentVariable("TPGC_DEMO_OFFLINE") == "1") { IsOffline = true; OfflineText = "Waiting for the PGenerator at the saved address to answer again."; }
     }
 
     public override string Title => "Output Signal";
@@ -146,6 +151,48 @@ public partial class OutputPageViewModel : PageViewModel
     [ObservableProperty]
     public partial string Problems { get; set; } = "";
 
+    private readonly Avalonia.Threading.DispatcherTimer _pingTimer;
+    private int _missedPings;
+    private bool _pinging;
+
+    /// <summary>The PGenerator stopped answering: the settings are locked under the offline mask until it returns.</summary>
+    [ObservableProperty]
+    public partial bool IsOffline { get; set; }
+
+    [ObservableProperty]
+    public partial string OfflineText { get; set; } = "";
+
+    /// <summary>Checks every few seconds that the PGenerator still answers; two misses in a row show the mask.</summary>
+    private async Task PingAsync()
+    {
+        if (_pinging || IsApplying || _device is not { } device) return;
+        _pinging = true;
+        try
+        {
+            var alive = await device.PingAsync(TimeSpan.FromSeconds(2.5));
+            if (!ReferenceEquals(device, _device)) return;
+            if (alive)
+            {
+                _missedPings = 0;
+                if (IsOffline)
+                {
+                    IsOffline = false;
+                    Tpgc.App.Services.Toasts.Show("The PGenerator is answering again.");
+                    await ReloadAsync();
+                }
+            }
+            else if (++_missedPings >= 2 && !IsOffline)
+            {
+                OfflineText = $"Waiting for the PGenerator at {device.Where} to answer again. Check that it is powered and on the network.";
+                IsOffline = true;
+            }
+        }
+        finally
+        {
+            _pinging = false;
+        }
+    }
+
     /// <summary>The Applying Settings overlay: shown while the PGenerator restarts its renderer.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ApplyingTitle))]
@@ -183,6 +230,8 @@ public partial class OutputPageViewModel : PageViewModel
     private void Detach(string text)
     {
         _device = null;
+        IsOffline = false;
+        _missedPings = 0;
         HasDevice = false;
         NoDeviceText = text;
         Status = "";

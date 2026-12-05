@@ -56,6 +56,21 @@ public sealed class PGeneratorRemoteGeneratorTests
     }
 
     [Fact]
+    public async Task Ping_reports_whether_the_device_answers()
+    {
+        await using var fake = new FakePGenerator();
+        await using var generator = await ConnectAsync(fake);
+        Assert.True(await generator.PingAsync(TimeSpan.FromSeconds(2)));
+        fake.Override = r => Task.FromResult<FakeResponse?>(r.Path == "/api/ping" ? new FakeResponse(503, "{\"ok\":0}") : null);
+        Assert.False(await generator.PingAsync(TimeSpan.FromSeconds(2)));
+        fake.Override = async r => { await Task.Delay(3000); return null; };
+        Assert.False(await generator.PingAsync(TimeSpan.FromMilliseconds(200)));
+
+        var gone = Create(fake, o => o with { Port = FreePort() });
+        await using (gone) Assert.False(await gone.PingAsync(TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
     public async Task Capabilities_describe_a_full_hardware_generator()
     {
         await using var fake = new FakePGenerator();
