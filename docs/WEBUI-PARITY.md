@@ -1015,10 +1015,10 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 | Grey / neutral axis steps | Number | default 49, 2-257, step 1; label shows "(N final patches)" | targen -g | Done in TPGC | |
 | Single channel steps | Number | default 17, 0-129, step 1 | targen -s | Done in TPGC | |
 | Multidimensional cube steps | Number | default 0, 0-21, step 1 | targen -m (full device cube; 0 = off) | Done in TPGC | Engine has lattice/cube series builders |
-| Cube surface steps | Number | default 0, 0-21, step 1 | targen -M | Done in TPGC | |
+| Cube surface steps | Number | default 0, 0-21, step 1 | targen -M | Done in TPGC | Deliberate difference: the reference builder hard-codes -m0 and never passes -M or -b, so its cube settings have no effect; TPGC passes all three as the labels promise. |
 | Body centered cubic steps | Number | default 0, 0-21, step 1 | targen -b | Done in TPGC | |
 | Neutral axis concentration | Range | 0-100 %, default 50 %, step 1 | targen -N (sent as a fraction) | Done in TPGC | |
-| Dark region concentration | Range | 0-100 %, default 20 %, step 1 | targen -V | Done in TPGC | |
+| Dark region concentration | Range | 0-100 %, default 20 %, step 1 | targen -V | Done in TPGC | Deliberate difference: the reference builder reads a top-level dark_emphasis the page never sends, so colprof always gets -V1.600; TPGC passes the chosen value to targen and colprof. SDR VCGT is derived directly from the gains rather than through the reference's PQ round trip (mid-tone values differ by a fraction of a percent). |
 | Generate good optimized points rather than fast | Checkbox | Checked | targen -q (good vs fast OFPS) | Done in TPGC | |
 | Optional device ICC / pre-conditioning profile | Select | ""=None (default) + every stored profile (fine-tuned ones listed last, suffixed " - fine-tuned") | targen -c guide profile; filled from `GET /api/icc/profiles` | Done in TPGC | |
 | Auto-optimize from a 34-patch display pre-read | Checkbox | Checked (ignored when a pre-conditioning profile is chosen) | Measures 34 patches first (`POST /api/icc/precondition-patches`), then generates the optimized set (`POST /api/icc/patches`) | Done in TPGC | |
