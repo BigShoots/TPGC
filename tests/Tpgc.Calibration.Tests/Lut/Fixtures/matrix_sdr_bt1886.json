@@ -1,0 +1,60 @@
+{
+ "request": {
+  "signal_mode": "sdr",
+  "target_gamut": "bt709",
+  "target_gamma": "bt1886",
+  "method": "matrix",
+  "solve_cube_size": 17,
+  "include_greyscale": 1,
+  "display_type": "",
+  "requested_signal_mode": "sdr",
+  "ui_signal_mode": "sdr",
+  "solve_only": 1
+ },
+ "readings": [
+  {
+   "name": "100/100/100",
+   "X": 93.045,
+   "Y": 98.748,
+   "Z": 105.155
+  },
+  {
+   "name": "100/0/0",
+   "X": 41.045,
+   "Y": 21.548,
+   "Z": 2.1550000000000002
+  },
+  {
+   "name": "0/100/0",
+   "X": 34.545,
+   "Y": 70.048,
+   "Z": 11.055
+  },
+  {
+   "name": "0/0/100",
+   "X": 17.545,
+   "Y": 7.248,
+   "Z": 92.055
+  },
+  {
+   "name": "0/0/0",
+   "X": 0.045,
+   "Y": 0.048,
+   "Z": 0.055
+  }
+ ],
+ "state": {
+  "solve_report": {
+   "mode": "matrix_only",
+   "residual_skip_reason": "lattice too small (2 axis levels)"
+  },
+  "cube_lut_size": 17,
+  "lattice_nodes": 5,
+  "target_gamut": "bt709",
+  "target_gamma": "bt1886",
+  "signal_mode": "sdr",
+  "neutral_axis_identity": false,
+  "message": "3D LUT solved (17\u00c2\u00b3 export)"
+ },
+ "cube_file": "20261204_194120_sdr_matrix_active_bt709_bt1886.cube"
+}
