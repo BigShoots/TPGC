@@ -91,6 +91,19 @@ public static class ResolveProtocol
         };
     }
 
+    /// <summary>
+    /// The output bit depth a PGenerator should switch to so it carries the software's codes at the depth they
+    /// were authored in, or null to leave the output alone: the depth already matches, the software states an
+    /// unusual depth, or the output cannot change depth (YCbCr 4:2:2 and Dolby Vision fix it).
+    /// </summary>
+    public static int? OutputBitDepth(ResolvePattern pattern, PGenerator.PGeneratorConfig? output)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+        if (output is null || output.BitDepth <= 0 || pattern.Bits is not (8 or 10 or 12)) return null;
+        if (output.ColorFormat == PGenerator.PGeneratorColorFormat.YCbCr422 || output.Signal == SignalMode.DolbyVision) return null;
+        return pattern.Bits == output.BitDepth ? null : pattern.Bits;
+    }
+
     /// <summary>Frames an XML document for the wire (used by tests and tools that play the software's side).</summary>
     public static byte[] Frame(string xml)
     {
