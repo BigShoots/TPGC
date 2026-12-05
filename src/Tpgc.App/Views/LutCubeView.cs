@@ -99,7 +99,9 @@ public sealed class LutCubeView : Control
         double x1 = px * cy - pz * sy, z1 = px * sy + pz * cy, y1 = py;
         double y2 = y1 * cp + z1 * sp, z2 = -y1 * sp + z1 * cp;
         double persp = Distance / (Distance + z2);
-        double baseSize = Math.Min(w, h) * 0.36 * _scale;
+        // Larger than the web viewer's 0.36: the desktop viewport is wide, and at 0.46 the nearest
+        // corner still stays inside the view at any rotation (about 0.95 x baseSize from the centre).
+        double baseSize = Math.Min(w, h) * 0.46 * _scale;
         return (w * 0.5 + x1 * baseSize * persp, h * 0.52 - y2 * baseSize * persp, z2, persp);
     }
 
