@@ -108,6 +108,22 @@ public class GreyscaleAutoCalTests
     }
 
     [Fact]
+    public void Eight_bit_ycc_dark_detail_keeps_the_2_percent_filler_off_the_2_3_anchor()
+    {
+        var anchors = LgGreyscaleLadder.Anchors(new LgGreyscaleOptions { DarkDetail = true, Bits = 8 });
+        var two = anchors.Single(a => a.Ire == 2);
+        var anchor = anchors.Single(a => a.Ire == 2.3);
+        Assert.Equal((20, 17), (two.Code, two.DpgIndex));
+        Assert.Equal(21, anchor.Code);
+        Assert.Equal(anchors.Count, anchors.Select(a => a.Code).Distinct().Count());
+        Assert.Equal(anchors.Count, anchors.Select(a => a.DpgIndex).Distinct().Count());
+        Assert.Equal(126, anchors.Single(a => a.Ire == 50).Code);
+        // The anchors land on the 10-bit ladder's codes divided by four.
+        Assert.Equal((233, 246), (anchors.Single(a => a.Ire == 99).Code, anchors.Single(a => a.Ire == 105).Code));
+        Assert.Equal((255, 1023), (anchors[^1].Code, anchors[^1].DpgIndex));
+    }
+
+    [Fact]
     public void Dpg_build_pins_anchors_and_follows_akima_between_them()
     {
         var identity = LgDpgCurve.Identity();
