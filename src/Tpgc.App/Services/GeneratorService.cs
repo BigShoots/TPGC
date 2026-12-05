@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Tpgc.Calibration.Lut;
 using Tpgc.Core.Patterns;
 using Tpgc.Generators.MadTpg;
 using Tpgc.Generators.PGenerator;
@@ -22,6 +23,19 @@ public sealed class GeneratorService : IAsyncDisposable
     public PatchRequest? LastPatch { get; private set; }
 
     public event Action? Changed;
+
+    /// <summary>The Correction LUT every patch goes through, or null (the Calibration card's Correction LUT).</summary>
+    public CubeLut? CorrectionLut { get; private set; }
+
+    /// <summary>The library name of the Correction LUT, or empty.</summary>
+    public string CorrectionLutName { get; private set; } = "";
+
+    /// <summary>Sets or clears (null) the Correction LUT.</summary>
+    public void SetCorrectionLut(string name, CubeLut? cube)
+    {
+        CorrectionLut = cube;
+        CorrectionLutName = cube is null ? "" : name;
+    }
 
     /// <summary>Starts the packaged patch generator on a display of this computer.</summary>
     public Task StartBuiltInAsync(string? display, bool fullscreen, CancellationToken cancellationToken = default)
@@ -103,7 +117,8 @@ public sealed class GeneratorService : IAsyncDisposable
     public async Task ShowPatchAsync(PatchRequest patch, CancellationToken cancellationToken = default)
     {
         var generator = Current ?? throw new PatternGeneratorException("No pattern generator is running.");
-        await generator.ShowPatchAsync(patch, cancellationToken);
+        var shown = CorrectionLut is { } cube ? PatchCorrection.Apply(patch, cube) : patch;
+        await generator.ShowPatchAsync(shown, cancellationToken);
         LastPatch = patch;
     }
 

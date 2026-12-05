@@ -31,6 +31,9 @@ public sealed class AppSettings
 
     public int PatchWindowPercent { get; set; } = 10;
 
+    /// <summary>The library LUT every measurement patch is passed through (Calibration card), or null.</summary>
+    public string? CorrectionLut { get; set; }
+
     /// <summary>The last 3D LUT profiling method chosen for Full Auto Cal (hybrid3 by default).</summary>
     public string? FullAutoCalProfiling { get; set; }
 
