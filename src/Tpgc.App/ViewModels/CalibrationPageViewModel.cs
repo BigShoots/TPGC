@@ -280,6 +280,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         var pq = target.IsPq;
         HasCharts = report.Points.Count > 1;
         SecondChartLabel = pq ? "Luminance error (%)" : "Gamma";
+        GammaIsExponent = !pq;
         if (!HasCharts) return;
 
         static IReadOnlyList<Point> Line(GreyscaleReport report, Func<GreyscalePoint, double?> value) =>
@@ -347,6 +348,9 @@ public partial class CalibrationPageViewModel : PageViewModel
         else
         {
             var gammas = report.Points.Where(p => p.Gamma is not null).Select(p => p.Gamma!.Value).ToList();
+            var channelGamma = ChannelGammaLines(report);
+            // Keep a stray channel near black from stretching the axis beyond a readable range.
+            gammas.AddRange(channelGamma.SelectMany(l => l.Points).Select(p => p.Y).Where(y => y > 1 && y < 4));
             var gLow = Math.Floor(Math.Min(report.TargetGamma - 0.3, gammas.DefaultIfEmpty(report.TargetGamma).Min() - 0.1) * 10) / 10;
             var gHigh = Math.Ceiling(Math.Max(report.TargetGamma + 0.3, gammas.DefaultIfEmpty(report.TargetGamma).Max() + 0.1) * 10) / 10;
             GammaChart = new ChartData
@@ -358,7 +362,7 @@ public partial class CalibrationPageViewModel : PageViewModel
                 XTicks = steps,
                 Reference = report.TargetGamma,
                 Annotation = report.AverageGamma is { } avgGamma ? FormattableString.Invariant($"Average {avgGamma:0.00}   Target {report.TargetGamma:0.00}") : "",
-                Lines = [new ChartLine("Gamma", ChartTheme.Gamma, Line(report, p => p.Gamma))],
+                Lines = [new ChartLine("Gamma", ChartTheme.Gamma, Line(report, p => p.Gamma)), .. channelGamma],
             };
         }
         var whitePoint = report.Points.LastOrDefault(p => p.StimulusPercent >= 100) ?? report.Points.LastOrDefault();

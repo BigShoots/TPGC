@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 369**, **Partial 49**, **Missing 201**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 371**, **Partial 49**, **Missing 199**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 1 | 6 | 11 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 104 | 21 | 125 | 4 |
+| 3. Calibration | 106 | 21 | 123 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -505,7 +505,7 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
 | Gamma label (chartGammaValueLabel) | dynamic text | "Gamma" / "Gamma (PQ-equivalent)" / "Gamma (HLG-equivalent)" | Set by the signal mode | Done in TPGC | Average and target gamma shown in the chart. TPGC shows gamma for SDR only |
-| Per-channel Y (meterPerChannelGamma) | checkbox | Default off | Redraws all charts. Overlays per-channel gamma lines R #ff5555, G #55dd55, B #5588ff (1.5 px) | Missing | |
+| Per-channel Y (meterPerChannelGamma) | checkbox | Default off | Redraws all charts. Overlays per-channel gamma lines R #ff5555, G #55dd55, B #5588ff (1.5 px) | Done | "Per-channel Y" on the Gamma chart header: red, green and blue gamma, each channel against the same channel of white in the analysis gamut (ChannelResponse). Saved setting |
 | Show above peak (meterGammaShowAbovePeak) | checkbox | Default off. Hidden unless the readings roll off into the panel's peak (clip detected) | Plots steps above the clip onset. They are still left out of the Avg | Missing | |
 | Gamma chart (chartGammaValue) | canvas line chart 800x180, scroll-synced | X: category per step (or a fixed 0-100 axis in steps of 10 for the LG AutoCal 26-pt view); 100 % excluded. Y: point gamma, axis centred on the target (meterGammaAxisCenteredOnTarget), 4 grid steps, 2 dp, Y-zoomable | drawGammaValueChart: measured point gamma line + dots #7ecbff (2 px). Target gamma dashed #ffb74d (per-step target, e.g. BT.1886 or PQ/HLG-equivalent). Legend (drawGammaLegend) shows the target label and "Avg: x.xx (panel clip from N% excluded / shown, not averaged)" | Done in TPGC | TPGC has a gamma chart against a fixed 2.2 target only |
 
@@ -514,7 +514,7 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 |---|---|---|---|---|---|
 | EOTF label (chartEotfLabel) | dynamic text | "EOTF Tracking, absolute" / "EOTF" (normalised), with " (diffuse)" when an HDR diffuse-white override is set | Tooltip explains the tracking view | Done in TPGC | Gamma / EOTF switch above the chart. |
 | Absolute (meterEotfAbsolute) | checkbox | Default ON | meterRedrawEotfChart(). On: plots each reading as the signal % the target EOTF needs for its luminance (inverse EOTF), so on-target readings lie on the dashed line. Off: normalised bowed curve (L/Lw 0..1) | Done in TPGC | |
-| Per-channel (meterEotfPerChannel) | checkbox | Default off | Overlays R/G/B EOTF curves (#ff5555/#55dd55/#5588ff, 1.25 px) | Missing | |
+| Per-channel (meterEotfPerChannel) | checkbox | Default off | Overlays R/G/B EOTF curves (#ff5555/#55dd55/#5588ff, 1.25 px) | Done | "Per-channel" on the EOTF header: R/G/B curves on the same axis (percent of white or cd/m², linear or log). Saved setting |
 | Log scale (meterEotfLogScale) | checkbox | Default off | Logarithmic Y axis (display only) | Done in TPGC | |
 | EOTF chart (chartEOTF) | canvas line + dots 500x350, half-width grid cell | X: stimulus % 0..axisMax, labels every 10. Y: absolute = signal %; normalised = relative luminance 0..1 (2 dp); top-zoomable, linear or log | drawEOTFChart: target curve dashed #666 (1.8 px). Measured line #ffeb3b (1.25 px) + dots (2.2). Lifted-black label. Top-right "Measured max: n cd/m²". Readings below the target black are null (line stops) | Done in TPGC | Measured against the target curve in % of white or cd/m². TPGC's luminance chart is the closest; there is no EOTF tracking chart |
 

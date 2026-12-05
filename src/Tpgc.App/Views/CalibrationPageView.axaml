@@ -394,7 +394,18 @@
                 <TabStripItem Content="{Binding SecondChartLabel}" />
                 <TabStripItem Content="EOTF" />
               </TabStrip>
+              <CheckBox Grid.Column="2" Classes="mini" Content="Per-channel Y" IsChecked="{Binding PerChannelGamma}" AutomationProperties.Name="Per-channel gamma"
+                        VerticalAlignment="Center" ToolTip.Tip="Red, green and blue gamma, each against the same channel of white">
+                <CheckBox.IsVisible>
+                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="ShowGammaChart" />
+                    <Binding Path="GammaIsExponent" />
+                  </MultiBinding>
+                </CheckBox.IsVisible>
+              </CheckBox>
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowEotfChart}" VerticalAlignment="Center">
+                <CheckBox Classes="mini" Content="Per-channel" IsChecked="{Binding EotfPerChannel}" AutomationProperties.Name="EOTF per-channel"
+                          ToolTip.Tip="Red, green and blue EOTF, each against the same channel of white" />
                 <CheckBox Classes="mini" Content="Absolute" IsChecked="{Binding EotfAbsolute}" AutomationProperties.Name="EOTF absolute" />
                 <CheckBox Classes="mini" Content="Log scale" IsChecked="{Binding EotfLogScale}" AutomationProperties.Name="EOTF log scale" />
               </StackPanel>

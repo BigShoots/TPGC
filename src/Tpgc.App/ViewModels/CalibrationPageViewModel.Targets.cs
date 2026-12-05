@@ -178,6 +178,7 @@ public partial class CalibrationPageViewModel
             TargetBlackFollowsMeasured = _settings.TargetBlackNits is null;
             LoadGreyOptions();
         LoadChartOptions();
+        LoadChannelOptions();
         }
         finally
         {
