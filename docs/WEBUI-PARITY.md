@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 212**, **Partial 51**, **Missing 356**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 233**, **Partial 52**, **Missing 334**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 1 | 6 | 11 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 45 | 24 | 181 | 4 |
+| 3. Calibration | 66 | 25 | 159 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 0 | 7 | 85 | 6 |
@@ -239,13 +239,13 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Meter settings gear | Gear popover | | Opens "Meter Settings". The Meter Delay and Refresh Rate fields are moved in here at runtime (`meterRelocateProfileControls`) | Missing | |
-| Meter Delay `meterDelay` | Text (decimal) | Default 1.0 sec; formatted on blur | Wait before each meter reading. Saved as delay (ms) | Partial | TPGC "settle time ms" on the Settings page |
-| Refresh Rate `meterRefreshRate` | Dropdown | auto=Auto (meter detects); ""=Match Display Setting (default); 23.976=23.976 Hz; 24=24 Hz; 25=25 Hz; 29.97=29.97 Hz; 30=30 Hz; 50=50 Hz; 59.94=59.94 Hz; 60=60 Hz; 100=100 Hz; 120=120 Hz | Refresh-sync rate passed to the meter. Saved as refresh_rate | Missing | Engine exists (spotread options) |
+| Meter settings gear | Gear popover | | Opens "Meter Settings". The Meter Delay and Refresh Rate fields are moved in here at runtime (`meterRelocateProfileControls`) | Done | Options menu > Measurement Options, or Options... on the Measure card (Measurement Options window) |
+| Meter Delay `meterDelay` | Text (decimal) | Default 1.0 sec; formatted on blur | Wait before each meter reading. Saved as delay (ms) | Done | Meter delay (s) in the Measurement Options window |
+| Refresh Rate `meterRefreshRate` | Dropdown | auto=Auto (meter detects); ""=Match Display Setting (default); 23.976=23.976 Hz; 24=24 Hz; 25=25 Hz; 29.97=29.97 Hz; 30=30 Hz; 50=50 Hz; 59.94=59.94 Hz; 60=60 Hz; 100=100 Hz; 120=120 Hz | Refresh-sync rate passed to the meter. Saved as refresh_rate | Done | Measurement Options window; meter default (detects) or a fixed rate, applied at Connect |
 | Refresh capability note | Text | Shown for SpyderX | "Automatic (SpyderX native); manual refresh override is not supported." | Missing | |
-| Low Light Handler: Enabled `meterLowLightEnabled` | Checkbox | Default off | Below the trigger, averages several physical samples in linear XYZ. Saved as low_light_enabled | Missing | Engine exists (averaging) |
-| Low Light Handler: Mode `meterLowLightMode` | Dropdown | off=Off (single read) (default); a=2 reads (a); aa=3 reads (aa); aaa=5 reads (aaa) | Number of samples averaged. Saved as low_light_mode | Missing | Engine exists |
-| Low Light Handler: Trigger `meterLowLightTrigger` | Number | Default 5.0 cd/m²; min 0.1, max 1000, step 0.1 | Target luminance below which repeated sampling is used. Saved as low_light_trigger | Missing | Engine exists |
+| Low Light Handler: Enabled `meterLowLightEnabled` | Checkbox | Default off | Below the trigger, averages several physical samples in linear XYZ. Saved as low_light_enabled | Done | Measurement Options window; averaged in XYZ |
+| Low Light Handler: Mode `meterLowLightMode` | Dropdown | off=Off (single read) (default); a=2 reads (a); aa=3 reads (aa); aaa=5 reads (aaa) | Number of samples averaged. Saved as low_light_mode | Done | 2, 3 or 5 readings |
+| Low Light Handler: Trigger `meterLowLightTrigger` | Number | Default 5.0 cd/m²; min 0.1, max 1000, step 0.1 | Target luminance below which repeated sampling is used. Saved as low_light_trigger | Done | Below (cd/m²), 0.1-1000 |
 
 #### Banners (above settings)
 
@@ -267,25 +267,25 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Patch Size `meterPatchSize` | Dropdown | 2=2% Window; 5=5% Window; 10=10% Window (default); 18=18% Window; 25=25% Window; 50=50% Window; 75=75% Window; 100=100% Full Field; (disabled separator "APL"); apl_5=5% APL (window on black); apl_10=10% APL (window on black); apl_18=18% APL (window on grey); apl_25=25% APL (window on grey); apl_50=50% APL (window on grey) | Measurement patch area. APL options add a background to hold a constant APL. Set automatically by Display Type. Saved as patch_size | Partial | TPGC window size % slider (1-100). No APL modes |
-| Pattern Delay `meterPatternDelay` | Text (decimal) | Default 0 sec | Wait after a new pattern appears, before Meter Delay starts. Saved as pattern_delay (ms) | Missing | TPGC has a single settle time |
-| Observer `meterChromaticityChart` | Dropdown | cie1931_2=CIE 1931 xy (2°) (default); cie1964_10=CIE 1964 xy (10°); cie1976_2=CIE 1976 u′v′ (2°); cie1976_10=CIE 1976 u′v′ (10°); cie2015_2=CIE 170-2 xF yF (2°); cie2015_10=CIE 170-2 xF yF (10°); ciemb_2=MacLeod-Boynton lMB sMB (2°); ciemb_10=MacLeod-Boynton lMB sMB (10°); cieopp_2=Cone-Opponent Polar (2°) | Sets the ArgyllCMS observer for new readings and the chromaticity view the charts use (`meterOnChromaticityChartChange`). Existing readings are not converted. MacLeod-Boynton unlocks the MB-only series | Missing | |
-| Pattern Insertion `meterPatchInsert` | Checkbox | Default on | Inserts neutral patches between measurement patterns to stabilise the display. Saved as patch_insert | Missing | |
-| Pattern insertion gear | Gear popover | Shown when Pattern Insertion is on | Opens the insertion options | Missing | |
-| Time `meterPatchInsertTimeEnabled` | Checkbox | Default on | Time-based insertion | Missing | |
-| Time: Frequency `meterPatchInsertTimeFrequency` | Text (decimal) | Default 45 sec in SDR, 5 sec in HDR10/HLG/DV | How often to insert | Missing | |
-| Time: Duration `meterPatchInsertTimeDuration` | Text (decimal) | Default 5 sec | How long the insert shows | Missing | |
-| Time: Level `meterPatchInsertTimeLevel` | Number | Default 25 %; 0-100 step 1 | Insert stimulus | Missing | |
-| Patch `meterPatchInsertPatchEnabled` | Checkbox | Checked in the HTML; the mode default is off in SDR and on in HDR10/HLG/DV | Insert after every N patches | Missing | |
-| Patch: Patches `meterPatchInsertPatchEvery` | Number | Default 1; 1-999 step 1 | Every N patches | Missing | |
-| Patch: Duration `meterPatchInsertPatchDuration` | Text (decimal) | Default 1 sec | Insert duration | Missing | |
-| Patch: Level `meterPatchInsertPatchLevel` | Number | Default 10 %; 0-100 step 1 | Insert stimulus | Missing | |
-| Stabilization Pattern `meterStabilizationEnabled` | Checkbox | Default off (disabled until applicable) | Keeps a neutral patch on the generator while calibration is idle. Saved as stabilization_pattern_enabled | Missing | |
-| Stabilization gear | Gear popover | | Note: "Uses a 100% full-field pattern by default at the selected stimulus whenever no measurement patch is displayed." | Missing | |
-| Stabilization: Stimulus `meterStabilizationStimulus` | Number | Default 25 %; 0-100 step 1 | Level of the idle patch | Missing | |
-| Stabilization: Patch Size `meterStabilizationSize` | Dropdown | Same list as Patch Size; default 100=100% Full Field | Size of the idle patch | Missing | |
+| Patch Size `meterPatchSize` | Dropdown | 2=2% Window; 5=5% Window; 10=10% Window (default); 18=18% Window; 25=25% Window; 50=50% Window; 75=75% Window; 100=100% Full Field; (disabled separator "APL"); apl_5=5% APL (window on black); apl_10=10% APL (window on black); apl_18=18% APL (window on grey); apl_25=25% APL (window on grey); apl_50=50% APL (window on grey) | Measurement patch area. APL options add a background to hold a constant APL. Set automatically by Display Type. Saved as patch_size | Partial | Measurement Options window: 2-100% windows. No APL modes yet |
+| Pattern Delay `meterPatternDelay` | Text (decimal) | Default 0 sec | Wait after a new pattern appears, before Meter Delay starts. Saved as pattern_delay (ms) | Done | Measurement Options window |
+| Observer `meterChromaticityChart` | Dropdown | cie1931_2=CIE 1931 xy (2°) (default); cie1964_10=CIE 1964 xy (10°); cie1976_2=CIE 1976 u′v′ (2°); cie1976_10=CIE 1976 u′v′ (10°); cie2015_2=CIE 170-2 xF yF (2°); cie2015_10=CIE 170-2 xF yF (10°); ciemb_2=MacLeod-Boynton lMB sMB (2°); ciemb_10=MacLeod-Boynton lMB sMB (10°); cieopp_2=Cone-Opponent Polar (2°) | Sets the ArgyllCMS observer for new readings and the chromaticity view the charts use (`meterOnChromaticityChartChange`). Existing readings are not converted. MacLeod-Boynton unlocks the MB-only series | Partial | Measurement Options window: CIE 1931 2°, 1964 10°, 170-2 2° and 10° for spectrometers. No u′v′, MacLeod-Boynton or cone-opponent chart views |
+| Pattern Insertion `meterPatchInsert` | Checkbox | Default on | Inserts neutral patches between measurement patterns to stabilise the display. Saved as patch_insert | Done | Measurement Options window |
+| Pattern insertion gear | Gear popover | Shown when Pattern Insertion is on | Opens the insertion options | Done | Options shown inline in the Measurement Options window |
+| Time `meterPatchInsertTimeEnabled` | Checkbox | Default on | Time-based insertion | Done | "Every so often" |
+| Time: Frequency `meterPatchInsertTimeFrequency` | Text (decimal) | Default 45 sec in SDR, 5 sec in HDR10/HLG/DV | How often to insert | Done | Separate SDR and HDR intervals (45 s / 5 s) |
+| Time: Duration `meterPatchInsertTimeDuration` | Text (decimal) | Default 5 sec | How long the insert shows | Done | |
+| Time: Level `meterPatchInsertTimeLevel` | Number | Default 25 %; 0-100 step 1 | Insert stimulus | Done | |
+| Patch `meterPatchInsertPatchEnabled` | Checkbox | Checked in the HTML; the mode default is off in SDR and on in HDR10/HLG/DV | Insert after every N patches | Done | Separate SDR (off) and HDR (on) checkboxes |
+| Patch: Patches `meterPatchInsertPatchEvery` | Number | Default 1; 1-999 step 1 | Every N patches | Done | |
+| Patch: Duration `meterPatchInsertPatchDuration` | Text (decimal) | Default 1 sec | Insert duration | Done | |
+| Patch: Level `meterPatchInsertPatchLevel` | Number | Default 10 %; 0-100 step 1 | Insert stimulus | Done | |
+| Stabilization Pattern `meterStabilizationEnabled` | Checkbox | Default off (disabled until applicable) | Keeps a neutral patch on the generator while calibration is idle. Saved as stabilization_pattern_enabled | Partial | Measurement Options window: the patch is left up when a run ends; not shown between manual reads |
+| Stabilization gear | Gear popover | | Note: "Uses a 100% full-field pattern by default at the selected stimulus whenever no measurement patch is displayed." | Done | Options shown inline in the Measurement Options window |
+| Stabilization: Stimulus `meterStabilizationStimulus` | Number | Default 25 %; 0-100 step 1 | Level of the idle patch | Done | |
+| Stabilization: Patch Size `meterStabilizationSize` | Dropdown | Same list as Patch Size; default 100=100% Full Field | Size of the idle patch | Done | |
 | Only display measurement patch when being read `meterStabilizationMeasurementOnly` | Checkbox | Default off | When on, clicking a thumbnail leaves the stabilization patch up; the measurement patch shows only while it is being read | Missing | |
-| Series Complete Beep `meterSeriesBeepEnabled` | Checkbox | Default off | Beeps when a manual Read Series / Read Selection finishes (not for single or continuous reads, AutoCal or the profiler). Kept in localStorage | Missing | |
+| Series Complete Beep `meterSeriesBeepEnabled` | Checkbox | Default off | Beeps when a manual Read Series / Read Selection finishes (not for single or continuous reads, AutoCal or the profiler). Kept in localStorage | Done | Measurement Options window; beeps when Measure series finishes |
 
 #### Targets group
 
