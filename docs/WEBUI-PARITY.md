@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 590**, **Partial 1**, **Missing 17**, **N/A 246** (854 rows).
+Rows per status: **Done in TPGC 606**, **Partial 2**, **Missing 0**, **N/A 246** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -55,7 +55,7 @@ Rows per status: **Done in TPGC 590**, **Partial 1**, **Missing 17**, **N/A 246*
 | 3. Calibration | 246 | 0 | 0 | 8 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 71 | 0 | 0 | 1 |
-| 6. Display Profiler | 73 | 1 | 17 | 7 |
+| 6. Display Profiler | 89 | 2 | 0 | 7 |
 | 7. Meter Profiler | 33 | 0 | 0 | 0 |
 | 8. LG Display | 83 | 0 | 0 | 5 |
 | 9. Connectivity | 5 | 0 | 0 | 18 |
@@ -1058,7 +1058,7 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 | Name + "fine-tuned" badge + date | Text | Date as locale short date and time, or "date unknown" | - | Done in TPGC | Also shows signal mode and the tags the profile holds |
 | Download | Button | - | `GET /api/icc/download?file=` | Done in TPGC | Save as... copies the profile |
 | Install & Apply | Button (only when the Companion v1.4.11+ is connected) | - | `POST /api/icc/companion/profile-install` {file}, then polls `GET /api/icc/companion/profile-install-status?job=` every 750 ms for up to 120 s, then cycles the Companion fullscreen | Done | History row button (enabled while the built-in patch generator runs). The generator's own profile loader installs the profile in the OS colour system and applies it to the display its window is on (Windows WCS with MHC2/advanced colour, macOS ColorSync, Linux KWin), through the same install job protocol; the loader message is shown, failures as errors. |
-| Fine tune | Button (disabled unless profile.tunable; Companion v1.4.11+ only) | - | `meterIccFineTuneOffer()`. Profiles with MHC2 + cLUT open the Fine-tune mode modal (data from `GET /api/icc/measurements?file=`). Otherwise runs grey/colour passes: apply profile → `POST /api/meter/series` → `POST /api/icc/finetune` | Missing | Needs local profile apply; not built yet |
+| Fine tune | Button (disabled unless profile.tunable; Companion v1.4.11+ only) | - | `meterIccFineTuneOffer()`. Profiles with MHC2 + cLUT open the Fine-tune mode modal (data from `GET /api/icc/measurements?file=`). Otherwise runs grey/colour passes: apply profile → `POST /api/meter/series` → `POST /api/icc/finetune` | Done | History row button (disabled unless the profile is tunable and the built-in patch generator and meter are connected; installs need generator 1.4.11+). MHC2 + cLUT profiles open the mode choice. The session (IccFineTuneLoop) installs the profile, reads the 66% canary then the grey ladder and the 30-patch ColorChecker through it, runs the C# port of icc_finetune.py, checks convergence, keeps the best pass and applies it again |
 | Self-check | Button (disabled when there is no saved validation) | - | Opens Profile Check via `GET /api/icc/validation?file=` | Done in TPGC | Shows the saved profcheck report in the Profile check panel |
 | 3D LUT | Button (disabled unless has_clut) | - | `POST /api/icc/to-cube` {file, size: 65} → opens the 3D LUT Created modal; adds the LUT to the 3D LUT library | Done in TPGC | 65-point .cube into the 3D LUT library; also for matrix/TRC profiles |
 | × (delete) | Button (danger) | - | `POST /api/icc/delete` {file} | Done in TPGC | Delete, with a confirmation |
@@ -1086,32 +1086,32 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| File + explanation | Text | Closed-loop-unavailable reason shown when applicable | - | Missing | Shown only for Windows HDR MHC2 + cLUT profiles |
-| Cancel | Button | - | Cancels | Missing | |
-| Grey and colour loop | Button | - | `meterIccFineTuneProfile()` (standard fine tune) | Missing | |
-| Closed-loop MHC2 refine | Button (primary; disabled without saved measurements: ≥16 readings + ≥48 MHC2 readings) | - | `meterIccStartClosedLoopFineTune()`: rebuild from saved characterization, measure peak drive and curve-feedback patches through applied profiles | Missing | Windows-only (MHC2) |
+| File + explanation | Text | Closed-loop-unavailable reason shown when applicable | - | Done | Fine-tune mode dialog with the file, explanation and the closed-loop reason |
+| Cancel | Button | - | Cancels | Done |  |
+| Grey and colour loop | Button | - | `meterIccFineTuneProfile()` (standard fine tune) | Done | Runs the standard session |
+| Closed-loop MHC2 refine | Button (primary; disabled without saved measurements: ≥16 readings + ≥48 MHC2 readings) | - | `meterIccStartClosedLoopFineTune()`: rebuild from saved characterization, measure peak drive and curve-feedback patches through applied profiles | Partial | Shown, disabled with its reason: TPGC profiles carry no saved MHC2 path measurements yet because the multi-stage Windows HDR MHC2 build flow is not implemented |
 
 ### Fine-tune Progress (modal)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Pass label | Text | "Pass n of up to N" (default max 4) / "Preparing session..." | - | Missing | |
-| Cancel and Close | Button (danger) | - | Stops the session (`POST /api/meter/stop`) and keeps the best pass so far | Missing | |
-| Hide | Button | - | Hides the modal; the session continues and the Fine tune button shows progress | Missing | |
-| Step list | Checklist (○ pending, ● active, ✓ done, ✕ error, — skipped) | Steps: Apply profile on target computer; Read grey ladder; Read colour patches (skipped when grey-only); Compute corrections and update profile; Evaluate convergence; Keep best measured pass | - | Missing | |
-| History notes | Text | - | Per-pass notes | Missing | |
+| Pass label | Text | "Pass n of up to N" (default max 4) / "Preparing session..." | - | Done |  |
+| Cancel and Close | Button (danger) | - | Stops the session (`POST /api/meter/stop`) and keeps the best pass so far | Done | Cancels after the current step; the best measured checkpoint is restored |
+| Hide | Button | - | Hides the modal; the session continues and the Fine tune button shows progress | Done | The history card shows the session state with a Show button while hidden |
+| Step list | Checklist (○ pending, ● active, ✓ done, ✕ error, — skipped) | Steps: Apply profile on target computer; Read grey ladder; Read colour patches (skipped when grey-only); Compute corrections and update profile; Evaluate convergence; Keep best measured pass | - | Done |  |
+| History notes | Text | - | Per-pass notes | Done |  |
 
 ### Fine-tune report (dynamic overlay)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Title | Text | "Fine-tune converged" / "Fine-tune complete"; new file "from" parent | - | Missing | |
-| Session passes | Table | Columns: Pass, In-range mean/max, Rolloff mean/max, Colour mean, State (kept/converged/measured) | dE ITP vs absolute PQ in range, D65 balance in rolloff | Missing | |
-| Kept pass / corrections summary | Text | - | Best pass and score, worst grey dE ITP; or mean/max correction % | Missing | |
-| Colour patches | Table (top 4) | Columns: Patch, Target, Measured, dE2000 | Mean dE2000 before the pass + method note (MHC2 matrix and/or cLUT) | Missing | |
-| Self-check before/after | Table | Rows Before/After × Average/Peak ΔE00 | profcheck vs characterization | Missing | |
-| Measured grey error | Table | Columns: Level %, Target cd/m2, Before %, After (predicted) % | - | Missing | |
-| Close | Button | - | Removes the overlay | Missing | |
+| Title | Text | "Fine-tune converged" / "Fine-tune complete"; new file "from" parent | - | Done |  |
+| Session passes | Table | Columns: Pass, In-range mean/max, Rolloff mean/max, Colour mean, State (kept/converged/measured) | dE ITP vs absolute PQ in range, D65 balance in rolloff | Done |  |
+| Kept pass / corrections summary | Text | - | Best pass and score, worst grey dE ITP; or mean/max correction % | Done |  |
+| Colour patches | Table (top 4) | Columns: Patch, Target, Measured, dE2000 | Mean dE2000 before the pass + method note (MHC2 matrix and/or cLUT) | Done |  |
+| Self-check before/after | Table | Rows Before/After × Average/Peak ΔE00 | profcheck vs characterization | Done | Runs profcheck when ArgyllCMS is installed |
+| Measured grey error | Table | Columns: Level %, Target cd/m2, Before %, After (predicted) % | - | Done |  |
+| Close | Button | - | Removes the overlay | Done |  |
 
 ### 3D LUT Created (modal)
 
