@@ -25,6 +25,11 @@ internal sealed class FakePatchProgram : IAsyncDisposable
     /// <summary>Install jobs seen: (file name, downloaded profile).</summary>
     public List<(string File, byte[] Profile)> Installs { get; } = new();
 
+    /// <summary>What the polls report about the display's active profile and transform.</summary>
+    public string ActiveProfile { get; set; } = "";
+    public bool TransformReady { get; set; }
+    public string Presentation { get; set; } = "";
+
     /// <summary>Null reports success; otherwise the loader's failure message.</summary>
     public string? InstallFailure { get; set; }
 
@@ -37,7 +42,8 @@ internal sealed class FakePatchProgram : IAsyncDisposable
     public void Start() => _loop = Task.Run(RunAsync);
 
     public async Task<string> PollOnceAsync(string? token = null) =>
-        await _http.GetStringAsync($"{_base}/api/icc/companion/poll?token={token ?? _token}&client=test&version=9.9.9&platform=windows&renderer=direct3d11&hdr=1&display_hex={Convert.ToHexString(Encoding.UTF8.GetBytes("Test Display"))}&output_max=812.500&output_bits=10");
+        await _http.GetStringAsync($"{_base}/api/icc/companion/poll?token={token ?? _token}&client=test&version=9.9.9&platform=windows&renderer=direct3d11&hdr=1&display_hex={Convert.ToHexString(Encoding.UTF8.GetBytes("Test Display"))}&output_max=812.500&output_bits=10"
+            + $"&profile_hex={Convert.ToHexString(Encoding.UTF8.GetBytes(ActiveProfile))}&transform_ready={(TransformReady ? 1 : 0)}&presentation={Presentation}");
 
     private async Task RunAsync()
     {
@@ -303,6 +309,46 @@ public class BuiltInPatchGeneratorTests
         await using var __ = program;
         await Assert.ThrowsAsync<PatternGeneratorException>(() => generator.InstallProfileAsync("a.icc", new byte[512]));
         Assert.Empty(program.Installs);
+    }
+
+    [Fact]
+    public async Task The_applied_transform_is_confirmed_by_a_later_report()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        var wait = generator.WaitForAppliedTransformAsync("Panel ClosedLoop.icc", TimeSpan.FromSeconds(10));
+        await Task.Delay(300);
+        Assert.False(wait.IsCompleted);
+        program.ActiveProfile = "Panel_ClosedLoop.icc";
+        program.TransformReady = true;
+        program.Presentation = "hardware-overlay";
+        await wait;
+        Assert.Equal("Panel_ClosedLoop.icc", generator.Status.ActiveProfile);
+        Assert.True(generator.Status.TransformReady);
+    }
+
+    [Fact]
+    public async Task A_composed_window_never_counts_as_applied()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        program.ActiveProfile = "Panel.icc";
+        program.TransformReady = true;
+        program.Presentation = "composed";
+        var error = await Assert.ThrowsAsync<PatternGeneratorException>(() => generator.WaitForAppliedTransformAsync("Panel.icc", TimeSpan.FromMilliseconds(600)));
+        Assert.Contains("hardware overlay", error.Message);
+    }
+
+    [Fact]
+    public void A_report_from_before_the_install_is_not_proof()
+    {
+        var since = DateTimeOffset.UtcNow;
+        var status = new PatchGeneratorStatus { ActiveProfile = "Panel.icc", TransformReady = true, Presentation = "hardware-overlay", LastSeen = since.AddSeconds(-1) };
+        Assert.False(BuiltInPatchGenerator.IsAppliedTransform(status, "Panel.icc", since));
+        Assert.True(BuiltInPatchGenerator.IsAppliedTransform(status with { LastSeen = since.AddSeconds(1) }, "panel.ICC", since));
+        Assert.False(BuiltInPatchGenerator.IsAppliedTransform(status with { LastSeen = since.AddSeconds(1), TransformReady = false }, "Panel.icc", since));
     }
 
     [Theory]

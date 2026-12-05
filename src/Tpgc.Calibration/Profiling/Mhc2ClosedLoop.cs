@@ -23,8 +23,10 @@ public interface IMhc2ClosedLoopHost
     /// <summary>
     /// Builds the profile of a stage (mhc2-seed, mhc2-provisional, mhc2-feedback-provisional or
     /// mhc2-final) from the saved characterization and the active-path rows measured so far.
+    /// <paramref name="feedbackContract"/> is the provenance the feedback-provisional build returned;
+    /// the final build must carry it, earlier stages get null.
     /// </summary>
-    Task<Mhc2StageBuild> BuildAsync(string stage, IReadOnlyList<ProfileReading> mhc2Readings, CancellationToken token);
+    Task<Mhc2StageBuild> BuildAsync(string stage, IReadOnlyList<ProfileReading> mhc2Readings, string? feedbackContract, CancellationToken token);
 
     /// <summary>Installs a profile and waits until it is applied. <paramref name="clut"/> asks for the profile's own cLUT instead of system handling.</summary>
     Task InstallAsync(string file, bool clut, CancellationToken token);
@@ -94,6 +96,48 @@ public static class Mhc2ClosedLoop
         new(Mhc2ActivePath.ClutCurveLabel, "B-", false, "clut_B_minus", true, "The cLUT negative blue feedback probe"),
     ];
 
+    /// <summary>Consecutive install sentinel reads agree when they differ by at most this fraction.</summary>
+    public const double SentinelTolerance = 0.03;
+
+    /// <summary>The wait between install sentinel reads.</summary>
+    public static readonly TimeSpan SentinelInterval = TimeSpan.FromSeconds(20);
+
+    /// <summary>How long the install sentinel may keep moving before the run stops.</summary>
+    public static readonly TimeSpan SentinelDeadline = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Reads the install sentinel until three reads in a row agree within
+    /// <see cref="SentinelTolerance"/>. A generator can report the transform ready while it is still
+    /// changing; a stable transform reads well inside 3% while the failure reads near 2x.
+    /// </summary>
+    /// <param name="readSentinel">Measures the install sentinel patch and returns its luminance.</param>
+    /// <param name="wait">Waits between reads.</param>
+    /// <param name="elapsed">Time since the check started.</param>
+    public static async Task VerifyTransformSettledAsync(
+        Func<CancellationToken, Task<double>> readSentinel, Func<TimeSpan, CancellationToken, Task> wait, Func<TimeSpan> elapsed, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(readSentinel);
+        ArgumentNullException.ThrowIfNull(wait);
+        ArgumentNullException.ThrowIfNull(elapsed);
+        double? previous = null;
+        int stablePairs = 0;
+        while (true)
+        {
+            double y = await readSentinel(token);
+            if (!(y > 0)) throw new IccProfileException("The install sentinel read returned no light. Check the meter position and the patch window, then retry.");
+            if (previous is { } last)
+            {
+                double drift = Math.Abs(y - last) / Math.Max(last, 1e-6);
+                stablePairs = drift <= SentinelTolerance ? stablePairs + 1 : 0;
+                if (stablePairs >= 2) return;
+            }
+            previous = y;
+            if (elapsed() >= SentinelDeadline)
+                throw new IccProfileException("The applied profile transform did not settle: repeated neutral sentinel reads kept moving more than 3%. Wait for Windows to finish applying the profile, then retry.");
+            await wait(SentinelInterval, token);
+        }
+    }
+
     /// <summary>Why saved measurements cannot drive a closed-loop refine, or empty when they can.</summary>
     public static string MeasurementProblem(IReadOnlyList<ProfileReading> readings, IReadOnlyList<ProfileReading> mhc2Readings, int inputMax)
     {
@@ -109,6 +153,24 @@ public static class Mhc2ClosedLoop
         }
         return anchors && Mhc2ActivePath.ActivePathReadings(mhc2Readings).Count >= MinimumMhc2Readings ? ""
             : "This profile has no saved characterization. Closed-loop refinement rebuilds from the original measurements saved with the profile.";
+    }
+
+    /// <summary>
+    /// Whether a rebuild of saved measurements can go straight to the final closed-loop build: a
+    /// Windows HDR cLUT profile with calibration, saved from a closed-loop run (current feedback
+    /// provenance) with every MHC2 and cLUT response probe measured. Otherwise a rebuild would fit
+    /// MHC2 from the characterization alone and lose the measured refinement.
+    /// </summary>
+    public static bool CanRebuildFinal(IccBuildConfig config, SavedMeasurements saved)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(saved);
+        return config.ProfileType == "windows-hdr"
+            && config.CalibrationMode == "profile"
+            && config.Model.Family == "clut"
+            && saved.BuildConfig?.Mhc2FeedbackContract == FeedbackContract
+            && saved.Mhc2Readings is { Count: >= MinimumMhc2Readings } mhc2
+            && Mhc2ActivePath.HasCompleteCurveFeedback(mhc2);
     }
 
     /// <summary>The closed-loop profile name for a parent profile file: its stem with "-ClosedLoop".</summary>
@@ -132,11 +194,11 @@ public static class Mhc2ClosedLoop
         try
         {
             host.Status("Closed-loop Fine Tune: building a null MHC2 seed from the saved characterization...");
-            var seed = await host.BuildAsync("mhc2-seed", [], token);
+            var seed = await host.BuildAsync("mhc2-seed", [], null, token);
             intermediates.Add(seed.FileName);
 
             host.Status("Null MHC2 seed ready. Building the peak probe profile...");
-            var provisional = await host.BuildAsync("mhc2-provisional", mhc2, token);
+            var provisional = await host.BuildAsync("mhc2-provisional", mhc2, null, token);
             intermediates.Add(provisional.FileName);
             if (provisional.PeakCodes is not { Count: 3 } peakCodes)
                 throw new IccProfileException("The peak probe build did not propose a neutral shoulder drive.");
@@ -151,7 +213,7 @@ public static class Mhc2ClosedLoop
             mhc2.AddRange(refine);
 
             host.Status("Building the provisional final MHC2 profile for applied-path verification...");
-            var feedback = await host.BuildAsync("mhc2-feedback-provisional", mhc2, token);
+            var feedback = await host.BuildAsync("mhc2-feedback-provisional", mhc2, null, token);
             intermediates.Add(feedback.FileName);
             if (feedback.FeedbackContract != FeedbackContract)
                 throw new IccProfileException("The provisional build did not return current active-path response provenance.");
@@ -171,7 +233,7 @@ public static class Mhc2ClosedLoop
             await RunFeedbackAsync(host, clutStages, profiles, mhc2, token);
 
             host.Status("Windows MHC2 and cLUT responses verified. Building the final ICC profile...");
-            var final = await host.BuildAsync("mhc2-final", mhc2, token);
+            var final = await host.BuildAsync("mhc2-final", mhc2, feedback.FeedbackContract, token);
             intermediates.RemoveAll(f => string.Equals(f, final.FileName, StringComparison.OrdinalIgnoreCase));
             return new Mhc2ClosedLoopResult(final.FileName, mhc2);
         }

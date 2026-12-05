@@ -139,9 +139,15 @@ public partial class DisplayProfilingPageViewModel
             };
         }
 
-        public async Task<Mhc2StageBuild> BuildAsync(string stage, IReadOnlyList<ProfileReading> mhc2Readings, CancellationToken token)
+        public async Task<Mhc2StageBuild> BuildAsync(string stage, IReadOnlyList<ProfileReading> mhc2Readings, string? feedbackContract, CancellationToken token)
         {
-            var config = BaseConfig() with { Stage = stage, Mhc2Readings = stage == "mhc2-seed" ? null : mhc2Readings.ToList() };
+            var config = BaseConfig() with
+            {
+                Stage = stage,
+                Mhc2Readings = stage == "mhc2-seed" ? null : mhc2Readings.ToList(),
+                // The final build checks that its feedback rows came from the current provisional profiles.
+                Mhc2FeedbackContract = feedbackContract,
+            };
             config = stage switch
             {
                 // The seed carries the fitted characterization with an identity MHC2.
@@ -173,6 +179,22 @@ public partial class DisplayProfilingPageViewModel
             _installed = true;
             // Installing hands the display to system handling; a cLUT probe asks for the profile's own cLUT after it.
             if (clut) generator.SetCorrection(ProfileCorrection.Clut);
+
+            // "Applied" only means Windows accepted the association; the effective transform can lag
+            // by minutes. Wait for the generator to report it, then for the light itself to hold steady.
+            page.ShowProgress("Waiting for " + file + " to take effect", "", indeterminate: true);
+            await generator.WaitForAppliedTransformAsync(Path.GetFileName(path), BuiltInPatchGenerator.AppliedTransformTimeout, token);
+            Status("Profile applied. Verifying the effective transform is stable before measuring...");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            await Mhc2ClosedLoop.VerifyTransformSettledAsync(
+                async t => (await MeasureAsync([Mhc2ActivePath.InstallSentinelStep()], "Install sentinel", t))[0].Y,
+                (delay, t) =>
+                {
+                    page.ShowProgress("Verifying the transform is stable", "Next sentinel read in " + delay.TotalSeconds.ToString("0", CultureInfo.InvariantCulture) + " s", indeterminate: true);
+                    return Task.Delay(delay, t);
+                },
+                () => clock.Elapsed,
+                token);
         }
 
         public async Task RestoreParentAsync()

@@ -55,6 +55,13 @@ public sealed record PatchGeneratorStatus
     public string Presentation { get; init; } = "";
     public double OutputMaxLuminance { get; init; }
     public int OutputBitsPerColor { get; init; }
+
+    /// <summary>The file name of the profile the display is using, as the generator sees it.</summary>
+    public string ActiveProfile { get; init; } = "";
+
+    /// <summary>The generator rebuilt its colour transform for the active profile.</summary>
+    public bool TransformReady { get; init; }
+
     public DateTimeOffset LastSeen { get; init; }
 }
 
@@ -337,6 +344,36 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         }
     }
 
+    /// <summary>How long <see cref="WaitForAppliedTransformAsync"/> waits by default (PGenerator+: 90 s).</summary>
+    public static readonly TimeSpan AppliedTransformTimeout = TimeSpan.FromSeconds(90);
+
+    /// <summary>
+    /// Waits until a status report sent after this call shows <paramref name="fileName"/> as the
+    /// display's active profile, with the transform rebuilt and the patch window on a hardware
+    /// overlay. Windows can report a profile as applied minutes before the effective transform
+    /// changes, so an install alone is not proof the next reading goes through the new profile.
+    /// </summary>
+    public async Task WaitForAppliedTransformAsync(string fileName, TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        var since = DateTimeOffset.UtcNow;
+        var expected = SafeProfileName(fileName);
+        var deadline = since + timeout;
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            if (!IsConnected) throw new PatternGeneratorException("The patch generator is not running.");
+            if (IsAppliedTransform(Status, expected, since)) return;
+            await Task.Delay(250, cancellationToken).ConfigureAwait(false);
+        }
+        throw new PatternGeneratorException("The patch generator did not report the installed profile as active with a ready transform on a hardware overlay. Keep the patch window fullscreen on the target display and retry.");
+    }
+
+    /// <summary>Whether a status report taken after <paramref name="since"/> shows <paramref name="fileName"/> applied.</summary>
+    public static bool IsAppliedTransform(PatchGeneratorStatus status, string fileName, DateTimeOffset since) =>
+        status.LastSeen > since
+        && string.Equals(status.ActiveProfile, fileName, StringComparison.OrdinalIgnoreCase)
+        && status.TransformReady
+        && status.Presentation == "hardware-overlay";
+
     /// <summary>A file name the generator accepts: letters, digits and ._()- only, ending in .icc.</summary>
     public static string SafeProfileName(string name)
     {
@@ -492,6 +529,8 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
             Presentation = Get("presentation"),
             OutputMaxLuminance = Number("output_max"),
             OutputBitsPerColor = (int)Number("output_bits"),
+            ActiveProfile = FromHex(Get("profile_hex")),
+            TransformReady = Get("transform_ready") == "1",
             LastSeen = DateTimeOffset.UtcNow,
         };
         lock (_gate) _status = status;
