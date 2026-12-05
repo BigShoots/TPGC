@@ -45,16 +45,16 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 108**, **Partial 56**, **Missing 456**, **N/A 234** (854 rows).
+Rows per status: **Done in TPGC 212**, **Partial 51**, **Missing 356**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 1 | 6 | 11 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 8 | 30 | 212 | 4 |
+| 3. Calibration | 45 | 24 | 181 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
-| 5. 3D LUT | 0 | 3 | 69 | 0 |
+| 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 0 | 7 | 85 | 6 |
 | 7. Meter Profiler | 0 | 0 | 33 | 0 |
 | 8. LG Display | 63 | 6 | 17 | 2 |
@@ -291,22 +291,22 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Target Colorspace `meterTargetGamut` | Dropdown | auto=Auto (match signal); bt709=BT.709 (default); bt2020=BT.2020; p3d65=DCI-P3 / D65; p3dci=DCI-P3 / DCI | Target primaries for analysis and chart references (does not change DV transport). Saved as target_gamut | Missing | Fixed in TPGC |
-| Target Gamma `meterTargetGamma` | Dropdown | bt1886=BT.1886 (2.4) (default); 2.2=Gamma 2.2; 2.4=Gamma 2.4; st2084=ST 2084; srgb=sRGB | Reference transfer curve for greyscale luminance targets and errors. Refreshes the charts (`meterOnGreyRefChange`). ST 2084 shows the HDR fields | Missing | TPGC is fixed at gamma 2.2 for SDR and PQ for HDR |
-| Custom D65 `meterCustomD65Enabled` | Checkbox | Default off | Uses a measured or entered white point for D65 target colourspaces. Saved as custom_d65_enabled | Missing | |
-| Custom D65 gear | Gear popover | | Opens Target White x / y | Missing | |
-| Target White x `meterTargetWhiteX` | Number | Empty (placeholder 0.3127); 0.001-0.999 step 0.0001 | Custom white x for the CIE target, greyscale white and colour analysis | Missing | |
-| Target White y `meterTargetWhiteY` | Number | Empty (placeholder 0.3290); 0.001-0.999 step 0.0001 | Custom white y | Missing | |
-| Use measured values | Button | | Copies the measured white chromaticity into x/y (`meterUseMeasuredWhiteTarget`, local) | Missing | |
+| Target Colorspace `meterTargetGamut` | Dropdown | auto=Auto (match signal); bt709=BT.709 (default); bt2020=BT.2020; p3d65=DCI-P3 / D65; p3dci=DCI-P3 / DCI | Target primaries for analysis and chart references (does not change DV transport). Saved as target_gamut | Done in TPGC | Targets card: Colour space (Auto follows the signal). Fixed in TPGC |
+| Target Gamma `meterTargetGamma` | Dropdown | bt1886=BT.1886 (2.4) (default); 2.2=Gamma 2.2; 2.4=Gamma 2.4; st2084=ST 2084; srgb=sRGB | Reference transfer curve for greyscale luminance targets and errors. Refreshes the charts (`meterOnGreyRefChange`). ST 2084 shows the HDR fields | Done in TPGC | Targets card: Gamma / EOTF. TPGC is fixed at gamma 2.2 for SDR and PQ for HDR |
+| Custom D65 `meterCustomD65Enabled` | Checkbox | Default off | Uses a measured or entered white point for D65 target colourspaces. Saved as custom_d65_enabled | Done in TPGC | Targets card: Custom white point check box. |
+| Custom D65 gear | Gear popover | | Opens Target White x / y | Done in TPGC | The x and y fields sit inline under the check box instead of in a pop-over. |
+| Target White x `meterTargetWhiteX` | Number | Empty (placeholder 0.3127); 0.001-0.999 step 0.0001 | Custom white x for the CIE target, greyscale white and colour analysis | Done in TPGC | |
+| Target White y `meterTargetWhiteY` | Number | Empty (placeholder 0.3290); 0.001-0.999 step 0.0001 | Custom white y | Done in TPGC | |
+| Use measured values | Button | | Copies the measured white chromaticity into x/y (`meterUseMeasuredWhiteTarget`, local) | Done in TPGC | Use measured button. |
 | HDR Roll-off: BT.2390 `meterHdrApplyBT2390` | Checkbox | Default on. Visible only for a PQ chart or the ST 2084 target | Applies BT.2390 tone mapping to PQ targets instead of a hard clip. Saved as hdr_bt2390 | Partial | TPGC's PQ target always has roll-off; there is no switch |
 | Diffuse White `meterHdrDiffuseWhite` | Number | Default 92.2457 cd/m²; 1-200 step 0.1; disabled while Auto is on | HDR reference white used to scale PQ chart targets (ColorChecker and saturation luminance). Saved as hdr_diffuse_white | Missing | |
 | Diffuse White Auto `meterHdrDiffuseWhiteAuto` | Checkbox | Default on | Auto = target luminance of the encoded 50% PQ patch at the active bit depth and range (e.g. about 92.25 for 10-bit Limited, about 94.38 for 8-bit Limited) | Missing | |
-| Target White `meterTargetWhite` | Number | Empty; min 0 step 0.01 cd/m²; disabled while Use measured is on | Peak luminance that anchors the top of the target EOTF (`meterSetTargetLevels`, localStorage) | Missing | |
-| Target White Measure | Button | | Shows white, takes one reading (POST /api/meter/read, polls /api/meter/read/result) and stores its luminance as a fixed Target White | Missing | |
-| Target White Use measured | Checkbox | Default on | Follow the series white reading | Missing | |
-| Target Black `meterTargetBlack` | Number | Empty; min 0 step 0.001 cd/m²; disabled while Use measured is on | Black floor that anchors the bottom of the target EOTF | Missing | |
-| Target Black Measure | Button | | Shows black, takes one reading and stores it as a fixed Target Black | Missing | |
-| Target Black Use measured | Checkbox | Default on | Follow the series black reading | Missing | |
+| Target White `meterTargetWhite` | Number | Empty; min 0 step 0.01 cd/m²; disabled while Use measured is on | Peak luminance that anchors the top of the target EOTF (`meterSetTargetLevels`, localStorage) | Done in TPGC | White (cd/m²) with a Measured check box. |
+| Target White Measure | Button | | Shows white, takes one reading (POST /api/meter/read, polls /api/meter/read/result) and stores its luminance as a fixed Target White | Done in TPGC | |
+| Target White Use measured | Checkbox | Default on | Follow the series white reading | Done in TPGC | |
+| Target Black `meterTargetBlack` | Number | Empty; min 0 step 0.001 cd/m²; disabled while Use measured is on | Black floor that anchors the bottom of the target EOTF | Done in TPGC | Black (cd/m²) with a Measured check box. |
+| Target Black Measure | Button | | Shows black, takes one reading and stores it as a fixed Target Black | Done in TPGC | |
+| Target Black Use measured | Checkbox | Default on | Follow the series black reading | Done in TPGC | |
 
 #### Series Measurements: tabs and series pickers
 
@@ -355,9 +355,9 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
 | Calibrate Meter `meterCalibrateBtn` | Button | Shown for meters that need a manual (dark/white tile) calibration | Runs meter calibration: POST /api/meter/read, /api/meter/setup/ack, /api/meter/series/ready; polls /api/meter/read/result | Missing | |
-| Clear Chart Data `meterClearChartBtn` | Button (danger) | | POST /api/meter/clear. Resets readings and charts; saves the session via /api/sessions/save | Missing | |
+| Clear Chart Data `meterClearChartBtn` | Button (danger) | | POST /api/meter/clear. Resets readings and charts; saves the session via /api/sessions/save | Done in TPGC | Clear button. |
 | Read Once `meterReadOnce` | Button | Hidden on the 3D LUT tab and during Continuous | Shows the current patch, POST /api/meter/read, polls /api/meter/read/result. Spectro setup prompts go through /api/meter/setup/ack and /api/meter/read/ready | Done in TPGC | TPGC "Read (single)" |
-| Continuous `meterContinuous` | Toggle button | Hidden on the 3D LUT tab | Repeats /api/meter/read until toggled off (`meterToggleContinuous`) | Missing | |
+| Continuous `meterContinuous` | Toggle button | Hidden on the 3D LUT tab | Repeats /api/meter/read until toggled off (`meterToggleContinuous`) | Done in TPGC | Continuous button; Stop ends it. |
 | Read Series `meterReadSeriesBtn` | Button | Label changes with context (e.g. Build on the 3D LUT tab) | POST /api/meter/series, polls GET /api/meter/series/status; prompts via /api/meter/series/ready | Done in TPGC | TPGC "Measure series" |
 | Read Selection `meterReadSelectionBtn` | Button | Shown when 2 or more thumbnails are selected | Runs the series on the selected thumbnails only (`meterRunSelectedPatches`) | Missing | |
 | Auto Cal `meterAutoCalBtn` | Button (primary) | Auto Cal tab, Greyscale choice | Starts LG greyscale AutoCal: POST /api/meter/lg-autocal, polls /api/meter/lg-autocal/status; stopping calls /api/meter/lg-autocal/stop and /api/lg/autocal/run/end | Missing | Engine exists (Tpgc.Lg) |
@@ -479,9 +479,9 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 #### RGB Balance chart (chartRGB)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| RGB balance chart (chartRGB) | canvas line chart 800x220, horizontally scrollable (meterRgbChartScroller, scroll-synced with the other greyscale charts) | X: category axis, one column per series step (IRE % label, rotated when dense), including 0 %. Y: RGB balance %, centred on 100, half-range at least ±5 (auto: data span + 15 % margin, widened by noise up to 2x), 4 grid steps, 1 dp | drawRGBChart: 3 lines R #f44, G #4caf50, B #42a5f5 (2 px). Dashed #555 reference at 100 %. R/G/B end labels. A no-chroma black sits on 100. Off-range values are clamped and get a direction triangle in the channel colour. With no white reference it draws a preset empty grid | Partial | TPGC has an RGB balance % chart without noise whiskers, off-scale markers, zoom or formula choice |
+| RGB balance chart (chartRGB) | canvas line chart 800x220, horizontally scrollable (meterRgbChartScroller, scroll-synced with the other greyscale charts) | X: category axis, one column per series step (IRE % label, rotated when dense), including 0 %. Y: RGB balance %, centred on 100, half-range at least ±5 (auto: data span + 15 % margin, widened by noise up to 2x), 4 grid steps, 1 dp | drawRGBChart: 3 lines R #f44, G #4caf50, B #42a5f5 (2 px). Dashed #555 reference at 100 %. R/G/B end labels. A no-chroma black sits on 100. Off-range values are clamped and get a direction triangle in the channel colour. With no white reference it draws a preset empty grid | Done in TPGC | Centred on 100 with at least ±5, R/G/B end tags, hover read-out. TPGC has an RGB balance % chart without noise whiskers, off-scale markers, zoom or formula choice |
 | Meter-noise whiskers on chartRGB | overlay | Shown when Meter noise ≠ Off | meterDrawRgbBalanceNoiseWhiskers: error bars per measured step (meter k·σ converted to balance %); open ends when clipped | Missing | |
-| Hover tooltip (chartTooltip, shared by the 5 greyscale charts) | floating tooltip | Hit radius 25 px around a step column | Shows step %, Read Y and Target Y cd/m², CCT K, x and y (4 dp), R/G/B balance (3 dp) or "no chroma at this level", perceptual gain (Perceptual mode), meter noise ± and channels within noise, Gamma (or "at panel clip (excluded)"), the selected ΔE (with a chroma + luminance split when the split is on), Reference ΔE 2000 (when the form is not 2000). On chartDeltaE it adds Y error % | Missing | |
+| Hover tooltip (chartTooltip, shared by the 5 greyscale charts) | floating tooltip | Hit radius 25 px around a step column | Shows step %, Read Y and Target Y cd/m², CCT K, x and y (4 dp), R/G/B balance (3 dp) or "no chroma at this level", perceptual gain (Perceptual mode), meter noise ± and channels within noise, Gamma (or "at panel clip (excluded)"), the selected ΔE (with a chroma + luminance split when the split is on), Reference ΔE 2000 (when the form is not 2000). On chartDeltaE it adds Y error % | Partial | TPGC charts show a crosshair read-out of every line at the nearest step; click and focus are not done. |
 | Click on a chart point | click | Ignored while a series runs | chartHandleClick → meterSelectPatchFromInteraction(step,{pin:true}): selects that patch (pattern shown, live panels updated) | Missing | |
 | Chart Focus (all greyscale charts) | visual state | On by default; turned off by UI Settings > Chart Focus (pgChartFocus) | meterChartFocusApply: when a patch is selected by hand, the rest of the plot is dimmed (42 % veil), each series gets a dot at that step, and an accent tab sits under the x-axis. Off during series runs and Auto Cal | Missing | |
 | Box zoom (chartRGB, chartDeltaE, chartGammaValue, chartEOTF, chartGamma) | mouse drag | Left-drag a rectangle inside the plot | Zooms the X and Y view (blue overlay rectangle). Double-click inside the plot resets | Missing | |
@@ -491,43 +491,43 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 #### Delta E block (meterDeltaEBlock), analysis controls row
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Grey ref (meterGreyRefMode) | select | absolute=Relative Y; eotf=Absolute Y w/gamma; relative=Absolute Y w/o gamma (default) | meterOnGreyRefChange(): clears the dE/gamma caches and redraws (local). Relative Y normalises each patch to its own luminance; w/gamma includes target gamma/EOTF luminance error; w/o gamma cancels the gamma error | Missing | Note the inverted value/label naming (value "absolute" is labelled Relative Y) |
-| Grey World (meterGrayWorld) | select | 1=Off (default); 0.15=Gray (0.15); 0.05=Near-black (0.05) | meterOnGreyRefChange(). Near-black luminance weighting that scales the luminance term before ΔE. The chart label gets a "· GW n" suffix | Missing | |
+| Grey ref (meterGreyRefMode) | select | absolute=Relative Y; eotf=Absolute Y w/gamma; relative=Absolute Y w/o gamma (default) | meterOnGreyRefChange(): clears the dE/gamma caches and redraws (local). Relative Y normalises each patch to its own luminance; w/gamma includes target gamma/EOTF luminance error; w/o gamma cancels the gamma error | Done in TPGC | Analysis card. Note the inverted value/label naming (value "absolute" is labelled Relative Y) |
+| Grey World (meterGrayWorld) | select | 1=Off (default); 0.15=Gray (0.15); 0.05=Near-black (0.05) | meterOnGreyRefChange(). Near-black luminance weighting that scales the luminance term before ΔE. The chart label gets a "· GW n" suffix | Done in TPGC | Analysis card. |
 | RGB bal (meterRgbBalanceFormula) | select | absolute=Absolute (default); perceptual=Perceptual; hcfr=Chromaticity | meterOnRgbBalanceFormulaChange(): redraws chartRGB and the live bars. Perceptual magnifies L* channel deviations up to 20x near black, back to 1x at 100 IRE. Absolute is unweighted L*. Chromaticity is linear RGB normalised to the target white | Missing | |
 | Meter noise (meterNoiseFloorMode) | select | auto=Auto (meter model) (default); measured=Measured; off=Off | meterOnNoiseFloorModeChange(). Auto uses the per-meter repeatability model (k=2). Measured uses the spread from 4 or more consecutive reads of the same patch (first dropped as warm-up), never below the model. Off hides the whiskers and the "within noise" dimming. Plotted values never change | Missing | engine exists (Tpgc.Meters averaging) but no noise UI |
 | Meter noise status (meterNoiseFloorModeStatus) | status text | Hidden when Off | Shows the model family (Auto) or the number of measured steps (Measured) | Missing | |
-| Grey ΔE (meterDeltaEForm) | select | deitp=ΔE ITP (default); deluv76=ΔE76 (Luv); de2000=ΔE2000; de94=ΔE94; de76lab=ΔE76 (Lab); decmc=ΔE CMC(1:1); de2000_jnd=ΔE2000 JND | meterOnGreyRefChange(): changes the greyscale ΔE formula. At 0 % only black-level luminance is scored | Missing | TPGC uses one fixed dE |
-| ΔE chart label (chartDeltaELabel) | dynamic text | e.g. "ΔE ITP (Absolute Y w/o gamma + luminance split · GW 0.15)" | Shows the current form, grey ref, split and GW | Missing | |
+| Grey ΔE (meterDeltaEForm) | select | deitp=ΔE ITP (default); deluv76=ΔE76 (Luv); de2000=ΔE2000; de94=ΔE94; de76lab=ΔE76 (Lab); decmc=ΔE CMC(1:1); de2000_jnd=ΔE2000 JND | meterOnGreyRefChange(): changes the greyscale ΔE formula. At 0 % only black-level luminance is scored | Done in TPGC | Analysis card. TPGC uses one fixed dE |
+| ΔE chart label (chartDeltaELabel) | dynamic text | e.g. "ΔE ITP (Absolute Y w/o gamma + luminance split · GW 0.15)" | Shows the current form, grey ref, split and GW | Done in TPGC | Chart title follows the formula and Grey ref. |
 | Separate Luminance Error (meterSeparateLumError) | checkbox | Default off. Visible only when Grey ref = Absolute Y w/gamma | meterOnGreyRefChange(): splits each ΔE bar into a chroma-only base (coloured by its own dE) and a glowing luminance cap | Missing | |
-| Greyscale ΔE chart (chartDeltaE) | canvas bar chart 800x180, scroll-synced | X: category per series step (IRE labels). Y: ΔE 0..yMax, yMax = max(2, ceil(max dE·1.2 to 0.5)), 5 when empty, ≤5 grid steps, top-zoomable | drawDeltaEChart: one bar per step coloured <1 green, <3 orange, else red, with the value (2 dp) above. Unmeasured steps get a small grey tick. Dashed dE=1 and dE=3 lines. Header "Min / Avg / Max" (0 % excluded, noted "excl. 0%"), plus top-left white point "CCT K  Δxy 0.xxxx" vs the target white | Partial | TPGC has "one Delta E line" (line, not bars; no thresholds or summary) |
+| Greyscale ΔE chart (chartDeltaE) | canvas bar chart 800x180, scroll-synced | X: category per series step (IRE labels). Y: ΔE 0..yMax, yMax = max(2, ceil(max dE·1.2 to 0.5)), 5 when empty, ≤5 grid steps, top-zoomable | drawDeltaEChart: one bar per step coloured <1 green, <3 orange, else red, with the value (2 dp) above. Unmeasured steps get a small grey tick. Dashed dE=1 and dE=3 lines. Header "Min / Avg / Max" (0 % excluded, noted "excl. 0%"), plus top-left white point "CCT K  Δxy 0.xxxx" vs the target white | Done in TPGC | Bars per step coloured by threshold, values on top, 1 and 3 guides, CCT and Δxy of white, hover read-out. TPGC has "one Delta E line" (line, not bars; no thresholds or summary) |
 
 #### Gamma block (meterGammaBlock)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Gamma label (chartGammaValueLabel) | dynamic text | "Gamma" / "Gamma (PQ-equivalent)" / "Gamma (HLG-equivalent)" | Set by the signal mode | Partial | TPGC shows gamma for SDR only |
+| Gamma label (chartGammaValueLabel) | dynamic text | "Gamma" / "Gamma (PQ-equivalent)" / "Gamma (HLG-equivalent)" | Set by the signal mode | Done in TPGC | Average and target gamma shown in the chart. TPGC shows gamma for SDR only |
 | Per-channel Y (meterPerChannelGamma) | checkbox | Default off | Redraws all charts. Overlays per-channel gamma lines R #ff5555, G #55dd55, B #5588ff (1.5 px) | Missing | |
 | Show above peak (meterGammaShowAbovePeak) | checkbox | Default off. Hidden unless the readings roll off into the panel's peak (clip detected) | Plots steps above the clip onset. They are still left out of the Avg | Missing | |
-| Gamma chart (chartGammaValue) | canvas line chart 800x180, scroll-synced | X: category per step (or a fixed 0-100 axis in steps of 10 for the LG AutoCal 26-pt view); 100 % excluded. Y: point gamma, axis centred on the target (meterGammaAxisCenteredOnTarget), 4 grid steps, 2 dp, Y-zoomable | drawGammaValueChart: measured point gamma line + dots #7ecbff (2 px). Target gamma dashed #ffb74d (per-step target, e.g. BT.1886 or PQ/HLG-equivalent). Legend (drawGammaLegend) shows the target label and "Avg: x.xx (panel clip from N% excluded / shown, not averaged)" | Partial | TPGC has a gamma chart against a fixed 2.2 target only |
+| Gamma chart (chartGammaValue) | canvas line chart 800x180, scroll-synced | X: category per step (or a fixed 0-100 axis in steps of 10 for the LG AutoCal 26-pt view); 100 % excluded. Y: point gamma, axis centred on the target (meterGammaAxisCenteredOnTarget), 4 grid steps, 2 dp, Y-zoomable | drawGammaValueChart: measured point gamma line + dots #7ecbff (2 px). Target gamma dashed #ffb74d (per-step target, e.g. BT.1886 or PQ/HLG-equivalent). Legend (drawGammaLegend) shows the target label and "Avg: x.xx (panel clip from N% excluded / shown, not averaged)" | Done in TPGC | TPGC has a gamma chart against a fixed 2.2 target only |
 
 #### EOTF block (meterEotfBlock)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| EOTF label (chartEotfLabel) | dynamic text | "EOTF Tracking, absolute" / "EOTF" (normalised), with " (diffuse)" when an HDR diffuse-white override is set | Tooltip explains the tracking view | Missing | |
-| Absolute (meterEotfAbsolute) | checkbox | Default ON | meterRedrawEotfChart(). On: plots each reading as the signal % the target EOTF needs for its luminance (inverse EOTF), so on-target readings lie on the dashed line. Off: normalised bowed curve (L/Lw 0..1) | Missing | |
+| EOTF label (chartEotfLabel) | dynamic text | "EOTF Tracking, absolute" / "EOTF" (normalised), with " (diffuse)" when an HDR diffuse-white override is set | Tooltip explains the tracking view | Done in TPGC | Gamma / EOTF switch above the chart. |
+| Absolute (meterEotfAbsolute) | checkbox | Default ON | meterRedrawEotfChart(). On: plots each reading as the signal % the target EOTF needs for its luminance (inverse EOTF), so on-target readings lie on the dashed line. Off: normalised bowed curve (L/Lw 0..1) | Done in TPGC | |
 | Per-channel (meterEotfPerChannel) | checkbox | Default off | Overlays R/G/B EOTF curves (#ff5555/#55dd55/#5588ff, 1.25 px) | Missing | |
-| Log scale (meterEotfLogScale) | checkbox | Default off | Logarithmic Y axis (display only) | Missing | |
-| EOTF chart (chartEOTF) | canvas line + dots 500x350, half-width grid cell | X: stimulus % 0..axisMax, labels every 10. Y: absolute = signal %; normalised = relative luminance 0..1 (2 dp); top-zoomable, linear or log | drawEOTFChart: target curve dashed #666 (1.8 px). Measured line #ffeb3b (1.25 px) + dots (2.2). Lifted-black label. Top-right "Measured max: n cd/m²". Readings below the target black are null (line stops) | Missing | TPGC's luminance chart is the closest; there is no EOTF tracking chart |
+| Log scale (meterEotfLogScale) | checkbox | Default off | Logarithmic Y axis (display only) | Done in TPGC | |
+| EOTF chart (chartEOTF) | canvas line + dots 500x350, half-width grid cell | X: stimulus % 0..axisMax, labels every 10. Y: absolute = signal %; normalised = relative luminance 0..1 (2 dp); top-zoomable, linear or log | drawEOTFChart: target curve dashed #666 (1.8 px). Measured line #ffeb3b (1.25 px) + dots (2.2). Lifted-black label. Top-right "Measured max: n cd/m²". Readings below the target black are null (line stops) | Done in TPGC | Measured against the target curve in % of white or cd/m². TPGC's luminance chart is the closest; there is no EOTF tracking chart |
 
 #### Luminance block (meterLuminanceBlock)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Log scale (meterLuminanceLogScale) | checkbox | Default off | meterRedrawLuminanceChart(). Log Y axis | Missing | |
-| Luminance chart (chartGamma) | canvas line + dots 500x350, half-width | X: stimulus % 0..axisMax (labels every 10). Y: luminance cd/m², top = ceil(max(measured, target peak)·1.1 to 10), nice ticks, top-zoomable, linear or log | drawGammaChart: target luminance curve dashed #666 (BT.1886/gamma/PQ/HLG with roll-off and black lift). Measured #ffeb3b line + dots. Labels "100% target: n cd/m² (DW n)", bottom-left "Min cd/m²: <black>", bottom-right "Max cd/m²", contrast ratio label | Partial | TPGC has luminance vs target (fixed 2.2 SDR or PQ roll-off); no target choice, log or zoom |
+| Log scale (meterLuminanceLogScale) | checkbox | Default off | meterRedrawLuminanceChart(). Log Y axis | Done in TPGC | |
+| Luminance chart (chartGamma) | canvas line + dots 500x350, half-width | X: stimulus % 0..axisMax (labels every 10). Y: luminance cd/m², top = ceil(max(measured, target peak)·1.1 to 10), nice ticks, top-zoomable, linear or log | drawGammaChart: target luminance curve dashed #666 (BT.1886/gamma/PQ/HLG with roll-off and black lift). Measured #ffeb3b line + dots. Labels "100% target: n cd/m² (DW n)", bottom-left "Min cd/m²: <black>", bottom-right "Max cd/m²", contrast ratio label | Done in TPGC | TPGC has luminance vs target (fixed 2.2 SDR or PQ roll-off); no target choice, log or zoom |
 
 #### Colour charts wrapper (chartsColorWrap; shown for colour, saturation and lattice series)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Chart title (chartCIELabel) | dynamic text | Follows the chromaticity diagram mode (select meterChromaticityChart, set elsewhere): cie1931_2 "CIE 1931 Chromaticity (2°)" (default); cie1964_10; cie1976_2/_10 "CIE 1976 UCS" (u′,v′); cie2015_2/_10 "CIE 170-2:2015" (xF,yF); ciemb_2/_10 MacLeod-Boynton L/(L+M) vs S/(L+M); cieopp_2 cone-opponent polar | 3D titles e.g. "CIE 1931 XYZ (2°, 3D)" or "CIE 1931 xyY (2°, 3D)" | Missing | |
+| Chart title (chartCIELabel) | dynamic text | Follows the chromaticity diagram mode (select meterChromaticityChart, set elsewhere): cie1931_2 "CIE 1931 Chromaticity (2°)" (default); cie1964_10; cie1976_2/_10 "CIE 1976 UCS" (u′,v′); cie2015_2/_10 "CIE 170-2:2015" (xF,yF); ciemb_2/_10 MacLeod-Boynton L/(L+M) vs S/(L+M); cieopp_2 cone-opponent polar | 3D titles e.g. "CIE 1931 XYZ (2°, 3D)" or "CIE 1931 xyY (2°, 3D)" | Done in TPGC | |
 | 3D View (meterCie3dView) | checkbox | Default off | meterOnCie3dViewChange(): switches chartCIE to a 3D view. Left-drag rotates, right-drag pans, wheel zooms, double-click resets the camera, left-click selects a point | Missing | |
 | xyY axes (meterCie3dXyY) | checkbox | Default off. Shown only in 3D when the mode supports it | meterOnCie3dXyYChange(): floor = chromaticity, vertical = Y cd/m². Off = native tristimulus axes (X, Z floor, Y up) | Missing | |
 | Targets (meterCieOptTargets) | checkbox | Default ON | meterCieViewOptChange(): target squares, including unmeasured targets | Missing | |
@@ -547,11 +547,11 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 #### Colour ΔE section (meterColorDeltaESection)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Colour ΔE label (chartColorDELabel) | dynamic text | "<form> (Color Accuracy, Chroma Only)" or "<form> (Color Accuracy + Luminance[, separated])" | - | Missing | |
-| Include luminance error (meterColorIncludeLumError) | checkbox | Default off | meterOnColorIncludeLumChange(): Off = chroma-only ΔE (target Y matched to measured; colour ref mode 'absolute'). On = full ΔE with luminance (mode 'eotf'), ΔY rings in 2D/3D CIE, ΔY stems in 3D. Clears the dE cache and redraws | Missing | |
+| Colour ΔE label (chartColorDELabel) | dynamic text | "<form> (Color Accuracy, Chroma Only)" or "<form> (Color Accuracy + Luminance[, separated])" | - | Done in TPGC | |
+| Include luminance error (meterColorIncludeLumError) | checkbox | Default off | meterOnColorIncludeLumChange(): Off = chroma-only ΔE (target Y matched to measured; colour ref mode 'absolute'). On = full ΔE with luminance (mode 'eotf'), ΔY rings in 2D/3D CIE, ΔY stems in 3D. Clears the dE cache and redraws | Done in TPGC | Analysis card. |
 | Separate Luminance Error (meterColorSeparateLumError) | checkbox | Default off. Visible only when Include luminance error is on | Splits each colour ΔE bar into a chroma base and a luminance cap | Missing | |
-| Color ΔE (meterColorDeltaEForm) | select | de2000=ΔE2000 (default, first); de94=ΔE94; de76lab=ΔE76 (Lab); deluv76=ΔE76 (Luv); decmc=ΔE CMC(1:1); de2000_jnd=ΔE2000 JND; deitp=ΔE ITP | meterOnGreyRefChange(): formula for colour and saturation-sweep ΔE | Missing | |
-| Colour ΔE chart (chartColorDE) | canvas bar chart 800x180 | X: one category per patch name in series order (rotated labels; white reference excluded). Y: ΔE 0..max(2, ceil(max·1.2 to 0.5)), top-zoomable | drawColorDeltaE2000Chart: bars coloured <1 green, <3 orange, else red, value above. Dashed dE 1/3 lines. "Min / Avg / Max" summary. Hover tooltip and click-to-select (colorChartHandleClick) | Partial | TPGC working tree (uncommitted): per-patch ΔE bar chart with 1 and 3 guides; single ΔE formula |
+| Color ΔE (meterColorDeltaEForm) | select | de2000=ΔE2000 (default, first); de94=ΔE94; de76lab=ΔE76 (Lab); deluv76=ΔE76 (Luv); decmc=ΔE CMC(1:1); de2000_jnd=ΔE2000 JND; deitp=ΔE ITP | meterOnGreyRefChange(): formula for colour and saturation-sweep ΔE | Done in TPGC | Analysis card. |
+| Colour ΔE chart (chartColorDE) | canvas bar chart 800x180 | X: one category per patch name in series order (rotated labels; white reference excluded). Y: ΔE 0..max(2, ceil(max·1.2 to 0.5)), top-zoomable | drawColorDeltaE2000Chart: bars coloured <1 green, <3 orange, else red, value above. Dashed dE 1/3 lines. "Min / Avg / Max" summary. Hover tooltip and click-to-select (colorChartHandleClick) | Done in TPGC | Bars with values, threshold guides, target and measured swatches under each bar, average and max. TPGC working tree (uncommitted): per-patch ΔE bar chart with 1 and 3 guides; single ΔE formula |
 
 #### Series Averages table (colorSeriesAveragesWrap; colour and saturation series, hidden for lattice)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
@@ -561,12 +561,12 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 #### Color Readings table (colorReadingsTableWrap)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Color Readings table (colorReadingsTable) | table, rows clickable | Columns: Color (swatch + name), Tgt x, x, Tgt y, y, Tgt Y, Y cd/m², Δx, Δy, ΔE 2000 (the last header follows the selected form; x/y headers follow the axis). Footer row "Average" ΔE | drawColorReadingsTable: Δx/Δy coloured green <0.005, orange <0.01, red beyond; ΔE coloured by threshold. Row click → colorTableRowClick → selects the patch. The selected row is highlighted | Partial | TPGC readings table has patch, cd/m², x, y, CCT, XYZ but no targets, deltas or ΔE |
+| Color Readings table (colorReadingsTable) | table, rows clickable | Columns: Color (swatch + name), Tgt x, x, Tgt y, y, Tgt Y, Y cd/m², Δx, Δy, ΔE 2000 (the last header follows the selected form; x/y headers follow the axis). Footer row "Average" ΔE | drawColorReadingsTable: Δx/Δy coloured green <0.005, orange <0.01, red beyond; ΔE coloured by threshold. Row click → colorTableRowClick → selects the patch. The selected row is highlighted | Done in TPGC | Results table: swatches, Y, x, y, targets, Y error, ΔE coloured by threshold. TPGC readings table has patch, cd/m², x, y, CCT, XYZ but no targets, deltas or ΔE |
 
 #### Export / Report row (meterExportRow, shown once there are readings)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Export CSV | button | Asks for a file name (default "pgenerator_measurements.csv") | meterExportCSV(): builds the file in the browser and downloads it (no API). Needs a 100 % white reading. Black/white refs are added if missing. Columns: Step, Name, IRE, R_code, G_code, B_code, X, Y, Z, x, y, Luminance, CCT, Gamma, R_bal, G_bal, B_bal, dEuv, dEuv_wY, dE2000, dE2000_wY, dEITP, dEITP_wY (each dE without and with luminance). Detects the code range (full/limited) and bit depth (8/10/12-bit) | Missing | |
+| Export CSV | button | Asks for a file name (default "pgenerator_measurements.csv") | meterExportCSV(): builds the file in the browser and downloads it (no API). Needs a 100 % white reading. Black/white refs are added if missing. Columns: Step, Name, IRE, R_code, G_code, B_code, X, Y, Z, x, y, Luminance, CCT, Gamma, R_bal, G_bal, B_bal, dEuv, dEuv_wY, dE2000, dE2000_wY, dEITP, dEITP_wY (each dE without and with luminance). Detects the code range (full/limited) and bit depth (8/10/12-bit) | Done in TPGC | Same columns as the WebUI export (codes, XYZ, xy, CCT, gamma, balance, dEuv/dE2000/dEITP with and without Y). |
 | Generate Report | button | - | meterOpenReportDialog(): opens the report modal | Missing | |
 
 #### Generate Measurement Report modal (meterReportOverlay)
@@ -581,7 +581,7 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
 | Scroll-synced chart strips (.meter-scroll-sync) | layout | Dense ladders (e.g. 101 pt) widen the canvases | meterUpdateGreyscaleChartScrollLayout: horizontal scroll kept in sync across RGB/ΔE/Gamma/EOTF/Luminance | Missing | |
-| Theme colours | CSS vars | --chart-bg, --chart-annotation, --chart-label, --chart-eotf-measured, --chart-gamut-line, --accent | All canvases read pgThemeColor; the light theme changes CIE marker strokes | Missing | |
+| Theme colours | CSS vars | --chart-bg, --chart-annotation, --chart-label, --chart-eotf-measured, --chart-gamut-line, --accent | All canvases read pgThemeColor; the light theme changes CIE marker strokes | Done in TPGC | Shared chart theme matching the application theme. |
 | Hidden anchor (meterBuild3dLutCieHome) | hidden span | - | Placeholder used when the 3D LUT builder borrows the CIE chart | N/A (Pi only) | Internal layout anchor, not a user control; nothing to port |
 
 ### 3c. LG Auto Cal wizard
