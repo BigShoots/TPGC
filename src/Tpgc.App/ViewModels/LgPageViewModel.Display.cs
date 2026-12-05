@@ -171,7 +171,7 @@ public partial class LgPageViewModel
     {
         var label = SelectedPictureMode?.Label ?? _lg.PictureModeLabel(PictureModeValue, Signal);
         Ask("Reset picture mode?",
-            $"Restore the TV's default picture settings for {label} on this input? Brightness, contrast, colour, sharpness, gamma and the other picture controls go back to the TV's defaults. White balance calibration data is not cleared.",
+            $"Restore the TV's default picture settings for {label} on this input? Brightness, contrast, panel light, colour, sharpness, gamma, the white balance menu and the other picture controls go back to the TV's defaults; on SDR the reference brightness and contrast are also written through calibration mode. Calibration data uploaded to the TV (1D and 3D LUTs) is not wiped.",
             "Reset Picture Mode",
             async () =>
             {
