@@ -47,6 +47,12 @@
     <Style Selector="Border.row:pointerover">
       <Setter Property="Background" Value="{StaticResource HoverBrush}" />
     </Style>
+    <Style Selector="Border.sub">
+      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
     <Style Selector="Border.live">
       <Setter Property="Background" Value="#181919" />
       <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
@@ -169,6 +175,42 @@
             </TabStrip>
             <ComboBox ItemsSource="{Binding GreyscaleChoices}" SelectedItem="{Binding SelectedGreyscale}" HorizontalAlignment="Stretch"
                       IsVisible="{Binding IsGreyscaleTab}" />
+            <Border Classes="sub" IsVisible="{Binding IsTwoPoint}">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+                  <TextBlock Classes="label" Text="Low patch (%)" VerticalAlignment="Center" />
+                  <NumericUpDown Grid.Column="1" Value="{Binding TwoPointLow}" Minimum="0" Maximum="99" Increment="0.1" FormatString="0.0##"
+                                 ShowButtonSpinner="False" AutomationProperties.Name="Two point low" />
+                  <TextBlock Grid.Column="2" Classes="label" Text="Code" VerticalAlignment="Center" />
+                  <NumericUpDown Grid.Column="3" Value="{Binding TwoPointLowCode}" Minimum="0" Maximum="{Binding CodeMax}" Increment="1" FormatString="0"
+                                 ShowButtonSpinner="False" AutomationProperties.Name="Two point low code" />
+                  <TextBlock Grid.Row="1" Classes="label" Text="High patch (%)" VerticalAlignment="Center" />
+                  <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding TwoPointHigh}" Minimum="1" Maximum="100" Increment="0.1" FormatString="0.0##"
+                                 ShowButtonSpinner="False" AutomationProperties.Name="Two point high" />
+                  <TextBlock Grid.Row="1" Grid.Column="2" Classes="label" Text="Code" VerticalAlignment="Center" />
+                  <NumericUpDown Grid.Row="1" Grid.Column="3" Value="{Binding TwoPointHighCode}" Minimum="0" Maximum="{Binding CodeMax}" Increment="1" FormatString="0"
+                                 ShowButtonSpinner="False" AutomationProperties.Name="Two point high code" />
+                </Grid>
+                <TextBlock Classes="muted small" TextWrapping="Wrap"
+                           Text="Codes follow the signal's range and bit depth. The defaults are the common 30 / 100 two-point workflow." />
+              </StackPanel>
+            </Border>
+            <Border Classes="sub" IsVisible="{Binding ShowCustomGreyscale}">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto">
+                  <CheckBox Content="Use custom greyscale values" IsChecked="{Binding UseCustomGreyscale}"
+                            ToolTip.Tip="Send your own stimulus for each greyscale step, kept per signal mode" />
+                  <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding GreyModeLabel}" VerticalAlignment="Center" />
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Content="Edit values..." Command="{Binding EditGreyValuesCommand}" IsVisible="{Binding UseCustomGreyscale}" />
+                  <Button Content="Export..." Command="{Binding ExportGreyProfileCommand}" ToolTip.Tip="Save the greyscale profile (PGenerator+ format)" AutomationProperties.Name="Export greyscale profile" />
+                  <Button Content="Import..." Command="{Binding ImportGreyProfileCommand}" ToolTip.Tip="Load a greyscale profile (.json)" AutomationProperties.Name="Import greyscale profile" />
+                </StackPanel>
+                <TextBlock Classes="muted small" Text="{Binding GreyProfileStatus}" TextWrapping="Wrap"
+                           IsVisible="{Binding GreyProfileStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+            </Border>
             <ComboBox ItemsSource="{Binding ColorChoices}" SelectedItem="{Binding SelectedColor}" HorizontalAlignment="Stretch"
                       IsVisible="{Binding IsColorTab}" />
             <StackPanel Orientation="Horizontal" Spacing="6">

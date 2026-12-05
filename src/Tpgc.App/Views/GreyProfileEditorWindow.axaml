@@ -1,0 +1,60 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Tpgc.App.ViewModels"
+        x:Class="Tpgc.App.Views.GreyProfileEditorWindow"
+        x:DataType="vm:GreyProfileEditorViewModel"
+        Title="Custom Greyscale Values" Width="460" Height="720" MinHeight="400"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+  <Border Classes="window-body" Padding="16">
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,10">
+        <TextBlock Classes="muted small" TextWrapping="Wrap"
+                   Text="The stimulus actually sent for each labelled step. Charts and targets stay on the labelled steps." />
+        <Grid ColumnDefinitions="Auto,*">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <ToggleButton Content="11 point" IsChecked="{Binding Is11, Mode=OneWay}" Command="{Binding SetPointsCommand}" CommandParameter="11" />
+            <ToggleButton Content="21 point" IsChecked="{Binding Is21, Mode=OneWay}" Command="{Binding SetPointsCommand}" CommandParameter="21" />
+          </StackPanel>
+          <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding ModeLabel}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </Grid>
+        <CheckBox Content="Apply to all modes" IsChecked="{Binding ApplyToAllModes}"
+                  ToolTip.Tip="Edit the profile shared by every signal mode instead of this mode's own" />
+      </StackPanel>
+      <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,10,0,0">
+        <TextBlock Text="{Binding ErrorText}" Foreground="#F48771" TextWrapping="Wrap"
+                   IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <Button Content="Reset defaults" Command="{Binding ResetDefaultsCommand}" />
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+            <Button Name="CancelButton" Content="Cancel" IsCancel="True" MinWidth="80" />
+            <Button Name="SaveButton" Classes="accent" Content="Save" IsDefault="True" MinWidth="80" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+      <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="90,90,*" Margin="12,6">
+            <TextBlock Classes="label" Text="Step" />
+            <TextBlock Grid.Column="1" Classes="label" Text="Default" />
+            <TextBlock Grid.Column="2" Classes="label" Text="Custom stimulus (%)" />
+          </Grid>
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Rows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:GreyEditRow">
+                  <Grid ColumnDefinitions="90,90,*" Margin="12,2">
+                    <TextBlock Text="{Binding Step}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Default}" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                    <NumericUpDown Grid.Column="2" Value="{Binding Stimulus}" Minimum="0" Maximum="100" Increment="0.1"
+                                   FormatString="0.0##" ShowButtonSpinner="False"
+                                   AutomationProperties.Name="{Binding Step, StringFormat='Stimulus {0}'}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </DockPanel>
+  </Border>
+</Window>

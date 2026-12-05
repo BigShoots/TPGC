@@ -71,6 +71,13 @@ public sealed class AppSettings
     public string ColorDeltaE { get; set; } = "de2000";
     public bool ColorIncludeLuminance { get; set; }
 
+    /// <summary>Low and high levels of the 2-point greyscale, in percent.</summary>
+    public double TwoPointLow { get; set; } = 30;
+    public double TwoPointHigh { get; set; } = 100;
+
+    /// <summary>Custom greyscale values per signal mode, in the PGenerator+ greyscale profile format.</summary>
+    public string GreyProfilesJson { get; set; } = "";
+
     /// <summary>Wait after a new patch appears, before the meter delay starts.</summary>
     public int PatternDelayMilliseconds { get; set; }
 
