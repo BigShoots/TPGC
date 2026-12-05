@@ -9,6 +9,8 @@
   <ItemGroup>
     <Folder Include="Models\" />
     <AvaloniaResource Include="Assets\**" />
+    <!-- AVS HD 709 test videos as frame sequences (full range), played by the local pattern window. -->
+    <Content Include="Patterns/avs/**/*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -143,6 +143,10 @@ public partial class MainViewModel : ViewModelBase
         // A development run can show a notification (TPGC_DEMO_TOAST holds its text) to check the corner box.
         if (Environment.GetEnvironmentVariable("TPGC_DEMO_TOAST") is { Length: > 0 } toast) Toasts.Show(toast);
 
+        // A development run can open the Adding files dialog (TPGC_DEMO_PATTERN_FILES: paths separated by the path separator).
+        if (Environment.GetEnvironmentVariable("TPGC_DEMO_PATTERN_FILES") is { Length: > 0 } patternFiles)
+            Patterns.AddFiles(patternFiles.Split(System.IO.Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
+
         // A development run can show the USB warning (TPGC_DEMO_USB_DROPS dropped links) to check the badge.
         if (int.TryParse(Environment.GetEnvironmentVariable("TPGC_DEMO_USB_DROPS"), out var drops))
             for (int d = 0; d < drops; d++) Meters.Link.Record("The measurement tool stopped accepting input while reading", DateTimeOffset.Now);

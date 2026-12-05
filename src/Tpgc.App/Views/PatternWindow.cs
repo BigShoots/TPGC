@@ -11,8 +11,8 @@ using Tpgc.Core.Patterns;
 namespace Tpgc.App.Views;
 
 /// <summary>
-/// A borderless full-screen window that shows one test image on a chosen display, for the
-/// patterns this computer draws itself.
+/// A borderless full-screen window that shows one test image, or a looping frame sequence, on a
+/// chosen display, for the patterns this computer draws itself.
 /// </summary>
 public sealed class PatternWindow : Window
 {
@@ -91,9 +91,48 @@ public sealed class PatternWindow : Window
     /// <summary>Pixel size of the display the window is on, or will be put on.</summary>
     public PixelSize PixelSizeFor(string? display) => FindScreen(display)?.Bounds.Size ?? new PixelSize(1920, 1080);
 
-    public void ShowImage(PatternImage image) => _image.Source = ToBitmap(image);
+    public void ShowImage(PatternImage image)
+    {
+        StopSequence();
+        _image.Source = ToBitmap(image);
+    }
 
-    public void ShowBitmap(Bitmap bitmap) => _image.Source = bitmap;
+    public void ShowBitmap(Bitmap bitmap)
+    {
+        StopSequence();
+        _image.Source = bitmap;
+    }
+
+    private Avalonia.Threading.DispatcherTimer? _sequenceTimer;
+
+    /// <summary>Plays frames in a loop, each shown for <paramref name="frameTime"/>.</summary>
+    public void ShowSequence(System.Collections.Generic.IReadOnlyList<Bitmap> frames, TimeSpan frameTime)
+    {
+        StopSequence();
+        if (frames.Count == 0) return;
+        var index = 0;
+        _image.Source = frames[0];
+        if (frames.Count == 1) return;
+        _sequenceTimer = new Avalonia.Threading.DispatcherTimer(Avalonia.Threading.DispatcherPriority.Render) { Interval = frameTime };
+        _sequenceTimer.Tick += (_, _) =>
+        {
+            index = (index + 1) % frames.Count;
+            _image.Source = frames[index];
+        };
+        _sequenceTimer.Start();
+    }
+
+    private void StopSequence()
+    {
+        _sequenceTimer?.Stop();
+        _sequenceTimer = null;
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        StopSequence();
+        base.OnClosed(e);
+    }
 
     /// <summary>Converts an RGB raster to a bitmap.</summary>
     public static WriteableBitmap ToBitmap(PatternImage image)
