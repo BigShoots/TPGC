@@ -56,8 +56,8 @@ public partial class CalibrationPageViewModel
     /// <summary>The highest code of the active signal, for the code boxes.</summary>
     public int CodeMax => (1 << GreyBitDepth) - 1;
 
-    private int GreyBitDepth => IsHdr ? 10 : 8;
-    private bool GreyLimited => IsHdr;
+    private int GreyBitDepth => SeriesBitDepth;
+    private bool GreyLimited => SeriesRange == SignalRange.Limited;
 
     /// <summary>The signal-mode key of the profile file, in the PGenerator+ form.</summary>
     public string GreyModeSignature =>
