@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 570**, **Partial 11**, **Missing 27**, **N/A 246** (854 rows).
+Rows per status: **Done in TPGC 576**, **Partial 5**, **Missing 27**, **N/A 246** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -55,7 +55,7 @@ Rows per status: **Done in TPGC 570**, **Partial 11**, **Missing 27**, **N/A 246
 | 3. Calibration | 246 | 0 | 0 | 8 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 70 | 1 | 0 | 1 |
-| 6. Display Profiler | 65 | 7 | 19 | 7 |
+| 6. Display Profiler | 71 | 1 | 19 | 7 |
 | 7. Meter Profiler | 32 | 1 | 0 | 0 |
 | 8. LG Display | 83 | 0 | 0 | 5 |
 | 9. Connectivity | 5 | 0 | 0 | 18 |
@@ -991,9 +991,9 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Patch generator | Select | companion=PGenerator+ Patch Companion on the target computer (default); local=PGenerator+ HDMI output | `meterIccPatternProviderChanged()` switches between the Companion and HDMI setup blocks and re-checks rebuild availability | Partial | TPGC's Generator page picks Built-in local window (the Companion equivalent: measures through the OS/GPU colour path), remote PGenerator or madTPG. There is no per-profiler selector |
-| Companion display mode | Select (Companion only) | window=Resizable window, patch fills window (default); fullscreen=Borderless fullscreen, controlled patch size | `meterIccCompanionDisplaySettingsChanged()` → `POST /api/icc/companion/settings` (window mode, patch size, correction); mirrored to the Calibration workspace selector; the note and tip update | Partial | TPGC has a "Cover the whole display" checkbox on the Generator page |
-| Correction note | Static note | "Profile builds always measure the uncorrected display path..." | The Companion is forced to correction "none" for the whole run, then restored afterwards | Partial | The note is shown; TPGC does not switch off the OS profile, MHC2 or 3D LUT on the output by itself |
+| Patch generator | Select | companion=PGenerator+ Patch Companion on the target computer (default); local=PGenerator+ HDMI output | `meterIccPatternProviderChanged()` switches between the Companion and HDMI setup blocks and re-checks rebuild availability | Done | Patch generator card radios: built-in patch generator on this computer (the Companion equivalent, measuring through the OS/GPU path), PGenerator at the saved address, madTPG (madVR 3D LUT bypassed), or Keep <current> for another running generator. The chosen generator starts with Start profiling; shared with the 3D LUT build dialog. |
+| Companion display mode | Select (Companion only) | window=Resizable window, patch fills window (default); fullscreen=Borderless fullscreen, controlled patch size | `meterIccCompanionDisplaySettingsChanged()` → `POST /api/icc/companion/settings` (window mode, patch size, correction); mirrored to the Calibration workspace selector; the note and tip update | Done | Display mode Window / Fullscreen radios under the built-in choice; a running built-in window switches mode in place and the choice is saved with the Generator setting. |
+| Correction note | Static note | "Profile builds always measure the uncorrected display path..." | The Companion is forced to correction "none" for the whole run, then restored afterwards | Done | The note is shown, and for the whole run TPGC sets the Correction LUT aside and switches the built-in generator's profile correction to none, restoring both afterwards. Corrections outside TPGC (PGenerator, madVR, the TV) are named in the note. |
 | Download ICC Tools | Button | - | Opens the latest ICC Tools release page on GitHub in a new tab | N/A | TPGC is the desktop app. |
 | Release hint | Text | "Look for the Windows installer / Windows portable zip / KDE/Linux zip." | Guessed from the connected Companion's platform, otherwise from the browser | N/A (Pi only) | |
 | Companion status | Status line with dot | Red "Companion not connected" / green "Connected: client on display using renderer [swapchain, presentation, N-bit, peak/full-frame cd/m2] correction [...] (vX)" / amber while targen or colprof is offloaded to the Companion | `GET /api/icc/companion/status` every 2 s; 12 s grace period; adds a warning when the Companion is older than the latest GitHub release (GitHub API lookup, cached 6 h) | N/A (Pi only) | TPGC should still show the local display's HDR state, bit depth and peak luminance (Missing equivalent) |
@@ -1026,8 +1026,8 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Display type | Select | Copied from the Calibration workspace Display type list (same options and selection) | `meterIccLinkedDisplayTypeChanged()` writes it back to the Calibration control | Partial | Shown in the Meter card from the Calibration tab settings; changed on the Calibration tab, not on this page |
-| Meter profile (CCSS / CCMX) | Select | Copied from the Calibration CCSS list, excluding custom_editor | `meterIccLinkedMeterProfileChanged()` writes it back; sent as ccss_override | Partial | The correction in use is shown and recorded with the readings; no selector on this page |
+| Display type | Select | Copied from the Calibration workspace Display type list (same options and selection) | `meterIccLinkedDisplayTypeChanged()` writes it back to the Calibration control | Done | Meter card selector bound to the Calibration tab's Display type list and selection (same options; changes write back); enabled while the meter is disconnected, as on the Calibration tab. |
+| Meter profile (CCSS / CCMX) | Select | Copied from the Calibration CCSS list, excluding custom_editor | `meterIccLinkedMeterProfileChanged()` writes it back; sent as ccss_override | Done | Meter card selector bound to the Calibration tab's meter profile list (unavailable entries disabled) and selection, written back and recorded with the readings. |
 | Pattern insertion | Checkbox | Mirrors the Calibration "Pattern insertion" (default unchecked) | `meterIccLinkedPatternInsertionChanged()`; uses the Calibration timing and level settings | Done in TPGC | Own checkbox and black time in ms on this page; not mirrored to the Calibration tab |
 
 ### 5 Review and build
@@ -1035,7 +1035,7 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
 | Run summary | Text | - | "<generator> output: SDR/HDR10. Algorithm: X at Y table resolution. B2A cLUT: N³. ICC vX ..." or "Increase total patches to at least N..." | Done in TPGC | |
-| Progress | Label + "n / N" count + bar | Hidden until a run starts; indeterminate during the build | Labels include "Preparing display pre-read", "Optimizing patch set", "Waiting to start", "Reusing N patches; starting meter", "Building ICC profile". Polls `GET /api/meter/series/status` every 1 s, with an ETA and a build time estimate (localStorage) | Partial | Label, n / N count and bar, with a build time estimate learned from earlier builds; no ETA while measuring |
+| Progress | Label + "n / N" count + bar | Hidden until a run starts; indeterminate during the build | Labels include "Preparing display pre-read", "Optimizing patch set", "Waiting to start", "Reusing N patches; starting meter", "Building ICC profile". Polls `GET /api/meter/series/status` every 1 s, with an ETA and a build time estimate (localStorage) | Done | Label, n / N count and bar; while measuring the count adds an ETA from the average time per patch ("11 / 34 · about 25 s left"); during the build a time estimate learned from earlier builds. |
 | Status | Text (role=status) | - | Stage messages for the multi-stage Windows HDR MHC2 flow (null MHC2 seed → apply → active MHC2 path measurement → peak probe → final feedback) | Partial | Build stage messages and the result summary; the multi-stage Windows HDR MHC2 feedback flow is not implemented |
 | Rebuild Last Run (N Measurements) | Button (shown when ≥16 compatible saved readings with the required anchors exist) | - | `meterIccRetryBuild()`: `GET /api/icc/reusable?signature=...` then `POST /api/icc/build` using the current algorithm and table resolution | Done in TPGC | Also works with no meter connected, from the newest saved readings of the category |
 | Stop | Button (danger; shown while running) | - | `meterIccStop()` → `POST /api/meter/stop` | Done in TPGC | TPGC Stop exists on the Calibration page |
