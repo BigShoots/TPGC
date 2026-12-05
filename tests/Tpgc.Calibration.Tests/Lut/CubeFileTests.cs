@@ -178,7 +178,11 @@ public class CubeFileTests
         Assert.Equal(255, hybrid.Steps.First(x => x.Name == "100/0/0").Patch.R);
         var custom = new CustomLatticeSeries { Id = 1001, Name = "Mine", Size = 4, GreyPoints = 5 };
         Assert.Equal(64 + 5, ProfilingSeries.LatticeCount(custom));
-        Assert.Equal(69, ProfilingSeries.FromCustom(custom).Build(signal).Steps.Count);
+        // The grey ramp is not measured for a profile: the solve reads only R/G/B nodes.
+        var built = ProfilingSeries.FromCustom(custom).Build(signal);
+        Assert.Equal(64, built.Steps.Count);
+        Assert.Equal(64, ProfilingSeries.FromCustom(custom).PatchCount);
+        Assert.All(built.Steps, x => Assert.True(LutSolveRequest.TryParseTriplet(x.Name, out _, out _, out _)));
         Assert.Equal("Lattice 9³", CustomSeriesStore.CleanName(" [\"] ", 9));
     }
 }

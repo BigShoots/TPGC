@@ -108,7 +108,8 @@ public sealed record ProfilingSeries(string Key, string Name, string Method, int
             }
             default:
             {
-                var options = Custom?.ToOptions(pq, signal.MaxLuminance) ?? new LatticeOptions { Size = LatticeSize };
+                // The solve reads only the R/G/B nodes, so a custom lattice's grey ramp is not measured (as the reference).
+                var options = (Custom?.ToOptions(pq, signal.MaxLuminance) ?? new LatticeOptions { Size = LatticeSize }) with { GreyPoints = 0 };
                 var series = SeriesBuilder.Build(signal with { Type = SeriesType.Lattice, Lattice = options });
                 return series with { Title = Name };
             }
@@ -121,7 +122,7 @@ public sealed record ProfilingSeries(string Key, string Name, string Method, int
         "matrix" => 5,
         "skeleton" => 1 + 4 * (SkeletonLevels.Count - 1),
         "hybrid" => 45 + LatticeSize * LatticeSize * LatticeSize - HybridOverlap(LatticeSize),
-        _ => Custom is { } c ? LatticeCount(c) : LatticeSize * LatticeSize * LatticeSize,
+        _ => Custom is { } c ? LatticeCount(c with { GreyPoints = 0 }) : LatticeSize * LatticeSize * LatticeSize,
     };
 
     private static int HybridOverlap(int size)
