@@ -1,12 +1,440 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Tpgc.App.Services;
+using Tpgc.Core.Patterns;
+using Tpgc.Lg.Calibration;
+using Tpgc.Lg.Calibration.Greyscale;
 
 namespace Tpgc.App.ViewModels;
 
-// Tone Mapping Shadow Fix (HDR10): measures the 5-30 % greys after the tone map and trims the
-// HDR tone curve. Engine pending.
+/// <summary>One grey of the Shadow Fix panel.</summary>
+/// <param name="State">ok, off, prev or wait.</param>
+public sealed record ShadowFixCell(string Label, string Value, string Detail, string State)
+{
+    public bool IsOk => State == "ok";
+    public bool IsOff => State == "off";
+    public bool IsMuted => State is "prev" or "wait";
+}
+
+// Tone Mapping Shadow Fix (HDR10): after the 3D LUT and tone map are committed, measures the
+// 5-30 % greys and trims the HDR tone curve so the shadows land on the PQ target, then trims
+// the mid-tones below the roll-off. Runs as a Full Auto Cal stage or on its own from the Tone
+// Map panel, reloading the newest saved calibration of the picture mode.
 public partial class CalibrationPageViewModel
 {
-    private Task<(bool Ok, string Message)> RunShadowFixStageAsync(bool demo, CancellationToken ct) =>
-        Task.FromResult((false, "not run in this build."));
+    /// <summary>Where calibrations written to the TV are kept.</summary>
+    public LgCalibrationArchive? LgArchive { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShadowFixVisible { get; set; }
+
+    [ObservableProperty]
+    public partial string ShadowFixStageText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string ShadowFixActivity { get; set; } = "";
+
+    public ObservableCollection<ShadowFixCell> ShadowFixCells { get; } = [];
+
+    private CancellationTokenSource? _shadowCts;
+
+    /// <summary>The stage line of the panel (PGenerator+ meterShadowFixStageText).</summary>
+    internal static string ShadowStageText(LgShadowFixProgress p)
+    {
+        int total = p.StepsTotal > 2 ? p.StepsTotal : 2;
+        return p.Stage switch
+        {
+            "prepare" => "Preparing: loading the calibrated tone curve",
+            "probe" => $"Step 1 of {total}: finding the shadow zones of this panel" + (p.ProbeSteps > 0 ? $" (check {p.ProbeStep} of {p.ProbeSteps})" : ""),
+            "correct" => $"Step 2 of {total}: correction pass {p.Pass}" + (p.MaxPasses > 0 ? $" of up to {p.MaxPasses}" : ""),
+            "trim" => p.Pass <= 1
+                ? "Step 3 of 3: mid-tone trim, measuring 20 to 65% grey"
+                : $"Step 3 of 3: mid-tone trim, re-reading the greys it moved (pass {p.Pass - 1}" + (p.MaxPasses > 1 ? $" of up to {p.MaxPasses - 1})" : ")"),
+            "finish" => "Saving the corrected tone curve to the TV",
+            _ => "Measuring and trimming the shadow greys",
+        };
+    }
+
+    /// <summary>The per-grey cells (PGenerator+ meterShadowFixCells).</summary>
+    internal static IReadOnlyList<ShadowFixCell> ShadowCells(LgShadowFixProgress p)
+    {
+        var cells = new List<ShadowFixCell>();
+        foreach (var ire in p.Anchors)
+        {
+            var label = ire.ToString("0", CultureInfo.InvariantCulture) + "% grey";
+            if (p.Stage is "probe" or "prepare")
+            {
+                bool found = p.Resolved.Contains(ire);
+                cells.Add(new ShadowFixCell(label, found ? "Zone found" : "Waiting", "", found ? "ok" : "wait"));
+                continue;
+            }
+            double? lift = null;
+            int from = 0;
+            for (int pass = p.Pass; pass >= 1; pass--)
+            {
+                if (p.Lifts.TryGetValue(pass, out var row) && row.TryGetValue(ire, out var v))
+                {
+                    lift = v;
+                    from = pass;
+                    break;
+                }
+            }
+            if (lift is not { } l)
+            {
+                cells.Add(new ShadowFixCell(label, "--", $"reading in pass {Math.Max(1, p.Pass)}", "wait"));
+                continue;
+            }
+            double target = p.TargetLift > 0 ? p.TargetLift : 1;
+            var value = (l / target * 100).ToString(p.Tolerance < 0.02 ? "0.0" : "0", CultureInfo.InvariantCulture) + "% of target";
+            bool ok = Math.Abs(l - target) <= p.Tolerance;
+            if (from != p.Pass)
+                cells.Add(new ShadowFixCell(label, value, $"from pass {from}", "prev"));
+            else
+                cells.Add(new ShadowFixCell(label, value, ok ? "on target" : "being trimmed", ok ? "ok" : "off"));
+        }
+        return cells;
+    }
+
+    private void OnShadowProgress(LgShadowFixProgress p)
+    {
+        ShadowFixVisible = true;
+        ShadowFixStageText = ShadowStageText(p);
+        ShadowFixActivity = p.Message.Length > 0 ? "Now: " + p.Message : "";
+        var cells = ShadowCells(p);
+        ShadowFixCells.Clear();
+        foreach (var c in cells) ShadowFixCells.Add(c);
+    }
+
+    /// <summary>Binds DPG curves and reads greys for the Shadow Fix engine.</summary>
+    private sealed class ShadowDevice(CalibrationPageViewModel owner) : ILgShadowFixDevice
+    {
+        private DateTime _lastInsert = DateTime.MinValue;
+
+        public async Task<(bool Bound, string Message)> BindAsync(IReadOnlyList<int> dpg, CancellationToken cancellationToken)
+        {
+            var values = dpg.Select(v => (double)v).ToArray();
+            try
+            {
+                var result = await owner._lg!.RunAsync("Committing the HDR tone curve", async _ =>
+                {
+                    var calibration = await owner.AutoCalSessionAsync("hdr10");
+                    var start = await calibration.StartAsync(cancellationToken);
+                    if (!start.Ok) return start;
+                    return await calibration.Upload1dLutAsync(values, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = false }, cancellationToken);
+                }, cancellationToken);
+                return (result.Ok, result.Message.Length > 0 ? result.Message : result.Ok ? "ok" : "no response");
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception error)
+            {
+                return (false, error.Message);
+            }
+        }
+
+        public async Task<double?> ReadAsync(LgShadowStep step, CancellationToken cancellationToken)
+        {
+            var settings = owner._settings;
+            var patch = new PatchRequest
+            {
+                R = step.Code,
+                G = step.Code,
+                B = step.Code,
+                InputMax = step.InputMax,
+                Range = step.Limited ? SignalRange.Limited : SignalRange.Full,
+                Signal = SignalMode.Hdr10,
+                WindowPercent = Math.Clamp(settings.PatchWindowPercent, 1, 100),
+                AplPercent = settings.MeasurementAplPercent,
+                MaxLuminance = owner.MasteringPeakNits is >= 100 and <= 10000 ? owner.MasteringPeakNits : 1000,
+                Name = step.Name,
+            };
+            // OLED: a short insertion flash every few seconds keeps the panel's ABL steady.
+            if (settings.PatternInsertion && settings.TimeInsertEnabled
+                && DateTime.UtcNow - _lastInsert >= TimeSpan.FromSeconds(Math.Max(5, settings.TimeInsertSecondsHdr)))
+            {
+                _lastInsert = DateTime.UtcNow;
+                int lo = step.Limited ? 64 : 0, hi = step.Limited ? 940 : step.InputMax;
+                int code = (int)Math.Round(lo + (hi - lo) * Math.Clamp(settings.TimeInsertLevel, 0, 100) / 100);
+                await Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(patch with { R = code, G = code, B = code, Name = "Insert" }, cancellationToken));
+                await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(settings.TimeInsertDurationSeconds, 0.5, 30)), cancellationToken);
+                await Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(patch with { R = lo, G = lo, B = lo, Name = "Black" }, cancellationToken));
+                await Task.Delay(500, cancellationToken);
+            }
+            await Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(patch, cancellationToken));
+            await Task.Delay(Math.Max(1000, settings.SettleMilliseconds), cancellationToken);
+            var meter = owner._meters.Current ?? throw new InvalidOperationException("The meter was disconnected.");
+            for (int attempt = 1; attempt <= 3; attempt++)
+            {
+                try
+                {
+                    var reading = await meter.ReadAsync(cancellationToken);
+                    Dispatcher.UIThread.Post(() => owner.Show(reading));
+                    if (reading.Y > 0) return reading.Y;
+                    // Deep greys can read zero on a dark panel: accept it after the retries.
+                    if (attempt == 3) return 0;
+                    await Task.Delay(400, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception)
+                {
+                    if (attempt == 3) return null;
+                    await Task.Delay(TimeSpan.FromSeconds(1 + attempt), cancellationToken);
+                }
+            }
+            return null;
+        }
+    }
+
+    /// <summary>The demo panel of TPGC_DEMO_AUTOCAL: lifted shadows, a little hot in the mid-tones.</summary>
+    private sealed class DemoShadowPanel(double peak) : ILgShadowFixDevice
+    {
+        private static readonly int[] Zones = [30, 46, 60, 80, 100, 130];
+        private int[]? _base;
+        private int[] _dpg = LgDpgCurve.Identity();
+
+        public async Task<(bool Bound, string Message)> BindAsync(IReadOnlyList<int> dpg, CancellationToken cancellationToken)
+        {
+            await Task.Delay(400, cancellationToken);
+            _dpg = dpg.ToArray();
+            _base ??= _dpg;
+            return (true, "ok");
+        }
+
+        private double Ratio(int i)
+        {
+            i = Math.Clamp(i, 1, 1023);
+            var b = _base ?? _dpg;
+            double now = (_dpg[i] + _dpg[1024 + i] + _dpg[2048 + i]) / 3.0, was = (b[i] + b[1024 + i] + b[2048 + i]) / 3.0;
+            return was > 0 ? Math.Max(0, now / was) : 1;
+        }
+
+        public async Task<double?> ReadAsync(LgShadowStep step, CancellationToken cancellationToken)
+        {
+            await Task.Delay(30, cancellationToken);
+            double target = LgShadowFix.Target(step, peak);
+            int a = Array.IndexOf(LgShadowFix.AnchorIres, step.Ire);
+            return a >= 0 && step.Ire <= 30
+                ? target * 1.22 * Math.Pow(Ratio(Zones[a]), 2.4)
+                : target * 1.035 * Math.Pow(Ratio((int)Math.Round(LgShadowFix.TrimIndex(target, peak))), 2.2);
+        }
+    }
+
+    private LgShadowFixOptions ShadowOptions(IReadOnlyList<int> dpg, double peak, bool demo)
+    {
+        bool limited = _wizardOutput is not { } o || o.Range != SignalRange.Full;
+        int inputMax = _wizardOutput is { BitDepth: < 10 } ? 255 : 1023;
+        return new LgShadowFixOptions
+        {
+            BaseDpg = dpg,
+            Peak = peak,
+            InputMax = inputMax,
+            Limited = limited,
+            MaxLuma = MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000,
+            Settle = demo ? TimeSpan.Zero : TimeSpan.FromMilliseconds(3500),
+        };
+    }
+
+    /// <summary>Runs the engine and commits its curve with the 3D LUT and tone map. Shared by Full and the standalone button.</summary>
+    private async Task<(bool Ok, string Message)> ShadowFixCoreAsync(IReadOnlyList<int> dpg, double peak, ushort[]? lut3d, bool demo, CancellationToken ct)
+    {
+        if (!(peak > 0) || peak > 10000) return (false, "The peak luminance of this calibration is not saved. Measure it first.");
+        ShadowFixVisible = true;
+        ShadowFixCells.Clear();
+        ShadowFixStageText = "Preparing: loading the calibrated tone curve";
+        ShadowFixActivity = "";
+        LgShadowFixResult result;
+        try
+        {
+            ILgShadowFixDevice device = demo ? new DemoShadowPanel(peak) : new ShadowDevice(this);
+            var engine = new LgShadowFix(ShadowOptions(dpg, peak, demo), device) { Progress = new Progress<LgShadowFixProgress>(OnShadowProgress) };
+            result = await Task.Run(() => engine.RunAsync(ct), CancellationToken.None);
+        }
+        catch (OperationCanceledException)
+        {
+            ShadowFixVisible = false;
+            await ClearPanelQuietlyAsync();
+            return (false, "Shadow fix stopped. Run it again or re-upload the calibration from Calibration History.");
+        }
+        catch (Exception error)
+        {
+            ShadowFixVisible = false;
+            await ClearPanelQuietlyAsync();
+            return (false, "Shadow fix failed: " + error.Message);
+        }
+        await ClearPanelQuietlyAsync();
+        ShadowFixStageText = "Saving the corrected tone curve to the TV";
+
+        // Final smoothing of the low end, then one session: 3D LUT, then the tone map with the curve (which ends calibration mode).
+        var (smoothed, _) = LgDpgCurve.SmoothLowEnd(result.Corrected);
+        if (!demo)
+        {
+            try
+            {
+                var commit = await _lg!.RunAsync("Saving the HDR calibration", async _ =>
+                {
+                    var calibration = await AutoCalSessionAsync("hdr10");
+                    var start = await calibration.StartAsync(CancellationToken.None);
+                    if (!start.Ok) return start;
+                    var active = new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true };
+                    if (lut3d is { Length: > 0 })
+                    {
+                        var lut = await calibration.Upload3dLutAsync(lut3d, options: active);
+                        if (!lut.Ok || !lut.Verified)
+                        {
+                            await calibration.EndAsync();
+                            return new LgCalibrationResult { Ok = false, Message = "The 3D LUT re-commit was not verified: " + lut.Message };
+                        }
+                    }
+                    return await calibration.UploadToneMapAsync(peak, smoothed.Select(v => (double)v).ToArray(), new LgCalibrationStepOptions { CalibrationModeActive = true });
+                }, CancellationToken.None);
+                if (!commit.Ok)
+                {
+                    ShadowFixVisible = false;
+                    return (false, "The corrected tone curve was not saved: " + commit.Message);
+                }
+            }
+            catch (Exception error)
+            {
+                ShadowFixVisible = false;
+                return (false, "The corrected tone curve was not saved: " + error.Message);
+            }
+            ArchiveCalibration("shadow_fix", smoothed, peak, lut3d, result.Summary);
+        }
+        ShadowFixVisible = false;
+        return (true, result.Summary);
+    }
+
+    private void ArchiveCalibration(string kind, IReadOnlyList<int>? dpg, double peak, ushort[]? lut3d, string note)
+    {
+        if (LgArchive is null) return;
+        try
+        {
+            LgArchive.Save(new LgCalibrationRecord
+            {
+                Model = _wizardTv?.Model ?? _lg?.Session?.ModelName ?? "",
+                PictureMode = _wizardTv?.PictureMode ?? _lg?.CalibrationPictureMode ?? "",
+                Signal = SignalToken,
+                Kind = kind,
+                Dpg = dpg?.ToArray(),
+                Peak = peak,
+                Lut3d = lut3d,
+                Note = note,
+            });
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+        {
+            // History is best effort; the TV already holds the calibration.
+        }
+    }
+
+    /// <summary>Shadow Fix on the Tone Map panel: reloads the newest saved HDR10 calibration of the picture mode and trims it.</summary>
+    [RelayCommand]
+    private async Task ShadowFixAsync()
+    {
+        if (Signal != SignalMode.Hdr10)
+        {
+            SetAutoCalStatus("The shadow fix requires HDR10 signal mode", true);
+            return;
+        }
+        if (_shadowCts is { } running)
+        {
+            running.Cancel();
+            return;
+        }
+        if (AutoCalBlocker() is { } blocked)
+        {
+            SetAutoCalStatus(blocked == "No meter detected" ? "Connect a meter before running the shadow fix" : blocked, true);
+            return;
+        }
+        string mode;
+        try
+        {
+            _wizardTv = await _lg!.GetStatusAsync();
+            mode = _wizardTv.PictureMode;
+        }
+        catch (Exception error)
+        {
+            SetAutoCalStatus("The TV did not answer: " + error.Message, true);
+            return;
+        }
+        var saved = LgArchive?.Latest(mode, "hdr10");
+        if (saved?.Dpg is not { } dpg)
+        {
+            SetAutoCalStatus($"No saved HDR tone curve was found for picture mode {mode}. Run a greyscale or Full Auto Cal on it first.", true);
+            return;
+        }
+        var lut = LgArchive?.Latest(mode, "hdr10", needLut3d: true)?.Lut3d;
+        if (lut is null)
+        {
+            SetAutoCalStatus($"No saved HDR 3D LUT was found for picture mode {mode}. Run a 3D LUT or Full Auto Cal on it first.", true);
+            return;
+        }
+        _shadowPending = (dpg, saved.Peak > 0 ? saved.Peak : ToneMapLiveY ?? 0, lut);
+        ShadowConfirmText = $"Run the Tone Mapping Shadow Fix on {(mode.Length > 0 ? mode : "the current picture mode")}?\n\nIt reloads the 3D LUT and tone curve saved by the last calibration of this picture mode, measures the 5 to 65% greys, trims the tone curve and saves the result to the TV.\n\nIt takes roughly 20 to 30 minutes. Keep the meter on the screen.";
+        ShadowConfirmOpen = true;
+    }
+
+    private (int[] Dpg, double Peak, ushort[] Lut)? _shadowPending;
+
+    [ObservableProperty]
+    public partial bool ShadowConfirmOpen { get; set; }
+
+    [ObservableProperty]
+    public partial string ShadowConfirmText { get; set; } = "";
+
+    [RelayCommand]
+    private void ShadowConfirmCancel()
+    {
+        ShadowConfirmOpen = false;
+        _shadowPending = null;
+    }
+
+    /// <summary>Run on the confirm modal: the standalone Shadow Fix.</summary>
+    [RelayCommand]
+    private async Task ShadowConfirmRunAsync()
+    {
+        ShadowConfirmOpen = false;
+        if (_shadowPending is not { } pending) return;
+        _shadowPending = null;
+        var (dpg, peak, lut) = pending;
+        IsBusy = true;
+        _shadowCts = new CancellationTokenSource();
+        SetAutoCalStatus("Starting the shadow fix...");
+        try
+        {
+            if (!(peak > 0))
+            {
+                SetAutoCalStatus("The peak of this calibration is not saved. Short white flash to measure it...");
+                await MeasureUploadToneMapAsync();
+                peak = ToneMapLiveY ?? 0;
+                if (!(peak > 0))
+                {
+                    SetAutoCalStatus("Peak measurement failed. Check meter placement and try again.", true);
+                    return;
+                }
+            }
+            SetAutoCalStatus("Shadow fix running: measuring and trimming the tone curve. Keep the meter on the screen.");
+            var (ok, message) = await ShadowFixCoreAsync(dpg, peak, lut, false, _shadowCts.Token);
+            SetAutoCalStatus(ok ? "Shadow fix complete. " + message : message.StartsWith("Shadow fix", StringComparison.Ordinal) ? message : "Shadow fix failed: " + message, !ok);
+        }
+        finally
+        {
+            _shadowCts.Dispose();
+            _shadowCts = null;
+            IsBusy = false;
+        }
+    }
 }

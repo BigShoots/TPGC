@@ -3,6 +3,7 @@
              xmlns:vm="using:Tpgc.App.ViewModels"
              xmlns:c="using:Tpgc.App.Controls"
              xmlns:lg="using:Tpgc.Lg"
+             xmlns:v="using:Tpgc.App.Views"
              x:Class="Tpgc.App.Views.CalibrationPageView"
              x:DataType="vm:CalibrationPageViewModel">
   <UserControl.Styles>
@@ -368,13 +369,30 @@
                   </Grid>
                   <ProgressBar Minimum="0" Maximum="100" Value="{Binding ToneMapFill}" Height="6" Foreground="#E8E8E8"
                                ToolTip.Tip="Peak on a 0 to 2000 cd/m² scale" />
-                  <Button Classes="accent" Content="▶ Measure &amp; Upload" Command="{Binding MeasureUploadToneMapCommand}" HorizontalAlignment="Left"
-                          ToolTip.Tip="Measure 100% white peak and upload the HDR tone map" />
+                  <TextBlock Classes="muted small" TextWrapping="Wrap"
+                             Text="Shadow Fix reloads the last calibration of this picture mode, measures the 5 to 65% greys and trims the tone curve so the shadows and mid-tones land on the PQ target. Allow 20 to 30 minutes." />
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Classes="accent" Content="▶ Measure &amp; Upload" Command="{Binding MeasureUploadToneMapCommand}"
+                            ToolTip.Tip="Measure 100% white peak and upload the HDR tone map" />
+                    <Button Content="Shadow Fix" Command="{Binding ShadowFixCommand}" AutomationProperties.Name="Shadow Fix"
+                            ToolTip.Tip="Measure the 5 to 65% greys and trim the HDR tone curve of the last calibration" />
+                  </StackPanel>
                 </StackPanel>
               </Border>
               <TextBlock Classes="small" Text="{Binding AutoCalStatus}" TextWrapping="Wrap" Classes.error="{Binding AutoCalStatusIsError}"
                          Classes.muted="{Binding !AutoCalStatusIsError}" AutomationProperties.Name="Auto Cal status"
                          IsVisible="{Binding AutoCalStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <v:ShadowFixPanel IsVisible="{Binding !GreyWizardOpen}" />
+              <Border Classes="info" IsVisible="{Binding ShadowConfirmOpen}">
+                <StackPanel Spacing="6">
+                  <TextBlock FontWeight="SemiBold" Text="Tone Mapping Shadow Fix" Foreground="{StaticResource BrightTextBrush}" />
+                  <TextBlock Classes="small" Text="{Binding ShadowConfirmText}" TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                    <Button Content="Cancel" Command="{Binding ShadowConfirmCancelCommand}" MinWidth="64" />
+                    <Button Classes="accent" Content="▶ Run Shadow Fix" Command="{Binding ShadowConfirmRunCommand}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
               <Border Classes="info" IsVisible="{Binding DvDoneOpen}">
                 <StackPanel Spacing="6">
                   <TextBlock FontWeight="SemiBold" Text="{Binding DvDoneTitle}" Foreground="{StaticResource BrightTextBrush}" />
@@ -1000,6 +1018,7 @@
               </StackPanel>
               <!-- Running and results -->
               <ProgressBar Minimum="0" Maximum="100" Value="{Binding WizardProgress}" Height="6" IsVisible="{Binding WizardIsRunning}" />
+              <v:ShadowFixPanel IsVisible="{Binding WizardIsRunning}" />
               <Border Classes="sub" IsVisible="{Binding WizardIsResults}">
                 <StackPanel Spacing="4">
                   <TextBlock Classes="small" Text="{Binding WizardResultSummary}" TextWrapping="Wrap" AutomationProperties.Name="Auto Cal result" />

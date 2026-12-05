@@ -460,6 +460,7 @@ public partial class CalibrationPageViewModel
     private async Task RunFullStagesAsync(LgGreyscaleResult grey, string commit, bool demo, CancellationToken ct)
     {
         ShowWizardResults(grey, commit);
+        WizardToneMapOffered = false;
         WizardPhase = "running";
         WizardProgress = 0;
         string stageText;
@@ -479,6 +480,7 @@ public partial class CalibrationPageViewModel
             {
                 (ok, stageText) = await DvConfigCoreAsync(m => SetWizardStatus(m), ct);
             }
+            if (ok && !demo) ArchiveCalibration("full", grey.Dpg, grey.WhiteReference, null, "Full Auto Cal (Dolby Vision)");
             stageText = ok ? "Full Auto Cal complete: greyscale and Dolby Vision profile finished. " + stageText : "The Dolby Vision profile stage failed: " + stageText;
         }
         else
@@ -517,14 +519,20 @@ public partial class CalibrationPageViewModel
                 return;
             }
             ok = lut.Ok;
-            if (ok && FullShadowFix && Signal == SignalMode.Hdr10)
+            stageText = "";
+            if (ok && !demo) ArchiveCalibration("full", grey.Dpg, grey.WhiteReference, lut.Payload, "Full Auto Cal");
+            if (ok && Signal == SignalMode.Hdr10)
             {
-                var shadow = await RunShadowFixStageAsync(demo, ct);
-                stageText = shadow.Ok ? "" : " Shadow Fix: " + shadow.Message;
-            }
-            else
-            {
-                stageText = "";
+                // The HDR10 tone map at the calibrated peak, with the calibrated curve.
+                SetWizardStatus(string.Create(CultureInfo.InvariantCulture, $"Uploading the HDR tone map (peak {grey.WhiteReference:0} cd/m²)..."));
+                stageText += await FullToneMapAsync(grey, demo);
+                if (FullShadowFix)
+                {
+                    WizardTitle = "Full Auto Cal: Tone Mapping Shadow Fix";
+                    SetWizardStatus("Shadow fix running: measuring and trimming the tone curve. Keep the meter on the screen.");
+                    var shadow = await ShadowFixCoreAsync(grey.Dpg, grey.WhiteReference, lut.Payload, demo, ct);
+                    stageText += " Shadow Fix: " + shadow.Message;
+                }
             }
             exportOnly = ok && !lut.Verified;
             stageText = ok
@@ -544,9 +552,34 @@ public partial class CalibrationPageViewModel
         FullWorstText = worst;
         FinishFullTiming();
         FullResultsOpen = ok;
+        WizardToneMapOffered = false;
         WizardProgress = 100;
         SetWizardStatus(ok ? "All stages finished." : stageText, !ok);
         WizardPhase = "results";
+    }
+
+    private async Task<string> FullToneMapAsync(LgGreyscaleResult grey, bool demo)
+    {
+        if (demo) return string.Create(CultureInfo.InvariantCulture, $" Tone map uploaded at {grey.WhiteReference:0} cd/m².");
+        try
+        {
+            var dpg = grey.Dpg.Select(v => (double)v).ToArray();
+            var result = await _lg!.RunAsync("Uploading the HDR tone map", async _ =>
+            {
+                var calibration = await AutoCalSessionAsync("hdr10");
+                var start = await calibration.StartAsync();
+                if (!start.Ok) return start;
+                return await calibration.UploadToneMapAsync(grey.WhiteReference, dpg, new Tpgc.Lg.Calibration.LgCalibrationStepOptions { CalibrationModeActive = true });
+            });
+            if (result.Ok) ToneMapLiveY = grey.WhiteReference;
+            return result.Ok
+                ? string.Create(CultureInfo.InvariantCulture, $" Tone map uploaded at {grey.WhiteReference:0} cd/m².")
+                : " The tone map upload failed: " + result.Message;
+        }
+        catch (Exception error)
+        {
+            return " The tone map upload failed: " + error.Message;
+        }
     }
 
     private void FinishFullTiming()

@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             x:Class="Tpgc.App.Views.ShadowFixPanel"
+             x:DataType="vm:CalibrationPageViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.cell">
+      <Setter Property="Background" Value="#14FFFFFF" />
+      <Setter Property="BorderBrush" Value="#22FFFFFF" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="Margin" Value="0,0,6,6" />
+      <Setter Property="MinWidth" Value="128" />
+    </Style>
+    <Style Selector="Border.cell.ok">
+      <Setter Property="BorderBrush" Value="#804CC38A" />
+    </Style>
+    <Style Selector="Border.cell.off">
+      <Setter Property="BorderBrush" Value="#80E5A44B" />
+    </Style>
+    <Style Selector="Border.cell.muted">
+      <Setter Property="Opacity" Value="0.6" />
+    </Style>
+  </UserControl.Styles>
+  <Border Classes="sub" IsVisible="{Binding ShadowFixVisible}">
+    <StackPanel Spacing="6">
+      <TextBlock FontWeight="SemiBold" Text="Tone Mapping Shadow Fix" />
+      <TextBlock Classes="small" Text="{Binding ShadowFixStageText}" TextWrapping="Wrap" AutomationProperties.Name="Shadow Fix stage" />
+      <TextBlock Classes="small muted" TextWrapping="Wrap"
+                 Text="The 3D LUT is uploaded. This stage measures the 5 to 30% greys and trims the HDR tone curve so shadows land on target, then does the same for the mid-tones up to where the TV's highlight roll-off starts. Dark patches read slowly, so it adds roughly 20 minutes, and the charts do not change while it runs." />
+      <ItemsControl ItemsSource="{Binding ShadowFixCells}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:ShadowFixCell">
+            <Border Classes="cell" Classes.ok="{Binding IsOk}" Classes.off="{Binding IsOff}" Classes.muted="{Binding IsMuted}">
+              <StackPanel Spacing="1">
+                <TextBlock Classes="small muted" Text="{Binding Label}" />
+                <TextBlock Classes="small" FontWeight="SemiBold" Text="{Binding Value}" Classes.pass="{Binding IsOk}" Classes.fail="{Binding IsOff}" />
+                <TextBlock Classes="small muted" Text="{Binding Detail}" IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Classes="small muted" Text="{Binding ShadowFixActivity}" TextWrapping="Wrap" />
+    </StackPanel>
+  </Border>
+</UserControl>
