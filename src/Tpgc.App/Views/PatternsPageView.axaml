@@ -1,0 +1,102 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             x:Class="Tpgc.App.Views.PatternsPageView"
+             x:DataType="vm:PatternsPageViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.tile">
+      <Setter Property="Padding" Value="8" />
+      <Setter Property="Margin" Value="0,0,14,14" />
+      <Setter Property="Width" Value="196" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.tile.showing">
+      <Setter Property="BorderBrush" Value="#5B8CFF" />
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer>
+    <StackPanel Spacing="20" MaxWidth="1100" HorizontalAlignment="Left">
+
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="h2" Text="Diagnostic patterns" />
+          <TextBlock Classes="muted" TextWrapping="Wrap"
+                     Text="Set the display's basic picture controls before calibrating: Brightness with Black Clipping, Contrast with White Clipping, Color and Tint with the colour bars, and picture size with Overscan." />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding TargetText}" />
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" IsVisible="{Binding ShowsLocally}">
+            <TextBlock Classes="label" Text="DISPLAY" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Displays}" SelectedItem="{Binding SelectedDisplay}" HorizontalAlignment="Stretch" />
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Classes="label" Text="NOW SHOWING" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding Showing}" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding IsShowing}" />
+            <TextBlock Classes="muted" Text="No diagnostic pattern" VerticalAlignment="Center" IsVisible="{Binding !IsShowing}" />
+            <Button Content="Stop" Command="{Binding StopCommand}" />
+          </StackPanel>
+          <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
+                     IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <ItemsControl ItemsSource="{Binding Tiles}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PatternTile">
+                <Button Classes="tile" Classes.showing="{Binding IsShowing}" AutomationProperties.Name="{Binding Title}"
+                        Command="{Binding $parent[ItemsControl].((vm:PatternsPageViewModel)DataContext).ShowPatternCommand}"
+                        CommandParameter="{Binding}">
+                  <StackPanel Spacing="6">
+                    <TextBlock Classes="label" Text="{Binding Group}" />
+                    <Image Source="{Binding Thumbnail}" Height="100" Stretch="Uniform" />
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Border Background="#161A2E" CornerRadius="6" Padding="12">
+            <TextBlock Text="{Binding Info}" TextWrapping="Wrap" />
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="h2" Text="Your patterns" />
+          <TextBlock Classes="muted" TextWrapping="Wrap"
+                     Text="Images you add are kept in the TPGC data folder and shown full screen by this computer." />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Classes="accent" Content="Add images…" Click="OnAddImages" />
+            <Button Content="Open folder" Command="{Binding OpenFolderCommand}" />
+          </StackPanel>
+          <ItemsControl ItemsSource="{Binding Images}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ImageTile">
+                <StackPanel Margin="0,0,14,14" Width="196" Spacing="4">
+                  <Button Classes="tile" Classes.showing="{Binding IsShowing}" Margin="0" AutomationProperties.Name="{Binding Title}"
+                          Command="{Binding $parent[ItemsControl].((vm:PatternsPageViewModel)DataContext).ShowImageCommand}"
+                          CommandParameter="{Binding}">
+                    <StackPanel Spacing="6">
+                      <Image Source="{Binding Thumbnail}" Height="100" Stretch="Uniform" />
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Button>
+                  <Button Content="Delete" HorizontalAlignment="Left" IsVisible="{Binding !ConfirmDelete}"
+                          Command="{Binding $parent[ItemsControl].((vm:PatternsPageViewModel)DataContext).DeleteImageCommand}"
+                          CommandParameter="{Binding}" />
+                  <Button Content="Delete for good" HorizontalAlignment="Left" Foreground="#FF7A7A" IsVisible="{Binding ConfirmDelete}"
+                          Command="{Binding $parent[ItemsControl].((vm:PatternsPageViewModel)DataContext).DeleteImageCommand}"
+                          CommandParameter="{Binding}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>
