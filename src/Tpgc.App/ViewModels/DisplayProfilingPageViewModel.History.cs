@@ -257,13 +257,14 @@ public partial class DisplayProfilingPageViewModel
     /// <summary>The readings of the run in progress, or the saved readings of the selected profile.</summary>
     public ObservableCollection<ProfileReadingRow> LiveReadings { get; } = [];
 
-    /// <summary>0 = profile-fit errors, 1 = readings.</summary>
+    /// <summary>0 = profile-fit errors, 1 = readings, 2 = report details.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowErrorsTable), nameof(ShowReadingsTable))]
+    [NotifyPropertyChangedFor(nameof(ShowErrorsTable), nameof(ShowReadingsTable), nameof(ShowDetailsTable))]
     public partial int ReportTab { get; set; }
 
     public bool ShowErrorsTable => ReportTab == 0;
     public bool ShowReadingsTable => ReportTab == 1;
+    public bool ShowDetailsTable => ReportTab == 2;
 
     partial void OnIsRunningChanged(bool value)
     {
