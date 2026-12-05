@@ -1,0 +1,360 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             xmlns:v="using:Tpgc.App.Views"
+             xmlns:c="using:Tpgc.App.Controls"
+             xmlns:lut="using:Tpgc.Calibration.Lut"
+             x:Class="Tpgc.App.Views.LutPageView"
+             x:DataType="vm:LutPageViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.card">
+      <Setter Property="Padding" Value="10" />
+    </Style>
+    <Style Selector="Border.overlay">
+      <Setter Property="Background" Value="#B0000000" />
+    </Style>
+    <Style Selector="Border.overlay > Border.card">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.lutrow">
+      <Setter Property="Padding" Value="6,4" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.lutrow.viewed">
+      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+    </Style>
+    <Style Selector="Border.lutrow Button">
+      <Setter Property="Padding" Value="6,2" />
+      <Setter Property="MinWidth" Value="0" />
+    </Style>
+    <Style Selector="Grid.form > TextBlock.label">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.form > ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="320,*">
+
+    <!-- Series, build and actions -->
+    <ScrollViewer>
+      <StackPanel Spacing="8" Margin="8,8,4,8">
+
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="Profiling series" />
+            <TextBlock Text="{Binding WorkspaceStatus}" TextWrapping="Wrap" />
+            <TextBlock Classes="muted small" Text="{Binding LoadedSeriesLabel}" IsVisible="{Binding HasLoadedSeriesLabel}" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Content="Select Series..." Command="{Binding OpenSelectSeriesCommand}" ToolTip.Tip="{Binding SelectedSeriesTip}" />
+              <Button Content="Custom Series..." Command="{Binding OpenCustomSeriesCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="Build" />
+            <TextBlock Classes="muted small" TextWrapping="Wrap"
+                       Text="Measures the series on the current generator and meter, then solves a corrective 3D LUT for download. Nothing is sent to the display." />
+            <Button Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Content="{Binding BuildButtonText}" Command="{Binding BuildCommand}" />
+            <TextBlock Classes="muted small" Text="{Binding BuildBlockedReason}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="LG TV" />
+            <TextBlock Classes="muted small" TextWrapping="Wrap"
+                       Text="3D LUT AutoCal measures and uploads a LUT to the TV's current picture mode, or uploads a LUT from the library." />
+            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="3D LUT AutoCal..." Command="{Binding OpenAutoCalCommand}" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="madVR" />
+            <TextBlock Classes="muted small" TextWrapping="Wrap"
+                       Text="With madTPG as the generator, each LUT row offers To madVR, which loads it into the slot for its gamut." />
+            <CheckBox Content="Keep sent LUTs in madVR settings" IsChecked="{Binding MadVrSave}" />
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" />
+        <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Viewer and LUT tools -->
+    <Grid Grid.Column="1" ColumnDefinitions="*,360" Margin="4,8,8,8" ColumnSpacing="8">
+
+      <Border Classes="card">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="6">
+          <TextBlock Classes="h2" Text="{Binding ViewerTitle}" TextTrimming="CharacterEllipsis" />
+          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12">
+            <CheckBox Content="Targets" IsChecked="{Binding ShowTargets}" />
+            <CheckBox Content="Full lattice" IsChecked="{Binding FullLattice}" />
+            <TextBlock Classes="label" Text="Marker size" VerticalAlignment="Center" />
+            <Slider Width="140" Minimum="0.2" Maximum="5" SmallChange="0.1" TickFrequency="0.1" IsSnapToTickEnabled="True"
+                    Value="{Binding MarkerSize}" AutomationProperties.Name="Marker size" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding MarkerSize, StringFormat={}{0:0.0}}" VerticalAlignment="Center" />
+          </StackPanel>
+          <v:LutCubeView Grid.Row="2" Cube="{Binding ViewerCube}" ShowTargets="{Binding ShowTargets}"
+                         FullLattice="{Binding FullLattice}" MarkerSize="{Binding MarkerSize}"
+                         ToolTip.Tip="Drag to rotate, wheel to zoom, double click to reset" />
+        </Grid>
+      </Border>
+
+      <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="8">
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="LUT Tools" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Content="Import .cube..." Command="{Binding ImportCubeCommand}" />
+              <Button Content="Import madVR .3dlut..." Command="{Binding ImportMadVrCommand}" />
+            </StackPanel>
+            <StackPanel Spacing="6" IsVisible="{Binding HasPreview}">
+              <TextBlock FontWeight="SemiBold" Text="{Binding PreviewName}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="muted small" Text="{Binding PreviewSummary}" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Content="View in 3D" Command="{Binding PreviewViewCommand}" />
+                <Button Content=".3dl" Command="{Binding PreviewDownload3dlCommand}" AutomationProperties.Name="Save as .3dl" />
+                <Button Content=".3dlut" Command="{Binding PreviewDownload3dlutCommand}" AutomationProperties.Name="Save as madVR .3dlut" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Classes="label" Text="madVR gamut" VerticalAlignment="Center" />
+                <ComboBox Width="130" ItemsSource="{Binding PreviewGamuts}" SelectedItem="{Binding PreviewGamut}" AutomationProperties.Name="madVR gamut" />
+                <CheckBox Content="HDR10" IsChecked="{Binding PreviewHdr}" />
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Classes="card">
+          <Grid RowDefinitions="Auto,*" RowSpacing="6">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Refresh" Command="{Binding RefreshLibraryCommand}" />
+              <TextBlock Classes="h2" Text="Solved LUTs" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock Grid.Row="1" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding HasNoLuts}"
+                       Text="No solved LUTs yet. Build a 3D LUT or run 3D LUT AutoCal to create one." />
+            <ScrollViewer Grid.Row="1">
+              <ItemsControl ItemsSource="{Binding Luts}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:LutRowViewModel">
+                    <Border Classes="lutrow" Classes.viewed="{Binding IsViewed}">
+                      <StackPanel Spacing="3">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                        <TextBlock Classes="muted small" Text="{Binding Detail}" />
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <Button Content="View" Command="{Binding ViewCommand}" IsVisible="{Binding IsCube}" AutomationProperties.Name="View in 3D" />
+                          <Button Content=".cube" Command="{Binding DownloadCubeCommand}" IsVisible="{Binding IsCube}" AutomationProperties.Name="Save as .cube" />
+                          <Button Content=".3dl" Command="{Binding Download3dlCommand}" IsVisible="{Binding IsCube}" AutomationProperties.Name="Save as .3dl" />
+                          <Button Content=".3dlut" Command="{Binding Download3dlutCommand}" IsEnabled="{Binding CanMadVrFile}"
+                                  ToolTip.Tip="{Binding MadVrFileTip}" AutomationProperties.Name="Save as madVR .3dlut" />
+                          <Button Content="To madVR" Command="{Binding SendToMadVrCommand}" IsVisible="{Binding CanSendToMadVr}" />
+                          <Button Content="X" Command="{Binding DeleteCommand}" AutomationProperties.Name="Delete LUT" ToolTip.Tip="Delete" />
+                        </StackPanel>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- Select series -->
+    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsSelectOpen}">
+      <Border Classes="card" Width="520">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Select 3D LUT Series" />
+          <Grid Classes="form" ColumnDefinitions="90,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+            <TextBlock Classes="label" Text="Method" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding MethodChoices}" SelectedItem="{Binding SelectedMethod}" AutomationProperties.Name="Method" />
+            <TextBlock Grid.Row="1" Classes="label" Text="Lattice" IsVisible="{Binding IsLatticeMethod}" />
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding LatticeChoices}" SelectedItem="{Binding SelectedLattice}"
+                      IsVisible="{Binding IsLatticeMethod}" AutomationProperties.Name="Lattice series" />
+          </Grid>
+          <TextBlock Text="{Binding SelectExplanation}" TextWrapping="Wrap" />
+          <TextBlock Classes="muted" Text="{Binding SelectCount}" />
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+            <Button Content="Cancel" Command="{Binding CancelSelectCommand}" />
+            <Button Classes="accent" Content="Load Series" Command="{Binding LoadSeriesCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Custom series manager -->
+    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsManagerOpen}">
+      <Border Classes="card" Width="520">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Custom Series" />
+          <ListBox ItemsSource="{Binding CustomSeries}" SelectedItem="{Binding SelectedCustom}" Height="220" AutomationProperties.Name="Custom series">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="lut:CustomLatticeSeries">
+                <TextBlock Text="{Binding Name}" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Content="New Lattice..." Command="{Binding NewLatticeCommand}" />
+            <Button Content="Edit..." Command="{Binding EditCustomCommand}" />
+            <Button Content="Delete" Command="{Binding DeleteCustomCommand}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+            <Button Content="Close" Command="{Binding CloseCustomSeriesCommand}" />
+            <Button Classes="accent" Content="Use Series" Command="{Binding UseCustomCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Generate lattice -->
+    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsGeneratorOpen}">
+      <Border Classes="card" Width="460">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="{Binding GenTitle}" />
+          <Grid Classes="form" ColumnDefinitions="130,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+            <TextBlock Classes="label" Text="Name" />
+            <TextBox Grid.Column="1" Text="{Binding GenName}" MaxLength="48" PlaceholderText="Lattice N³" AutomationProperties.Name="Name" />
+            <TextBlock Grid.Row="1" Classes="label" Text="Size (per axis)" />
+            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding GenSize}" Minimum="3" Maximum="50" Increment="1" FormatString="0" PlaceholderText="9" AutomationProperties.Name="Size" />
+            <TextBlock Grid.Row="2" Classes="label" Text="Grey points" />
+            <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding GenGreyPoints}" Minimum="0" Maximum="101" Increment="1" FormatString="0" PlaceholderText="0" AutomationProperties.Name="Grey points" />
+            <TextBlock Grid.Row="3" Classes="label" Text="Skip below %" />
+            <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding GenSkipBelow}" Minimum="0" Maximum="50" Increment="0.5" FormatString="0.0" PlaceholderText="0" AutomationProperties.Name="Skip below percent" />
+            <TextBlock Grid.Row="4" Classes="label" Text="Order" />
+            <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding OrderChoices}" SelectedItem="{Binding GenOrder}" AutomationProperties.Name="Order" />
+            <TextBlock Grid.Row="5" Classes="label" Text="Spacing" />
+            <ComboBox Grid.Row="5" Grid.Column="1" ItemsSource="{Binding SpacingChoices}" SelectedItem="{Binding GenSpacing}" AutomationProperties.Name="Spacing" />
+            <CheckBox Grid.Row="6" Grid.Column="1" Content="Reverse order" IsChecked="{Binding GenReverse}" />
+          </Grid>
+          <TextBlock Classes="muted" Text="{Binding GenCountText}" />
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+            <Button Content="Cancel" Command="{Binding CancelGeneratorCommand}" />
+            <Button Classes="accent" Content="Save" Command="{Binding SaveGeneratorCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Build confirm -->
+    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsBuildConfirmOpen}">
+      <Border Classes="card" Width="520">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Build 3D LUT" />
+          <TextBlock Text="{Binding BuildConfirmText}" TextWrapping="Wrap" />
+          <TextBlock Classes="muted" Text="{Binding PatchSourceText}" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Classes="label" Text="Cube size" VerticalAlignment="Center" />
+            <RadioButton GroupName="LutBuildSize" Content="17³" IsChecked="{Binding CubeSize17}" />
+            <RadioButton GroupName="LutBuildSize" Content="33³" IsChecked="{Binding CubeSize33}" />
+          </StackPanel>
+          <CheckBox Content="Include greyscale (keep the neutral axis as measured, no grey correction)" IsChecked="{Binding IncludeGreyscale}" />
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+            <Button Content="Cancel" Command="{Binding CancelBuildCommand}" />
+            <Button Classes="accent" Content="Start Measurement" Command="{Binding StartMeasurementCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Measuring -->
+    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsMeasuring}">
+      <Border Classes="card" Width="560">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Measuring" />
+          <TextBlock Text="{Binding MeasureCounter}" />
+          <ProgressBar Minimum="0" Maximum="100" Value="{Binding MeasurePercent}" Height="6" />
+          <c:CieChart Data="{Binding MeasureCie}" Height="320" />
+          <Button HorizontalAlignment="Right" Content="Cancel" Command="{Binding StopMeasureCommand}" />
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Solving -->
+    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsSolving}">
+      <Border Classes="card" Width="460">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Solving 3D LUT" />
+          <TextBlock Text="{Binding SolveMessage}" TextWrapping="Wrap" />
+          <ProgressBar Minimum="0" Maximum="100" Value="{Binding SolvePercent}" Height="6" />
+          <TextBlock Classes="muted small" Text="{Binding SolveDetail}" />
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Solved -->
+    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsSolvedOpen}">
+      <Border Classes="card" Width="520">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="3D LUT Solved" />
+          <TextBlock FontWeight="SemiBold" Text="{Binding SolvedName}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding SolvedSummary}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+            <Button Content="Download .cube" Command="{Binding SolvedDownloadCubeCommand}" />
+            <Button Content="Download .3dl" Command="{Binding SolvedDownload3dlCommand}" />
+            <Button Content="View in 3D" Command="{Binding SolvedView3dCommand}" />
+            <Button Classes="accent" Content="Close" Command="{Binding CloseSolvedCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Delete -->
+    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsDeleteOpen}">
+      <Border Classes="card" Width="440">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Delete LUT?" />
+          <TextBlock Text="{Binding DeleteName}" TextWrapping="Wrap" />
+          <TextBlock Classes="muted small" Text="The file and its saved metadata are removed from the LUT folder." TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+            <Button Content="Cancel" Command="{Binding CancelDeleteCommand}" />
+            <Button Classes="accent" Content="Delete" Command="{Binding ConfirmDeleteCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- 3D LUT AutoCal -->
+    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsAutoCalOpen}">
+      <Border Classes="card" Width="540">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="3D LUT AutoCal" />
+          <TextBlock Classes="muted" Text="{Binding AutoCalTvText}" TextWrapping="Wrap" />
+          <Grid Classes="form" ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+            <TextBlock Classes="label" Text="Method" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding AutoCalMethods}" SelectedItem="{Binding AutoCalMethod}" AutomationProperties.Name="AutoCal method" />
+            <TextBlock Grid.Row="1" Classes="label" Text="Lattice" IsVisible="{Binding AutoCalIsLattice}" />
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding AutoCalLattices}" SelectedItem="{Binding AutoCalLattice}"
+                      IsVisible="{Binding AutoCalIsLattice}" AutomationProperties.Name="AutoCal lattice series" />
+            <TextBlock Grid.Row="2" Classes="label" Text=".cube to upload" IsVisible="{Binding AutoCalIsImported}" />
+            <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding AutoCalCubes}" SelectedItem="{Binding AutoCalCube}"
+                      IsVisible="{Binding AutoCalIsImported}" AutomationProperties.Name="Cube to upload" />
+          </Grid>
+          <TextBlock Text="{Binding AutoCalExplanation}" TextWrapping="Wrap" />
+          <TextBlock Classes="muted" Text="{Binding AutoCalCount}" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Classes="label" Text="Export cube size" VerticalAlignment="Center" />
+            <RadioButton GroupName="LutAutoCalSize" Content="17³" IsChecked="{Binding AutoCalSize17}" />
+            <RadioButton GroupName="LutAutoCalSize" Content="33³" IsChecked="{Binding AutoCalSize33}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+            <Button Content="Cancel" Command="{Binding CancelAutoCalCommand}" />
+            <Button Classes="accent" Content="Start" Command="{Binding StartAutoCalCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+  </Grid>
+</UserControl>

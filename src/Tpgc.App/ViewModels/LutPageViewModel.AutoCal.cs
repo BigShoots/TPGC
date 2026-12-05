@@ -1,0 +1,230 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Tpgc.Calibration.Lut;
+using Tpgc.Lg.Calibration;
+
+namespace Tpgc.App.ViewModels;
+
+public partial class LutPageViewModel
+{
+    // ---- 3D LUT AutoCal: measure and upload a LUT to an LG TV, or upload an imported one ----
+
+    [ObservableProperty]
+    public partial bool IsAutoCalOpen { get; set; }
+
+    /// <summary>Methods of the AutoCal start modal: the profiling methods and an imported .cube.</summary>
+    public ObservableCollection<LutChoice> AutoCalMethods { get; } = [];
+
+    /// <summary>Cube series for the AutoCal lattice method.</summary>
+    public ObservableCollection<LutChoice> AutoCalLattices { get; } = [];
+
+    /// <summary>Library cubes that can be uploaded.</summary>
+    public ObservableCollection<LutChoice> AutoCalCubes { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AutoCalIsLattice), nameof(AutoCalIsImported), nameof(AutoCalExplanation), nameof(AutoCalCount))]
+    public partial LutChoice? AutoCalMethod { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AutoCalCount), nameof(AutoCalExplanation))]
+    public partial LutChoice? AutoCalLattice { get; set; }
+
+    [ObservableProperty]
+    public partial LutChoice? AutoCalCube { get; set; }
+
+    [ObservableProperty]
+    public partial bool AutoCalSize17 { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool AutoCalSize33 { get; set; }
+
+    public bool AutoCalIsLattice => AutoCalMethod?.Key == "lattice";
+
+    public bool AutoCalIsImported => AutoCalMethod?.Key == "imported";
+
+    private ProfilingSeries? AutoCalSeries() => AutoCalMethod is { Key: not "imported" } m ? SeriesForKey(m.Key, AutoCalLattice?.Key) : null;
+
+    public string AutoCalExplanation => AutoCalIsImported
+        ? "Uploads the chosen .cube to the TV's 3D LUT for the current picture mode. Nothing is measured. The cube is resampled to the TV's grid when its size differs."
+        : (AutoCalSeries() is { } s
+            ? "Resets the TV's 3D LUT to unity, measures the series, solves a LUT and uploads it to the current picture mode. The LUT is also saved to the library.\n\n" + (s.Method == "matrix" ? "Matrix (5-point): white, red, green, blue and black." : s.Explanation)
+            : "");
+
+    public string AutoCalCount => AutoCalIsImported ? "" : AutoCalSeries() is { } s ? $"Profile measurements: {s.PatchCount.ToString("N0", CultureInfo.InvariantCulture)} patches" : "";
+
+    /// <summary>The TV status line of the AutoCal modal.</summary>
+    public string AutoCalTvText => _lg is null ? "LG TV control is not available."
+        : !_lg.IsConnected ? "Connect the LG TV first (LG menu)."
+        : _lg.Session!.Capabilities.LutGrid is 17 or 33 ? $"TV 3D LUT grid: {_lg.Session.Capabilities.LutGrid}³" + (_lg.CalibrationModeActive ? ", calibration mode is on" : "")
+        : "This TV model has no reviewed 3D LUT profile, so nothing can be uploaded.";
+
+    private bool CanOpenAutoCal() => !IsBusy && _lg is not null;
+
+    /// <summary>Opens the 3D LUT AutoCal start modal.</summary>
+    [RelayCommand(CanExecute = nameof(CanOpenAutoCal))]
+    private void OpenAutoCal()
+    {
+        ErrorText = "";
+        AutoCalMethods.Clear();
+        foreach (var m in AllMethods.Where(m => !HdrMatrixOnly || m.Key == "matrix")) AutoCalMethods.Add(m);
+        AutoCalMethods.Add(new LutChoice("Imported .cube (upload only, no measuring)", "imported"));
+        var keepLattice = AutoCalLattice?.Key;
+        FillLatticeChoices(AutoCalLattices);
+        AutoCalLattice = AutoCalLattices.FirstOrDefault(c => c.Key == keepLattice) ?? AutoCalLattices.FirstOrDefault(c => c.Key == "cube5");
+        AutoCalCubes.Clear();
+        foreach (var e in Library.List(includeMadVr: false)) AutoCalCubes.Add(new LutChoice(e.Name, e.Name));
+        AutoCalCube = AutoCalCubes.FirstOrDefault();
+        var last = HdrMatrixOnly ? "matrix" : _prefs.LastAutoCalMethod ?? "hybrid3";
+        AutoCalMethod = AutoCalMethods.FirstOrDefault(m => m.Key == last) ?? AutoCalMethods[0];
+        AutoCalSize17 = _prefs.AutoCalCubeSize != 33;
+        AutoCalSize33 = _prefs.AutoCalCubeSize == 33;
+        OnPropertyChanged(nameof(AutoCalTvText));
+        IsAutoCalOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelAutoCal() => IsAutoCalOpen = false;
+
+    /// <summary>Starts the AutoCal: an imported upload, or reset, measure, solve and upload.</summary>
+    [RelayCommand]
+    private async Task StartAutoCalAsync()
+    {
+        if (_lg is null || _lg.Session is not { } session)
+        {
+            ErrorText = "Connect the LG TV first.";
+            return;
+        }
+        int grid = session.Capabilities.LutGrid;
+        if (grid is not (17 or 33))
+        {
+            ErrorText = "This TV model has no reviewed 3D LUT profile, so nothing can be uploaded.";
+            return;
+        }
+        _prefs.LastAutoCalMethod = AutoCalMethod?.Key;
+        _prefs.AutoCalCubeSize = AutoCalSize33 ? 33 : 17;
+        SavePrefs();
+        IsAutoCalOpen = false;
+        ErrorText = "";
+
+        if (AutoCalIsImported)
+        {
+            if (AutoCalCube is not { } choice)
+            {
+                ErrorText = "Import a .cube first.";
+                return;
+            }
+            ushort[] payload;
+            try
+            {
+                payload = CubeFile.ToLgPayload(ReadLibraryCube(choice.Key), grid);
+            }
+            catch (Exception error)
+            {
+                ErrorText = "Cannot use " + choice.Key + ": " + error.Message;
+                return;
+            }
+            await UploadToTvAsync(payload, "Uploading " + choice.Key);
+            return;
+        }
+
+        if (AutoCalSeries() is not { } profile) return;
+        if (_meters.Current is null || _generators.Current is null)
+        {
+            ErrorText = _meters.Current is null ? "Connect the meter on the Calibration tab first." : "Start a pattern generator first.";
+            return;
+        }
+        // The display must be measured without a LUT of its own in the way.
+        if (!await ResetTvLutAsync()) return;
+        var readings = await MeasureAsync(profile);
+        if (readings is null) return;
+        var request = RequestFor(readings, profile, _prefs.AutoCalCubeSize, includeGreyscale: false, solveOnly: false);
+        var result = await RunSolveAsync(request, readings.Count);
+        if (result is null) return;
+        ushort[] lut;
+        try
+        {
+            lut = await Task.Run(() => LutSolver.GenerateLgPayload(result, grid));
+            var export = Library.Export(result, _lg.CalibrationPictureMode is { Length: > 0 } mode ? mode : null, null, lut);
+            RefreshLibrary();
+            ViewSolved(export.CubeName);
+            StatusText = "3D LUT solved: " + result.Report.Describe();
+        }
+        catch (Exception error)
+        {
+            ErrorText = "The LUT could not be prepared for the TV: " + error.Message;
+            return;
+        }
+        await UploadToTvAsync(lut, "Uploading the solved 3D LUT");
+    }
+
+    private LgCalibrationStepOptions? TvStepOptions() => _lg?.CalibrationModeActive == true
+        ? new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true }
+        : null;
+
+    private async Task<LgCalibrationSession> TvCalibrationAsync()
+    {
+        var session = _lg!.Session ?? throw new InvalidOperationException("The TV is not connected.");
+        var mode = _lg.CalibrationPictureMode;
+        return await LgCalibrationSession.ForPictureModeAsync(session, mode.Length > 0 ? mode : null, SignalKey);
+    }
+
+    private async Task<bool> ResetTvLutAsync()
+    {
+        IsBusy = true;
+        StatusText = "Resetting the TV's 3D LUT to unity...";
+        try
+        {
+            var result = await _lg!.RunAsync("Resetting the 3D LUT", async _ =>
+            {
+                var calibration = await TvCalibrationAsync();
+                return await calibration.Reset3dLutAsync(options: TvStepOptions());
+            });
+            if (!result.Ok)
+            {
+                ErrorText = "The TV's 3D LUT could not be reset: " + result.Message;
+                return false;
+            }
+            return true;
+        }
+        catch (Exception error)
+        {
+            ErrorText = "The TV's 3D LUT could not be reset: " + error.Message;
+            return false;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task UploadToTvAsync(ushort[] payload, string label)
+    {
+        IsBusy = true;
+        StatusText = label + "...";
+        try
+        {
+            var result = await _lg!.RunAsync(label, async _ =>
+            {
+                var calibration = await TvCalibrationAsync();
+                return await calibration.Upload3dLutAsync(payload, options: TvStepOptions());
+            });
+            if (result.Ok)
+                StatusText = "3D LUT uploaded to the TV" + (result.Verified ? " and verified." : ".");
+            else
+                ErrorText = "The 3D LUT upload failed: " + result.Message;
+        }
+        catch (Exception error)
+        {
+            ErrorText = "The 3D LUT upload failed: " + error.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+}
