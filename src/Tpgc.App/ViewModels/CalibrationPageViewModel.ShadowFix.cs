@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.App.Services;
+using Tpgc.Calibration.Runner;
 using Tpgc.Core.Patterns;
 using Tpgc.Lg.Calibration;
 using Tpgc.Lg.Calibration.Greyscale;
@@ -116,7 +117,7 @@ public partial class CalibrationPageViewModel
     /// <summary>Binds DPG curves and reads greys for the Shadow Fix engine.</summary>
     private sealed class ShadowDevice(CalibrationPageViewModel owner) : ILgShadowFixDevice
     {
-        private DateTime _lastInsert = DateTime.MinValue;
+        private ReadInsertion? _insertion;
 
         public async Task<(bool Bound, string Message)> BindAsync(IReadOnlyList<int> dpg, CancellationToken cancellationToken)
         {
@@ -158,18 +159,14 @@ public partial class CalibrationPageViewModel
                 MaxLuminance = owner.MasteringPeakNits is >= 100 and <= 10000 ? owner.MasteringPeakNits : 1000,
                 Name = step.Name,
             };
-            // OLED: a short insertion flash every few seconds keeps the panel's ABL steady.
-            if (settings.PatternInsertion && settings.TimeInsertEnabled
-                && DateTime.UtcNow - _lastInsert >= TimeSpan.FromSeconds(Math.Max(5, settings.TimeInsertSecondsHdr)))
+            // Time and patch insertion from the Measurement Options, full field, as the reference worker
+            // does before every shadow read: it keeps an OLED panel's ABL and the meter in the same state.
+            if (_insertion is null)
             {
-                _lastInsert = DateTime.UtcNow;
-                int lo = step.Limited ? 64 : 0, hi = step.Limited ? 940 : step.InputMax;
-                int code = (int)Math.Round(lo + (hi - lo) * Math.Clamp(settings.TimeInsertLevel, 0, 100) / 100);
-                await Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(patch with { R = code, G = code, B = code, Name = "Insert" }, cancellationToken));
-                await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(settings.TimeInsertDurationSeconds, 0.5, 30)), cancellationToken);
-                await Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(patch with { R = lo, G = lo, B = lo, Name = "Black" }, cancellationToken));
-                await Task.Delay(500, cancellationToken);
+                var run = MeasurementRunOptions.From(settings, hdr: true);
+                _insertion = new ReadInsertion(run.TimeInsertion, run.PatchInsertion);
             }
+            await _insertion.RunAsync((p, t) => Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(p, t)), patch, cancellationToken);
             await Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(patch, cancellationToken));
             await Task.Delay(Math.Max(1000, settings.SettleMilliseconds), cancellationToken);
             var meter = owner._meters.Current ?? throw new InvalidOperationException("The meter was disconnected.");

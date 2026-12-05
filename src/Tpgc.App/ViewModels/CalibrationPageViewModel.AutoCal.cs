@@ -5,6 +5,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Tpgc.App.Services;
+using Tpgc.Calibration.Runner;
 using Tpgc.Core.Color;
 using Tpgc.Core.Patterns;
 using Tpgc.Lg.Calibration;
@@ -170,6 +172,9 @@ public partial class CalibrationPageViewModel
         DvDoneOpen = true;
     }
 
+    /// <summary>How many times an all-zero reading of a lit DV profile patch is measured again.</summary>
+    private const int DvZeroReReads = 2;
+
     /// <summary>Measures the five DV profile patches and uploads the Dolby Vision configuration.</summary>
     private async Task<(bool Ok, string Message)> DvConfigCoreAsync(Action<string> status, CancellationToken ct)
     {
@@ -180,18 +185,30 @@ public partial class CalibrationPageViewModel
         try
         {
             int index = 0;
+            // Pattern insertion before each read, as the reference's DV profile worker does.
+            var run = MeasurementRunOptions.From(_settings, hdr: true);
+            var insertion = new ReadInsertion(run.TimeInsertion, run.PatchInsertion);
             foreach (var patch in LgAutoCalPatches.DvProfile)
             {
                 index++;
                 status($"Measuring Dolby Vision profile: {patch.Name} ({index} of {LgAutoCalPatches.DvProfile.Count})");
-                await _generators.ShowPatchAsync(AutoCalPatch(patch, SignalMode.DolbyVision), ct);
+                var request = AutoCalPatch(patch, SignalMode.DolbyVision);
+                await insertion.RunAsync(_generators.ShowPatchAsync, request, ct);
+                await _generators.ShowPatchAsync(request, ct);
                 var delay = patch.Kind == "white" ? LgAutoCalPatches.DvWhiteDelayMilliseconds(SettleMilliseconds) : Math.Max(0, SettleMilliseconds);
                 await Task.Delay(delay, ct);
                 var reading = await meter.ReadAsync(ct);
-                Show(reading);
                 double sum = reading.X + reading.Y + reading.Z;
+                // An all-zero reading of a lit patch is measured again before giving up.
+                for (int retry = 0; retry < DvZeroReReads && patch.Kind != "black" && !(sum > 0); retry++)
+                {
+                    await Task.Delay(400, ct);
+                    reading = await meter.ReadAsync(ct);
+                    sum = reading.X + reading.Y + reading.Z;
+                }
+                Show(reading);
                 if (patch.Kind != "black" && !(sum > 0))
-                    throw new InvalidOperationException($"Meter returned an unusable all-zero reading for the {patch.Kind} patch; check the meter is aimed at the patch, awake, and still connected.");
+                    throw new InvalidOperationException($"Meter returned an unusable all-zero reading for the {patch.Kind} patch that survived {DvZeroReReads} re-measures; check the meter is aimed at the patch, awake, and still connected.");
                 readings[patch.Kind] = new LgAutoCalReading(sum > 0 ? reading.X / sum : 0, sum > 0 ? reading.Y / sum : 0, reading.Y);
             }
             await _generators.ClearAsync();
