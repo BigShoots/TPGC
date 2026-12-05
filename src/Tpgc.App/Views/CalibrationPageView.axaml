@@ -786,7 +786,7 @@
                 <CheckBox Classes="mini" Content="Drop lines" IsChecked="{Binding CieDropLines}" IsVisible="{Binding Cie3D}" AutomationProperties.Name="CIE drop lines"
                           ToolTip.Tip="Vertical lines from each point to the floor" />
                 <ComboBox Classes="mini" ItemsSource="{Binding CieDiagramChoices}" IsVisible="{Binding Cie2D}" SelectedItem="{Binding SelectedCieDiagram}" AutomationProperties.Name="CIE diagram"
-                          ToolTip.Tip="Chromaticity diagram: CIE 1931 xy or the more perceptually even CIE 1976 u′v′" />
+                          ToolTip.Tip="Chromaticity diagram: CIE 1931 xy, the more perceptually even CIE 1976 u′v′, MacLeod-Boynton cone chromaticity (L/(L+M), S/(L+M)) or threshold-scaled cone-opponent axes" />
                 <CheckBox Classes="mini" Content="ΔY rings" IsChecked="{Binding CieShowRings}" AutomationProperties.Name="CIE luminance rings"
                           ToolTip.Tip="Rings around measured dots sized by the luminance error: green under 1 %, orange under 3 %, red beyond; ▲ brighter, ▼ dimmer. Drawn when Include luminance error (color) is on" />
                 <CheckBox Classes="mini" Content="Targets" IsChecked="{Binding CieShowTargets}" AutomationProperties.Name="CIE targets"
@@ -799,6 +799,8 @@
                         ToolTip.Tip="{Binding CieExpandTip}" AutomationProperties.Name="Expand CIE chart" />
               </StackPanel>
             </Grid>
+            <TextBlock DockPanel.Dock="Top" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="2,0,0,4"
+                       Text="{Binding CieConeNote}" IsVisible="{Binding CieConeNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <Panel>
             <c:Scatter3DChart Data="{Binding Cie3DData}" FocusName="{Binding FocusPatch}" PointClicked="OnChartLabel" IsVisible="{Binding Cie3D}"
                               AutomationProperties.Name="CIE 3D chart" />

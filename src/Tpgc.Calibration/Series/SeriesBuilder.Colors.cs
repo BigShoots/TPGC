@@ -79,6 +79,12 @@ public static partial class SeriesBuilder
         var steps = new List<Draft>();
         const SeriesStepKind kind = SeriesStepKind.ColorChecker;
 
+        if (c.Options.Colors is ColorSet.MbHueCircle or ColorSet.MbFocal or ColorSet.MbOsaUcs)
+        {
+            BuildMacLeodBoynton(w, steps, c.Options.Colors);
+            return steps;
+        }
+
         if (c.Options.Colors is ColorSet.ColorCheckerSg or ColorSet.ColorCheckerSgSkin)
         {
             BuildSg(w, steps, c.Options.Colors == ColorSet.ColorCheckerSgSkin);
@@ -184,6 +190,15 @@ public static partial class SeriesBuilder
             y = sum > 0 ? adapted.Y / sum : white.Y;
             yn = adapted.Y > 0 ? adapted.Y : 0;
         }
+        return SolveEmitted(w, x, y, yn);
+    }
+
+    // Codes for a colour already expressed against the target white: chromaticity x, y and
+    // relative luminance yn. It is expressed in the gamut the signal is sent in and scaled down
+    // when it would exceed the range.
+    private static SolvedColor SolveEmitted(ColorWork w, double x, double y, double yn)
+    {
+        var c = w.C;
         var emit = CompressForDvRelative(w, new Chromaticity(x, y));
         double bigX = emit.Y > 0 ? emit.X / emit.Y * yn : 0;
         double bigZ = emit.Y > 0 ? (1 - emit.X - emit.Y) / emit.Y * yn : 0;

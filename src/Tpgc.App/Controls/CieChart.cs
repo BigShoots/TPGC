@@ -64,7 +64,7 @@ public sealed class CieChart : Control
     private static IPen WhitePen => new Pen(new SolidColorBrush(ChartTheme.Gamut), 1);
 
     private WriteableBitmap? _fill;
-    private (Size Size, string Diagram) _fillKey;
+    private (Size Size, string Key) _fillKey;
 
     /// <summary>The name of the patch in focus, ringed in the accent colour. Null for none.</summary>
     public static readonly StyledProperty<string?> FocusNameProperty =
@@ -142,9 +142,68 @@ public sealed class CieChart : Control
     public event EventHandler<string>? PointClicked;
 
     private bool IsUv => Diagram == "uv";
+    private bool IsMb => Diagram is "mb" or "mb10";
+    private bool IsOpponent => Diagram == "opp";
+    private bool IsCone => IsMb || IsOpponent;
+    private bool TenDegree => Diagram == "mb10";
 
-    /// <summary>The extent of the whole diagram in its own coordinates.</summary>
-    private (double A, double B) Extent => IsUv ? (0.65, 0.6) : (0.8, 0.9);
+    /// <summary>xy, u′v′ and the cone-opponent space keep both axes on one scale; MacLeod-Boynton does not.</summary>
+    private bool Isotropic => !IsMb;
+
+    /// <summary>
+    /// The default view in diagram coordinates. xy and u′v′ show the whole diagram; the cone
+    /// diagrams frame the gamut, white and patches, since their locus runs far beyond any display.
+    /// </summary>
+    private (double MinA, double MinB, double MaxA, double MaxB) Frame
+    {
+        get
+        {
+            if (IsUv) return (0, 0, 0.65, 0.6);
+            if (!IsCone) return (0, 0, 0.8, 0.9);
+            if (_frameCache is { } cached && ReferenceEquals(_frameData, Data) && _frameDiagram == Diagram) return cached;
+            var frame = ConeFrame();
+            _frameCache = frame;
+            _frameData = Data;
+            _frameDiagram = Diagram;
+            return frame;
+        }
+    }
+
+    private (double, double, double, double)? _frameCache;
+    private CieChartData? _frameData;
+    private string _frameDiagram = "";
+
+    private (double MinA, double MinB, double MaxA, double MaxB) ConeFrame()
+    {
+        var data = Data ?? new CieChartData();
+        var corners = new List<(double A, double B)>();
+        void Add(double x, double y)
+        {
+            var d = ToDiagram(x, y);
+            if (double.IsFinite(d.A) && double.IsFinite(d.B)) corners.Add(d);
+        }
+        // Frame the patches and white; the gamut only when there are no patches. A series of
+        // primaries frames the gamut anyway, and a small set (a hue circle) stays readable.
+        if (data.WhitePoint is { } w) Add(w.X, w.Y);
+        foreach (var p in data.Points)
+        {
+            Add(p.TargetX, p.TargetY);
+            if (p.MeasuredX is { } mx && p.MeasuredY is { } my) Add(mx, my);
+        }
+        if (corners.Count < 3)
+            foreach (var g in data.Gamut) Add(g.X, g.Y);
+        if (corners.Count < 2) Add(0.3127, 0.329);
+        if (corners.Count < 2)
+            return IsMb ? (0.5, 0, 0.9, 4) : (-200, -200, 200, 200);
+        double minA = corners.Min(c => c.A), maxA = corners.Max(c => c.A);
+        double minB = corners.Min(c => c.B), maxB = corners.Max(c => c.B);
+        double padA = Math.Max(maxA - minA, IsMb ? 0.02 : 20) * 0.12;
+        double padB = Math.Max(maxB - minB, IsMb ? 0.2 : 20) * 0.12;
+        minA -= padA; maxA += padA; maxB += padB;
+        minB = IsMb ? 0 : minB - padB;
+        if (IsMb) minA = Math.Max(0.45, minA);
+        return (minA, minB, maxA, maxB);
+    }
 
     /// <summary>CIE 1931 xy to CIE 1976 u′v′.</summary>
     public static (double U, double V) ToUv(double x, double y)
@@ -160,7 +219,53 @@ public sealed class CieChart : Control
         return Math.Abs(d) < 1e-12 ? (0, 0) : (9 * u / d, 4 * v / d);
     }
 
-    private (double A, double B) ToDiagram(double x, double y) => IsUv ? ToUv(x, y) : (x, y);
+    private (double A, double B) ToDiagram(double x, double y)
+    {
+        if (IsUv) return ToUv(x, y);
+        if (!IsCone) return (x, y);
+        if (ConeChromaticity.FromXy(x, y, TenDegree) is not { } mb) return (double.NaN, double.NaN);
+        return IsOpponent ? ConeChromaticity.ToOpponent(mb.L, mb.S) : (mb.L, mb.S);
+    }
+
+    /// <summary>Diagram coordinates back to xy. Static so the parallel fill can call it off the UI thread.</summary>
+    private static (double X, double Y) FromDiagram(string diagram, double a, double b)
+    {
+        switch (diagram)
+        {
+            case "uv": return FromUv(a, b);
+            case "mb": return ConeChromaticity.ToXy(a, b, false);
+            case "mb10": return ConeChromaticity.ToXy(a, b, true);
+            case "opp":
+                var (l, s) = ConeChromaticity.FromOpponent(a, b);
+                return ConeChromaticity.ToXy(l, s);
+            default: return (a, b);
+        }
+    }
+
+    private static readonly Dictionary<string, IReadOnlyList<(double A, double B)>> LocusCache = [];
+
+    /// <summary>The spectrum locus in the coordinates of the current diagram.</summary>
+    private IReadOnlyList<(double A, double B)> DiagramLocus
+    {
+        get
+        {
+            var key = Diagram;
+            lock (LocusCache)
+            {
+                if (LocusCache.TryGetValue(key, out var cached)) return cached;
+                IReadOnlyList<(double A, double B)> locus = key switch
+                {
+                    "uv" => Locus.Select(p => ToUv(p.X, p.Y)).ToList(),
+                    "mb" => ConeChromaticity.DisplayLocus(false),
+                    "mb10" => ConeChromaticity.DisplayLocus(true),
+                    "opp" => ConeChromaticity.OpponentLocus(),
+                    _ => Locus.Select(p => (p.X, p.Y)).ToList(),
+                };
+                LocusCache[key] = locus;
+                return locus;
+            }
+        }
+    }
 
     // View: zoom about a centre in diagram coordinates. Zoom 1 shows the whole diagram.
     private double _zoom = 1;
@@ -169,7 +274,7 @@ public sealed class CieChart : Control
     private Point? _panFrom;
     private (double A, double B) _panCenter;
     private Func<double, double, Point>? _map;
-    private double _scale;
+    private double _scaleA, _scaleB;
     private Rect _plot;
 
     private void ResetView()
@@ -179,15 +284,23 @@ public sealed class CieChart : Control
         InvalidateVisual();
     }
 
-    private (double A, double B) Center => _center ?? (Extent.A / 2, Extent.B / 2);
+    private (double A, double B) Center
+    {
+        get
+        {
+            if (_center is { } c) return c;
+            var f = Frame;
+            return ((f.MinA + f.MaxA) / 2, (f.MinB + f.MaxB) / 2);
+        }
+    }
 
     protected override void OnPointerMoved(Avalonia.Input.PointerEventArgs e)
     {
         base.OnPointerMoved(e);
         var at = e.GetPosition(this);
-        if (_panFrom is { } from && _scale > 0)
+        if (_panFrom is { } from && _scaleA > 0 && _scaleB > 0)
         {
-            _center = (_panCenter.A - (at.X - from.X) / _scale, _panCenter.B + (at.Y - from.Y) / _scale);
+            _center = (_panCenter.A - (at.X - from.X) / _scaleA, _panCenter.B + (at.Y - from.Y) / _scaleB);
         }
         _pointer = at;
         InvalidateVisual();
@@ -235,12 +348,12 @@ public sealed class CieChart : Control
     protected override void OnPointerWheelChanged(Avalonia.Input.PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
-        if (_scale <= 0 || !_plot.Contains(e.GetPosition(this))) return;
+        if (_scaleA <= 0 || _scaleB <= 0 || !_plot.Contains(e.GetPosition(this))) return;
         e.Handled = true;
         var at = e.GetPosition(this);
         // Keep the diagram point under the pointer where it is.
-        var a = Center.A + (at.X - _plot.Center.X) / _scale;
-        var b = Center.B - (at.Y - _plot.Center.Y) / _scale;
+        var a = Center.A + (at.X - _plot.Center.X) / _scaleA;
+        var b = Center.B - (at.Y - _plot.Center.Y) / _scaleB;
         var next = Math.Clamp(_zoom * Math.Pow(1.25, e.Delta.Y), 1, 60);
         var ratio = _zoom / next;
         _zoom = next;
@@ -292,13 +405,19 @@ public sealed class CieChart : Control
         const double left = 40, bottom = 22, top = 22, right = 8;
         var plot = new Rect(left, top, Math.Max(10, Bounds.Width - left - right), Math.Max(10, Bounds.Height - top - bottom));
         _plot = plot;
-        var (extA, extB) = Extent;
-        // Keep both axes on the same scale so the diagram is not stretched.
-        var baseScale = Math.Min(plot.Width / extA, plot.Height / extB);
-        var scale = baseScale * _zoom;
-        _scale = scale;
+        var frame = Frame;
+        var frameWidth = Math.Max(1e-9, frame.MaxA - frame.MinA);
+        var frameHeight = Math.Max(1e-9, frame.MaxB - frame.MinB);
+        var baseA = plot.Width / frameWidth;
+        var baseB = plot.Height / frameHeight;
+        // Keep both axes on the same scale so the diagram is not stretched (MacLeod-Boynton aside).
+        if (Isotropic) baseA = baseB = Math.Min(baseA, baseB);
+        var scaleA = baseA * _zoom;
+        var scaleB = baseB * _zoom;
+        _scaleA = scaleA;
+        _scaleB = scaleB;
         var center = Center;
-        Point MapDiagram(double a, double b) => new(plot.Center.X + (a - center.A) * scale, plot.Center.Y - (b - center.B) * scale);
+        Point MapDiagram(double a, double b) => new(plot.Center.X + (a - center.A) * scaleA, plot.Center.Y - (b - center.B) * scaleB);
         Point Map(double x, double y)
         {
             var (a, b) = ToDiagram(x, y);
@@ -307,29 +426,34 @@ public sealed class CieChart : Control
         _map = Map;
 
         context.DrawRectangle(ChartTheme.PlotBrush, null, plot);
-        var minA = center.A - plot.Width / 2 / scale;
-        var maxA = center.A + plot.Width / 2 / scale;
-        var minB = center.B - plot.Height / 2 / scale;
-        var maxB = center.B + plot.Height / 2 / scale;
+        var minA = center.A - plot.Width / 2 / scaleA;
+        var maxA = center.A + plot.Width / 2 / scaleA;
+        var minB = center.B - plot.Height / 2 / scaleB;
+        var maxB = center.B + plot.Height / 2 / scaleB;
         var grid = new Pen(ChartTheme.GridBrush, 1);
-        var step = GridStep(Math.Max(maxA - minA, maxB - minB), 9);
-        var format = step >= 0.1 ? "0.0" : step >= 0.01 ? "0.00" : step >= 0.001 ? "0.000" : "0.0000";
+        var stepA = Isotropic ? GridStep(Math.Max(maxA - minA, maxB - minB), 9) : GridStep(maxA - minA, Math.Max(3, (int)(plot.Width / 70)));
+        var stepB = Isotropic ? stepA : GridStep(maxB - minB, Math.Max(3, (int)(plot.Height / 45)));
+        static string StepFormat(double step) => step >= 1 ? "0" : step >= 0.1 ? "0.0" : step >= 0.01 ? "0.00" : step >= 0.001 ? "0.000" : "0.0000";
+        var formatA = StepFormat(stepA);
+        var formatB = StepFormat(stepB);
+        // Only the cone-opponent axes run negative.
+        var floor = IsOpponent ? double.NegativeInfinity : 0;
         using (context.PushClip(new Rect(plot.X - left, plot.Y - 8, plot.Width + left, plot.Height + bottom + 8)))
         {
-            for (var v = Math.Max(0, Math.Ceiling(minA / step) * step); v <= maxA + 1e-9; v += step)
+            for (var v = Math.Max(floor, Math.Ceiling(minA / stepA) * stepA); v <= maxA + 1e-9; v += stepA)
             {
-                if (Math.Abs(v) < step * 1e-6) v = 0;
+                if (Math.Abs(v) < stepA * 1e-6) v = 0;
                 var x = MapDiagram(v, 0).X;
                 context.DrawLine(grid, new Point(x, plot.Top), new Point(x, plot.Bottom));
-                var text = ChartTheme.Format(v.ToString(format, CultureInfo.InvariantCulture), 10);
+                var text = ChartTheme.Format(v.ToString(formatA, CultureInfo.InvariantCulture), 10);
                 context.DrawText(text, new Point(x - text.Width / 2, plot.Bottom + 4));
             }
-            for (var v = Math.Max(0, Math.Ceiling(minB / step) * step); v <= maxB + 1e-9; v += step)
+            for (var v = Math.Max(floor, Math.Ceiling(minB / stepB) * stepB); v <= maxB + 1e-9; v += stepB)
             {
-                if (Math.Abs(v) < step * 1e-6) v = 0;
+                if (Math.Abs(v) < stepB * 1e-6) v = 0;
                 var y = MapDiagram(0, v).Y;
                 context.DrawLine(grid, new Point(plot.Left, y), new Point(plot.Right, y));
-                var text = ChartTheme.Format(v.ToString(format, CultureInfo.InvariantCulture), 10);
+                var text = ChartTheme.Format(v.ToString(formatB, CultureInfo.InvariantCulture), 10);
                 context.DrawText(text, new Point(plot.Left - text.Width - 6, y - text.Height / 2));
             }
         }
@@ -339,14 +463,19 @@ public sealed class CieChart : Control
             // The horseshoe filled with the colours it stands for, dimmed so the marks stay readable.
             if (ShowLocus)
             {
-                var extentRect = new Rect(MapDiagram(0, extB), MapDiagram(extA, 0));
-                var fill = Fill(new Size(extA * baseScale, extB * baseScale), baseScale);
+                // The cone diagrams fill a margin around the frame too, so panning keeps colour.
+                var marginA = IsCone ? frameWidth * 0.5 : 0;
+                var marginB = IsCone ? frameHeight * 0.5 : 0;
+                var region = (MinA: frame.MinA - marginA, MinB: Math.Max(IsOpponent ? double.NegativeInfinity : 0, frame.MinB - marginB), MaxA: frame.MaxA + marginA, MaxB: frame.MaxB + marginB);
+                var extentRect = new Rect(MapDiagram(region.MinA, region.MaxB), MapDiagram(region.MaxA, region.MinB));
+                var fill = Fill(region, baseA, baseB);
                 if (fill is not null) context.DrawImage(fill, new Rect(fill.Size), extentRect);
+                var diagramLocus = DiagramLocus;
                 var locus = new StreamGeometry();
                 using (var g = locus.Open())
                 {
-                    g.BeginFigure(Map(Locus[0].X, Locus[0].Y), true);
-                    for (var i = 1; i < Locus.Length; i++) g.LineTo(Map(Locus[i].X, Locus[i].Y));
+                    g.BeginFigure(MapDiagram(diagramLocus[0].A, diagramLocus[0].B), true);
+                    for (var i = 1; i < diagramLocus.Count; i++) g.LineTo(MapDiagram(diagramLocus[i].A, diagramLocus[i].B));
                     g.EndFigure(true);
                 }
                 context.DrawGeometry(null, LocusPen, locus);
@@ -388,7 +517,13 @@ public sealed class CieChart : Control
 
         var legend = ChartTheme.Format(ShowTargets ? "□ target   ● measured" : "● measured", 11);
         context.DrawText(legend, new Point(plot.Right - legend.Width - 6, plot.Top + 6));
-        var title = IsUv ? "u′  v′" : "x  y";
+        var title = Diagram switch
+        {
+            "uv" => "u′  v′",
+            "mb" or "mb10" => "L/(L+M)  S/(L+M)  (relative cone trolands)",
+            "opp" => "L−M  S−(L+M)  (threshold-scaled, white at 0,0)",
+            _ => "x  y",
+        };
         if (_zoom > 1.001) title = $"{_zoom.ToString("0.0", CultureInfo.InvariantCulture)}× · wheel zoom · drag pan · dbl-click reset";
         context.DrawText(ChartTheme.Format(title, 11, ChartTheme.LabelBrush), new Point(left, 3));
         var corner2 = (ShowGamut && data.GamutName.Length > 0 ? data.GamutName + "   " : "") + (LuminanceRings ? "Ring = |ΔY|%" : "Chroma only");
@@ -397,7 +532,8 @@ public sealed class CieChart : Control
 
         DrawInset(context, data, plot);
 
-        if (_pointer is { } pointer && _panFrom is null && Hit(pointer) is { } hover) DrawTooltip(context, hover, pointer, plot);
+        if (_pointer is { } pointer && _panFrom is null && Hit(pointer) is { } hover)
+            DrawTooltip(context, hover, pointer, plot, IsCone ? (IsMb ? "lMB/sMB" : "L−M/S") : null, ToDiagram);
     }
 
     /// <summary>Target squares, target-to-measured lines, measured dots and the ΔY rings.</summary>
@@ -444,14 +580,20 @@ public sealed class CieChart : Control
         var box = new Rect(plot.Right - side - 8, plot.Top + 26, side, side);
         var (ta, tb) = ToDiagram(focus.TargetX, focus.TargetY);
         var (ma, mb) = ToDiagram(mx, my);
-        var span = Math.Max(0.004, Math.Max(Math.Abs(ma - ta), Math.Abs(mb - tb)) * 2.6);
+        if (!double.IsFinite(ta + tb + ma + mb)) return;
+        // Height of one A unit in B units: 1 on isotropic diagrams, the frame's aspect otherwise.
+        var frame = Frame;
+        var ratio = Isotropic ? 1 : (frame.MaxB - frame.MinB) / Math.Max(1e-9, frame.MaxA - frame.MinA);
+        var minimum = IsCone ? (frame.MaxA - frame.MinA) * 0.01 : 0.004;
+        var span = Math.Max(minimum, Math.Max(Math.Abs(ma - ta), Math.Abs(mb - tb) / ratio) * 2.6);
         var ca = (ta + ma) / 2;
         var cb = (tb + mb) / 2;
         var s = side / span;
+        var sB = side / (span * ratio);
         Point MapInset(double x, double y)
         {
             var (a, b) = ToDiagram(x, y);
-            return new Point(box.Center.X + (a - ca) * s, box.Center.Y - (b - cb) * s);
+            return new Point(box.Center.X + (a - ca) * s, box.Center.Y - (b - cb) * sB);
         }
         context.DrawRectangle(ChartTheme.TooltipBrush, new Pen(ChartTheme.AxisBrush, 1), box, 4, 4);
         using (context.PushClip(box))
@@ -459,7 +601,8 @@ public sealed class CieChart : Control
             var only = data with { Points = [focus] };
             DrawMarks(context, only, MapInset, 1.4);
         }
-        var label = ChartTheme.Format($"{focus.Name}  ±{(span / 2).ToString("0.000", CultureInfo.InvariantCulture)}", 10, ChartTheme.LabelBrush);
+        var half = span / 2;
+        var label = ChartTheme.Format($"{focus.Name}  ±{half.ToString(half >= 10 ? "0" : half >= 1 ? "0.0" : "0.000", CultureInfo.InvariantCulture)}", 10, ChartTheme.LabelBrush);
         context.DrawText(label, new Point(box.Left + 5, box.Bottom - label.Height - 3));
     }
 
@@ -476,10 +619,22 @@ public sealed class CieChart : Control
     }
 
     /// <summary>Name, target and measured chromaticity, their difference and the luminance error of a patch.</summary>
-    private static void DrawTooltip(DrawingContext context, CiePoint p, Point pointer, Rect plot)
+    private static void DrawTooltip(DrawingContext context, CiePoint p, Point pointer, Rect plot, string? coneLabel,
+        Func<double, double, (double A, double B)> toDiagram)
     {
         static string F(double v, string format) => v.ToString(format, CultureInfo.InvariantCulture);
+        string Cone(double x, double y)
+        {
+            var (a, b) = toDiagram(x, y);
+            var format = Math.Abs(a) >= 10 || Math.Abs(b) >= 10 ? "0.0" : "0.0000";
+            return $"{F(a, format)}  {F(b, format)}";
+        }
         var lines = new List<string> { $"Target    x {F(p.TargetX, "0.0000")}  y {F(p.TargetY, "0.0000")}" };
+        if (coneLabel is not null)
+        {
+            lines.Add($"Target    {coneLabel} {Cone(p.TargetX, p.TargetY)}");
+            if (p.MeasuredX is { } cx && p.MeasuredY is { } cy) lines.Add($"Measured  {coneLabel} {Cone(cx, cy)}");
+        }
         if (p.MeasuredX is { } mx && p.MeasuredY is { } my)
         {
             lines.Add($"Measured  x {F(mx, "0.0000")}  y {F(my, "0.0000")}");
@@ -517,31 +672,38 @@ public sealed class CieChart : Control
     /// The coloured horseshoe over the whole diagram extent at twice the device resolution, made
     /// again only when the size or the diagram changes; zoomed views draw part of it.
     /// </summary>
-    private WriteableBitmap? Fill(Size size, double scale)
+    private WriteableBitmap? Fill((double MinA, double MinB, double MaxA, double MaxB) region, double scaleA, double scaleB)
     {
-        if (size.Width < 4 || size.Height < 4) return null;
-        if (_fill is not null && _fillKey == (size, Diagram)) return _fill;
+        var size = new Size((region.MaxA - region.MinA) * scaleA, (region.MaxB - region.MinB) * scaleB);
+        if (size.Width < 4 || size.Height < 4 || size.Width > 8000 || size.Height > 8000) return null;
+        var key = (size, Diagram + "|" + region.ToString());
+        if (_fill is not null && _fillKey == key) return _fill;
         var dpi = (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1) * 2;
         var w = (int)Math.Ceiling(size.Width * dpi);
         var h = (int)Math.Ceiling(size.Height * dpi);
         var pixels = new int[w * h];
-        var s = scale * dpi;
-        var extB = Extent.B;
-        var uv = IsUv;
+        var sA = scaleA * dpi;
+        var sB = scaleB * dpi;
+        var locus = DiagramLocus;
+        var cone = IsCone;
+        var diagram = Diagram;
+        // Most of a cone diagram's frame is high-S violet, so it is dimmed further to keep marks readable.
+        var strength = cone ? 0.4 : 0.62;
         System.Threading.Tasks.Parallel.For(0, h, row =>
         {
-            var b = extB - (row + 0.5) / s;
-            if (b <= 0.001) return;
+            var b = region.MaxB - (row + 0.5) / sB;
+            if (!cone && b <= 0.001) return;
             for (var col = 0; col < w; col++)
             {
-                var a = (col + 0.5) / s;
-                var (x, y) = uv ? FromUv(a, b) : (a, b);
-                if (y <= 0.001 || !InsideLocus(x, y)) continue;
+                var a = region.MinA + (col + 0.5) / sA;
+                if (!InsidePolygon(locus, a, b)) continue;
+                var (x, y) = FromDiagram(diagram, a, b);
+                if (y <= 0.001) continue;
                 var rgb = RgbColorSpace.Bt709.FromXyz(new Chromaticity(x, y).ToXyz(1));
                 var r = Math.Max(0, rgb.R); var g = Math.Max(0, rgb.G); var bl = Math.Max(0, rgb.B);
                 var peak = Math.Max(r, Math.Max(g, bl));
                 if (!(peak > 0)) continue;
-                int Encode(double v) => (int)Math.Round(255 * 0.62 * TransferFunctions.SrgbEncodeBounded(v / peak));
+                int Encode(double v) => (int)Math.Round(255 * strength * TransferFunctions.SrgbEncodeBounded(v / peak));
                 pixels[row * w + col] = unchecked((int)0xFF000000) | (Encode(r) << 16) | (Encode(g) << 8) | Encode(bl);
             }
         });
@@ -554,18 +716,18 @@ public sealed class CieChart : Control
                 Marshal.Copy(pixels, row * w, buffer.Address + row * buffer.RowBytes, w);
             }
         }
-        _fillKey = (size, Diagram);
+        _fillKey = key;
         return _fill;
     }
 
-    private static bool InsideLocus(double x, double y)
+    private static bool InsidePolygon(IReadOnlyList<(double A, double B)> polygon, double x, double y)
     {
         var inside = false;
-        for (int i = 0, j = Locus.Length - 1; i < Locus.Length; j = i++)
+        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
         {
-            var a = Locus[i];
-            var b = Locus[j];
-            if ((a.Y > y) != (b.Y > y) && x < (b.X - a.X) * (y - a.Y) / (b.Y - a.Y) + a.X) inside = !inside;
+            var (ax, ay) = polygon[i];
+            var (bx, by) = polygon[j];
+            if ((ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
         }
         return inside;
     }

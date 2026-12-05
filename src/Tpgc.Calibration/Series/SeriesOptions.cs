@@ -62,6 +62,18 @@ public enum ColorSet
 
     /// <summary>The skin tones of the ColorChecker SG (up to 19 patches with white and black).</summary>
     ColorCheckerSgSkin,
+
+    /// <summary>
+    /// A MacLeod-Boynton equal-luminance hue circle: the gamut's mid neutral and 36 directions
+    /// 10° apart, with the 2754/4099 threshold-scaled radii, scaled to stay inside the gamut.
+    /// </summary>
+    MbHueCircle,
+
+    /// <summary>The eight focal colours of Cao, Pokorny and Smith (2005), each as bright as the gamut allows.</summary>
+    MbFocal,
+
+    /// <summary>A deterministic 64-patch reconstruction of the OSA-UCS colour-naming map of the same paper.</summary>
+    MbOsaUcs,
 }
 
 /// <summary>The saturation sweep variants.</summary>
@@ -134,6 +146,9 @@ public sealed record SeriesOptions
 
     /// <summary>Patch set for <see cref="SeriesType.Colors"/>.</summary>
     public ColorSet Colors { get; init; } = ColorSet.ColorCheckerClassic;
+
+    /// <summary>The MacLeod-Boynton series use the CIE 170-2 10° cone fundamentals instead of 2°.</summary>
+    public bool ConeTenDegree { get; init; }
 
     /// <summary>
     /// Ends a ColorChecker Classic or HCFR GCD series with the six gamut corners (the 30-patch
