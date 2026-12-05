@@ -171,7 +171,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     [ObservableProperty]
     public partial decimal? Deviation { get; set; }
 
-    /// <summary>Calibration modes offered: HDR categories other than Windows HDR offer No calibration only.</summary>
+    /// <summary>Calibration modes offered: all three for every category.</summary>
     public ObservableCollection<IccChoice> CalibrationChoices { get; } = [];
 
     [ObservableProperty]
@@ -185,7 +185,15 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
             _ => "No calibration: the MHC2 transform stays identity with the measured luminance metadata.",
         } + (ModelOrDefault.IsClut ? $" A cLUT profile measures {Mhc2TailCount.ToString(CultureInfo.InvariantCulture)} active-path patches after the characterization." : "")
         : SelectedCategory.Hdr
-        ? "HDR profiles of this category are built without calibration curves; the profile describes the display as measured."
+        ? CalibrationOrDefault.Key switch
+        {
+            "vcgt" => "PQ calibration curves (white point and PQ tracking) are stored in the profile's VCGT tag, which KWin applies"
+                + (ModelOrDefault.IsClut ? "; the BToA table gets PQ input shapers." : "."),
+            "profile" => ModelOrDefault.IsClut
+                ? "The PQ calibration curves are carried in the PQ-shaped BToA output shapers of a calibrated cLUT model; no VCGT is written."
+                : "The PQ calibration curves are folded into the profile with ArgyllCMS applycal; no VCGT is written.",
+            _ => "No calibration: the profile describes the display as measured.",
+        }
         : CalibrationOrDefault.Key switch
         {
             "vcgt" => SelectedCategory.Mhc2
@@ -257,8 +265,8 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         FillCalibrationModes();
         if (!_loading)
         {
-            // MHC2 categories calibrate through the MHC2 tag by default; other HDR builds have no calibration.
-            calibration = !Calibrates(value) ? "none" : value.Mhc2 ? "profile" : calibration == "none" ? "none" : "vcgt";
+            // MHC2 categories calibrate through the MHC2 tag by default; the others through a VCGT.
+            calibration = value.Mhc2 ? "profile" : calibration == "none" ? "none" : "vcgt";
             SetCicp(Cicp.DefaultFor(value.Key));
         }
         SelectedCalibration = Pick(CalibrationChoices, calibration);
@@ -277,11 +285,8 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     private void FillCalibrationModes()
     {
         CalibrationChoices.Clear();
-        foreach (var c in IccCatalog.CalibrationModes.Where(c => Calibrates(SelectedCategory) || c.Key == "none")) CalibrationChoices.Add(c);
+        foreach (var c in IccCatalog.CalibrationModes) CalibrationChoices.Add(c);
     }
-
-    /// <summary>SDR categories and Windows HDR (through its MHC2 tag) build calibration; the other HDR category does not.</summary>
-    private static bool Calibrates(IccCategory category) => !category.Hdr || category.Key == "windows-hdr";
 
     partial void OnSelectedModelChanged(IccModel value)
     {
@@ -605,7 +610,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
             };
             if (ShowB2a) parts.Add($"B2A cLUT: {SelectedB2a.Label}.");
             parts.Add(EffectiveVersion == "4.4" ? $"ICC v4.4, CICP {CurrentCicp()}." : "ICC v2.2.");
-            if (Calibrates(category)) parts.Add($"Calibration: {CalibrationOrDefault.Label}{(CalibrationOrDefault.Key != "none" ? " to " + (category.Hdr ? "PQ" : IccCatalog.TransferShortLabel(SelectedTransfer.Key)) : "")}.");
+            parts.Add($"Calibration: {CalibrationOrDefault.Label}{(CalibrationOrDefault.Key != "none" ? " to " + (category.Hdr ? "PQ" : IccCatalog.TransferShortLabel(SelectedTransfer.Key)) : "")}.");
             int total = s.PatchCount + ExtraPatches;
             parts.Add(s.UsesPreRead
                 ? $"{PatchSetSettings.PreRead.PatchCount} pre-read patches, then {total.ToString(CultureInfo.InvariantCulture)} optimized patches."
@@ -1163,7 +1168,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         SelectedTransfer = Pick(TransferChoices, p.Transfer);
         SelectedResolution = Pick(ResolutionChoices, p.Resolution ?? "high");
         Deviation = p.Deviation;
-        SelectedCalibration = Pick(CalibrationChoices, p.Calibration ?? (!Calibrates(SelectedCategory) ? "none" : SelectedCategory.Mhc2 ? "profile" : "vcgt"));
+        SelectedCalibration = Pick(CalibrationChoices, p.Calibration ?? (SelectedCategory.Mhc2 ? "profile" : "vcgt"));
         SelectedVersion = Pick(VersionChoices, p.Version);
         SelectedB2a = Pick(B2aChoices, p.B2a ?? "65");
         SetCicp(p.Cicp is { Length: 4 } c ? new Cicp(c[0], c[1], c[2], c[3]) : Cicp.DefaultFor(SelectedCategory.Key));
