@@ -11,8 +11,7 @@ using Tpgc.Calibration.Analysis;
 
 namespace Tpgc.App.ViewModels;
 
-// Chart views and actions around the measured data: the EOTF view and log scales, continuous
-// reading, clearing the charts and exporting the readings as CSV.
+// Chart views and actions around the measured data: the EOTF view and log scales, clearing the charts and exporting the readings as CSV.
 public partial class CalibrationPageViewModel
 {
     /// <summary>The lower left greyscale chart: 0 shows gamma, 1 the EOTF.</summary>
@@ -119,46 +118,6 @@ public partial class CalibrationPageViewModel
     }
 
     private bool CanClear() => !IsBusy;
-
-    /// <summary>Reads again and again until stopped, like the meter's continuous mode.</summary>
-    [RelayCommand(CanExecute = nameof(CanUseMeter))]
-    private async Task ContinuousAsync()
-    {
-        ErrorText = "";
-        IsBusy = true;
-        IsRunningSeries = true;
-        IsContinuous = true;
-        _run = new CancellationTokenSource();
-        var count = 0;
-        try
-        {
-            while (!_run.Token.IsCancellationRequested)
-            {
-                var measurement = await _meters.ReadAsync(_run.Token);
-                count++;
-                Show(measurement);
-                Readings.Insert(0, Row($"{_generators.LastPatch?.Name ?? "Reading"} #{count}", measurement));
-                while (Readings.Count > 500) Readings.RemoveAt(Readings.Count - 1);
-                ProgressText = $"Continuous: {count} readings. Stop ends it.";
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception error)
-        {
-            ErrorText = error.Message;
-        }
-        finally
-        {
-            ProgressText = count > 0 ? $"Continuous reading stopped after {count} readings." : "";
-            _run.Dispose();
-            _run = null;
-            IsContinuous = false;
-            IsRunningSeries = false;
-            IsBusy = false;
-        }
-    }
 
     [ObservableProperty]
     public partial string ExportStatus { get; set; } = "";

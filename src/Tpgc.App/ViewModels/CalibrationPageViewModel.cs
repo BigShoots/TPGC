@@ -668,36 +668,43 @@ public partial class CalibrationPageViewModel : PageViewModel
         MeterStatus = "Not connected";
     }
 
-    /// <summary>Reads whatever is under the meter now.</summary>
+    /// <summary>
+    /// Reads whatever is under the meter now. With one patch selected in the strip the reading is
+    /// that patch's: it is shown if it is not up already, given the settle time when the screen
+    /// has just changed, and merged into the charts as a series reading of that step. A grey or
+    /// colour read before any white has been measured reads the white of the series first.
+    /// </summary>
     [RelayCommand(CanExecute = nameof(CanUseMeter))]
     private async Task ReadAsync()
     {
         ErrorText = "";
         IsBusy = true;
         ProgressText = "Reading…";
+        var showForRead = false;
+        PatchRequest? shownFor = null;
         try
         {
-            // Measurement patch only while it is read: show the selected patch, let it settle,
-            // read it and put the stabilization patch back.
-            var single = Thumbs.Where(t => t.IsSelected).ToList() is [var only] ? only : null;
-            var showForRead = MeasurementPatchOnlyWhileRead && single is not null && _generators.Current is not null;
-            if (showForRead)
+            var step = _generators.Current is null ? null : SingleSelectedThumb()?.Step;
+            showForRead = MeasurementPatchOnlyWhileRead && step is not null;
+            if (step is not null && ManualRead.WhiteFirst(step, _thumbSeriesSteps, HaveWhiteReading()) is { } white)
             {
-                await _generators.Selected.ShowPatchAsync(single!.Step.Patch);
-                var settle = Math.Clamp(_settings.SettleMilliseconds, 0, 30000) + Math.Clamp(_settings.PatternDelayMilliseconds, 0, 30000);
-                if (settle > 0) await Task.Delay(settle);
+                ProgressText = $"No white has been measured yet: reading {white.Name} first…";
+                shownFor = white.Patch;
+                await ReadStepOnceAsync(white, showForRead, CancellationToken.None);
+                ProgressText = $"Reading {step.Name}…";
             }
-            Measurement measurement;
-            try
+            if (step is not null)
             {
-                measurement = await _meters.ReadAsync();
+                shownFor = step.Patch;
+                await ReadStepOnceAsync(step, showForRead, CancellationToken.None);
             }
-            finally
+            else
             {
-                if (showForRead) await ShowStabilizationAsync(single!.Step.Patch);
+                await SettleBeforeManualReadAsync(null, CancellationToken.None);
+                var measurement = await _meters.ReadAsync();
+                Show(measurement);
+                Readings.Insert(0, Row(_generators.LastPatch?.Name ?? "Reading", measurement));
             }
-            Show(measurement);
-            Readings.Insert(0, Row(showForRead ? single!.Label : _generators.LastPatch?.Name ?? "Reading", measurement));
             ProgressText = "";
         }
         catch (Exception error)
@@ -707,6 +714,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         }
         finally
         {
+            if (showForRead && shownFor is not null) await ShowStabilizationAsync(shownFor);
             IsBusy = false;
         }
     }
@@ -807,29 +815,7 @@ public partial class CalibrationPageViewModel : PageViewModel
                 var key = reading.Step.Kind == SeriesStepKind.Greyscale && reading.Step.StimulusPercent is { } level
                     ? level
                     : 1000.0 + (order.TryGetValue(reading.Step.Name, out var position) ? position : update.Index);
-                var row = Row(reading.Step.Name, reading.Measurement);
-                var existing = _rowKeys.FindIndex(k => Math.Abs(k - key) < 1e-9);
-                if (existing >= 0)
-                {
-                    Readings[existing] = row;
-                }
-                else
-                {
-                    var at = _rowKeys.FindIndex(k => k > key);
-                    if (at < 0) at = _rowKeys.Count;
-                    _rowKeys.Insert(at, key);
-                    Readings.Insert(at, row);
-                }
-                if (reading.Step.Kind == SeriesStepKind.Greyscale && reading.Step.StimulusPercent is { } stimulus)
-                {
-                    _greys.RemoveAll(g => Math.Abs(g.StimulusPercent - stimulus) < 1e-9);
-                    _greys.Add(new GreyscaleInput(stimulus, new CieXyz(reading.Measurement.X, reading.Measurement.Y, reading.Measurement.Z), reading.Step.SignalPercent));
-                    UpdateCharts();
-                }
-                _colorReadings.RemoveAll(r => r.Step.Name == reading.Step.Name);
-                _colorReadings.Add(new ColorInput(reading.Step, new CieXyz(reading.Measurement.X, reading.Measurement.Y, reading.Measurement.Z)));
-                if (ColorAnalysis.IsColor(reading.Step)) UpdateColorCharts();
-                ShowLive(reading.Step, new CieXyz(reading.Measurement.X, reading.Measurement.Y, reading.Measurement.Z));
+                MergeReading(reading.Step, reading.Measurement, key);
             }
         });
         try

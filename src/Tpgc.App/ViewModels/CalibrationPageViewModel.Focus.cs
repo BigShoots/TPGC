@@ -235,7 +235,7 @@ public partial class CalibrationPageViewModel
     /// <summary>Selects one patch, keeping it selected when it already is (a chart click pins it).</summary>
     private async Task SelectFromChartAsync(PatchThumb? thumb)
     {
-        if (thumb is null || IsBusy) return;
+        if (thumb is null || ThumbsLocked) return;
         if (thumb.IsSelected && SelectedThumbCount == 1)
         {
             ShowStoredReading(thumb.Step);

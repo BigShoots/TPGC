@@ -69,10 +69,12 @@ public partial class CalibrationPageViewModel
     {
         Thumbs.Clear();
         _thumbAnchor = null;
+        _thumbSeriesSteps = [];
         try
         {
             var (options, _) = CurrentSeries();
             var series = SeriesBuilder.Build(options with { WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100), AplPercent = _settings.MeasurementAplPercent });
+            _thumbSeriesSteps = series.Steps;
             var steps = series.Steps.Where(s => s.Kind != SeriesStepKind.Reference).ToList();
             // Greyscale reads from dark to bright on the strip whatever order it is measured in.
             if (steps.All(s => s.Kind == SeriesStepKind.Greyscale && s.StimulusPercent is not null))
@@ -108,10 +110,11 @@ public partial class CalibrationPageViewModel
     /// </summary>
     public void DragSelectThumbs(PatchThumb anchor, PatchThumb current, IReadOnlyCollection<PatchThumb> baseSelection)
     {
-        if (IsBusy || !Thumbs.Contains(anchor)) return;
+        if (ThumbsLocked || !Thumbs.Contains(anchor)) return;
         var (from, to) = anchor.Index <= current.Index ? (anchor.Index, current.Index) : (current.Index, anchor.Index);
         foreach (var t in Thumbs) t.IsSelected = (t.Index >= from && t.Index <= to) || baseSelection.Contains(t);
         _thumbAnchor = anchor;
+        _selectionVersion++;
         OnPropertyChanged(nameof(SelectedThumbCount));
     }
 
@@ -125,7 +128,7 @@ public partial class CalibrationPageViewModel
     /// <summary>A click on a tile: plain, with Ctrl (toggle) or with Shift (range).</summary>
     public async Task ClickThumbAsync(PatchThumb thumb, bool toggle, bool range)
     {
-        if (IsBusy || !Thumbs.Contains(thumb)) return;
+        if (ThumbsLocked || !Thumbs.Contains(thumb)) return;
         if (range && _thumbAnchor is { } anchor && Thumbs.Contains(anchor))
         {
             var (from, to) = anchor.Index <= thumb.Index ? (anchor.Index, thumb.Index) : (thumb.Index, anchor.Index);
@@ -151,6 +154,12 @@ public partial class CalibrationPageViewModel
         if (thumb.IsSelected && SelectedThumbCount == 1) ShowStoredReading(thumb.Step);
         if (thumb.IsSelected) await ShowThumbAsync(thumb);
     }
+
+    /// <summary>
+    /// True while the strip ignores clicks: a meter action is running. Continuous reading leaves it
+    /// free, as it follows the patch selected.
+    /// </summary>
+    private bool ThumbsLocked => IsBusy && !IsContinuous;
 
     /// <summary>True when the stabilization patch stays up and patches are shown only while read.</summary>
     private bool MeasurementPatchOnlyWhileRead => _settings.StabilizationEnabled && _settings.StabilizationMeasurementOnly;
@@ -206,6 +215,7 @@ public partial class CalibrationPageViewModel
 
     private void SelectionChanged()
     {
+        _selectionVersion++;
         UpdateFocus();
         OnPropertyChanged(nameof(SelectedThumbCount));
         OnPropertyChanged(nameof(HasThumbs));
@@ -226,7 +236,7 @@ public partial class CalibrationPageViewModel
     /// </summary>
     private List<SeriesStep> SelectionSteps(MeasurementSeries series, IReadOnlyCollection<string> names)
     {
-        var haveWhite = _greys.Any(g => g.StimulusPercent >= 100) || _colorReadings.Any(r => r.Step.IsWhiteReference);
+        var haveWhite = HaveWhiteReading();
         var haveBlack = _greys.Any(g => g.StimulusPercent <= 0) || _colorReadings.Any(r => r.Step.IsBlackReference);
         return series.Steps.Where(s => names.Contains(s.Name)
             || (!haveWhite && s.IsWhiteReference)
