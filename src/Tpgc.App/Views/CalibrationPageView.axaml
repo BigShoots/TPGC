@@ -491,6 +491,13 @@
               <Button Content="Clear" Command="{Binding ClearChartDataCommand}" ToolTip.Tip="Clear the readings and charts" AutomationProperties.Name="Clear chart data" />
             </StackPanel>
             <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="4" IsVisible="{Binding IsRunningSeries}" />
+            <Border Classes="info" IsVisible="{Binding IsStopping}" Padding="10,6" AutomationProperties.Name="Waiting for the meter to stop">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Arc Classes="spinner" Width="16" Height="16" StrokeThickness="2" VerticalAlignment="Center" />
+                <TextBlock Classes="small" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="300"
+                           Text="Waiting for the meter to stop. The reading in progress finishes first." />
+              </StackPanel>
+            </Border>
             <TextBlock Classes="muted small" Text="{Binding ProgressText}" TextWrapping="Wrap"
                        IsVisible="{Binding ProgressText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <Border Classes="live" IsVisible="{Binding Live, Converter={x:Static ObjectConverters.IsNotNull}}">

@@ -114,6 +114,16 @@ public partial class CalibrationPageViewModel : PageViewModel
     [NotifyCanExecuteChangedFor(nameof(StopRunCommand))]
     public partial bool IsRunningSeries { get; set; }
 
+    /// <summary>Stop was pressed and the meter is finishing the reading it had started.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StopRunCommand))]
+    public partial bool IsStopping { get; set; }
+
+    partial void OnIsRunningSeriesChanged(bool value)
+    {
+        if (!value) IsStopping = false;
+    }
+
     [ObservableProperty]
     public partial string MeterStatus { get; set; } = "Not connected";
 
@@ -832,8 +842,16 @@ public partial class CalibrationPageViewModel : PageViewModel
         }
     }
 
-    [RelayCommand(CanExecute = nameof(IsRunningSeries))]
-    private void StopRun() => _run?.Cancel();
+    private bool CanStopRun() => IsRunningSeries && !IsStopping;
+
+    /// <summary>Asks the run to stop. A meter cannot drop a reading half way, so the strip under the buttons waits for it.</summary>
+    [RelayCommand(CanExecute = nameof(CanStopRun))]
+    private void StopRun()
+    {
+        if (_run is null) return;
+        IsStopping = true;
+        _run.Cancel();
+    }
 
     /// <summary>How a series is shown and read, from the Measurement Options.</summary>
     private SeriesRunOptions RunOptions(bool hdr)
