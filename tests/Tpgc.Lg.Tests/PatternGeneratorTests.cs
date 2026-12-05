@@ -183,3 +183,50 @@ public class PatternGeneratorTests
         Assert.Empty(Pattern(tv));
     }
 }
+
+public class PatternBoxTests
+{
+    private const string Route = "ssap://externalpq/setExternalPqData";
+
+    [Fact]
+    public async Task Boxes_are_sent_in_order_in_panel_pixels_then_switched_on()
+    {
+        var tv = new FakeTv();
+        tv.ValidKeys.Add("k");
+        await using var __ = tv;
+        await using var session = await LgSession.OpenAsync("127.0.0.1", "k", tv.SessionOptions());
+        var generator = new LgTvPatternGenerator(session);
+        await generator.ConnectAsync();
+
+        var boxes = DiagnosticPatterns.Boxes(DiagnosticPattern.ColorBars)!;
+        await generator.ShowBoxesAsync(boxes);
+
+        var sent = tv.RequestsFor(Route).Select(m => (JsonObject)m["payload"]!).ToList();
+        Assert.Equal(boxes.Count + 1, sent.Count);
+        Assert.Equal("PTN_CTRL", (string)sent[^1]["command"]!);
+        Assert.Equal(boxes.Count, (int)sent[^1]["numOfBox"]!);
+        Assert.Equal(3840, (int)sent[0]["width"]!);
+        // The first bar is 75% white: 191 of 255, so 766 of 1023.
+        Assert.Equal(1, (int)sent[1]["winId"]!);
+        Assert.Equal(766, (int)sent[1]["fillR"]!);
+        Assert.All(sent.Take(boxes.Count), p =>
+        {
+            Assert.True((int)p["width"]! >= LgPatternCommands.MinWidth);
+            Assert.True((int)p["height"]! >= LgPatternCommands.MinHeight);
+            Assert.True((int)p["startX"]! + (int)p["width"]! <= 3840);
+        });
+    }
+
+    [Fact]
+    public async Task More_than_ten_boxes_are_refused()
+    {
+        var tv = new FakeTv();
+        tv.ValidKeys.Add("k");
+        await using var __ = tv;
+        await using var session = await LgSession.OpenAsync("127.0.0.1", "k", tv.SessionOptions());
+        var generator = new LgTvPatternGenerator(session);
+        await generator.ConnectAsync();
+        var many = Enumerable.Range(0, 11).Select(i => new PatternBox(0, 0, 0.1, 0.1, i, i, i)).ToList();
+        await Assert.ThrowsAsync<PatternGeneratorException>(() => generator.ShowBoxesAsync(many));
+    }
+}
