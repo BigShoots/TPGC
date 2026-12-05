@@ -32,6 +32,9 @@ public sealed class AppSettings
     /// <summary>Address of the LG TV last connected to.</summary>
     public string? LgAddress { get; set; }
 
+    /// <summary>Detected LG TVs the operator chose Not Now for ("ssdp:" + address); not offered again.</summary>
+    public List<string> LgDismissedDetections { get; set; } = [];
+
     /// <summary>ArgyllCMS display type selector last used with the meter.</summary>
     public string? MeterDisplayType { get; set; }
 
