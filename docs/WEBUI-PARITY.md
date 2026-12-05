@@ -45,21 +45,21 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 361**, **Partial 49**, **Missing 209**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 369**, **Partial 49**, **Missing 201**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 1 | 6 | 11 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 98 | 21 | 131 | 4 |
+| 3. Calibration | 104 | 21 | 125 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
 | 7. Meter Profiler | 32 | 1 | 0 | 0 |
 | 8. LG Display | 63 | 6 | 17 | 2 |
 | 9. Connectivity | 0 | 0 | 6 | 17 |
-| 10. UI Settings | 0 | 0 | 3 | 1 |
+| 10. UI Settings | 2 | 0 | 1 | 1 |
 | 11. Session | 3 | 2 | 7 | 1 |
 | 12. System | 0 | 0 | 4 | 16 |
 | 13. Live Information drawer and secondary cards | 0 | 0 | 2 | 10 |
@@ -482,8 +482,8 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 | RGB balance chart (chartRGB) | canvas line chart 800x220, horizontally scrollable (meterRgbChartScroller, scroll-synced with the other greyscale charts) | X: category axis, one column per series step (IRE % label, rotated when dense), including 0 %. Y: RGB balance %, centred on 100, half-range at least ±5 (auto: data span + 15 % margin, widened by noise up to 2x), 4 grid steps, 1 dp | drawRGBChart: 3 lines R #f44, G #4caf50, B #42a5f5 (2 px). Dashed #555 reference at 100 %. R/G/B end labels. A no-chroma black sits on 100. Off-range values are clamped and get a direction triangle in the channel colour. With no white reference it draws a preset empty grid | Done in TPGC | Centred on 100 with at least ±5, R/G/B end tags, hover read-out. TPGC has an RGB balance % chart without noise whiskers, off-scale markers, zoom or formula choice |
 | Meter-noise whiskers on chartRGB | overlay | Shown when Meter noise ≠ Off | meterDrawRgbBalanceNoiseWhiskers: error bars per measured step (meter k·σ converted to balance %); open ends when clipped | Missing | |
 | Hover tooltip (chartTooltip, shared by the 5 greyscale charts) | floating tooltip | Hit radius 25 px around a step column | Shows step %, Read Y and Target Y cd/m², CCT K, x and y (4 dp), R/G/B balance (3 dp) or "no chroma at this level", perceptual gain (Perceptual mode), meter noise ± and channels within noise, Gamma (or "at panel clip (excluded)"), the selected ΔE (with a chroma + luminance split when the split is on), Reference ΔE 2000 (when the form is not 2000). On chartDeltaE it adds Y error % | Partial | TPGC charts show a crosshair read-out of every line at the nearest step; click and focus are not done. |
-| Click on a chart point | click | Ignored while a series runs | chartHandleClick → meterSelectPatchFromInteraction(step,{pin:true}): selects that patch (pattern shown, live panels updated) | Missing | |
-| Chart Focus (all greyscale charts) | visual state | On by default; turned off by UI Settings > Chart Focus (pgChartFocus) | meterChartFocusApply: when a patch is selected by hand, the rest of the plot is dimmed (42 % veil), each series gets a dot at that step, and an accent tab sits under the x-axis. Off during series runs and Auto Cal | Missing | |
+| Click on a chart point | click | Ignored while a series runs | chartHandleClick → meterSelectPatchFromInteraction(step,{pin:true}): selects that patch (pattern shown, live panels updated) | Done | Click on any greyscale line chart point or ΔE bar selects that patch (pinned), shows it and fills the live panel with its last reading |
+| Chart Focus (all greyscale charts) | visual state | On by default; turned off by UI Settings > Chart Focus (pgChartFocus) | meterChartFocusApply: when a patch is selected by hand, the rest of the plot is dimmed (42 % veil), each series gets a dot at that step, and an accent tab sits under the x-axis. Off during series runs and Auto Cal | Done | Veil outside the focused step, accent-ringed dots on each line, accent tab under the axis; also on the colour ΔE bars and a ring on the CIE chart. Off during runs; switch in Preferences |
 | Box zoom (chartRGB, chartDeltaE, chartGammaValue, chartEOTF, chartGamma) | mouse drag | Left-drag a rectangle inside the plot | Zooms the X and Y view (blue overlay rectangle). Double-click inside the plot resets | Missing | |
 | Y-axis zoom (chart* canvases; CIE excluded, EOTF/Luminance use top-only zoom) | wheel on Y axis / touch drag on the axis zone | Double-click on the axis resets | meterAdjustChartYZoom. A "?" help glyph drawn near the axis shows zoom help | Missing | |
 | Live patch marker | overlay canvas | During reads | meterLivePlotPublish/meterLiveRefreshSurfaces: marks the patch being measured on each chart without redrawing the plot. The axis mapping is also embedded in report images (data-pg-plot) | Missing | |
@@ -530,15 +530,15 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 | Chart title (chartCIELabel) | dynamic text | Follows the chromaticity diagram mode (select meterChromaticityChart, set elsewhere): cie1931_2 "CIE 1931 Chromaticity (2°)" (default); cie1964_10; cie1976_2/_10 "CIE 1976 UCS" (u′,v′); cie2015_2/_10 "CIE 170-2:2015" (xF,yF); ciemb_2/_10 MacLeod-Boynton L/(L+M) vs S/(L+M); cieopp_2 cone-opponent polar | 3D titles e.g. "CIE 1931 XYZ (2°, 3D)" or "CIE 1931 xyY (2°, 3D)" | Done in TPGC | |
 | 3D View (meterCie3dView) | checkbox | Default off | meterOnCie3dViewChange(): switches chartCIE to a 3D view. Left-drag rotates, right-drag pans, wheel zooms, double-click resets the camera, left-click selects a point | Missing | |
 | xyY axes (meterCie3dXyY) | checkbox | Default off. Shown only in 3D when the mode supports it | meterOnCie3dXyYChange(): floor = chromaticity, vertical = Y cd/m². Off = native tristimulus axes (X, Z floor, Y up) | Missing | |
-| Targets (meterCieOptTargets) | checkbox | Default ON | meterCieViewOptChange(): target squares, including unmeasured targets | Missing | |
+| Targets (meterCieOptTargets) | checkbox | Default ON | meterCieViewOptChange(): target squares, including unmeasured targets | Done | CIE header switch; hides target squares and the target-to-measured lines |
 | Drop lines (meterCieOptDropLines) | checkbox | Default ON (3D only) | Vertical lines from each point to the floor | Missing | |
-| Gamut (meterCieOptGamut) | checkbox | Default ON | Dashed target gamut triangle (R/G/B labels) plus the measured gamut outline | Missing | |
-| Locus (meterCieOptLocus) | checkbox | Default ON | Spectral locus outline and chromaticity gradient fill | Missing | |
+| Gamut (meterCieOptGamut) | checkbox | Default ON | Dashed target gamut triangle (R/G/B labels) plus the measured gamut outline | Done | Dashed target gamut with R/G/B labels plus the measured gamut outline (from the full primaries when the series has them) |
+| Locus (meterCieOptLocus) | checkbox | Default ON | Spectral locus outline and chromaticity gradient fill | Done | CIE header switch; hides the locus outline and colour fill |
 | ΔY rings (meterCieOptLumRings) | checkbox | Default ON | Luminance-error gauge rings/stems (only when Include luminance error is on) | Missing | |
 | RGB Cube view (chartCubeView, in meterCubeViewWrap) | canvas 3D scatter 640x480 (shown 600x450) | Shown only for lattice/cube series. Axes are signal R/G/B, with cube corners labelled R/G/B/W | meterDrawCubeViewNow: lattice nodes at their signal RGB, in the patch colour. Hollow square = not measured, filled = measured. Footer "N nodes · M measured · filled = measured". Drag rotates, wheel zooms, double-click resets | Missing | engine exists (Tpgc.Calibration lattice series) |
 | Cube expand button (chartCubeExpandBtn) | button | Toggle | meterToggleChartExpand('cube'): full width / collapse | Missing | |
 | CIE chart (chartCIE) | canvas scatter 640x600 (shown 450 px tall) | X/Y: chromaticity coordinates per mode (x,y default). Auto-framed on the gamut, with a grid. Wheel zoom, drag pan, double-click reset; zoom text "n.n× · wheel zoom · drag pan · dbl-click reset" | drawCIEChart: locus, target gamut triangle, D65 dot, target squares (stroked in the target colour), dashed target→measured connector, measured dots filled in the measured colour, ΔY rings (green <1, orange <3, red beyond; ▲ brighter / ▼ dimmer). Corner label: gamut name, "Ring = \|ΔY\|%" or "Chroma only". Zoomed inset top-right for the focused patch (hidden on phones). MacLeod-Boynton full-locus inset when zoomed | Partial | TPGC working tree (uncommitted): CIE 1931 xy chart with gamut triangle, white point, target and measured points; no u'v', 3D view or option toggles |
-| CIE hover / click | tooltip / click | - | Tooltip: name, Target (x,y), Measured (x,y), Δx Δy, Target Y, Measured Y, ΔY cd/m² (%). Click selects the patch (meterSelectPatchFromInteraction, pin) | Missing | |
+| CIE hover / click | tooltip / click | - | Tooltip: name, Target (x,y), Measured (x,y), Δx Δy, Target Y, Measured Y, ΔY cd/m² (%). Click selects the patch (meterSelectPatchFromInteraction, pin) | Done | Tooltip: name, target and measured xy, Δx Δy, target/measured Y and ΔY cd/m² (%). Click selects the patch |
 | CIE expand button (chartCIEExpandBtn) | button | Toggle | meterToggleChartExpand('cie') | Missing | |
 | RGB bars (meterRGBCanvasColor) | canvas vertical bars 180x450 | Half-range at least 5 %, headroom 1.6x | drawDeltaBarsVertical: live R/G/B % (glowing rounded bars) + a ΔE bar coloured by threshold, for the selected or live colour reading | Missing | |
 | xyY bars (meterXYYCanvasColor) | canvas vertical bars 180x450 | Half-range at least 5 | Bars x (#f4b) and y (#fd4) = Δ·1000 shown as 100+Δ %. Y (#8df) = luminance error % vs the target (colour series: relative to the target Y; greyscale: relative to the peak) | Missing | |
@@ -1384,8 +1384,8 @@ Browser-local preferences (localStorage), never sent to the device.
 |---|---|---|---|---|---|
 | Interface Layout | Two-button toggle | tablet=Tablet (default); desktop=Desktop (width at least 1024 px) | `pgSetLayoutPreference()` | N/A (Pi only) | Web layout only |
 | Theme | Two-button toggle | dark=Dark (default); light=Light | `pgSetThemeMode()` | Missing | TPGC is dark only; add a theme choice to Settings |
-| Chart Focus | Two-button toggle | on=On (default); off=Off | Highlights the selected patch on greyscale charts and dims the others (not during a run) | Missing | Settings page; listed in the TPGC plan |
-| Desktop Zoom `pgDesktopZoom` | Dropdown | 0.75=75%; 0.8=80%; 0.9=90%; 1=100% (default); 1.1=110%; 1.25=125% | `pgSetDesktopZoom()` | Missing | Settings page (UI scale) |
+| Chart Focus | Two-button toggle | on=On (default); off=Off | Highlights the selected patch on greyscale charts and dims the others (not during a run) | Done | Preferences, Interface: Chart focus (on by default) |
+| Desktop Zoom `pgDesktopZoom` | Dropdown | 0.75=75%; 0.8=80%; 0.9=90%; 1=100% (default); 1.1=110%; 1.25=125% | `pgSetDesktopZoom()` | Done | Preferences, Interface: Zoom 75-125 %, scales every window |
 
 ## 11. Session
 
