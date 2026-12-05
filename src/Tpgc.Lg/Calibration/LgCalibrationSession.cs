@@ -267,6 +267,11 @@ public sealed partial class LgCalibrationSession
     public async Task<LgMessage?> SendAsync(string id, string command, LgCalibrationData? data, int? dataOpt, TimeSpan timeout, bool includePictureMode = true, CancellationToken cancellationToken = default)
     {
         var payload = LgCalibrationPayloads.Write(command, data, dataOpt, includePictureMode ? CalibrationMode : null);
+        if (command == LgCalibrationCommands.Lut1d)
+        {
+            _session.NoteLut1dUpload();
+        }
+
         var response = await _session.RequestAsync(id, LgCalibrationPayloads.WriteUri, payload, timeout, cancellationToken).ConfigureAwait(false);
         await _session.NoteCalibrationReplyAsync(response, command, timeout, cancellationToken).ConfigureAwait(false);
         return response;

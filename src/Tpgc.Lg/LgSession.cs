@@ -187,6 +187,14 @@ public sealed partial class LgSession : IAsyncDisposable
     /// </summary>
     public string PanelLightRoute { get; internal set; } = string.Empty;
 
+    /// <summary>
+    /// How many 1D LUT uploads have been sent on this connection. A cached copy of the TV's 1D LUT
+    /// is stale once this has moved past the count it was taken at.
+    /// </summary>
+    public int Lut1dUploads { get; private set; }
+
+    internal void NoteLut1dUpload() => Lut1dUploads++;
+
     /// <summary>The retail model name.</summary>
     public string ModelName => LgIdentity.ModelName(SystemInfo, SoftwareInfo, HelloInfo);
 

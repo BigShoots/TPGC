@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Tpgc.Lg.Calibration.Greyscale;
 using Tpgc.Lg.Capabilities;
 using Tpgc.Lg.Protocol;
 
@@ -184,6 +185,14 @@ public sealed partial class LgTvClient
 
     /// <summary>The session in use.</summary>
     public LgSession Session => _session;
+
+    /// <summary>
+    /// The picture mode this client last asked the TV to switch to (accepted or verified), or empty.
+    /// It is what was asked for, not proof: on 2021-and-older sets the switch cannot be read back,
+    /// and there it is the only record of the mode the panel was asked to show. The client lives
+    /// for one connection, so a new connection starts with none.
+    /// </summary>
+    public string LastRequestedPictureMode { get; private set; } = string.Empty;
 
     /// <summary>How many readback polls follow each picture-mode route.</summary>
     public int PictureModePolls { get; set; } = 12;
@@ -395,8 +404,13 @@ public sealed partial class LgTvClient
     /// the application last wrote, with the wanted mode. TVs that cannot
     /// report their mode are not asked.
     /// </summary>
+    /// <param name="wantedPictureMode">The mode the caller wants.</param>
+    /// <param name="signalMode">The signal type being shown.</param>
+    /// <param name="lastWrittenPictureMode">The mode last written, or null for <see cref="LastRequestedPictureMode"/>.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
     public async Task<LgPictureModeProbe> ProbePictureModeAsync(string? wantedPictureMode, string? signalMode, string? lastWrittenPictureMode = null, CancellationToken cancellationToken = default)
     {
+        lastWrittenPictureMode ??= LastRequestedPictureMode;
         var profile = _session.Capabilities;
         var readable = !_session.Generation.PictureModeReadForbidden;
         var mode = readable ? await CurrentPictureModeAsync("get_picture_mode_for_reset", _session.Timeout(2), cancellationToken).ConfigureAwait(false) : string.Empty;
@@ -425,6 +439,17 @@ public sealed partial class LgTvClient
     public async Task<LgPictureModeSelection> SelectPictureModeAsync(string pictureMode, string? tvInput = null, string? signalMode = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(pictureMode);
+        var selection = await SelectPictureModeCoreAsync(pictureMode, tvInput, signalMode, cancellationToken).ConfigureAwait(false);
+        if (selection.Verified || selection.Switched)
+        {
+            LastRequestedPictureMode = selection.Requested.Length != 0 ? selection.Requested : pictureMode;
+        }
+
+        return selection;
+    }
+
+    private async Task<LgPictureModeSelection> SelectPictureModeCoreAsync(string pictureMode, string? tvInput, string? signalMode, CancellationToken cancellationToken)
+    {
         var timeout = _session.Timeout(2);
         var input = NormalizeTvInput(tvInput);
         var signal = (signalMode ?? string.Empty).ToLowerInvariant();
@@ -937,10 +962,18 @@ public sealed partial class LgTvClient
         var panelLightOnly = category == "picture" && keys.Count != 0 && keys.All(k => PanelLightKeys.Contains(k, StringComparer.Ordinal));
         if (whiteBalance && _session.Generation.DdcOnlyWhiteBalance)
         {
+            // These sets take white balance only as a 1D LUT upload in calibration mode: a full
+            // 22-point write (method and the R, G and B tables) is turned into that upload.
+            if (LgDdcWhiteBalance.HasRgbTables(toApply))
+            {
+                var ddc = await SetDdcWhiteBalanceAsync(toApply, scope, null, false, cancellationToken).ConfigureAwait(false);
+                return ddc.ToPictureWriteResult(category);
+            }
+
             return new LgPictureWriteResult
             {
                 ErrorCode = "ddc-only-white-balance",
-                Message = "This LG TV (2021 or older) takes white balance only as a 1D LUT uploaded in calibration mode; its white balance cannot be written through the picture settings, and TPGC does not build that 1D upload from the white-balance controls. Use Greyscale Auto Cal on this TV. Nothing was sent.",
+                Message = "This LG TV (2021 or older) takes white balance only as a 1D LUT uploaded in calibration mode. Send the white-balance method with the full red, green and blue tables so the 1D LUT can be built. Nothing was sent.",
                 Payload = new JsonObject { ["category"] = category, ["settings"] = toApply.DeepClone() },
             };
         }
