@@ -54,6 +54,18 @@ public sealed record GreyscaleTarget
     /// <summary>Target black in cd/m2; null follows the measured black.</summary>
     public double? BlackNits { get; init; }
 
+    /// <summary>The colour difference formula; ΔE ITP by default.</summary>
+    public DeltaEFormula Formula { get; init; } = DeltaEFormula.Itp;
+
+    /// <summary>How each reading is compared with its target; Absolute Y w/o gamma by default.</summary>
+    public GreyReference Reference { get; init; } = GreyReference.AbsoluteWithoutGamma;
+
+    /// <summary>
+    /// Grey World weight (1 is off, 0.15 grey, 0.05 near black): scales the L*a*b* white down so
+    /// near-black luminance errors fall in the linear part of L* and become visible.
+    /// </summary>
+    public double GrayWorld { get; init; } = 1;
+
     /// <summary>True when the target curve is absolute PQ.</summary>
     public bool IsPq => Curve == GreyscaleCurve.Pq || (Curve == GreyscaleCurve.Eotf && Eotf == TargetGamma.St2084 && Mode != SignalMode.Sdr && Mode != SignalMode.Hlg);
 
@@ -110,8 +122,8 @@ public sealed record GreyscalePoint
     public double? Cct { get; init; }
 
     /// <summary>
-    /// Colour error against the target, luminance included: CIEDE2000 relative to the
-    /// measured white for the power curve, ΔE ITP on absolute luminance for PQ.
+    /// Colour error against the target with the formula and greyscale reference of the target;
+    /// the luminance error counts only with Absolute Y w/gamma.
     /// </summary>
     public double? DeltaE { get; init; }
 }
@@ -136,7 +148,11 @@ public sealed record GreyscaleReport
     public double TargetGamma => Target.Gamma;
 
     /// <summary>Name of the colour error metric used.</summary>
-    public string DeltaEName => Target.IsPq ? "ΔE ITP" : "ΔE 2000";
+    public string DeltaEName => DeltaEFormulas.Name(Target.Formula);
+
+    /// <summary>The chart label: formula, reference and Grey World, for example "ΔE ITP (Absolute Y w/o gamma · GW 0.15)".</summary>
+    public string DeltaELabel => $"{DeltaEName} ({DeltaEFormulas.Name(Target.Reference)}"
+        + (Target.GrayWorld is > 0 and < 1 ? $" · GW {Target.GrayWorld.ToString(System.Globalization.CultureInfo.InvariantCulture)}" : "") + ")";
 }
 
 /// <summary>Analyses a measured greyscale against an SDR power curve or the HDR10 PQ curve.</summary>
@@ -178,8 +194,9 @@ public static class GreyscaleAnalysis
         var peakY = ordered.Max(r => r.Measured.Y);
         var targetWhite = target.WhiteNits is > 0 ? target.WhiteNits.Value : pq ? peakY : whiteY;
         var targetBlack = target.BlackNits is >= 0 ? target.BlackNits.Value : blackY;
-        // CIEDE2000 is judged against the target white at the measured peak luminance.
-        var referenceWhite = white.ToXyz(whiteY);
+        // L*a*b* is taken against the measured white, scaled by the Grey World weight.
+        var gw = target.GrayWorld is > 0 and <= 1 ? target.GrayWorld : 1;
+        var labWhite = whiteXyz.Y > 0 ? new CieXyz(whiteXyz.X * gw, whiteXyz.Y * gw, whiteXyz.Z * gw) : white.ToXyz(Math.Max(1, targetWhite) * gw);
 
         var points = new List<GreyscalePoint>(ordered.Count);
         foreach (var reading in ordered)
@@ -198,7 +215,7 @@ public static class GreyscaleAnalysis
                 if (relative > 0) gamma = Math.Log(relative) / Math.Log(level);
             }
 
-            double? red = null, green = null, blue = null, cct = null, deltaE = null;
+            double? red = null, green = null, blue = null, cct = null, deltaE = GreyDeltaE(measured, targetY, white, labWhite, target);
             if (lit && whiteY > 0)
             {
                 var balance = RgbBalance.UnitLuminance(measured, whiteXyz, null, BalanceReference.ChromaOnly, gamut);
@@ -211,9 +228,6 @@ public static class GreyscaleAnalysis
                     blue = balance.B / neutral.B;
                 }
                 if (ColorTemperature.McCamy(measured.ToChromaticity()) is { } kelvin && kelvin is > 1000 and < 25000) cct = kelvin;
-                deltaE = pq
-                    ? ColorDifference.DeltaEItp(measured, white.ToXyz(targetY))
-                    : ColorDifference.DeltaE2000(measured, white.ToXyz(targetY), referenceWhite);
             }
 
             points.Add(new GreyscalePoint
@@ -244,6 +258,30 @@ public static class GreyscaleAnalysis
             MaxDeltaE = errors.Count > 0 ? errors.Max() : null,
             Target = target,
         };
+    }
+
+    /// <summary>
+    /// The greyscale colour error of one reading. The target is the target white at the
+    /// target luminance; without gamma it is moved to the measured luminance, and Relative Y
+    /// also moves the L*a*b* white to it. Black measured against a black target is no error.
+    /// </summary>
+    public static double GreyDeltaE(CieXyz measured, double targetY, Chromaticity white, CieXyz labWhite, GreyscaleTarget target)
+    {
+        var measuredY = Math.Max(0, measured.Y);
+        if (!(measuredY > 0) && !(targetY > 0)) return 0;
+        if (!(measuredY > 0)) measured = new CieXyz(0, 0, 0);
+        var targetXyz = white.ToXyz(Math.Max(0, targetY));
+        if (target.Reference != GreyReference.AbsoluteWithGamma && measuredY > 0) targetXyz = white.ToXyz(measuredY);
+        if (target.Reference == GreyReference.RelativeY)
+        {
+            var stepY = Math.Max(measuredY, targetXyz.Y);
+            if (stepY > 0 && labWhite.Y > 0)
+            {
+                var scale = stepY / labWhite.Y;
+                labWhite = new CieXyz(labWhite.X * scale, stepY, labWhite.Z * scale);
+            }
+        }
+        return DeltaEFormulas.Compute(target.Formula, measured, targetXyz, labWhite, white);
     }
 
     /// <summary>PQ luminance of a signal level, rolled off or clipped at the display peak.</summary>

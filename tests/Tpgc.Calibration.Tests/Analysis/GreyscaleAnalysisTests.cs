@@ -43,7 +43,10 @@ public class GreyscaleAnalysisTests
     [Fact]
     public void A_display_with_another_gamma_reports_that_gamma_and_a_luminance_error()
     {
-        var report = GreyscaleAnalysis.Analyze(Ideal(2.4, 120, 0, D65), 2.2);
+        var report = GreyscaleAnalysis.Analyze(Ideal(2.4, 120, 0, D65),
+            new GreyscaleTarget { Gamma = 2.2, Reference = GreyReference.AbsoluteWithGamma, Formula = DeltaEFormula.De2000 });
+        // Without gamma (the default) the same greys are judged on colour only.
+        Assert.True(GreyscaleAnalysis.Analyze(Ideal(2.4, 120, 0, D65), 2.2).MaxDeltaE < 1e-6);
 
         Assert.Equal(2.4, report.AverageGamma!.Value, 9);
         Assert.All(report.Points.Where(p => p.Gamma is not null), p => Assert.Equal(2.4, p.Gamma!.Value, 9));
@@ -80,7 +83,8 @@ public class GreyscaleAnalysisTests
         Assert.Equal(0, report.Points[0].StimulusPercent);
         Assert.Equal(100, report.Points[^1].StimulusPercent);
         Assert.Null(report.Points[0].Red);
-        Assert.Null(report.Points[0].DeltaE);
+        // Black measured against a black target is no error.
+        Assert.Equal(0, report.Points[0].DeltaE);
         Assert.Null(report.Points[0].Cct);
     }
 
@@ -156,7 +160,7 @@ public class PqGreyscaleAnalysisTests
         var readings = Display(700, rollOff: true).Select(r => r with { Measured = r.Measured with { X = r.Measured.X * 0.8, Y = r.Measured.Y * 0.8, Z = r.Measured.Z * 0.8 } }).ToList();
         // The top reading sets the peak, so lower the levels below it only.
         readings[^1] = Display(700, rollOff: true)[^1];
-        var report = GreyscaleAnalysis.Analyze(readings, GreyscaleTarget.Hdr10());
+        var report = GreyscaleAnalysis.Analyze(readings, GreyscaleTarget.Hdr10() with { Reference = GreyReference.AbsoluteWithGamma });
         var mid = report.Points.Single(p => p.StimulusPercent == 50);
         Assert.Equal(-20, mid.LuminanceErrorPercent!.Value, 6);
         Assert.True(mid.DeltaE > 3);
@@ -176,7 +180,7 @@ public class EotfGreyscaleAnalysisTests
         var readings = Display(v => TransferFunctions.Bt1886Decode(v, 120, 0.02));
         var report = GreyscaleAnalysis.Analyze(readings, GreyscaleTarget.ForEotf(Tpgc.Core.Patterns.SignalMode.Sdr, TargetGamma.Bt1886));
         Assert.True(report.MaxDeltaE < 1e-6, $"max {report.MaxDeltaE}");
-        Assert.Equal("ΔE 2000", report.DeltaEName);
+        Assert.Equal("ΔE ITP", report.DeltaEName);
         // BT.1886 lifts the shadows over a plain 2.4 power curve, so the measured gamma is below 2.4 there.
         Assert.True(report.Points[1].Gamma < 2.4);
     }
@@ -221,5 +225,70 @@ public class EotfGreyscaleAnalysisTests
         var report = GreyscaleAnalysis.Analyze(readings, GreyscaleTarget.ForEotf(Tpgc.Core.Patterns.SignalMode.Hlg, TargetGamma.Hlg));
         Assert.Equal(500, report.Points[^1].TargetLuminance, 6);
         Assert.True(report.Points[5].TargetLuminance < 250);
+    }
+}
+
+public sealed class GreyscaleDeltaEOptionTests
+{
+    private static readonly Chromaticity D65 = Illuminants.D65;
+
+    private static List<GreyscaleInput> Tinted(double shift)
+    {
+        var list = new List<GreyscaleInput>();
+        for (var i = 0; i <= 10; i++)
+        {
+            var level = i / 10.0;
+            var y = 100 * Math.Pow(level, 2.2);
+            // Every grey below white has the same blue tint; white is on target.
+            var c = i == 10 ? D65 : new Chromaticity(D65.X - shift, D65.Y - shift);
+            list.Add(new GreyscaleInput(i * 10, i == 0 ? new CieXyz(0, 0, 0) : c.ToXyz(y)));
+        }
+        return list;
+    }
+
+    [Theory]
+    [InlineData(DeltaEFormula.Itp)]
+    [InlineData(DeltaEFormula.Luv76)]
+    [InlineData(DeltaEFormula.De2000)]
+    [InlineData(DeltaEFormula.De94)]
+    [InlineData(DeltaEFormula.Lab76)]
+    [InlineData(DeltaEFormula.Cmc)]
+    [InlineData(DeltaEFormula.De2000Jnd)]
+    public void Every_formula_scores_a_tint_and_nothing_on_target(DeltaEFormula formula)
+    {
+        var target = new GreyscaleTarget { Gamma = 2.2, Formula = formula };
+        Assert.True(GreyscaleAnalysis.Analyze(Tinted(0), target).MaxDeltaE < 1e-6);
+        var report = GreyscaleAnalysis.Analyze(Tinted(0.01), target);
+        Assert.True(report.Points[5].DeltaE > 0.5, $"{formula} {report.Points[5].DeltaE}");
+        Assert.Equal(DeltaEFormulas.Name(formula), report.DeltaEName);
+    }
+
+    [Fact]
+    public void Grey_world_makes_near_black_tints_count_more()
+    {
+        var off = GreyscaleAnalysis.Analyze(Tinted(0.01), new GreyscaleTarget { Gamma = 2.2, Formula = DeltaEFormula.De2000 });
+        var nearBlack = GreyscaleAnalysis.Analyze(Tinted(0.01), new GreyscaleTarget { Gamma = 2.2, Formula = DeltaEFormula.De2000, GrayWorld = 0.05 });
+        Assert.True(nearBlack.Points[1].DeltaE > off.Points[1].DeltaE);
+        Assert.EndsWith("GW 0.05)", nearBlack.DeltaELabel);
+    }
+
+    [Fact]
+    public void Relative_y_judges_each_grey_at_its_own_level()
+    {
+        // Lab against the white makes a dark tint small; against its own level it is as large as at white.
+        var absolute = GreyscaleAnalysis.Analyze(Tinted(0.01), new GreyscaleTarget { Gamma = 2.2, Formula = DeltaEFormula.Lab76 });
+        var relative = GreyscaleAnalysis.Analyze(Tinted(0.01), new GreyscaleTarget { Gamma = 2.2, Formula = DeltaEFormula.Lab76, Reference = GreyReference.RelativeY });
+        Assert.True(relative.Points[2].DeltaE > absolute.Points[2].DeltaE);
+        Assert.Equal(relative.Points[2].DeltaE!.Value, relative.Points[8].DeltaE!.Value, 6);
+    }
+
+    [Fact]
+    public void Keys_round_trip()
+    {
+        foreach (var formula in DeltaEFormulas.GreyscaleOrder)
+            Assert.Equal(formula, DeltaEFormulas.Parse(DeltaEFormulas.Key(formula), DeltaEFormula.De94));
+        Assert.Equal(GreyReference.RelativeY, DeltaEFormulas.ParseGreyReference("absolute"));
+        Assert.Equal(GreyReference.AbsoluteWithGamma, DeltaEFormulas.ParseGreyReference("eotf"));
+        Assert.Equal(GreyReference.AbsoluteWithoutGamma, DeltaEFormulas.ParseGreyReference(null));
     }
 }
