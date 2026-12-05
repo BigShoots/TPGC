@@ -98,6 +98,7 @@ public partial class CalibrationPageViewModel
         _colorReadings.Clear();
         GreyRows.Clear();
         ColorRows.Clear();
+        ColorAverageRows.Clear();
         HasCharts = false;
         HasColors = false;
         LuminanceChart = BalanceChart = GammaChart = EotfChart = null;

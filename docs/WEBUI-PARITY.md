@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 257**, **Partial 48**, **Missing 314**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 258**, **Partial 48**, **Missing 313**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 1 | 6 | 11 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 90 | 21 | 139 | 4 |
+| 3. Calibration | 91 | 21 | 138 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 0 | 7 | 85 | 6 |
@@ -556,7 +556,7 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 #### Series Averages table (colorSeriesAveragesWrap; colour and saturation series, hidden for lattice)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Series Averages table (colorSeriesAveragesTable) | table | Columns: Group, n, Avg Δx, Avg Δy (headers follow the chart axis, e.g. Δu′), Avg Y cd/m², Avg ΔE, Max ΔE | drawColorSeriesAverages: one row per group (saturation sweeps grouped by colour, otherwise by name); mean of \|Δx\|, \|Δy\|, Y and ΔE | Missing | |
+| Series Averages table (colorSeriesAveragesTable) | table | Columns: Group, n, Avg Δx, Avg Δy (headers follow the chart axis, e.g. Δu′), Avg Y cd/m², Avg ΔE, Max ΔE | drawColorSeriesAverages: one row per group (saturation sweeps grouped by colour, otherwise by name); mean of \|Δx\|, \|Δy\|, Y and ΔE | Done | Averages tab under the colour charts; Δx/Δy headers stay xy (no u′v′ chart view yet) |
 
 #### Color Readings table (colorReadingsTableWrap)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |

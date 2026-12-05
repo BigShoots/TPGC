@@ -233,6 +233,8 @@ public partial class CalibrationPageViewModel
 
     partial void OnSeriesTabChanged(int value)
     {
+        if (value == 0 && TableTab == 2) TableTab = 0;
+        OnPropertyChanged(nameof(ShowAveragesTable));
         RebuildThumbs();
         OnPropertyChanged(nameof(IsTwoPoint));
         OnPropertyChanged(nameof(ShowCustomGreyscale));
