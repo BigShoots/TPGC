@@ -51,6 +51,18 @@ public sealed partial record LgGeneration
     /// <summary>True for generations that do not report their picture mode back on any route.</summary>
     public bool PictureModeReadForbidden { get; init; }
 
+    /// <summary>
+    /// Older sets (2021 and earlier, webOS 6 or older, the B1/C1/G1/Z1 series, or any TV that only
+    /// takes white balance through a 1D upload) keep the 3D LUT nodes next to the grey axis at
+    /// identity, so a 3D LUT AutoCal does not fight the greyscale curve there.
+    /// </summary>
+    public bool LegacyNeutralGuard =>
+        DdcOnlyWhiteBalance
+        || PictureModeReadForbidden
+        || PlatformYear is > 0 and <= 2021
+        || WebOsMajor is > 0 and <= 6
+        || System.Text.RegularExpressions.Regex.IsMatch(Series.ToUpperInvariant(), "^[BCGZ]1$");
+
     /// <summary>A short bucket name such as "lg2022plus_oled", "lg2021_oled" or "lg_unknown".</summary>
     public string GenerationId { get; init; } = "lg_unknown";
 

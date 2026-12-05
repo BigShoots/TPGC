@@ -872,27 +872,7 @@ public partial class CalibrationPageViewModel : PageViewModel
     }
 
     /// <summary>How a series is shown and read, from the Measurement Options.</summary>
-    private SeriesRunOptions RunOptions(bool hdr)
-    {
-        var insert = _settings.PatternInsertion;
-        var patchInsert = insert && (hdr ? _settings.PatchInsertEnabledHdr : _settings.PatchInsertEnabledSdr);
-        return new SeriesRunOptions
-        {
-            SettleDelay = TimeSpan.FromMilliseconds(Math.Clamp(_settings.SettleMilliseconds, 0, 30000)),
-            PatternDelay = TimeSpan.FromMilliseconds(Math.Clamp(_settings.PatternDelayMilliseconds, 0, 30000)),
-            TimeInsertion = insert && _settings.TimeInsertEnabled
-                ? new PatchInsertion(TimeSpan.FromSeconds(hdr ? _settings.TimeInsertSecondsHdr : _settings.TimeInsertSecondsSdr), 0,
-                    TimeSpan.FromSeconds(_settings.TimeInsertDurationSeconds), _settings.TimeInsertLevel)
-                : null,
-            PatchInsertion = patchInsert
-                ? new PatchInsertion(TimeSpan.Zero, Math.Max(1, _settings.PatchInsertEvery),
-                    TimeSpan.FromSeconds(_settings.PatchInsertDurationSeconds), _settings.PatchInsertLevel)
-                : null,
-            LowLightSamples = _settings.LowLightEnabled ? Math.Clamp(_settings.LowLightSamples, 2, 5) : 1,
-            LowLightTrigger = _settings.LowLightTrigger,
-            IdlePatch = _settings.StabilizationEnabled ? StabilizationPatch : null,
-        };
-    }
+    private SeriesRunOptions RunOptions(bool hdr) => MeasurementRunOptions.From(_settings, hdr);
 
     private static void Beep()
     {

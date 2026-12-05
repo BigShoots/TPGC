@@ -662,11 +662,9 @@ public partial class LutPageViewModel : PageViewModel
         {
             var runner = new SeriesRunner(_generators.Selected, meter);
             var schedule = driftAnchors && VolumeDrift.AppliesTo(profile.Method) ? AnchorSchedule(series) : null;
-            var result = await Task.Run(() => runner.RunAsync(series, new SeriesRunOptions
-            {
-                SettleDelay = TimeSpan.FromMilliseconds(Math.Clamp(_settings.SettleMilliseconds, 0, 30000)),
-                Anchors = schedule,
-            }, progress, _run.Token));
+            // The Measurement Options apply here too: pattern delay, insertion rests, low-light averaging.
+            var options = MeasurementRunOptions.From(_settings, Signal != SignalMode.Sdr) with { Anchors = schedule };
+            var result = await Task.Run(() => runner.RunAsync(series, options, progress, _run.Token));
             if (!result.Completed)
             {
                 ErrorText = result.Error ?? (result.Cancelled ? $"Stopped after {result.Readings.Count} of {series.Steps.Count} patches." : "The measurement did not complete.");
@@ -741,6 +739,8 @@ public partial class LutPageViewModel : PageViewModel
             MidSatMatrixBlend = !hdr,
             MatrixOnly = hdr,
             SolveOnly = solveOnly,
+            // An AutoCal for an older LG set leaves the near-neutral nodes to the greyscale stage.
+            NeutralNeighborhoodIdentity = !solveOnly && _lg?.Session?.Generation.LegacyNeutralGuard == true,
         };
     }
 

@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.Calibration.Lut;
+using Tpgc.Core.Patterns;
 using Tpgc.Lg.Calibration;
 
 namespace Tpgc.App.ViewModels;
@@ -116,6 +117,11 @@ public partial class LutPageViewModel
             ErrorText = "This TV model has no reviewed 3D LUT profile, so nothing can be uploaded.";
             return;
         }
+        if (UnsupportedSignal() is { } unsupported)
+        {
+            ErrorText = unsupported;
+            return;
+        }
         _prefs.LastAutoCalMethod = AutoCalMethod?.Key;
         _prefs.AutoCalCubeSize = AutoCalSize33 ? 33 : 17;
         SavePrefs();
@@ -183,12 +189,13 @@ public partial class LutPageViewModel
         if (_lg is null || _lg.Session is not { } session) return LutWorkflowResult.Fail("Connect the LG TV first.");
         int grid = session.Capabilities.LutGrid;
         if (grid is not (17 or 33)) return LutWorkflowResult.Fail("This TV model has no reviewed 3D LUT profile, so nothing can be uploaded.");
+        if (UnsupportedSignal() is { } unsupported) return LutWorkflowResult.Fail(unsupported);
         if (HdrMatrixOnly) methodKey = "matrix";
         if (SeriesForKey(methodKey, latticeKey) is not { } profile) return LutWorkflowResult.Fail("Unknown 3D LUT profiling method " + methodKey + ".");
         ErrorText = "";
         using var link = ct.Register(() => _run?.Cancel());
         status?.Invoke("Resetting the TV's 3D LUT to unity...");
-        if (!await ResetTvLutAsync()) return LutWorkflowResult.Fail(ErrorText);
+        if (!await ResetTvLutAsync(WorkflowStepOptions())) return LutWorkflowResult.Fail(ErrorText);
         if (ct.IsCancellationRequested) return LutWorkflowResult.Cancelled();
         status?.Invoke($"Measuring {profile.Name} ({profile.PatchCount.ToString("N0", CultureInfo.InvariantCulture)} patches)...");
         var readings = await MeasureAsync(profile, driftAnchors: true);
@@ -238,7 +245,9 @@ public partial class LutPageViewModel
             var result = await _lg!.RunAsync("Uploading the solved 3D LUT", async _ =>
             {
                 var calibration = await TvCalibrationAsync();
-                return await calibration.Upload3dLutAsync(payload, options: TvStepOptions());
+                var (upload, get) = LutCommands();
+                // Inside Full Auto Cal the held session carries on to the tone map.
+                return await calibration.Upload3dLutAsync(payload, upload, get, WorkflowStepOptions());
             });
             if (result.Ok)
             {
@@ -262,9 +271,21 @@ public partial class LutPageViewModel
     /// <summary>Told about every 3D LUT this page uploads (payload, signal, label), for the calibration history.</summary>
     public Action<ushort[], string, string>? Lut3dUploaded { get; set; }
 
-    private LgCalibrationStepOptions? TvStepOptions() => _lg?.CalibrationModeActive == true
+    // A standalone run opens and ends its own calibration session, with the de-gamma/re-gamma
+    // stages turned off, whatever an earlier run left behind; only Full Auto Cal reuses its session.
+    private LgCalibrationStepOptions? WorkflowStepOptions() => _lg?.CalibrationModeActive == true
         ? new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true }
         : null;
+
+    /// <summary>The TV's 3D LUT slot for the signal: BT.2020 for HDR10 (with its identity matrix), else the SDR slot.</summary>
+    private (string? Upload, string? Get) LutCommands() => SignalKey == "hdr10"
+        ? (LgCalibrationCommands.Bt2020Lut3d, LgCalibrationCommands.GetLut3d)
+        : (null, null);
+
+    /// <summary>Why 3D LUT AutoCal cannot run for the current signal, or null: only SDR and HDR10 have a LUT slot.</summary>
+    private string? UnsupportedSignal() => Signal is SignalMode.Sdr or SignalMode.Hdr10
+        ? null
+        : "3D LUT AutoCal supports SDR and HDR10 only. Choose one of those signals on the Calibration tab.";
 
     private async Task<LgCalibrationSession> TvCalibrationAsync()
     {
@@ -273,7 +294,7 @@ public partial class LutPageViewModel
         return await LgCalibrationSession.ForPictureModeAsync(session, mode.Length > 0 ? mode : null, SignalKey);
     }
 
-    private async Task<bool> ResetTvLutAsync()
+    private async Task<bool> ResetTvLutAsync(LgCalibrationStepOptions? options = null)
     {
         IsBusy = true;
         StatusText = "Resetting the TV's 3D LUT to unity...";
@@ -282,7 +303,8 @@ public partial class LutPageViewModel
             var result = await _lg!.RunAsync("Resetting the 3D LUT", async _ =>
             {
                 var calibration = await TvCalibrationAsync();
-                return await calibration.Reset3dLutAsync(options: TvStepOptions());
+                var (upload, get) = LutCommands();
+                return await calibration.Reset3dLutAsync(upload, get, options);
             });
             if (!result.Ok)
             {
@@ -311,7 +333,8 @@ public partial class LutPageViewModel
             var result = await _lg!.RunAsync(label, async _ =>
             {
                 var calibration = await TvCalibrationAsync();
-                return await calibration.Upload3dLutAsync(payload, options: TvStepOptions());
+                var (upload, get) = LutCommands();
+                return await calibration.Upload3dLutAsync(payload, upload, get);
             });
             if (result.Ok)
             {
