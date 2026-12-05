@@ -55,7 +55,7 @@
       <Setter Property="Padding" Value="6" />
     </Style>
     <Style Selector="Border.thumb">
-      <Setter Property="Width" Value="56" />
+      <Setter Property="Width" Value="66" />
       <Setter Property="Height" Value="44" />
       <Setter Property="CornerRadius" Value="4" />
       <Setter Property="BorderThickness" Value="2" />
@@ -424,6 +424,7 @@
             <TabStrip Classes="mini" SelectedIndex="{Binding TableTab}">
               <TabStripItem Content="Results" />
               <TabStripItem Content="Readings" />
+              <TabStripItem Content="Averages" IsVisible="{Binding IsColorTab}" ToolTip.Tip="Series averages" />
             </TabStrip>
             <TextBlock Grid.Column="2" Classes="muted small" Text="{Binding ExportStatus}" VerticalAlignment="Center" />
             <Button Grid.Column="3" Content="Export CSV..." Command="{Binding ExportCsvCommand}" VerticalAlignment="Center" />
@@ -505,6 +506,42 @@
                         <TextBlock Grid.Column="7" Text="{Binding TargetLuminance}" Foreground="{StaticResource MutedBrush}" />
                         <TextBlock Grid.Column="8" Text="{Binding LuminanceError}" />
                         <TextBlock Grid.Column="9" Text="{Binding DeltaE}" Foreground="{Binding DeltaEBrush}" FontWeight="SemiBold" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </DockPanel>
+
+          <!-- Series averages -->
+          <DockPanel IsVisible="{Binding ShowAveragesTable}">
+            <Grid DockPanel.Dock="Top" Classes="th" ColumnDefinitions="170,50,100,100,110,90,90,*" Margin="6,0,6,4">
+              <TextBlock Text="Group" />
+              <TextBlock Grid.Column="1" Text="n" />
+              <TextBlock Grid.Column="2" Text="Avg Δx" />
+              <TextBlock Grid.Column="3" Text="Avg Δy" />
+              <TextBlock Grid.Column="4" Text="Avg Y cd/m²" />
+              <TextBlock Grid.Column="5" Text="Avg ΔE" />
+              <TextBlock Grid.Column="6" Text="Max ΔE" />
+            </Grid>
+            <Rectangle DockPanel.Dock="Top" Height="1" Fill="{StaticResource LineBrush}" />
+            <ScrollViewer>
+              <ItemsControl ItemsSource="{Binding ColorAverageRows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ColorAverageDisplay">
+                    <Border Classes="row" CornerRadius="3" Padding="6,2">
+                      <Grid Classes="td" ColumnDefinitions="170,50,100,100,110,90,90,*" TextElement.FontWeight="{Binding Weight}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <Border Width="10" Height="10" CornerRadius="2" Background="{Binding Swatch}" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Group}" FontFamily="Segoe UI" FontWeight="{Binding Weight}" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Grid.Column="2" Text="{Binding AverageDx}" />
+                        <TextBlock Grid.Column="3" Text="{Binding AverageDy}" />
+                        <TextBlock Grid.Column="4" Text="{Binding AverageLuminance}" />
+                        <TextBlock Grid.Column="5" Text="{Binding AverageDeltaE}" Foreground="{Binding AverageBrush}" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="6" Text="{Binding MaxDeltaE}" Foreground="{Binding MaxBrush}" FontWeight="SemiBold" />
                       </Grid>
                     </Border>
                   </DataTemplate>

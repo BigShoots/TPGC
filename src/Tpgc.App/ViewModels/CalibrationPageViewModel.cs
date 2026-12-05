@@ -200,6 +200,7 @@ public partial class CalibrationPageViewModel : PageViewModel
                 : "",
         };
         ColorRows.Clear();
+        ColorAverageRows.Clear();
         foreach (var p in report.Points)
         {
             ColorRows.Add(new ColorResultRow(p.Name, new SolidColorBrush(Swatch(p.Target)),
@@ -208,6 +209,15 @@ public partial class CalibrationPageViewModel : PageViewModel
                 F(p.Target.X, "0.0000"), F(p.Target.Y, "0.0000"), F(p.TargetLuminance, "0.000"),
                 F(p.LuminanceErrorPercent, "+0.0;-0.0;0.0"), F(p.DeltaE, "0.00"),
                 p.DeltaE is { } de ? new SolidColorBrush(ChartTheme.ErrorColor(de)) : Brushes.Transparent));
+        }
+        foreach (var a in ColorAverages.Compute(report))
+        {
+            ColorAverageRows.Add(new ColorAverageDisplay(a.Group, a.Count.ToString(CultureInfo.InvariantCulture),
+                F(a.AverageDx, "0.0000"), F(a.AverageDy, "0.0000"), F(a.AverageLuminance, "0.0"),
+                a.AverageDeltaE is { } ad ? ad.ToString("0.00", CultureInfo.InvariantCulture) : "--", ErrorBrush(a.AverageDeltaE),
+                a.MaxDeltaE is { } md ? md.ToString("0.00", CultureInfo.InvariantCulture) : "--", ErrorBrush(a.MaxDeltaE),
+                a.Swatch is { } sw ? new SolidColorBrush(Swatch(sw)) : Brushes.Transparent,
+                a.IsTotal ? FontWeight.SemiBold : FontWeight.Normal));
         }
         ColorSummaryText = report.AverageDeltaE is { } average
             ? FormattableString.Invariant($"{report.Points.Count} patches, {report.DeltaEName} average {average:0.00}, highest {report.MaxDeltaE:0.00}.")
@@ -567,6 +577,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             _greys.Clear();
             GreyRows.Clear();
             ColorRows.Clear();
+            ColorAverageRows.Clear();
             _colorReadings.Clear();
             _greyReport = null;
             _colorReport = null;
