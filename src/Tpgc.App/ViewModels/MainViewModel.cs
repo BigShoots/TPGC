@@ -38,7 +38,7 @@ public partial class MainViewModel : ViewModelBase
         Sections =
         [
             Calibration,
-            new PlaceholderPageViewModel("3D LUT", Icons.Cube, "Build 3D LUTs from a measured profiling series, and import, export and upload them."),
+            new LutPageViewModel(generators, Meters, Settings, Lg, AppPaths.DataDirectory),
             new PlaceholderPageViewModel("Display Profiling", Icons.Document, "ICC profiles for computer displays."),
             new PlaceholderPageViewModel("Meter Profiling", Icons.Probe, "Spectral corrections for colorimeters."),
             Patterns,

@@ -34,8 +34,8 @@ public sealed class LutCubeView : Control
     private Point? _drag;
 
     private static readonly IPen EdgePen = new Pen(new SolidColorBrush(Color.FromArgb(115, 132, 148, 178)), 1);
-    private static readonly IBrush BackgroundBrush = new SolidColorBrush(Color.Parse("#0D0D15"));
-    private static readonly IBrush Footer = new SolidColorBrush(Color.Parse("#8B97AD"));
+    private static readonly IBrush BackgroundBrush = Tpgc.App.Controls.ChartTheme.PlotBrush;
+    private static readonly IBrush Footer = Tpgc.App.Controls.ChartTheme.LabelBrush;
     private static readonly Typeface Face = new("Inter");
 
     static LutCubeView()
@@ -113,10 +113,10 @@ public sealed class LutCubeView : Control
             .Select(c => Project(c.Item1, c.Item2, c.Item3, w, h)).ToArray();
         int[][] edges = [[0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3], [2, 6], [3, 7], [4, 5], [4, 6], [5, 7], [6, 7]];
         foreach (var e in edges) context.DrawLine(EdgePen, new Point(corners[e[0]].X, corners[e[0]].Y), new Point(corners[e[1]].X, corners[e[1]].Y));
-        Label(context, "R", "#FF7A7A", corners[1].X + 8, corners[1].Y + 4);
-        Label(context, "G", "#7AFF9B", corners[2].X - 8, corners[2].Y - 6);
-        Label(context, "B", "#8FB2FF", corners[4].X - 8, corners[4].Y + 10);
-        Label(context, "W", "#E8ECF6", corners[7].X + 8, corners[7].Y - 6);
+        Label(context, "R", "#F14C4C", corners[1].X + 8, corners[1].Y + 4);
+        Label(context, "G", "#4CAF50", corners[2].X - 8, corners[2].Y - 6);
+        Label(context, "B", "#42A5F5", corners[4].X - 8, corners[4].Y + 10);
+        Label(context, "W", "#E8E8E8", corners[7].X + 8, corners[7].Y - 6);
         if (cube is null || !cube.Ok || cube.Size < 2)
         {
             Text(context, "Select a solved LUT or import a .cube to view it here.", 8, h - 18, Footer);
