@@ -190,6 +190,7 @@ public partial class CalibrationPageViewModel
         OnPropertyChanged(nameof(HasThumbs));
         OnPropertyChanged(nameof(ReadSelectionLabel));
         ReadSelectionCommand.NotifyCanExecuteChanged();
+        LgRgbSelectionChanged();
     }
 
     private bool CanReadSelection() => CanUseMeter() && Thumbs.Any(t => t.IsSelected);

@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 540**, **Partial 23**, **Missing 47**, **N/A 244** (854 rows).
+Rows per status: **Done in TPGC 545**, **Partial 23**, **Missing 41**, **N/A 245** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 15 | 0 | 1 | 11 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 229 | 4 | 14 | 7 |
+| 3. Calibration | 234 | 4 | 8 | 8 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 65 | 7 | 19 | 7 |
@@ -469,12 +469,12 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 #### Greyscale charts wrapper (chartsGreyscaleFullWrap), live RGB rail
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Legacy RGB bars (meterRGBCanvasGrey, in meterGreyRgbLegacyWrap) | canvas 100x220, vertical delta bars | Always hidden now (meterUpdateGreyTvWidgetMode sets display:none). Draws horizontal at ≤700 px | drawDeltaBarsVertical(spec from meterRgbDeltasForLive). R/G/B bars show the % deviation from 100, plus an optional ΔE bar. Min half-range 5 %, headroom 1.6x. Labels show the absolute % value. A bar inside meter noise is drawn at 40 % alpha | Missing | Superseded by the TV-style widget below |
-| RGB / LG RGB widget (meterGreyTvWidget, title meterGreyTvTitle) | HTML widget 180x220, vertical columns R/G/B (+ optional Brightness) | Title "RGB" (not connected) or "LG RGB" (LG connected). Column scale from meterGreyTvHalfRange | Read-only mode (no LG): each column shows the live RGB balance deviation of the selected or latest greyscale reading, coloured R #f44 / G #4caf50 / B #42a5f5. The tooltip says "within meter noise" when the deviation is inside the noise band | Missing | Live per-step RGB balance bars. TPGC only has the RGB balance line chart |
-| LG channel ▲ / ▼ buttons (per R, G, B) | buttons | Step METER_LG_GREY_TV_MENU_STEP = 1 menu unit | meterGreyAdjustCurrentStepChannel(ch, ±1) → POST /api/lg/picture-settings/set (whiteBalanceRed/Green/Blue for the current 22-pt slot). Current values are read with POST /api/lg/picture-settings. Disabled while busy or during a series run. Read-only for 26-pt AutoCal DDC slots and the 0 % slot | Missing | engine exists (Tpgc.Lg calibration session). Shown only when the LG TV is connected and an LG-mappable greyscale step is selected. 22-pt slots: 2.5, 5, 7.5, 10, 15..95 step 5, 100 |
-| LG channel value input (per R, G, B) | text input (decimal) | Current TV value | Enter key → meterGreyTvInputKeydown → meterGreyTvApplyInput → POST /api/lg/picture-settings/set with an absolute value | Missing | engine exists |
-| LG Brightness (per-point luminance) ◀ / ▶ + input | buttons + track + text input | Step 1 | Adjusts `adjustingLuminance` for the slot (same endpoint). Shown only if the TV exposes per-point brightness (meterGreyTvSupportsLuminance) | Missing | engine exists |
-| LG meta line (meterGreyTvMeta) | status text | "LG <pictureMode> - <slot>%", "LG <slot>% read-only", "applying", "LG pairing required", "LG read failed", "LG <n>% · no WB control", "LG paused", "No greyscale patch selected." | Status of the LG white-balance link for the selected step | Missing | |
+| Legacy RGB bars (meterRGBCanvasGrey, in meterGreyRgbLegacyWrap) | canvas 100x220, vertical delta bars | Always hidden now (meterUpdateGreyTvWidgetMode sets display:none). Draws horizontal at ≤700 px | drawDeltaBarsVertical(spec from meterRgbDeltasForLive). R/G/B bars show the % deviation from 100, plus an optional ΔE bar. Min half-range 5 %, headroom 1.6x. Labels show the absolute % value. A bar inside meter noise is drawn at 40 % alpha | N/A | Superseded: hidden in the WebUI; the live panel's RGB balance bars replace it |
+| RGB / LG RGB widget (meterGreyTvWidget, title meterGreyTvTitle) | HTML widget 180x220, vertical columns R/G/B (+ optional Brightness) | Title "RGB" (not connected) or "LG RGB" (LG connected). Column scale from meterGreyTvHalfRange | Read-only mode (no LG): each column shows the live RGB balance deviation of the selected or latest greyscale reading, coloured R #f44 / G #4caf50 / B #42a5f5. The tooltip says "within meter noise" when the deviation is inside the noise band | Done | Live panel RGB balance bars (with meter-noise note) for the selected or latest greyscale reading, plus the LG RGB panel when the TV is connected |
+| LG channel ▲ / ▼ buttons (per R, G, B) | buttons | Step METER_LG_GREY_TV_MENU_STEP = 1 menu unit | meterGreyAdjustCurrentStepChannel(ch, ±1) → POST /api/lg/picture-settings/set (whiteBalanceRed/Green/Blue for the current 22-pt slot). Current values are read with POST /api/lg/picture-settings. Disabled while busy or during a series run. Read-only for 26-pt AutoCal DDC slots and the 0 % slot | Done | LG RGB panel in Measure: ▲/▼ per channel step 1 menu unit for the selected step's 22-point slot; disabled while busy or running; 0% read-only (LgWhiteBalancePoints, WhiteBalancePointsTests) |
+| LG channel value input (per R, G, B) | text input (decimal) | Current TV value | Enter key → meterGreyTvInputKeydown → meterGreyTvApplyInput → POST /api/lg/picture-settings/set with an absolute value | Done | Value box per channel, Enter writes the absolute value (clamped ±50) |
+| LG Brightness (per-point luminance) ◀ / ▶ + input | buttons + track + text input | Step 1 | Adjusts `adjustingLuminance` for the slot (same endpoint). Shown only if the TV exposes per-point brightness (meterGreyTvSupportsLuminance) | Done | Bright column, shown only when the TV returns adjustingLuminance |
+| LG meta line (meterGreyTvMeta) | status text | "LG <pictureMode> - <slot>%", "LG <slot>% read-only", "applying", "LG pairing required", "LG read failed", "LG <n>% · no WB control", "LG paused", "No greyscale patch selected." | Status of the LG white-balance link for the selected step | Done | Status line: LG <mode> - <slot>%, applying, read-only, pairing required, read failed, no WB control, No greyscale patch selected |
 
 #### RGB Balance chart (chartRGB)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
