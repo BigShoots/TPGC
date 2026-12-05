@@ -106,6 +106,7 @@ public partial class CalibrationPageViewModel
     partial void OnSelectedDisplayTypeChanged(CorrectionChoice? value)
     {
         OnPropertyChanged(nameof(WizardDisplayTypeSummary));
+        OnPropertyChanged(nameof(MeterProfileSummary));
         if (_loadingDisplayTypes || value is null) return;
         // A new technology goes back to its own correction and sets the patch size it measures best at.
         _settings.MeterDisplayType = value.Key;

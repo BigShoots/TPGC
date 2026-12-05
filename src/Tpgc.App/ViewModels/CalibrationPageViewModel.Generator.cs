@@ -40,6 +40,36 @@ public partial class CalibrationPageViewModel
     [RelayCommand]
     private void ChangePatchGenerator() => OpenGeneratorWindow?.Invoke();
 
+    // ---- The 3D LUT and Display Profiler tabs of the Measure card: shortcuts into those workspaces. ----
+
+    /// <summary>Opens the 3D LUT workspace and one of its tools: select, custom, build or tools (set by the main view model).</summary>
+    public Action<string>? OpenLutWorkspace { get; set; }
+
+    /// <summary>Opens the Display Profiling workspace (set by the main view model).</summary>
+    public Action? OpenDisplayProfiler { get; set; }
+
+    /// <summary>Opens the Meter Profiling workspace, the CCSS/CCMX editor (set by the main view model).</summary>
+    public Action? OpenMeterProfiler { get; set; }
+
+    public bool IsLutTab => SeriesTab == 3;
+    public bool IsProfilerTab => SeriesTab == 4;
+
+    /// <summary>The greyscale and colour tabs, which measure a series here.</summary>
+    public bool IsMeasureTab => SeriesTab is 0 or 1;
+
+    [RelayCommand]
+    private void OpenLut(string what) => OpenLutWorkspace?.Invoke(what);
+
+    [RelayCommand]
+    private void OpenProfiler() => OpenDisplayProfiler?.Invoke();
+
+    [RelayCommand]
+    private void OpenMeterProfiles() => OpenMeterProfiler?.Invoke();
+
+    /// <summary>The Meter profile summary: what can be imported, and for the chosen display type.</summary>
+    public string MeterProfileSummary => "Import CCSS, CCMX, TI3, EDR or spectral CSV files and manage custom profiles"
+        + (SelectedDisplayType is { } t ? " (for " + t.Label.Split(": ").Last() + ")." : ".");
+
     /// <summary>What the chosen meter cannot do with the display type list (SpyderX), or empty.</summary>
     public string MeterCapabilityNote =>
         Tpgc.Meters.SpotreadCommandLine.IsSpyderX(SelectedMeter?.Instrument?.UsbId)

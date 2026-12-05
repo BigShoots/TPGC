@@ -47,6 +47,10 @@ public partial class CalibrationPageViewModel
     {
         OnPropertyChanged(nameof(ShowLoadedCustomGrey));
         OnPropertyChanged(nameof(ShowLoadedCustomColor));
+        OnPropertyChanged(nameof(IsLutTab));
+        OnPropertyChanged(nameof(IsProfilerTab));
+        OnPropertyChanged(nameof(IsMeasureTab));
+        OnPropertyChanged(nameof(IsAutoCalTab));
     }
 
     /// <summary>Signal mode key of the custom series store for the selected signal.</summary>
