@@ -1,0 +1,155 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Tpgc.App.ViewModels"
+        x:Class="Tpgc.App.Views.CustomSeriesEditorWindow"
+        x:DataType="vm:CustomSeriesEditorViewModel"
+        Title="{Binding Title}" Width="1000" Height="640" MinWidth="560" MinHeight="400"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+  <Window.Styles>
+    <Style Selector="TextBox.cell">
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.code">
+      <Setter Property="Width" Value="62" />
+    </Style>
+    <Style Selector="TextBox.target">
+      <Setter Property="Width" Value="72" />
+    </Style>
+    <Style Selector="StackPanel.th > TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.danger">
+      <Setter Property="Foreground" Value="#FF8F8F" />
+    </Style>
+    <Style Selector="Border.handle">
+      <Setter Property="Cursor" Value="SizeNorthSouth" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+  </Window.Styles>
+  <Border Classes="window-body" Padding="14">
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,8">
+        <StackPanel Spacing="1">
+          <TextBlock Classes="h2" Text="{Binding Title}" />
+          <TextBlock Classes="muted small" Text="{Binding ModeLabel}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="14">
+          <StackPanel Spacing="3">
+            <TextBlock Classes="label" Text="Series name" />
+            <TextBox Text="{Binding Name}" MaxLength="96" Width="320" AutomationProperties.Name="Series name" />
+          </StackPanel>
+          <StackPanel Spacing="3"
+                      ToolTip.Tip="The signal range these patch codes are authored for. The series is only offered while the display is outputting this range (Limited = legal/video codes, Full = PC range). Defaults to what is output now.">
+            <TextBlock Classes="label" Text="Range" />
+            <ComboBox ItemsSource="{Binding RangeChoices}" SelectedItem="{Binding SelectedRange}" Width="160" AutomationProperties.Name="Range" />
+          </StackPanel>
+        </StackPanel>
+        <TextBlock Classes="muted small" Text="Enter either the 8-bit or 10-bit code; the other converts automatically. Drag ☰ to reorder." />
+      </StackPanel>
+
+      <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,8,0,0">
+        <TextBlock Text="{Binding ErrorText}" Foreground="#F48771" TextWrapping="Wrap"
+                   IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <Border BorderBrush="#F48771" BorderThickness="1" CornerRadius="4" Padding="8,5" IsVisible="{Binding IsConfirmingDiscard}">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="This series has unsaved changes (imported or edited patches). Close without saving?" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="10,0,0,0">
+              <Button Classes="danger" Content="Discard" Command="{Binding DiscardCommand}" />
+              <Button Content="Keep editing" Command="{Binding KeepEditingCommand}" />
+            </StackPanel>
+          </Grid>
+        </Border>
+        <Border BorderBrush="#F48771" BorderThickness="1" CornerRadius="4" Padding="8,5" IsVisible="{Binding IsConfirmingDelete}">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding DeletePrompt}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="10,0,0,0">
+              <Button Classes="danger" Content="Delete" Command="{Binding ConfirmDeleteCommand}" AutomationProperties.Name="Confirm delete" />
+              <Button Content="Keep" Command="{Binding KeepSeriesCommand}" />
+            </StackPanel>
+          </Grid>
+        </Border>
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Classes="danger" Content="Delete Series" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" />
+            <Button Content="Export CalMAN CSV" Command="{Binding ExportCalmanCommand}"
+                    ToolTip.Tip="Export the patch list as 8-bit RGB triplets (CalMAN import)" />
+            <Button Content="Export ColourSpace CSV" Command="{Binding ExportColourSpaceCommand}"
+                    ToolTip.Tip="Export the patch list as a ColourSpace CSV (10-bit, # Bitdepth / # Range header)" />
+          </StackPanel>
+          <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding InfoText}" VerticalAlignment="Center" Margin="10,0" TextTrimming="CharacterEllipsis" />
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+            <Button Content="Cancel" Command="{Binding CancelCommand}" MinWidth="80" />
+            <Button Classes="accent" Content="Save" Command="{Binding SaveAndCloseCommand}" MinWidth="80" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+
+      <Button DockPanel.Dock="Bottom" Content="+ Add Patch" Command="{Binding AddPatchCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" />
+
+      <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Classes="th" Orientation="Horizontal" Spacing="4" Margin="8,5">
+            <TextBlock Width="24" Text="" />
+            <TextBlock Width="28" Text="#" />
+            <TextBlock Width="150" Text="Patch" />
+            <TextBlock Width="62" Text="8-bit" IsVisible="{Binding IsGreyscale}" />
+            <TextBlock Width="62" Text="10-bit" IsVisible="{Binding IsGreyscale}" />
+            <TextBlock Width="62" Text="R 8-bit" IsVisible="{Binding IsColor}" />
+            <TextBlock Width="62" Text="G 8-bit" IsVisible="{Binding IsColor}" />
+            <TextBlock Width="62" Text="B 8-bit" IsVisible="{Binding IsColor}" />
+            <TextBlock Width="62" Text="R 10-bit" IsVisible="{Binding IsColor}" />
+            <TextBlock Width="62" Text="G 10-bit" IsVisible="{Binding IsColor}" />
+            <TextBlock Width="62" Text="B 10-bit" IsVisible="{Binding IsColor}" />
+            <TextBlock Width="72" Text="Tgt x" IsVisible="{Binding IsColor}" />
+            <TextBlock Width="72" Text="Tgt y" IsVisible="{Binding IsColor}" />
+            <TextBlock Width="110" Text="Target Y (cd/m²)" IsVisible="{Binding IsHdr}" />
+          </StackPanel>
+          <Rectangle DockPanel.Dock="Top" Height="1" Fill="{StaticResource LineBrush}" />
+          <ScrollViewer Name="PatchScroll" HorizontalScrollBarVisibility="Auto">
+            <ItemsControl Name="PatchList" ItemsSource="{Binding Rows}" Margin="8,2">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:CustomPatchRow">
+                  <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,2">
+                    <Border Classes="handle" Width="24" PointerPressed="OnHandlePressed"
+                            ToolTip.Tip="Drag to reorder patch">
+                      <TextBlock Text="☰" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                    </Border>
+                    <TextBlock Width="28" Text="{Binding Number}" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" FontSize="12" />
+                    <TextBox Classes="cell" Width="150" Text="{Binding Name}" MaxLength="40" AutomationProperties.Name="Patch name" />
+                    <TextBox Classes="cell code" Text="{Binding Grey8}" AutomationProperties.Name="Patch code, 8-bit"
+                             IsVisible="{Binding $parent[Window].((vm:CustomSeriesEditorViewModel)DataContext).IsGreyscale}" />
+                    <TextBox Classes="cell code" Text="{Binding Grey10}" AutomationProperties.Name="Patch code, 10-bit"
+                             IsVisible="{Binding $parent[Window].((vm:CustomSeriesEditorViewModel)DataContext).IsGreyscale}" />
+                    <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding $parent[Window].((vm:CustomSeriesEditorViewModel)DataContext).IsColor}">
+                      <TextBox Classes="cell code" Text="{Binding R8}" AutomationProperties.Name="Patch R code, 8-bit" />
+                      <TextBox Classes="cell code" Text="{Binding G8}" AutomationProperties.Name="Patch G code, 8-bit" />
+                      <TextBox Classes="cell code" Text="{Binding B8}" AutomationProperties.Name="Patch B code, 8-bit" />
+                      <TextBox Classes="cell code" Text="{Binding R10}" AutomationProperties.Name="Patch R code, 10-bit" />
+                      <TextBox Classes="cell code" Text="{Binding G10}" AutomationProperties.Name="Patch G code, 10-bit" />
+                      <TextBox Classes="cell code" Text="{Binding B10}" AutomationProperties.Name="Patch B code, 10-bit" />
+                      <TextBox Classes="cell target" Text="{Binding TargetX}" Watermark="auto" AutomationProperties.Name="Target chromaticity x"
+                               ToolTip.Tip="Explicit target chromaticity x. Blank = derive from the patch codes." />
+                      <TextBox Classes="cell target" Text="{Binding TargetY}" Watermark="auto" AutomationProperties.Name="Target chromaticity y"
+                               ToolTip.Tip="Explicit target chromaticity y. Blank = derive from the patch codes." />
+                    </StackPanel>
+                    <TextBox Classes="cell" Width="110" Text="{Binding TargetNits}" Watermark="auto" AutomationProperties.Name="Target luminance (cd/m²)"
+                             ToolTip.Tip="Explicit target luminance, 0 to 10000 cd/m². Blank = derive from the patch codes."
+                             IsVisible="{Binding $parent[Window].((vm:CustomSeriesEditorViewModel)DataContext).IsHdr}" />
+                    <Button Classes="danger" Content="✕" Padding="8,2" FontSize="12" ToolTip.Tip="Remove patch"
+                            Command="{Binding $parent[Window].((vm:CustomSeriesEditorViewModel)DataContext).RemovePatchCommand}" CommandParameter="{Binding}"
+                            AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </DockPanel>
+  </Border>
+</Window>

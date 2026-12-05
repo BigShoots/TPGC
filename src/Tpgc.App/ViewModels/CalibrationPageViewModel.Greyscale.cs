@@ -27,7 +27,7 @@ public partial class CalibrationPageViewModel
     public Func<string, string[], Task<string?>>? PickOpenFile { get; set; }
 
     public bool IsTwoPoint => SeriesTab == 0 && SelectedGreyscale?.Key == "2";
-    public bool ShowCustomGreyscale => SeriesTab == 0 && SelectedGreyscale?.Key != "2";
+    public bool ShowCustomGreyscale => SeriesTab == 0 && SelectedGreyscale?.Key != "2" && !IsCustomKey(SelectedGreyscale?.Key);
 
     [ObservableProperty]
     public partial double TwoPointLow { get; set; } = 30;
