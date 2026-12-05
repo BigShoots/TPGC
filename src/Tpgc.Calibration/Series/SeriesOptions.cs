@@ -17,6 +17,9 @@ public enum SeriesType
 
     /// <summary>A regular RGB lattice (cube), optionally led by a grey ramp.</summary>
     Lattice,
+
+    /// <summary>A user-defined patch list (<see cref="SeriesOptions.Custom"/>).</summary>
+    Custom,
 }
 
 /// <summary>The greyscale point sets.</summary>
@@ -131,6 +134,9 @@ public sealed record SeriesOptions
 
     /// <summary>Settings for <see cref="SeriesType.Lattice"/>; defaults apply when null.</summary>
     public LatticeOptions? Lattice { get; init; }
+
+    /// <summary>The patch list for <see cref="SeriesType.Custom"/>.</summary>
+    public CustomPatchSeries? Custom { get; init; }
 
     public SignalMode Signal { get; init; } = SignalMode.Sdr;
 

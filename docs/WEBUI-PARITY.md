@@ -317,10 +317,10 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 | 3D LUT tab | Tab button | | `meterSetSeriesTab('3dlut')` | Missing | TPGC 3D LUT page is a placeholder. Engine exists (lattice/cube series) |
 | Display Profiler tab | Tab button | | Opens the ICC profile builder (`meterOpenIccProfileBuilder`) | Missing | Covered by the Display Profiler section |
 | Auto Cal tab | Tab button | | `meterSetSeriesTab('autocal')` | Missing | |
-| Greyscale Series `meterGreyscaleSeriesSelect` | Dropdown | custom=Custom Series (hidden; shown when a custom series is loaded); custom-manager=Custom Series… (opens the manager); 2=Greyscale 2pt; 11=Greyscale 11pt; 21=Greyscale 21pt (default); 30=Greyscale HDR 30pt (HDR only); 26=Greyscale 26pt (shown only while AutoCal is active); 100=Greyscale 101pt | Selects the series. Each series keeps its own measurement cache (`meterSelectGreyscaleSeries`) | Partial | TPGC has Greyscale 11/21/2 and HDR10 greyscale 21/11. Missing: 101pt, HDR 30pt (engine exists) and custom series |
-| Loaded custom series name (grey) | Text | Hidden unless a custom series is loaded | Name of the loaded custom series | Missing | |
-| Color Series `meterColorCheckerSeriesSelect` | Dropdown (optgroups) | custom=Custom Series (hidden); custom-manager=Custom Series…; ColorChecker: 30=Classic + Primaries (30) (default); 800024=Classic (24); 29=HCFR GCD + Primaries (30); 800124=HCFR GCD Classic (24); 800096=ColorChecker SG (up to 96); 800019=SG Skin Tones (up to 19). Saturation: 24=Sat Sweep (24); 25=HCFR Constant Luminance Sat Sweep (30). MacLeod-Boynton: 800137=MacLeod-Boynton Hue Circle (37); 800008=MacLeod-Boynton Focal Colours (8) (MB observer only); 800064=MacLeod-Boynton OSA-UCS Map (64) (MB observer only) | Selects the colour verification series (`meterSelectBuiltinSeries`). SG sets are Bradford-adapted to the target white and patches outside the target gamut are dropped | Partial | TPGC has ColorChecker Classic, Saturation sweep and their HDR10 versions. Engine exists for HCFR GCD and constant-luminance saturations |
-| Loaded custom series name (color) | Text | Hidden unless a custom series is loaded | | Missing | |
+| Greyscale Series `meterGreyscaleSeriesSelect` | Dropdown | custom=Custom Series (hidden; shown when a custom series is loaded); custom-manager=Custom Series… (opens the manager); 2=Greyscale 2pt; 11=Greyscale 11pt; 21=Greyscale 21pt (default); 30=Greyscale HDR 30pt (HDR only); 26=Greyscale 26pt (shown only while AutoCal is active); 100=Greyscale 101pt | Selects the series. Each series keeps its own measurement cache (`meterSelectGreyscaleSeries`) | Partial | TPGC has Greyscale 11/21/2 and HDR10 greyscale 21/11, plus "Custom Series..." (opens the manager) and "Custom Series" (shown once a custom series is loaded; Measure series runs it). Missing: 101pt, HDR 30pt (engine exists) |
+| Loaded custom series name (grey) | Text | Hidden unless a custom series is loaded | Name of the loaded custom series | Done | "Loaded: <name>" under the drop-down while Custom Series is selected |
+| Color Series `meterColorCheckerSeriesSelect` | Dropdown (optgroups) | custom=Custom Series (hidden); custom-manager=Custom Series…; ColorChecker: 30=Classic + Primaries (30) (default); 800024=Classic (24); 29=HCFR GCD + Primaries (30); 800124=HCFR GCD Classic (24); 800096=ColorChecker SG (up to 96); 800019=SG Skin Tones (up to 19). Saturation: 24=Sat Sweep (24); 25=HCFR Constant Luminance Sat Sweep (30). MacLeod-Boynton: 800137=MacLeod-Boynton Hue Circle (37); 800008=MacLeod-Boynton Focal Colours (8) (MB observer only); 800064=MacLeod-Boynton OSA-UCS Map (64) (MB observer only) | Selects the colour verification series (`meterSelectBuiltinSeries`). SG sets are Bradford-adapted to the target white and patches outside the target gamut are dropped | Partial | TPGC has ColorChecker Classic, Saturation sweep and their HDR10 versions, plus "Custom Series..." / "Custom Series" as for greyscale. Engine exists for HCFR GCD and constant-luminance saturations |
+| Loaded custom series name (color) | Text | Hidden unless a custom series is loaded | | Done | "Loaded: <name>" under the drop-down while Custom Series is selected |
 | 3D LUT: Select series… `meter3dLutSelectSeriesBtn` | Button | | Opens the 3D LUT profiling series chooser modal (lattice/skeleton/hybrid) (`meterOpenLg3dSelectSeriesModal`) | Missing | Engine exists |
 | 3D LUT: Custom Series `meterCustomSeriesBtn3dLut` | Button | | Opens the Custom Series manager for lattices | Missing | |
 | 3D LUT: Build 3D LUT `meter3dLutWorkspaceBuildBtn` | Button | | Measure-and-solve flow (`meterDesktop3dLutBuildFlow`; POST /api/meter/series, then /api/3d-lut/solve) | Missing | Engine exists |
@@ -420,40 +420,40 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Title / mode label | Text | "Custom Series", current mode | | Missing | |
-| Series name `meterCustomSeriesNameInput` | Text | Max 96 chars | | Missing | |
-| Range `meterCustomSeriesRangeInput` | Dropdown | limited=Limited (legal); full=Full. Default = the current output range | The series is offered only while the display outputs this range | Missing | |
-| Patch table | Editable table | Columns: drag handle; Patch name (max 40); greyscale: 8-bit, 10-bit; colour: R/G/B 8-bit, R/G/B 10-bit, Tgt x, Tgt y (0-1 step 0.0001, blank = auto); HDR: Target Y cd/m² (0-10000 step 0.1, blank = auto); remove button. 8-bit is 0-255 and 10-bit is 0-1023; editing one converts the other | Patch codes and optional explicit targets. Drag rows to reorder | Missing | |
-| + Add Patch | Button | | Appends a row | Missing | |
-| Delete Series | Button (danger) | Shown when editing an existing series | Removes the series | Missing | |
-| Export CalMAN CSV | Button | | Downloads a CSV of 8-bit RGB triplets | Missing | |
-| Export ColourSpace CSV | Button | | Downloads a 10-bit CSV with a Bitdepth/Range header | Missing | |
-| Cancel / Save | Buttons | | Save writes to the custom series store, persisted via POST /api/meter/settings (custom_series_json) | Missing | |
+| Title / mode label | Text | "Custom Series", current mode | | Done | "New Custom Greyscale Series", "Edit Custom Color Series" and so on, mode line "SDR · saved per signal mode" |
+| Series name `meterCustomSeriesNameInput` | Text | Max 96 chars | | Done | |
+| Range `meterCustomSeriesRangeInput` | Dropdown | limited=Limited (legal); full=Full. Default = the current output range | The series is offered only while the display outputs this range | Done | Defaults to the Calibration page output range (SDR Full, HDR Limited) |
+| Patch table | Editable table | Columns: drag handle; Patch name (max 40); greyscale: 8-bit, 10-bit; colour: R/G/B 8-bit, R/G/B 10-bit, Tgt x, Tgt y (0-1 step 0.0001, blank = auto); HDR: Target Y cd/m² (0-10000 step 0.1, blank = auto); remove button. 8-bit is 0-255 and 10-bit is 0-1023; editing one converts the other | Patch codes and optional explicit targets. Drag rows to reorder | Done | Same columns and live 8/10-bit conversion. Drag the handle to reorder |
+| + Add Patch | Button | | Appends a row | Done | |
+| Delete Series | Button (danger) | Shown when editing an existing series | Removes the series | Done | Inline confirmation instead of a browser dialog |
+| Export CalMAN CSV | Button | | Downloads a CSV of 8-bit RGB triplets | Done | Save dialog, same file content and name |
+| Export ColourSpace CSV | Button | | Downloads a 10-bit CSV with a Bitdepth/Range header | Done | Save dialog, same file content and name |
+| Cancel / Save | Buttons | | Save writes to the custom series store, persisted via POST /api/meter/settings (custom_series_json) | Done | Saved to the TPGC settings (CustomSeriesJson, same pgenerator-custom-series-v1 format). Cancel or closing the window asks first when there are unsaved changes |
 
 #### Modal: Custom Series manager (`meterCustomSeriesManagerModal`)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Close | Button | | Closes the modal | Missing | |
-| Status/error box | Text | Hidden unless there is an error | | Missing | |
-| New Greyscale | Button | | Opens the editor for a new greyscale series | Missing | |
-| New Color | Button | | Opens the editor for a new colour series | Missing | |
-| New 3D LUT Lattice… | Button | | Opens the lattice generator | Missing | Engine exists (lattice builder) |
-| Import… | Button | | Opens the Import Patch Series wizard | Missing | |
-| Scope text | Text | | Describes the current mode/range filter | Missing | |
-| Show all modes & ranges `meterCustomSeriesManagerShowAll` | Checkbox | Default off | Off: only series that match the current signal mode and range. On: every series across SDR/HDR/DV and Limited/Full | Missing | |
-| Series table | Table | Columns: Name, Category (Greyscale/Color/3D LUT), Mode (SDR/HDR/DV badge), Range badge, Patches. Row buttons: Load, Edit, CalMAN (export), CSpace (export), Delete | List from GET /api/meter/custom-series. Load closes the manager and loads the series into the charts | Missing | |
+| Close | Button | | Closes the modal | Done | |
+| Status/error box | Text | Hidden unless there is an error | | Done | Error line plus a status line (imports, exports) |
+| New Greyscale | Button | | Opens the editor for a new greyscale series | Done | Shown in the greyscale manager |
+| New Color | Button | | Opens the editor for a new colour series | Done | Shown in the colour manager |
+| New 3D LUT Lattice… | Button | | Opens the lattice generator | Partial | Lattices are created on the 3D LUT page (Custom Series... > Generate Lattice), stored separately in lut-series.json; the Calibration page manager lists greyscale and colour series only |
+| Import… | Button | | Opens the Import Patch Series wizard | Done | |
+| Scope text | Text | | Describes the current mode/range filter | Done | Same wording, including the "N other-mode/range series hidden" count |
+| Show all modes & ranges `meterCustomSeriesManagerShowAll` | Checkbox | Default off | Off: only series that match the current signal mode and range. On: every series across SDR/HDR/DV and Limited/Full | Done | |
+| Series table | Table | Columns: Name, Category (Greyscale/Color/3D LUT), Mode (SDR/HDR/DV badge), Range badge, Patches. Row buttons: Load, Edit, CalMAN (export), CSpace (export), Delete | List from GET /api/meter/custom-series. Load closes the manager and loads the series into the charts | Done | Same columns and row buttons; Delete uses an inline confirmation. Load closes the manager, selects "Custom Series" and shows its patches |
 
 #### Modal: Import Patch Series (`meterImportWizardModal`)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Close | Button | | | Missing | |
-| Format | Radio group | calman_csv=CalMAN CSV (default); colourspace_csv=ColourSpace CSV; calman_ccfx=CalMAN CCFX (multiple series) | Chooses the parser | Missing | |
-| Choose file… | Button + hidden file input | | Parses the file locally and shows its name | Missing | |
-| CSV review: Series name / Bit depth / Mode / Range | Text + dropdowns | Bit depth: 8=8-bit; 10=10-bit; 12=12-bit (detected from the filename, default 10). Mode: sdr=SDR; hdr=HDR (detected). Range: limited=Limited (legal); full=Full (detected from the CSV) | Codes are used as-is at the chosen depth and range | Missing | |
-| CCFX review table | Table | Per set: import checkbox (default on), name, bit depth, mode, range, patch count. Plus a "Select all" checkbox | Picks which series to import | Missing | |
-| Import / Import series | Button (primary) | | Adds the series to the custom store (saved via POST /api/meter/settings) and reports any truncation | Missing | |
+| Close | Button | | | Done | |
+| Format | Radio group | calman_csv=CalMAN CSV (default); colourspace_csv=ColourSpace CSV; calman_ccfx=CalMAN CCFX (multiple series) | Chooses the parser | Done | |
+| Choose file… | Button + hidden file input | | Parses the file locally and shows its name | Done | Native open dialog |
+| CSV review: Series name / Bit depth / Mode / Range | Text + dropdowns | Bit depth: 8=8-bit; 10=10-bit; 12=12-bit (detected from the filename, default 10). Mode: sdr=SDR; hdr=HDR (detected). Range: limited=Limited (legal); full=Full (detected from the CSV) | Codes are used as-is at the chosen depth and range | Done | Same detection of bit depth, mode and range from the file name and CSV header |
+| CCFX review table | Table | Per set: import checkbox (default on), name, bit depth, mode, range, patch count. Plus a "Select all" checkbox | Picks which series to import | Done | |
+| Import / Import series | Button (primary) | | Adds the series to the custom store (saved via POST /api/meter/settings) and reports any truncation | Done | Reports the number imported and any series capped at 3000 patches |
 
 ### 3b. Results and charts
 

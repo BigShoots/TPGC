@@ -24,6 +24,7 @@ public partial class CalibrationPageView : UserControl
             model.PickSaveFile = PickSaveFileAsync;
             model.PickOpenFile = PickOpenFileAsync;
             model.ShowGreyEditor = ShowGreyEditorAsync;
+            model.ShowCustomSeriesManager = ShowCustomSeriesManagerAsync;
             model.ShowReportDialog = ShowReportDialogAsync;
             model.RenderReportCharts = RenderReportCharts;
         }
@@ -108,6 +109,12 @@ public partial class CalibrationPageView : UserControl
             Bars(s.ColorErrorTitle, s.ColorError, wide: s.Readings > 12);
         }
         return images;
+    }
+
+    private async Task ShowCustomSeriesManagerAsync(CustomSeriesManagerViewModel manager)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        await new CustomSeriesManagerWindow { DataContext = manager }.ShowDialog(owner);
     }
 
     private async Task<bool> ShowGreyEditorAsync(GreyProfileEditorViewModel editor)
