@@ -202,6 +202,87 @@ public sealed class CustomSeriesStore
         File.Move(temp, Path, true);
     }
 
+    /// <summary>Format tag written into exported series files.</summary>
+    public const string FileFormat = "tpgc-lattice-series";
+
+    /// <summary>A series file: the format tag and the series, without its local identifier.</summary>
+    public static string Export(IEnumerable<CustomLatticeSeries> series)
+    {
+        var root = new System.Text.Json.Nodes.JsonObject
+        {
+            ["format"] = FileFormat,
+            ["version"] = 1,
+            ["series"] = new System.Text.Json.Nodes.JsonArray(series.Select(c => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject
+            {
+                ["name"] = c.Name,
+                ["size"] = c.Size,
+                ["greyPoints"] = c.GreyPoints,
+                ["skipBelowPercent"] = c.SkipBelowPercent,
+                ["order"] = c.Order == LatticeOrder.Grid ? "grid" : "spread",
+                ["reverse"] = c.Reverse,
+                ["lightSpacing"] = c.LightSpacing,
+                ["signalMode"] = c.SignalMode,
+            }).ToArray()),
+        };
+        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    /// <summary>
+    /// Reads a series file: a tagged file from <see cref="Export"/>, a bare array of series or a
+    /// single series object. Values are clamped to what the generator allows (size 3 to 50, grey
+    /// ramp 0 or 2 to 101, threshold 0 to 100 %). Identifiers are assigned by the caller.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The text is not a series file or holds no series.</exception>
+    public static List<CustomLatticeSeries> Import(string text)
+    {
+        System.Text.Json.Nodes.JsonNode? root;
+        try
+        {
+            root = System.Text.Json.Nodes.JsonNode.Parse(text);
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException("The file is not JSON: " + error.Message, error);
+        }
+        var items = root switch
+        {
+            System.Text.Json.Nodes.JsonObject o when o["series"] is System.Text.Json.Nodes.JsonArray a => a,
+            System.Text.Json.Nodes.JsonArray a => a,
+            System.Text.Json.Nodes.JsonObject o => new System.Text.Json.Nodes.JsonArray(o.DeepClone()),
+            _ => null,
+        };
+        if (items is null) throw new InvalidDataException("The file holds no lattice series.");
+        var result = new List<CustomLatticeSeries>();
+        foreach (var item in items.OfType<System.Text.Json.Nodes.JsonObject>())
+        {
+            static System.Text.Json.Nodes.JsonNode? Field(System.Text.Json.Nodes.JsonObject o, params string[] names) =>
+                names.Select(n => o.FirstOrDefault(p => string.Equals(p.Key, n, StringComparison.OrdinalIgnoreCase)).Value).FirstOrDefault(v => v is not null);
+            static double? Number(System.Text.Json.Nodes.JsonNode? node) =>
+                node is System.Text.Json.Nodes.JsonValue v && (v.TryGetValue<double>(out var d) || double.TryParse(v.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) && double.IsFinite(d) ? d : null;
+            static bool Flag(System.Text.Json.Nodes.JsonNode? node) =>
+                node is System.Text.Json.Nodes.JsonValue v && (v.TryGetValue<bool>(out var b) ? b : v.ToString() is "1" or "true");
+            if (Number(Field(item, "size", "latticeSize")) is not { } rawSize) continue;
+            var size = Math.Clamp((int)Math.Round(rawSize), 3, 50);
+            var grey = (int)Math.Round(Number(Field(item, "greyPoints", "grey")) ?? 0);
+            grey = grey < 2 ? 0 : Math.Min(101, grey);
+            var order = Field(item, "order")?.ToString();
+            var mode = Field(item, "signalMode", "mode")?.ToString()?.ToLowerInvariant();
+            result.Add(new CustomLatticeSeries
+            {
+                Name = CleanName(Field(item, "name")?.ToString(), size),
+                Size = size,
+                GreyPoints = grey,
+                SkipBelowPercent = Math.Clamp(Number(Field(item, "skipBelowPercent", "threshold")) ?? 0, 0, 100),
+                Order = string.Equals(order, "grid", StringComparison.OrdinalIgnoreCase) ? LatticeOrder.Grid : LatticeOrder.Spread,
+                Reverse = Flag(Field(item, "reverse")),
+                LightSpacing = Flag(Field(item, "lightSpacing")),
+                SignalMode = mode is "sdr" or "hdr10" or "hlg" or "dv" ? mode : "sdr",
+            });
+        }
+        if (result.Count == 0) throw new InvalidDataException("The file holds no lattice series.");
+        return result;
+    }
+
     /// <summary>Cleans a series name as the WebUI does: at most 48 characters, no brackets, quotes or backslashes.</summary>
     public static string CleanName(string? name, int size)
     {
