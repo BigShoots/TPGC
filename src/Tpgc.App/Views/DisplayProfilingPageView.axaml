@@ -329,7 +329,11 @@
                   </Grid>
                   <TextBlock Classes="muted small" Text="{Binding DateText}" />
                   <TextBlock Classes="muted small" Text="{Binding Details}" TextTrimming="CharacterEllipsis" />
-                  <StackPanel Orientation="Horizontal" Spacing="4">
+                  <WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="4">
+                    <Button Classes="accent" Content="Install &amp; Apply" CommandParameter="{Binding}" AutomationProperties.Name="Install and apply profile"
+                            ToolTip.ShowOnDisabled="True"
+                            ToolTip.Tip="{Binding $parent[ListBox].((vm:DisplayProfilingPageViewModel)DataContext).InstallTip}"
+                            Command="{Binding $parent[ListBox].((vm:DisplayProfilingPageViewModel)DataContext).InstallProfileCommand}" />
                     <Button Content="Save as..." CommandParameter="{Binding}" AutomationProperties.Name="Save profile as"
                             Command="{Binding $parent[ListBox].((vm:DisplayProfilingPageViewModel)DataContext).SaveProfileCommand}" />
                     <Button Content="Self-check" CommandParameter="{Binding}" AutomationProperties.Name="Show self-check"
@@ -339,7 +343,7 @@
                             Command="{Binding $parent[ListBox].((vm:DisplayProfilingPageViewModel)DataContext).MakeCubeCommand}" />
                     <Button Content="Delete" CommandParameter="{Binding}" AutomationProperties.Name="Delete profile"
                             Command="{Binding $parent[ListBox].((vm:DisplayProfilingPageViewModel)DataContext).DeleteProfileCommand}" />
-                  </StackPanel>
+                  </WrapPanel>
                 </StackPanel>
               </DataTemplate>
             </ListBox.ItemTemplate>
@@ -354,9 +358,11 @@
         <!-- Profile check header -->
         <Border Classes="chart" Margin="0,0,0,6">
           <StackPanel Spacing="6">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
               <TextBlock Classes="h2" Text="{Binding ReportTitle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
               <TextBlock Grid.Column="1" Text="{Binding RatingText}" Foreground="{Binding RatingBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Content="Install &amp; Apply" Padding="8,2" Command="{Binding InstallReportCommand}" IsVisible="{Binding HasReport}"
+                      ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding InstallTip}" AutomationProperties.Name="Install and apply shown profile" />
             </Grid>
             <TextBlock Classes="muted small" Text="{Binding ReportEmptyText}" TextWrapping="Wrap" IsVisible="{Binding !HasReport}" />
             <UniformGrid Columns="5" IsVisible="{Binding HasValidation}">

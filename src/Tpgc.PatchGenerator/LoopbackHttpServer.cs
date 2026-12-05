@@ -7,19 +7,26 @@ namespace Tpgc.PatchGenerator;
 /// <summary>One request received by <see cref="LoopbackHttpServer"/>.</summary>
 public sealed record LoopbackRequest(string Method, string Path, string Query, string Body);
 
+/// <summary>A reply from <see cref="LoopbackHttpServer"/>'s handler: JSON text, or raw bytes.</summary>
+public sealed record LoopbackReply(int Status, byte[] Body, string ContentType = "application/json")
+{
+    public static implicit operator LoopbackReply((int Status, string Body) reply) =>
+        new(reply.Status, Encoding.UTF8.GetBytes(reply.Body));
+}
+
 /// <summary>
 /// A very small HTTP server bound to the loopback address on a port chosen by the
 /// operating system. It serves the packaged patch generator only: one request per
-/// connection, JSON bodies, nothing reachable from outside this computer.
+/// connection, JSON bodies (and ICC profile downloads), nothing reachable from outside this computer.
 /// </summary>
 public sealed class LoopbackHttpServer : IAsyncDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
-    private readonly Func<LoopbackRequest, CancellationToken, Task<(int Status, string Body)>> _handler;
+    private readonly Func<LoopbackRequest, CancellationToken, Task<LoopbackReply>> _handler;
     private readonly CancellationTokenSource _stop = new();
     private Task? _acceptLoop;
 
-    public LoopbackHttpServer(Func<LoopbackRequest, CancellationToken, Task<(int Status, string Body)>> handler)
+    public LoopbackHttpServer(Func<LoopbackRequest, CancellationToken, Task<LoopbackReply>> handler)
     {
         _handler = handler;
     }
@@ -64,10 +71,10 @@ public sealed class LoopbackHttpServer : IAsyncDisposable
                 var stream = client.GetStream();
                 var request = await ReadRequestAsync(stream, _stop.Token).ConfigureAwait(false);
                 if (request is null) return;
-                var (status, body) = await _handler(request, _stop.Token).ConfigureAwait(false);
-                var payload = Encoding.UTF8.GetBytes(body);
+                var reply = await _handler(request, _stop.Token).ConfigureAwait(false);
+                var (status, payload) = (reply.Status, reply.Body);
                 var head = Encoding.ASCII.GetBytes(
-                    $"HTTP/1.1 {status} {(status == 200 ? "OK" : "Error")}\r\nContent-Type: application/json\r\nContent-Length: {payload.Length}\r\nConnection: close\r\n\r\n");
+                    $"HTTP/1.1 {status} {(status == 200 ? "OK" : "Error")}\r\nContent-Type: {reply.ContentType}\r\nContent-Length: {payload.Length}\r\nConnection: close\r\n\r\n");
                 await stream.WriteAsync(head, _stop.Token).ConfigureAwait(false);
                 await stream.WriteAsync(payload, _stop.Token).ConfigureAwait(false);
                 await stream.FlushAsync(_stop.Token).ConfigureAwait(false);

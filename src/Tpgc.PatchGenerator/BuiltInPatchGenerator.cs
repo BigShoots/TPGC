@@ -70,6 +70,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     private bool _fullscreen;
     private ProfileCorrection _correction;
     private PendingPatch? _pending;
+    private InstallJob? _install;
     private TaskCompletionSource _firstPoll = NewSignal();
     private TaskCompletionSource _commandArrived = NewSignal();
     private PatchGeneratorStatus _status = new();
@@ -160,6 +161,13 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
             _pending = null;
         }
         abandoned?.Completion.TrySetException(new PatternGeneratorException("The patch generator was closed."));
+        InstallJob? install;
+        lock (_gate)
+        {
+            install = _install;
+            _install = null;
+        }
+        install?.Completion.TrySetException(new PatternGeneratorException("The patch generator was closed before the profile was installed."));
 
         if (_process is not null)
         {
@@ -274,7 +282,86 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         }
     }
 
-    private async Task<(int Status, string Body)> HandleAsync(LoopbackRequest request, CancellationToken cancellationToken)
+    /// <summary>The oldest generator version that installs profiles (PGenerator+ ICC Tools 1.4.11).</summary>
+    public static readonly Version InstallMinimumVersion = new(1, 4, 11);
+
+    /// <summary>How long the generator's profile loader may take to install and apply a profile.</summary>
+    public TimeSpan InstallTimeout { get; init; } = TimeSpan.FromSeconds(150);
+
+    /// <summary>
+    /// Installs an ICC profile in the operating system's colour management and makes it the
+    /// default for the display the patch window is on, through the generator's own profile loader
+    /// (Windows: WCS, with MHC2 and advanced-colour association; macOS: ColorSync; Linux: KWin).
+    /// The job waits for the patch on screen to be confirmed, so it never lands mid-reading.
+    /// Returns the loader's message; throws <see cref="PatternGeneratorException"/> when it fails.
+    /// </summary>
+    public async Task<string> InstallProfileAsync(string fileName, byte[] profile, CancellationToken cancellationToken = default)
+    {
+        if (!IsConnected) throw new PatternGeneratorException("The patch generator is not running.");
+        if (profile.Length <= 128 || profile.Length > 64 * 1024 * 1024 || !profile.AsSpan(36, 4).SequenceEqual("acsp"u8))
+            throw new PatternGeneratorException("That file is not an ICC profile.");
+        if (Version.TryParse(Status.Version, out var version) && version < InstallMinimumVersion)
+            throw new PatternGeneratorException($"The patch generator is version {Status.Version}; installing profiles needs {InstallMinimumVersion} or later.");
+        var job = new InstallJob($"{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}-{Interlocked.Increment(ref _sequence)}", SafeProfileName(fileName), profile);
+        lock (_gate)
+        {
+            if (_install is not null) throw new PatternGeneratorException("A profile is already being installed.");
+            _install = job;
+            _commandArrived.TrySetResult();
+        }
+        try
+        {
+            return await job.Completion.Task.WaitAsync(InstallTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            throw new PatternGeneratorException("The patch generator did not report the profile installation in time.");
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                if (ReferenceEquals(_install, job)) _install = null;
+            }
+        }
+    }
+
+    /// <summary>A file name the generator accepts: letters, digits and ._()- only, ending in .icc.</summary>
+    public static string SafeProfileName(string name)
+    {
+        var stem = Path.GetFileNameWithoutExtension(Path.GetFileName(name ?? ""));
+        var safe = new string(stem.Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '(' or ')' or '-' ? c : '_').ToArray());
+        while (safe.Contains("..", StringComparison.Ordinal)) safe = safe.Replace("..", ".", StringComparison.Ordinal);
+        safe = safe.Trim('.');
+        return (safe.Length == 0 ? "profile" : safe) + ".icc";
+    }
+
+    private InstallJob? MatchingInstall(Dictionary<string, string> values)
+    {
+        if (!values.TryGetValue("token", out var token) || !FixedEquals(token, _token)) return null;
+        lock (_gate)
+            return _install is { } job && values.TryGetValue("job", out var id) && id == job.Id ? job : null;
+    }
+
+    private LoopbackReply InstallData(string query)
+    {
+        if (MatchingInstall(ParseQuery(query)) is not { } job)
+            return (404, "{\"status\":\"error\",\"message\":\"No matching installation is pending\"}");
+        return new LoopbackReply(200, job.Data, "application/vnd.iccprofile");
+    }
+
+    private string InstallResult(string query)
+    {
+        var values = ParseQuery(query);
+        if (MatchingInstall(values) is not { } job) return "{\"status\":\"error\",\"message\":\"No matching installation is pending\"}";
+        var ok = values.TryGetValue("ok", out var flag) && flag == "1";
+        var message = values.TryGetValue("message_hex", out var hex) ? FromHex(hex) : "";
+        if (ok) job.Completion.TrySetResult(message.Length > 0 ? message : "Installed and applied to the display.");
+        else job.Completion.TrySetException(new PatternGeneratorException(message.Length > 0 ? message : "The profile loader could not install and apply the profile."));
+        return "{\"status\":\"ok\"}";
+    }
+
+    private async Task<LoopbackReply> HandleAsync(LoopbackRequest request, CancellationToken cancellationToken)
     {
         switch (request.Path)
         {
@@ -282,6 +369,10 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
                 return (200, await PollAsync(request.Query, cancellationToken).ConfigureAwait(false));
             case "/api/icc/companion/ack" when request.Method == "POST":
                 return (200, Acknowledge(request.Body));
+            case "/api/icc/companion/profile-install-data" when request.Method == "GET":
+                return InstallData(request.Query);
+            case "/api/icc/companion/profile-install-result" when request.Method == "POST":
+                return (200, InstallResult(request.Query));
             default:
                 return (404, "{\"status\":\"error\",\"message\":\"Not available\"}");
         }
@@ -302,6 +393,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
             // While a patch is waiting for its confirmation the generator must not be held
             // in a request: it sends the confirmation from the same loop that polls.
             if (_pending is not null) return Idle(25);
+            if (_install is { Delivered: false } install) return DeliverInstall(install);
             if (_commandArrived.Task.IsCompleted) _commandArrived = NewSignal();
             waitForCommand = _commandArrived.Task;
         }
@@ -317,8 +409,15 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         }
         lock (_gate)
         {
-            return _pending is { Delivered: false } arrived ? Deliver(arrived) : Idle(25);
+            if (_pending is { Delivered: false } arrived) return Deliver(arrived);
+            return _pending is null && _install is { Delivered: false } install ? DeliverInstall(install) : Idle(25);
         }
+    }
+
+    private string DeliverInstall(InstallJob job)
+    {
+        job.Delivered = true;
+        return $"{{\"install_job\":\"{job.Id}\",\"file\":\"{job.File}\",\"status\":\"install\",{SettingsFragment()}}}";
     }
 
     private string Deliver(PendingPatch pending)
@@ -413,6 +512,15 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     private static partial Regex HexPattern();
 
     public async ValueTask DisposeAsync() => await DisconnectAsync().ConfigureAwait(false);
+
+    private sealed class InstallJob(string id, string file, byte[] data)
+    {
+        public string Id { get; } = id;
+        public string File { get; } = file;
+        public byte[] Data { get; } = data;
+        public bool Delivered { get; set; }
+        public TaskCompletionSource<string> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
 
     private sealed class PendingPatch(long sequence, string command)
     {

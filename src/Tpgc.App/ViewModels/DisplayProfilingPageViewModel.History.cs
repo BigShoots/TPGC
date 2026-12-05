@@ -74,7 +74,11 @@ public partial class DisplayProfilingPageViewModel
     [ObservableProperty]
     public partial IccProfileItem? SelectedProfile { get; set; }
 
-    partial void OnSelectedProfileChanged(IccProfileItem? value) => LoadReport(value);
+    partial void OnSelectedProfileChanged(IccProfileItem? value)
+    {
+        LoadReport(value);
+        InstallReportCommand.NotifyCanExecuteChanged();
+    }
 
     /// <summary>Reloads the history list, selecting <paramref name="select"/> or keeping the selection.</summary>
     public void RefreshProfiles(string? select = null)
@@ -107,6 +111,52 @@ public partial class DisplayProfilingPageViewModel
     private bool CanMakeCube(IccProfileItem? item) => !IsRunning && item?.Entry.CanConvert == true;
 
     private bool CanDeleteProfile(IccProfileItem? item) => !IsRunning && item is not null;
+
+    private bool CanInstallProfile(IccProfileItem? item) =>
+        !IsRunning && !IsInstalling && item is not null && _generators.Current is Tpgc.PatchGenerator.BuiltInPatchGenerator;
+
+    /// <summary>A profile is being installed through the built-in patch generator.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(InstallProfileCommand), nameof(InstallReportCommand))]
+    public partial bool IsInstalling { get; set; }
+
+    /// <summary>What Install &amp; Apply does, or why it is unavailable.</summary>
+    public string InstallTip => _generators.Current is Tpgc.PatchGenerator.BuiltInPatchGenerator
+        ? "Installs the profile in the operating system's colour management and makes it the default for the display the built-in patch generator is on (Windows: WCS, with MHC2 and advanced colour where the profile holds them; macOS: ColorSync)."
+        : "Start the built-in patch generator on the display to profile: the profile is installed for the display its window is on.";
+
+    /// <summary>Installs a profile and applies it to the display of the built-in patch generator.</summary>
+    [RelayCommand(CanExecute = nameof(CanInstallProfile))]
+    private async Task InstallProfileAsync(IccProfileItem? item)
+    {
+        if (item is null || Library.PathOf(item.Name) is not { } path
+            || _generators.Current is not Tpgc.PatchGenerator.BuiltInPatchGenerator generator) return;
+        ErrorText = "";
+        IsInstalling = true;
+        StatusText = "Installing and applying " + item.Name + "...";
+        try
+        {
+            var profile = await File.ReadAllBytesAsync(path);
+            var message = await generator.InstallProfileAsync(item.Name, profile);
+            StatusText = item.Name + ": " + message;
+            Tpgc.App.Services.Toasts.Show("Installed and applied " + item.Name + ".");
+        }
+        catch (Exception error) when (error is Tpgc.Core.Patterns.PatternGeneratorException or IOException or UnauthorizedAccessException)
+        {
+            StatusText = "";
+            ErrorText = "The profile could not be installed: " + error.Message;
+        }
+        finally
+        {
+            IsInstalling = false;
+        }
+    }
+
+    private bool CanInstallReport() => CanInstallProfile(SelectedProfile);
+
+    /// <summary>Install &amp; Apply for the profile shown in the Profile check panel.</summary>
+    [RelayCommand(CanExecute = nameof(CanInstallReport))]
+    private Task InstallReportAsync() => InstallProfileAsync(SelectedProfile);
 
     /// <summary>Shows the saved self-check of a profile.</summary>
     [RelayCommand(CanExecute = nameof(CanSelfCheck))]
