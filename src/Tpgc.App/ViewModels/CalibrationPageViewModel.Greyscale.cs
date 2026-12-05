@@ -256,6 +256,7 @@ public partial class CalibrationPageViewModel
         {
             await File.WriteAllTextAsync(path, GreyProfiles.ToJson());
             GreyProfileStatus = $"Exported to {Path.GetFileName(path)}.";
+            Tpgc.App.Services.Toasts.Show(GreyProfileStatus);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

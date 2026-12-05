@@ -176,6 +176,7 @@ public partial class CalibrationPageViewModel
             var csv = MeasurementCsv.Write(_colorReadings.ToList(), target, _runSignal != Tpgc.Core.Patterns.SignalMode.Sdr, TargetWhitePoint);
             await File.WriteAllTextAsync(path, csv);
             ExportStatus = $"Saved {_colorReadings.Count} readings to {Path.GetFileName(path)}.";
+            Tpgc.App.Services.Toasts.Show(ExportStatus);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

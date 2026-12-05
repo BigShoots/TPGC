@@ -43,6 +43,8 @@ public partial class OutputPageViewModel : PageViewModel
         _generators = generators;
         _generators.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = AttachAsync());
         _ = AttachAsync();
+        // A development run can show the Applying Settings overlay (TPGC_DEMO_APPLYING) to check its layout.
+        IsApplying = Environment.GetEnvironmentVariable("TPGC_DEMO_APPLYING") == "1";
     }
 
     public override string Title => "Output Signal";
@@ -144,6 +146,18 @@ public partial class OutputPageViewModel : PageViewModel
     [ObservableProperty]
     public partial string Problems { get; set; } = "";
 
+    /// <summary>The Applying Settings overlay: shown while the PGenerator restarts its renderer.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ApplyingTitle))]
+    public partial bool IsApplying { get; set; }
+
+    /// <summary>True for a moment after the settings were applied, so the overlay shows a check.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ApplyingTitle))]
+    public partial bool ApplyDone { get; set; }
+
+    public string ApplyingTitle => ApplyDone ? "Settings applied" : "Applying Settings";
+
     private async Task AttachAsync()
     {
         switch (_generators.Current)
@@ -236,6 +250,8 @@ public partial class OutputPageViewModel : PageViewModel
         }
         Busy = true;
         ErrorText = "";
+        ApplyDone = false;
+        IsApplying = true;
         try
         {
             Status = "Applying; the PGenerator restarts its renderer";
@@ -246,14 +262,19 @@ public partial class OutputPageViewModel : PageViewModel
             _form = _saved.Clone();
             Status = "Applied.";
             Sync();
+            ApplyDone = true;
+            await Task.Delay(900);
         }
         catch (Exception error)
         {
             Status = "";
             ErrorText = error.Message;
+            Tpgc.App.Services.Toasts.Show($"The output settings were not applied: {error.Message}", error: true);
         }
         finally
         {
+            IsApplying = false;
+            ApplyDone = false;
             Busy = false;
         }
     }

@@ -185,11 +185,13 @@ public partial class CalibrationPageViewModel
                 await File.WriteAllTextAsync(path, html);
             }
             ReportStatus = $"Report saved: {Path.GetFileName(path)}.";
+            Tpgc.App.Services.Toasts.Show(ReportStatus);
             if (dialog.OpenWhenDone) Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             ReportStatus = $"The report could not be written: {error.Message}";
+            Tpgc.App.Services.Toasts.Show(ReportStatus, error: true);
         }
     }
 

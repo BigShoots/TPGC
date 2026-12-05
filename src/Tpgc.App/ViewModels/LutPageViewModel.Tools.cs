@@ -153,6 +153,7 @@ public partial class LutPageViewModel
         {
             await write(path);
             StatusText = "Saved " + Path.GetFileName(path) + ".";
+            Tpgc.App.Services.Toasts.Show(StatusText);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
