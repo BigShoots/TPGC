@@ -103,8 +103,23 @@ public sealed class ArgyllIntegrationTests : IDisposable
         Assert.NotNull(IccFile.ReadXyz(tags.GetValueOrDefault("lumi")));
         Assert.NotNull(result.Validation.Mhc2);
         Assert.Equal("passed", result.Validation.Mhc2!.Status);
+        // The matrix undoes the measured primaries up to a uniform white-point scale.
+        Assert.InRange(result.Validation.Mhc2.MatrixScale!.Value, 0.5, 1.002);
+        Assert.InRange(result.Validation.Mhc2.MatrixRoundTripMaxError, 0, 0.002);
         Assert.Equal("windows-sdr", IccFile.ReadText(tags.GetValueOrDefault("pGAs")));
         Assert.Equal("vcgt", IccFile.ReadText(tags.GetValueOrDefault("pGCm")));
+    }
+
+    [Fact]
+    public async Task An_uncalibrated_windows_sdr_profile_carries_an_identity_mhc2()
+    {
+        if (Builder() is not { } builder) return;
+        var result = await Build(builder, Config("windows-sdr", "matrix", "none"), new SimulatedDisplay());
+        Assert.Equal("passed", result.Validation.Mhc2!.Status);
+        Assert.Equal("none", result.Validation.Mhc2.Calibration);
+        Assert.Equal("identity", result.Validation.Mhc2.Curves);
+        var tags = IccFile.TagMap(File.ReadAllBytes(result.Path));
+        Assert.Equal("none", IccFile.ReadText(tags.GetValueOrDefault("pGCm")));
     }
 
     [Fact]
