@@ -1,0 +1,511 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             xmlns:c="using:Tpgc.App.Controls"
+             x:Class="Tpgc.App.Views.DisplayProfilingPageView"
+             x:DataType="vm:DisplayProfilingPageViewModel">
+  <UserControl.Styles>
+    <Style Selector="Grid.form > TextBlock.label">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.form > ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Grid.form > NumericUpDown">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Border.chart">
+      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="10,8,10,8" />
+    </Style>
+    <Style Selector="Border.chart > DockPanel > TextBlock.label">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource BrightTextBrush}" />
+    </Style>
+    <Style Selector="Border.overlay">
+      <Setter Property="Background" Value="#B0000000" />
+    </Style>
+    <Style Selector="Border.overlay > Border.card">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.tile">
+      <Setter Property="Background" Value="{StaticResource WindowBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="8,4" />
+    </Style>
+    <Style Selector="TextBlock.big">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Grid.th > TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    </Style>
+    <Style Selector="Grid.td > TextBlock">
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="ListBox.table">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.table > ListBoxItem">
+      <Setter Property="Padding" Value="6,2" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+    <Style Selector="ListBox.history">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.history > ListBoxItem">
+      <Setter Property="Padding" Value="6,5" />
+      <Setter Property="CornerRadius" Value="3" />
+    </Style>
+    <Style Selector="ListBox.history Button">
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="Border.badge">
+      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid ColumnDefinitions="400,5,*">
+
+    <!-- Settings and actions -->
+    <ScrollViewer>
+      <StackPanel Spacing="8" Margin="8,8,4,8">
+
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="Profile" />
+            <TextBlock Classes="muted small" TextWrapping="Wrap"
+                       Text="Create an ICC display profile from patches measured on the pattern generator. ArgyllCMS builds and checks it on this computer." />
+            <Grid Classes="form" ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+              <TextBlock Classes="label" Text="Profile name" />
+              <TextBox Grid.Column="1" Text="{Binding ProfileName}" MaxLength="80" PlaceholderText="Living Room Display"
+                       AutomationProperties.Name="Profile name" />
+
+              <TextBlock Grid.Row="1" Classes="label" Text="Profile category" />
+              <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}"
+                          AutomationProperties.Name="Profile category" ToolTip.Tip="{Binding CategoryHelp}" />
+                <Border Grid.Column="1" Width="18" Height="18" CornerRadius="9" BorderThickness="1" BorderBrush="{StaticResource LineBrush}"
+                        Background="{StaticResource InputBrush}" ToolTip.Tip="{Binding CategoryHelp}" VerticalAlignment="Center"
+                        AutomationProperties.Name="Profile category help">
+                  <TextBlock Text="?" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+              </Grid>
+
+              <TextBlock Grid.Row="2" Classes="label" Text="Target response curve" IsVisible="{Binding ShowTransfer}" />
+              <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding TransferChoices}" SelectedItem="{Binding SelectedTransfer}"
+                        IsVisible="{Binding ShowTransfer}" ToolTip.Tip="{Binding TransferNote}" AutomationProperties.Name="Target response curve" />
+
+              <TextBlock Grid.Row="3" Classes="label" Text="Algorithm type" />
+              <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding ModelChoices}" SelectedItem="{Binding SelectedModel}"
+                        ToolTip.Tip="{Binding ModelNote}" AutomationProperties.Name="Algorithm type" />
+
+              <TextBlock Grid.Row="4" Classes="label" Text="B2A cLUT cube" IsVisible="{Binding ShowB2a}" />
+              <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding B2aChoices}" SelectedItem="{Binding SelectedB2a}"
+                        IsVisible="{Binding ShowB2a}" AutomationProperties.Name="B2A cLUT cube"
+                        ToolTip.Tip="Grid of the HDR BToA cLUT. It does not change the MHC2 matrix or curves." />
+
+              <TextBlock Grid.Row="5" Classes="label" Text="Table resolution" />
+              <ComboBox Grid.Row="5" Grid.Column="1" ItemsSource="{Binding ResolutionChoices}" SelectedItem="{Binding SelectedResolution}"
+                        AutomationProperties.Name="Table resolution" />
+
+              <TextBlock Grid.Row="6" Classes="label" Text="Measurement deviation (%)" />
+              <NumericUpDown Grid.Row="6" Grid.Column="1" Value="{Binding Deviation}" Minimum="0" Maximum="5" Increment="0.05" FormatString="0.00"
+                             PlaceholderText="0.50 (ArgyllCMS default)" ShowButtonSpinner="False" AutomationProperties.Name="Measurement deviation in percent"
+                             ToolTip.Tip="Expected meter noise, passed to colprof -r. Leave blank for the ArgyllCMS default." />
+
+              <TextBlock Grid.Row="7" Classes="label" Text="Calibration" />
+              <ComboBox Grid.Row="7" Grid.Column="1" ItemsSource="{Binding CalibrationChoices}" SelectedItem="{Binding SelectedCalibration}"
+                        AutomationProperties.Name="Calibration" />
+            </Grid>
+            <TextBlock Classes="muted small" Text="{Binding CalibrationNote}" TextWrapping="Wrap" />
+            <Expander Header="ICC format and CICP" IsExpanded="{Binding IsIccFormatOpen}" HorizontalAlignment="Stretch" Padding="8,6">
+              <StackPanel Spacing="6">
+                <Grid Classes="form" ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+                  <TextBlock Classes="label" Text="ICC profile version" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding VersionChoices}" SelectedItem="{Binding SelectedVersion}" AutomationProperties.Name="ICC profile version" />
+                  <TextBlock Grid.Row="1" Classes="label" Text="Colour primaries" IsVisible="{Binding ShowCicp}" />
+                  <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding CicpPrimaryChoices}" SelectedItem="{Binding SelectedCicpPrimaries}"
+                            IsVisible="{Binding ShowCicp}" AutomationProperties.Name="CICP colour primaries" />
+                  <TextBlock Grid.Row="2" Classes="label" Text="Transfer" IsVisible="{Binding ShowCicp}" />
+                  <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding CicpTransferChoices}" SelectedItem="{Binding SelectedCicpTransfer}"
+                            IsVisible="{Binding ShowCicp}" AutomationProperties.Name="CICP transfer characteristics" />
+                  <TextBlock Grid.Row="3" Classes="label" Text="Matrix coefficients" IsVisible="{Binding ShowCicp}" />
+                  <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding CicpMatrixChoices}" SelectedItem="{Binding SelectedCicpMatrix}"
+                            IsVisible="{Binding ShowCicp}" AutomationProperties.Name="CICP matrix coefficients" />
+                  <TextBlock Grid.Row="4" Classes="label" Text="Signal range" IsVisible="{Binding ShowCicp}" />
+                  <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding CicpRangeChoices}" SelectedItem="{Binding SelectedCicpRange}"
+                            IsVisible="{Binding ShowCicp}" AutomationProperties.Name="CICP signal range" />
+                </Grid>
+                <TextBlock Classes="muted small" Text="{Binding VersionNote}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Expander>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="Patch generator" />
+            <TextBlock Classes="small" Text="{Binding GeneratorStatus}" TextWrapping="Wrap" />
+            <TextBlock Classes="muted small" Text="{Binding CorrectionNote}" TextWrapping="Wrap" />
+            <Grid Classes="form" ColumnDefinitions="140,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+              <TextBlock Classes="label" Text="Patch size" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding PatchSizeChoices}" SelectedItem="{Binding SelectedPatchSize}" AutomationProperties.Name="Patch size" />
+              <TextBlock Grid.Row="1" Classes="label" Text="Input-switch delay (s)" />
+              <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding InputDelaySeconds}" Minimum="0" Maximum="300" Increment="1" FormatString="0"
+                             AutomationProperties.Name="Input-switch delay in seconds" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="Profiling test targets" />
+            <Grid Classes="form" ColumnDefinitions="140,*" ColumnSpacing="8">
+              <TextBlock Classes="label" Text="Preset" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding PresetChoices}" SelectedItem="{Binding SelectedPreset}" AutomationProperties.Name="Patch preset" />
+            </Grid>
+            <Expander Header="Options" IsExpanded="{Binding IsTargetOptionsOpen}" HorizontalAlignment="Stretch" Padding="8,6">
+              <StackPanel Spacing="6">
+                <TextBlock Classes="label" Text="{Binding PatchCountLabel}" />
+                <Grid ColumnDefinitions="*,90" ColumnSpacing="8">
+                  <Slider Minimum="34" Maximum="11106" SmallChange="1" LargeChange="50" Value="{Binding PatchCountSlider}"
+                          AutomationProperties.Name="Total patches slider" VerticalAlignment="Center" />
+                  <NumericUpDown Grid.Column="1" Value="{Binding PatchCount}" Minimum="34" Maximum="11106" Increment="1" FormatString="0"
+                                 ShowButtonSpinner="False" AutomationProperties.Name="Total patches" />
+                </Grid>
+                <Grid Classes="form" ColumnDefinitions="*,90" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+                  <TextBlock Classes="label" Text="White test patches" />
+                  <NumericUpDown Grid.Column="1" Value="{Binding WhitePatches}" Minimum="1" Maximum="32" Increment="1" FormatString="0" AutomationProperties.Name="White test patches" />
+                  <TextBlock Grid.Row="1" Classes="label" Text="Black test patches" />
+                  <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding BlackPatches}" Minimum="1" Maximum="32" Increment="1" FormatString="0" AutomationProperties.Name="Black test patches" />
+                  <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <TextBlock Classes="label" Text="Grey / neutral axis steps" />
+                    <TextBlock Classes="label" Text="{Binding GreyStepsNote}" />
+                  </StackPanel>
+                  <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding GreySteps}" Minimum="2" Maximum="257" Increment="1" FormatString="0" AutomationProperties.Name="Grey axis steps" />
+                  <TextBlock Grid.Row="3" Classes="label" Text="Single channel steps" />
+                  <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding SingleChannelSteps}" Minimum="0" Maximum="129" Increment="1" FormatString="0" AutomationProperties.Name="Single channel steps" />
+                  <TextBlock Grid.Row="4" Classes="label" Text="Multidimensional cube steps" />
+                  <NumericUpDown Grid.Row="4" Grid.Column="1" Value="{Binding CubeSteps}" Minimum="0" Maximum="21" Increment="1" FormatString="0" AutomationProperties.Name="Multidimensional cube steps" />
+                  <TextBlock Grid.Row="5" Classes="label" Text="Cube surface steps" />
+                  <NumericUpDown Grid.Row="5" Grid.Column="1" Value="{Binding CubeSurfaceSteps}" Minimum="0" Maximum="21" Increment="1" FormatString="0" AutomationProperties.Name="Cube surface steps" />
+                  <TextBlock Grid.Row="6" Classes="label" Text="Body centered cubic steps" />
+                  <NumericUpDown Grid.Row="6" Grid.Column="1" Value="{Binding BccSteps}" Minimum="0" Maximum="21" Increment="1" FormatString="0" AutomationProperties.Name="Body centered cubic steps" />
+                </Grid>
+                <TextBlock Classes="label" Text="{Binding NeutralEmphasisLabel}" />
+                <Slider Minimum="0" Maximum="100" SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"
+                        Value="{Binding NeutralEmphasisPercent}" AutomationProperties.Name="Neutral axis concentration" />
+                <TextBlock Classes="label" Text="{Binding DarkEmphasisLabel}" />
+                <Slider Minimum="0" Maximum="100" SmallChange="1" LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"
+                        Value="{Binding DarkEmphasisPercent}" AutomationProperties.Name="Dark region concentration" />
+                <CheckBox Content="Generate good optimized points rather than fast" IsChecked="{Binding GoodOptimization}" />
+                <TextBlock Classes="label" Text="Optional device ICC / pre-conditioning profile" />
+                <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding PreconditionChoices}" SelectedItem="{Binding SelectedPrecondition}"
+                          AutomationProperties.Name="Pre-conditioning profile" />
+                <CheckBox Content="Auto-optimize from a 34-patch display pre-read" IsChecked="{Binding AutoPrecondition}"
+                          IsEnabled="{Binding AutoPreconditionEnabled}" />
+              </StackPanel>
+            </Expander>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="Meter" />
+            <TextBlock Classes="small" Text="{Binding MeterStatus}" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+              <CheckBox Content="Pattern insertion (black between patches)" IsChecked="{Binding PatternInsertion}" />
+              <NumericUpDown Grid.Column="1" Width="80" Value="{Binding InsertionMilliseconds}" Minimum="0" Maximum="10000" Increment="100" FormatString="0"
+                             ShowButtonSpinner="False" IsEnabled="{Binding PatternInsertion}" AutomationProperties.Name="Pattern insertion time in milliseconds" />
+              <TextBlock Grid.Column="2" Classes="label" Text="ms" VerticalAlignment="Center" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="Review and build" />
+            <TextBlock Classes="small" Text="{Binding RunSummary}" TextWrapping="Wrap" />
+            <StackPanel Spacing="4" IsVisible="{Binding IsRunning}">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="small" Text="{Binding ProgressLabel}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding ProgressCount}" />
+              </Grid>
+              <ProgressBar Minimum="0" Maximum="100" Height="4" Value="{Binding ProgressPercent}" IsIndeterminate="{Binding ProgressIndeterminate}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Classes="accent" Content="{Binding StartButtonText}" Command="{Binding StartCommand}"
+                      ToolTip.Tip="{Binding StartBlockedReason}" AutomationProperties.Name="Start profiling" />
+              <Button Content="Stop" Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}" />
+              <Button Content="{Binding RebuildText}" Command="{Binding RebuildCommand}" IsVisible="{Binding CanRebuildLastRun}"
+                      ToolTip.Tip="Builds a new profile from the saved readings with the current algorithm and settings." />
+            </StackPanel>
+            <TextBlock Classes="muted small" Text="{Binding StartBlockedReason}" TextWrapping="Wrap" IsVisible="{Binding HasStartBlockedReason}" />
+            <TextBlock Classes="small" Text="{Binding StatusText}" TextWrapping="Wrap"
+                       IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
+                       IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+
+    <!-- History, report and charts -->
+    <Grid Grid.Column="2" ColumnDefinitions="300,6,*" Margin="2,8,8,8">
+
+      <Border Classes="chart">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+            <TextBlock Classes="h2" Text="Profile history" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="Open folder" Padding="6,1" FontSize="12" Command="{Binding OpenFolderCommand}"
+                    AutomationProperties.Name="Open profile folder" />
+          </Grid>
+          <TextBlock DockPanel.Dock="Top" Classes="muted small" Text="{Binding HistoryStatus}" TextWrapping="Wrap" IsVisible="{Binding HasHistoryStatus}" />
+          <ListBox Classes="history" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" AutomationProperties.Name="Profile history">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:IccProfileItem">
+                <StackPanel Spacing="3">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                    <Border Grid.Column="1" Classes="badge" IsVisible="{Binding IsFineTuned}">
+                      <TextBlock Text="fine-tuned" FontSize="11" Foreground="White" />
+                    </Border>
+                  </Grid>
+                  <TextBlock Classes="muted small" Text="{Binding DateText}" />
+                  <TextBlock Classes="muted small" Text="{Binding Details}" TextTrimming="CharacterEllipsis" />
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <Button Content="Save as..." CommandParameter="{Binding}" AutomationProperties.Name="Save profile as"
+                            Command="{Binding $parent[ListBox].((vm:DisplayProfilingPageViewModel)DataContext).SaveProfileCommand}" />
+                    <Button Content="Self-check" CommandParameter="{Binding}" AutomationProperties.Name="Show self-check"
+                            Command="{Binding $parent[ListBox].((vm:DisplayProfilingPageViewModel)DataContext).SelfCheckCommand}" />
+                    <Button Content="3D LUT" CommandParameter="{Binding}" AutomationProperties.Name="Convert to 3D LUT"
+                            ToolTip.Tip="Converts the profile into a 65-point .cube in the 3D LUT library."
+                            Command="{Binding $parent[ListBox].((vm:DisplayProfilingPageViewModel)DataContext).MakeCubeCommand}" />
+                    <Button Content="Delete" CommandParameter="{Binding}" AutomationProperties.Name="Delete profile"
+                            Command="{Binding $parent[ListBox].((vm:DisplayProfilingPageViewModel)DataContext).DeleteProfileCommand}" />
+                  </StackPanel>
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+
+      <Grid Grid.Column="2" RowDefinitions="Auto,*,6,230" RowSpacing="0">
+
+        <!-- Profile check header -->
+        <Border Classes="chart" Margin="0,0,0,6">
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Classes="h2" Text="{Binding ReportTitle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding RatingText}" Foreground="{Binding RatingBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Classes="muted small" Text="{Binding ReportEmptyText}" TextWrapping="Wrap" IsVisible="{Binding !HasReport}" />
+            <UniformGrid Columns="5" IsVisible="{Binding HasValidation}">
+              <Border Classes="tile" Margin="0,0,6,0">
+                <StackPanel>
+                  <TextBlock Classes="label" Text="Average ΔE00" />
+                  <TextBlock Classes="big" Text="{Binding AverageText}" />
+                </StackPanel>
+              </Border>
+              <Border Classes="tile" Margin="0,0,6,0">
+                <StackPanel>
+                  <TextBlock Classes="label" Text="RMS ΔE00" />
+                  <TextBlock Classes="big" Text="{Binding RmsText}" />
+                </StackPanel>
+              </Border>
+              <Border Classes="tile" Margin="0,0,6,0">
+                <StackPanel>
+                  <TextBlock Classes="label" Text="Peak ΔE00" />
+                  <TextBlock Classes="big" Text="{Binding PeakText}" />
+                </StackPanel>
+              </Border>
+              <Border Classes="tile" Margin="0,0,6,0">
+                <StackPanel>
+                  <TextBlock Classes="label" Text="Median ΔE00" />
+                  <TextBlock Classes="big" Text="{Binding MedianText}" />
+                </StackPanel>
+              </Border>
+              <Border Classes="tile">
+                <StackPanel>
+                  <TextBlock Classes="label" Text="95th percentile" />
+                  <TextBlock Classes="big" Text="{Binding P95Text}" />
+                </StackPanel>
+              </Border>
+            </UniformGrid>
+            <TextBlock Classes="muted small" Text="{Binding MetaLine}" TextWrapping="Wrap" IsVisible="{Binding HasValidation}" />
+            <TextBlock Classes="muted small" Text="{Binding BuildLine}" TextWrapping="Wrap"
+                       IsVisible="{Binding BuildLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <Border Background="#1A4CAF50" BorderBrush="#664CAF50" BorderThickness="1" CornerRadius="4" Padding="8,4" IsVisible="{Binding HasMhc2Line}">
+              <TextBlock Classes="small" Text="{Binding Mhc2Line}" TextWrapping="Wrap" />
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- Charts -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,*" RowDefinitions="*,*" ColumnSpacing="6" RowSpacing="6">
+          <Border Classes="chart">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="label" Text="Largest profile-fit errors (ΔE00)" Margin="0,0,0,4" />
+              <c:BarChart Data="{Binding WorstChart}" />
+            </DockPanel>
+          </Border>
+          <Border Grid.Column="1" Classes="chart">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="label" Text="Fit distribution (% of patches at or below ΔE00)" Margin="0,0,0,4" />
+              <c:LineChart Data="{Binding CumulativeChart}" />
+            </DockPanel>
+          </Border>
+          <Border Grid.Row="1" Classes="chart">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="label" Text="Measured primaries and white (CIE 1931)" Margin="0,0,0,4" />
+              <c:CieChart Data="{Binding GamutChart}" />
+            </DockPanel>
+          </Border>
+          <Border Grid.Row="1" Grid.Column="1" Classes="chart">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding ResponseChartTitle}" Margin="0,0,0,4" />
+              <c:LineChart Data="{Binding ResponseChart}" />
+            </DockPanel>
+          </Border>
+        </Grid>
+
+        <GridSplitter Grid.Row="2" Background="Transparent" ResizeDirection="Rows" />
+
+        <!-- Tables -->
+        <Border Grid.Row="3" Classes="chart">
+          <DockPanel>
+            <TabStrip DockPanel.Dock="Top" SelectedIndex="{Binding ReportTab}" Margin="0,0,0,4">
+              <TabStripItem Content="Profile-fit errors" />
+              <TabStripItem Content="Readings" />
+              <TabStripItem Content="Details" />
+            </TabStrip>
+            <Panel>
+              <DockPanel IsVisible="{Binding ShowErrorsTable}">
+                <Grid DockPanel.Dock="Top" Classes="th" ColumnDefinitions="60,*,30,160,80" Margin="12,0,12,4">
+                  <TextBlock Text="#" />
+                  <TextBlock Grid.Column="1" Text="Patch" />
+                  <TextBlock Grid.Column="3" Text="RGB %" />
+                  <TextBlock Grid.Column="4" Text="ΔE00" TextAlignment="Right" />
+                </Grid>
+                <Rectangle DockPanel.Dock="Top" Height="1" Fill="{StaticResource LineBrush}" />
+                <TextBlock DockPanel.Dock="Top" Classes="muted small" Margin="6,4" Text="{Binding FitErrorsEmptyText}"
+                           IsVisible="{Binding FitErrorsEmptyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <ListBox Classes="table" ItemsSource="{Binding FitErrors}" AutomationProperties.Name="Profile-fit errors">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FitErrorRow">
+                      <Grid Classes="td" ColumnDefinitions="60,*,30,160,80">
+                        <TextBlock Text="{Binding Index}" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <Border Grid.Column="2" Width="16" Height="11" Background="{Binding Swatch}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="3" Text="{Binding Rgb}" />
+                        <TextBlock Grid.Column="4" Text="{Binding DeltaE}" Foreground="{Binding DeltaEBrush}" FontWeight="SemiBold" TextAlignment="Right" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </DockPanel>
+
+              <DockPanel IsVisible="{Binding ShowReadingsTable}">
+                <Grid DockPanel.Dock="Top" Classes="th" ColumnDefinitions="*,130,110,90,90" Margin="12,0,12,4">
+                  <TextBlock Text="Patch" />
+                  <TextBlock Grid.Column="1" Text="RGB code" />
+                  <TextBlock Grid.Column="2" Text="Y cd/m²" TextAlignment="Right" />
+                  <TextBlock Grid.Column="3" Text="x" TextAlignment="Right" />
+                  <TextBlock Grid.Column="4" Text="y" TextAlignment="Right" />
+                </Grid>
+                <Rectangle DockPanel.Dock="Top" Height="1" Fill="{StaticResource LineBrush}" />
+                <ListBox Classes="table" ItemsSource="{Binding LiveReadings}" AutomationProperties.Name="Readings">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ProfileReadingRow">
+                      <Grid Classes="td" ColumnDefinitions="*,130,110,90,90">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding Rgb}" />
+                        <TextBlock Grid.Column="2" Text="{Binding Luminance}" TextAlignment="Right" />
+                        <TextBlock Grid.Column="3" Text="{Binding X}" TextAlignment="Right" />
+                        <TextBlock Grid.Column="4" Text="{Binding Y}" TextAlignment="Right" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </DockPanel>
+
+              <ScrollViewer IsVisible="{Binding ShowDetailsTable}">
+                <StackPanel Spacing="6" Margin="6,2">
+                  <TextBlock Classes="small" Text="{Binding StructureLine}" TextWrapping="Wrap" />
+                  <TextBlock Classes="small" Text="{Binding CharacterizationLine}" TextWrapping="Wrap" />
+                  <TextBlock Classes="small" Text="{Binding DistributionLine}" TextWrapping="Wrap" />
+                  <TextBlock Classes="muted small" Text="{Binding RatingScale}" TextWrapping="Wrap" />
+                  <TextBlock Classes="muted small" Text="{Binding ReportNote}" TextWrapping="Wrap" />
+                </StackPanel>
+              </ScrollViewer>
+            </Panel>
+          </DockPanel>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- Reuse previous readings -->
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsReuseOpen}">
+      <Border Classes="card" Width="500">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Reuse previous test patch readings?" />
+          <TextBlock Text="{Binding ReuseMessage}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+            <Button Content="Cancel" Command="{Binding ReuseCancelCommand}" />
+            <Button Content="Start all new readings" Command="{Binding ReuseNewCommand}" />
+            <Button Classes="accent" Content="{Binding ReuseButtonText}" Command="{Binding ReuseAcceptCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- Delete -->
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsDeleteOpen}">
+      <Border Classes="card" Width="440">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Delete profile?" />
+          <TextBlock Text="{Binding DeleteMessage}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+            <Button Content="Cancel" Command="{Binding CancelDeleteCommand}" />
+            <Button Classes="accent" Content="Delete" Command="{Binding ConfirmDeleteCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+
+    <!-- 3D LUT created -->
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsCubeOpen}">
+      <Border Classes="card" Width="500">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="3D LUT created" />
+          <TextBlock Text="{Binding CubeMessage}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+            <Button Content="Close" Command="{Binding CloseCubeCommand}" />
+            <Button Classes="accent" Content="Save .cube..." Command="{Binding SaveCubeCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Border>
+  </Grid>
+</UserControl>

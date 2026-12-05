@@ -487,7 +487,18 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         SelectMatchingPreset();
     }
 
-    partial void OnPatchCountChanged(decimal value) => TargetsEdited();
+    partial void OnPatchCountChanged(decimal value)
+    {
+        OnPropertyChanged(nameof(PatchCountSlider));
+        TargetsEdited();
+    }
+
+    /// <summary>The total patch count for the slider, which works in doubles.</summary>
+    public double PatchCountSlider
+    {
+        get => (double)PatchCount;
+        set => PatchCount = (decimal)Math.Round(value);
+    }
     partial void OnWhitePatchesChanged(decimal value) => TargetsEdited();
     partial void OnBlackPatchesChanged(decimal value) => TargetsEdited();
     partial void OnGreyStepsChanged(decimal value) => TargetsEdited();
