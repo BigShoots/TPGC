@@ -80,13 +80,13 @@ public sealed record CorrectionFile
 public sealed record CorrectionSelection(string? DisplayType, string? CorrectionFile, string? Observer, double? RefreshRate)
 {
     /// <summary>The selection as settings for <see cref="IMeter.OpenAsync"/>.</summary>
-    public MeterSettings ToMeterSettings(bool lowLightMode = false) => new()
+    public MeterSettings ToMeterSettings(IntegrationMode integration = IntegrationMode.Off) => new()
     {
         DisplayType = DisplayType,
         CorrectionFile = CorrectionFile,
         Observer = Observer,
         RefreshRate = RefreshRate,
-        LowLightMode = lowLightMode,
+        Integration = integration,
     };
 }
 

@@ -42,22 +42,6 @@ public interface IMeterPromptHandler
     Task HandleAsync(MeterPrompt prompt, CancellationToken cancellationToken);
 }
 
-/// <summary>Integration mode used for dim patches (the spotread -Y averaging flag).</summary>
-public enum IntegrationMode
-{
-    /// <summary>Normal integration.</summary>
-    Off,
-
-    /// <summary>The -Y a mode.</summary>
-    A,
-
-    /// <summary>The -Y aa mode.</summary>
-    Aa,
-
-    /// <summary>The -Y aaa mode.</summary>
-    Aaa,
-}
-
 /// <summary>
 /// Remembers which instruments have completed a start-up calibration check since the
 /// application started. The first spotread process for a spectrometer or a Spyder runs
@@ -122,9 +106,6 @@ public sealed record SpotreadOptions
 
     /// <summary>Sets I1D3_DISABLE_AIO=1 for the child process.</summary>
     public bool DisableAio { get; init; }
-
-    /// <summary>Integration mode used when <see cref="MeterSettings.LowLightMode"/> is on.</summary>
-    public IntegrationMode LowLightIntegration { get; init; } = IntegrationMode.Aa;
 
     /// <summary>Carries out calibration steps. Null means nobody is there to do them.</summary>
     public IMeterPromptHandler? PromptHandler { get; init; }
@@ -307,9 +288,9 @@ public static class SpotreadCommandLine
 
         arguments.Add("-x");
 
-        if (settings.LowLightMode && !spectrometer)
+        if (!spectrometer)
         {
-            string? mode = options.LowLightIntegration switch
+            string? mode = settings.Integration switch
             {
                 IntegrationMode.A => "a",
                 IntegrationMode.Aa => "aa",
@@ -383,8 +364,9 @@ public sealed record SpotreadReading(Measurement Measurement, SpotreadResult Res
 public static class SpotreadReadPolicy
 {
     /// <summary>
-    /// The wait allowed for one reading of a patch at the given stimulus level: 90 s, 120 s
-    /// at or below 25%, and 140 s at or below 5%.
+    /// The wait allowed for one single reading (outside a series) of a patch at the given
+    /// stimulus level: 90 s, 120 s at or below 25%, and 140 s at or below 5%. A series uses
+    /// its own, shorter table (SeriesRunner.ReadTimeout).
     /// </summary>
     public static TimeSpan TimeoutForStimulus(double percent)
     {

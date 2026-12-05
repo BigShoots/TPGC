@@ -18,7 +18,7 @@ namespace Tpgc.Meters;
 /// the process is unknown and a late result could be mistaken for the next patch. The
 /// process is therefore ended and the meter must be opened again.</para>
 /// </remarks>
-public sealed class SpotreadMeter : IMeter
+public sealed class SpotreadMeter : ISeriesMeter
 {
     private readonly SpotreadOptions _options;
     private readonly IProcessHost _host;
@@ -43,8 +43,12 @@ public sealed class SpotreadMeter : IMeter
     /// <inheritdoc />
     public bool IsOpen => _session is { Dead: false };
 
-    /// <summary>The settings the current session was opened with.</summary>
+    /// <summary>The settings the current or last session was opened with.</summary>
     public MeterSettings? Settings { get; private set; }
+
+    /// <inheritdoc />
+    /// <remarks>A spectrometer asks for its white tile when spotread starts again, so it cannot.</remarks>
+    public bool CanRestartUnattended => _options.Kind != MeterKind.Spectrometer;
 
     /// <summary>The arguments the current or last spotread process was started with.</summary>
     public IReadOnlyList<string> LastArguments { get; private set; } = [];
@@ -151,6 +155,13 @@ public sealed class SpotreadMeter : IMeter
     public async Task<Measurement> ReadAsync(CancellationToken cancellationToken = default)
     {
         SpotreadReading reading = await ReadAsync(new SpotreadReadRequest(), cancellationToken).ConfigureAwait(false);
+        return reading.Measurement;
+    }
+
+    /// <inheritdoc />
+    public async Task<Measurement> ReadAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
+    {
+        SpotreadReading reading = await ReadAsync(new SpotreadReadRequest { Timeout = timeout }, cancellationToken).ConfigureAwait(false);
         return reading.Measurement;
     }
 
