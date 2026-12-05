@@ -59,7 +59,11 @@ public partial class CalibrationPageViewModel
     private static readonly KeyChoice[] BuiltInColorChoices =
     [
         new("ColorChecker Classic + primaries (30)", "classic"),
+        new("ColorChecker Classic (24)", "classic24"),
         new("HCFR GCD + primaries (30)", "hcfr"),
+        new("HCFR GCD Classic (24)", "hcfr24"),
+        new("ColorChecker SG (up to 96)", "sg96"),
+        new("SG skin tones (up to 19)", "sgskin"),
         new("Saturation sweep (24)", "sat"),
         new("HCFR constant luminance saturation sweep (30)", "satcl"),
     ];
@@ -383,6 +387,10 @@ public partial class CalibrationPageViewModel
             options = color.Key switch
             {
                 "hcfr" => options with { Type = SeriesType.Colors, Colors = ColorSet.HcfrGcdClassic },
+                "classic24" => options with { Type = SeriesType.Colors, Colors = ColorSet.ColorCheckerClassic, ColorPrimaries = false },
+                "hcfr24" => options with { Type = SeriesType.Colors, Colors = ColorSet.HcfrGcdClassic, ColorPrimaries = false },
+                "sg96" => options with { Type = SeriesType.Colors, Colors = ColorSet.ColorCheckerSg },
+                "sgskin" => options with { Type = SeriesType.Colors, Colors = ColorSet.ColorCheckerSgSkin },
                 "sat" => options with { Type = SeriesType.Saturations, Saturations = SaturationSet.Sweep },
                 "satcl" => options with { Type = SeriesType.Saturations, Saturations = SaturationSet.ConstantLuminance },
                 _ => options with { Type = SeriesType.Colors, Colors = ColorSet.ColorCheckerClassic },

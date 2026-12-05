@@ -56,6 +56,12 @@ public enum ColorSet
 
     /// <summary>The same 24 patches given as fixed legal-range video levels (the HCFR GCD disc).</summary>
     HcfrGcdClassic,
+
+    /// <summary>The X-Rite ColorChecker SG (up to 96 patches; references outside the target gamut are dropped).</summary>
+    ColorCheckerSg,
+
+    /// <summary>The skin tones of the ColorChecker SG (up to 19 patches with white and black).</summary>
+    ColorCheckerSgSkin,
 }
 
 /// <summary>The saturation sweep variants.</summary>
@@ -128,6 +134,12 @@ public sealed record SeriesOptions
 
     /// <summary>Patch set for <see cref="SeriesType.Colors"/>.</summary>
     public ColorSet Colors { get; init; } = ColorSet.ColorCheckerClassic;
+
+    /// <summary>
+    /// Ends a ColorChecker Classic or HCFR GCD series with the six gamut corners (the 30-patch
+    /// sets); off gives the 24-patch sets. The SG sets never add them.
+    /// </summary>
+    public bool ColorPrimaries { get; init; } = true;
 
     /// <summary>Variant for <see cref="SeriesType.Saturations"/>.</summary>
     public SaturationSet Saturations { get; init; } = SaturationSet.Sweep;
