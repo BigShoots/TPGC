@@ -1,0 +1,105 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Tpgc.App.ViewModels"
+        x:Class="Tpgc.App.Views.CustomSeriesImportWindow"
+        x:DataType="vm:CustomSeriesImportViewModel"
+        Title="Import Patch Series" Width="860" Height="560" MinWidth="640" MinHeight="380"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+  <Window.Styles>
+    <Style Selector="Grid.th > TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+    </Style>
+    <Style Selector="ComboBox.cell, TextBox.cell">
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="6,2" />
+    </Style>
+    <Style Selector="Grid.form > TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+  </Window.Styles>
+  <Border Classes="window-body" Padding="14">
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Top" Spacing="10" Margin="0,0,0,10">
+        <TextBlock Classes="muted small" TextWrapping="Wrap"
+                   Text="Choose the source format, pick the file, then review before importing. CalMAN CCFX files can hold many series — you pick which to import and set each one's name, bit depth and SDR/HDR." />
+        <StackPanel Orientation="Horizontal" Spacing="18">
+          <RadioButton GroupName="importFormat" Content="CalMAN CSV" IsChecked="{Binding IsCalmanCsv}" />
+          <RadioButton GroupName="importFormat" Content="ColourSpace CSV" IsChecked="{Binding IsColourSpaceCsv}" />
+          <RadioButton GroupName="importFormat" Content="CalMAN CCFX (multiple series)" IsChecked="{Binding IsCcfx}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button Classes="accent" Content="Choose file..." Command="{Binding ChooseFileCommand}" />
+          <TextBlock Classes="muted small" Text="{Binding FileName}" VerticalAlignment="Center" />
+        </StackPanel>
+      </StackPanel>
+
+      <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,10,0,0">
+        <TextBlock Text="{Binding ErrorText}" Foreground="#F48771" TextWrapping="Wrap"
+                   IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+          <Button Name="CloseButton" Content="Close" IsCancel="True" MinWidth="80" />
+          <Button Classes="accent" Content="{Binding CommitLabel}" Command="{Binding CommitAndCloseCommand}" IsVisible="{Binding CanCommit}" />
+        </StackPanel>
+      </StackPanel>
+
+      <Panel>
+        <TextBlock Classes="muted small" Text="{Binding HintText}" IsVisible="{Binding ShowHint}" />
+
+        <StackPanel Spacing="8" IsVisible="{Binding HasCsv}">
+          <Grid Classes="form" ColumnDefinitions="Auto,320" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="6" HorizontalAlignment="Left">
+            <TextBlock Text="Series name" />
+            <TextBox Grid.Column="1" Text="{Binding CsvName}" MaxLength="96" AutomationProperties.Name="Series name" />
+            <TextBlock Grid.Row="1" Text="Bit depth" />
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding BitChoices}" SelectedItem="{Binding CsvBits}" Width="160" AutomationProperties.Name="Bit depth" />
+            <TextBlock Grid.Row="2" Text="Mode" />
+            <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding ModeChoices}" SelectedItem="{Binding CsvMode}" Width="160" AutomationProperties.Name="Mode" />
+            <TextBlock Grid.Row="3" Text="Range" ToolTip.Tip="The signal range these codes are in. The series is only offered while the display outputs this range." />
+            <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding RangeChoices}" SelectedItem="{Binding CsvRange}" Width="160" AutomationProperties.Name="Range" />
+          </Grid>
+          <TextBlock Classes="muted small" Text="CSV codes are used as-is at the chosen bit depth and range." />
+        </StackPanel>
+
+        <DockPanel IsVisible="{Binding HasCcfx}">
+          <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,6">
+            <TextBlock Classes="muted small" Text="{Binding SetsText}" TextWrapping="Wrap" />
+            <CheckBox Content="Select all" IsChecked="{Binding SelectAll}" />
+          </StackPanel>
+          <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4">
+            <DockPanel>
+              <Grid DockPanel.Dock="Top" Classes="th" ColumnDefinitions="56,*,104,84,140,64" ColumnSpacing="6" Margin="8,5">
+                <TextBlock Text="Import" />
+                <TextBlock Grid.Column="1" Text="Name" />
+                <TextBlock Grid.Column="2" Text="Bit depth" />
+                <TextBlock Grid.Column="3" Text="Mode" />
+                <TextBlock Grid.Column="4" Text="Range" />
+                <TextBlock Grid.Column="5" Text="Patches" TextAlignment="Right" />
+              </Grid>
+              <Rectangle DockPanel.Dock="Top" Height="1" Fill="{StaticResource LineBrush}" />
+              <ScrollViewer>
+                <ItemsControl ItemsSource="{Binding Sets}" Margin="8,2">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ImportSetRow">
+                      <Grid ColumnDefinitions="56,*,104,84,140,64" ColumnSpacing="6" Margin="0,2">
+                        <CheckBox IsChecked="{Binding Import}" HorizontalAlignment="Center" MinHeight="0" Padding="0"
+                                  AutomationProperties.Name="{Binding Name, StringFormat='Import {0}'}" />
+                        <TextBox Grid.Column="1" Classes="cell" Text="{Binding Name}" MaxLength="96" AutomationProperties.Name="Series name" />
+                        <ComboBox Grid.Column="2" Classes="cell" ItemsSource="{Binding BitChoices}" SelectedItem="{Binding Bits}" HorizontalAlignment="Stretch" AutomationProperties.Name="Bit depth" />
+                        <ComboBox Grid.Column="3" Classes="cell" ItemsSource="{Binding ModeChoices}" SelectedItem="{Binding Mode}" HorizontalAlignment="Stretch" AutomationProperties.Name="Mode" />
+                        <ComboBox Grid.Column="4" Classes="cell" ItemsSource="{Binding RangeChoices}" SelectedItem="{Binding Range}" HorizontalAlignment="Stretch" AutomationProperties.Name="Range" />
+                        <TextBlock Grid.Column="5" Text="{Binding PatchCount}" VerticalAlignment="Center" TextAlignment="Right" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+        </DockPanel>
+      </Panel>
+    </DockPanel>
+  </Border>
+</Window>

@@ -78,6 +78,9 @@ public sealed class AppSettings
     /// <summary>Custom greyscale values per signal mode, in the PGenerator+ greyscale profile format.</summary>
     public string GreyProfilesJson { get; set; } = "";
 
+    /// <summary>User-defined greyscale and colour patch series, in the PGenerator+ custom series format.</summary>
+    public string CustomSeriesJson { get; set; } = "";
+
     /// <summary>Wait after a new patch appears, before the meter delay starts.</summary>
     public int PatternDelayMilliseconds { get; set; }
 
