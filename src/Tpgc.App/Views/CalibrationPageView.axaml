@@ -74,6 +74,13 @@
     <Style Selector="Border.thumb.selected">
       <Setter Property="BorderBrush" Value="#3994BC" />
     </Style>
+    <Style Selector="Border.info">
+      <Setter Property="Background" Value="#1B2A33" />
+      <Setter Property="BorderBrush" Value="#297AA0" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
     <Style Selector="Border.sub">
       <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
@@ -139,6 +146,13 @@
               <Button Content="Disconnect" Command="{Binding DisconnectCommand}" />
               <Button Content="Look for meters" Command="{Binding DetectCommand}" />
             </StackPanel>
+            <Border Classes="info" IsVisible="{Binding NoMeterFound}">
+              <StackPanel Spacing="6">
+                <TextBlock TextWrapping="Wrap" FontSize="12"
+                           Text="No meter was found. Plug in a colorimeter or spectrometer and press Look for meters. ArgyllCMS must be installed (Preferences). To try the app without hardware, use the simulated meter." />
+                <Button Content="Use simulated meter" Command="{Binding UseSimulatedMeterCommand}" HorizontalAlignment="Left" />
+              </StackPanel>
+            </Border>
             <TextBlock Classes="muted small" Text="{Binding MeterStatus}" TextWrapping="Wrap" />
             <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
                        IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

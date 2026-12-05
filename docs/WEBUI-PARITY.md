@@ -253,8 +253,8 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 |---|---|---|---|---|---|
 | Meter disconnected banner `meterResetRow` | Warning banner | Hidden unless the meter dropped | "Meter disconnected, USB may need a reset" | N/A (Pi only) | |
 | Reset USB | Button | | POST /api/meter/reset | N/A (Pi only) | Power-cycles the Pi's USB |
-| No-meter banner `meterNoMeterBanner` | Info banner | Shown when no meter is detected | Explanatory text | Missing | |
-| Use Simulated Meter `meterSimToggleBtn` | Toggle button | Default off | POST /api/meter/simulate (turns the simulated meter on/off for demos and testing) | Missing | |
+| No-meter banner `meterNoMeterBanner` | Info banner | Shown when no meter is detected | Explanatory text | Done | Info banner in the Meter card after a search finds no instrument |
+| Use Simulated Meter `meterSimToggleBtn` | Toggle button | Default off | POST /api/meter/simulate (turns the simulated meter on/off for demos and testing) | Done | The simulated meter is always in the instrument list; the banner has a Use simulated meter button that connects it |
 
 #### Meter Profiler panel (`customCcssPanel`)
 
