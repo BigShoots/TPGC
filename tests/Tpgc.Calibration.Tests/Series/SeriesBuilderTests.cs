@@ -88,6 +88,13 @@ public class SeriesBuilderTests
     }
 
     [Fact]
+    public void Content_light_level_follows_the_mastering_peak_when_not_set()
+    {
+        var options = Grey(GreyscaleSet.Points11, SignalMode.Hdr10, SignalRange.Limited, 10) with { MaxLuminance = 4000 };
+        Assert.Equal(4000, SeriesBuilder.Build(options).Steps[0].Patch.MaxCll);
+    }
+
+    [Fact]
     public void Patches_carry_the_window_signal_and_metadata()
     {
         var options = Grey(GreyscaleSet.Points11, SignalMode.Hdr10, SignalRange.Limited, 10) with

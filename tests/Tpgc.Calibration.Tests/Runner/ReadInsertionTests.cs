@@ -38,7 +38,7 @@ public class ReadInsertionTests
         Assert.All(shown, p => Assert.Equal((100, (int?)null), (p.WindowPercent, p.AplPercent)));
         // 25 % of the 10-bit limited range (64..940), then limited black.
         Assert.Equal(Math.Round(64 + 0.25 * 876), shown[0].R);
-        Assert.Equal(0, shown[1].R);
+        Assert.Equal(64, shown[1].R);
         Assert.Equal([TimeSpan.FromSeconds(5), SeriesRunner.InsertionBlack, SeriesRunner.AfterInsertion], waits);
         Assert.False(await schedule.RunAsync((_, _) => Task.CompletedTask, like, CancellationToken.None, (_, _) => Task.CompletedTask));
     }
