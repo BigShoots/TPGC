@@ -50,7 +50,9 @@ public sealed class SpotreadPatchReader : IPatchReader
             }
         }
 
-        var meter = new SpotreadMeter(options with { ExtraArguments = extra }, host);
+        // A correction is always made from freshly calibrated instruments (white tile or dark
+        // calibration), never with -N reusing an earlier check in this session.
+        var meter = new SpotreadMeter(options with { ExtraArguments = extra, CalibrationRegistry = new StartupCalibrationRegistry() }, host);
         var reader = new SpotreadPatchReader(meter, spectral);
         try
         {

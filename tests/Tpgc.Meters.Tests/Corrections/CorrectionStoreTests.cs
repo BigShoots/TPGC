@@ -341,9 +341,12 @@ public sealed class SpotreadPatchReaderTests
             PostExitDelay = TimeSpan.Zero,
         };
 
+        // An instrument already checked this session is still calibrated again for a correction.
+        options.CalibrationRegistry.MarkChecked("Test Spectrometer");
         await using SpotreadPatchReader reader = await SpotreadPatchReader.OpenAsync(options, "l", highResolution: true, host).WaitAsync(TimeSpan.FromSeconds(20));
         PatchReading result = await reader.ReadAsync().WaitAsync(TimeSpan.FromSeconds(20));
 
+        Assert.DoesNotContain("-N", reader.Arguments);
         Assert.Contains("-s", reader.Arguments);
         Assert.Contains("-H", reader.Arguments);
         Assert.Equal(100, result.Y, 6);

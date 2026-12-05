@@ -80,6 +80,9 @@ public partial class CalibrationPageViewModel
     {
         OnPropertyChanged(nameof(MeterCapabilityNote));
         // The profile list depends on the meter (SpyderX: no CCSS; CCMX made for another meter).
-        if (DisplayTypeChoices.Count > 0) LoadCorrectionChoices(SelectedCorrection?.Key ?? "");
+        if (DisplayTypeChoices.Count > 0 && !_selectingRequestedMeter) LoadCorrectionChoices(SelectedCorrection?.Key ?? "");
     }
+
+    /// <summary>True while the profile list selects the meter a new CCMX was made for.</summary>
+    private bool _selectingRequestedMeter;
 }

@@ -67,7 +67,16 @@ public partial class CalibrationPageViewModel
     private void LoadCorrectionChoices(string keep)
     {
         var catalog = CorrectionCatalog.Shared;
-        var wanted = catalog.TakePendingSelection() ?? keep;
+        var pending = catalog.TakePendingSelection();
+        var wanted = pending ?? keep;
+        // A new CCMX names its target colorimeter: measure with that meter, as the device page does.
+        if (catalog.TakePendingMeter() is { } meterPath && !IsConnected
+            && Meters.FirstOrDefault(m => m.Instrument?.DevicePath == meterPath) is { } target && !ReferenceEquals(target, SelectedMeter))
+        {
+            _selectingRequestedMeter = true;
+            try { SelectedMeter = target; }
+            finally { _selectingRequestedMeter = false; }
+        }
         // A technology asked for from elsewhere is a display type, not a profile.
         if (wanted.Length > 0 && DisplayTypeChoices.FirstOrDefault(c => c.Key == wanted) is { } type)
         {
@@ -95,6 +104,9 @@ public partial class CalibrationPageViewModel
             CorrectionChoices.Add(new CorrectionChoice(label, file.Token, enabled));
         }
         SelectedCorrection = CorrectionChoices.FirstOrDefault(c => c.Key == wanted && c.Enabled) ?? CorrectionChoices[0];
+        // A requested CCMX made for another meter waits until that meter is selected, instead of being dropped.
+        if (pending is { Length: > 0 } && SelectedCorrection.Key != pending && CorrectionChoices.Any(c => c.Key == pending))
+            catalog.KeepPendingSelection(pending);
         _loadingDisplayTypes = false;
 
         MeterProfileSelectable = kind != MeterKind.Spectrometer;

@@ -26,6 +26,7 @@ public sealed class CorrectionCatalog
     private readonly object _gate = new();
     private IReadOnlyList<CorrectionFile> _files = [];
     private string? _pendingSelection;
+    private string? _pendingMeter;
 
     /// <summary>Creates a catalogue.</summary>
     /// <param name="bundledDirectory">Folder of the shipped corrections, or null when the tools are missing.</param>
@@ -79,14 +80,37 @@ public sealed class CorrectionCatalog
     public IReadOnlyList<DisplayTypeOption> DisplayTypeOptions() => DisplayTypeList.Build(Files);
 
     /// <summary>Asks the meter page to use a correction (a display type key) next time the meter connects.</summary>
-    public void RequestUse(string key)
+    /// <param name="key">The display type key.</param>
+    /// <param name="meterDevicePath">The meter the correction was made for (a CCMX's target colorimeter), selected with it; or null.</param>
+    public void RequestUse(string key, string? meterDevicePath = null)
     {
         lock (_gate)
         {
             _pendingSelection = key;
+            _pendingMeter = meterDevicePath;
         }
 
         Changed?.Invoke();
+    }
+
+    /// <summary>Puts back a request that could not be met yet (its CCMX belongs to another meter), without notifying.</summary>
+    public void KeepPendingSelection(string key)
+    {
+        lock (_gate)
+        {
+            _pendingSelection ??= key;
+        }
+    }
+
+    /// <summary>Takes the meter the pending correction asked for, once.</summary>
+    public string? TakePendingMeter()
+    {
+        lock (_gate)
+        {
+            string? path = _pendingMeter;
+            _pendingMeter = null;
+            return path;
+        }
     }
 
     /// <summary>Takes the correction a page asked for, once.</summary>
