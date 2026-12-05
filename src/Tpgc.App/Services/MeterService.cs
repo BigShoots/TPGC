@@ -34,6 +34,9 @@ public sealed class MeterService : IAsyncDisposable
 
     public MeterChoice? CurrentChoice { get; private set; }
 
+    /// <summary>Raised when a meter is opened or closed.</summary>
+    public event Action? Changed;
+
     /// <summary>
     /// Lists the instruments connected to this computer. The simulated meter is always
     /// last, so the application can be tried without hardware. The second value is a
@@ -86,6 +89,7 @@ public sealed class MeterService : IAsyncDisposable
             }
             Current = meter;
             CurrentChoice = choice;
+            Changed?.Invoke();
         }
         finally
         {
@@ -112,6 +116,7 @@ public sealed class MeterService : IAsyncDisposable
         var old = Current;
         Current = null;
         CurrentChoice = null;
+        Changed?.Invoke();
         try
         {
             await old.CloseAsync();

@@ -4,7 +4,9 @@
 #
 # Steps:
 #   invoke:<name>   press the button with that name
-#   select:<name>   select the list item that contains a text with that name
+#   select:<name>   select the list item or tab that contains a text with that name
+#   menu:<a>/<b>    open menu a and invoke its item b (for example menu:Devices/Output Signal...)
+#   window:<title>  work in the application window whose title contains this text (window:main for the main window)
 #   wait:<ms>       pause
 #   until:<name>:<ms>  wait until the button with that name is enabled
 #   text            print every visible text
@@ -68,7 +70,7 @@ foreach ($step in $Steps) {
             $text = Find-Named $value $null
             $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
             $item = $text
-            while ($null -ne $item -and $item.Current.ControlType -ne [System.Windows.Automation.ControlType]::ListItem) {
+            while ($null -ne $item -and $item.Current.ControlType -ne [System.Windows.Automation.ControlType]::ListItem -and $item.Current.ControlType -ne [System.Windows.Automation.ControlType]::TabItem) {
                 $item = $walker.GetParent($item)
             }
             if ($null -eq $item) { Write-Output "No list item named '$value'."; $failed = $true; break }
@@ -101,6 +103,61 @@ foreach ($step in $Steps) {
             }
             if (-not $done) { Write-Output "No drop-down has an item '$value'."; $failed = $true; break }
             Write-Output "chose $value"
+        }
+        "menu" {
+            $desktop = [System.Windows.Automation.AutomationElement]::RootElement
+            $ok = $true
+            $parts = $value -split "/"
+            for ($p = 0; $p -lt $parts.Count; $p++) {
+                $name = $parts[$p]
+                $item = $null
+                for ($try = 0; $try -lt 10 -and $null -eq $item; $try++) {
+                    foreach ($candidate in @($name, ("_" + $name))) {
+                        $cond = New-Object System.Windows.Automation.AndCondition(
+                            (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $candidate)),
+                            (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::MenuItem)),
+                            (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)))
+                        $item = $desktop.FindFirst($tree, $cond)
+                        if ($null -ne $item) { break }
+                    }
+                    if ($null -eq $item) { Start-Sleep -Milliseconds 200 }
+                }
+                if ($null -eq $item) { Write-Output "No menu item '$name'."; $ok = $false; break }
+                if ($p -lt $parts.Count - 1) {
+                    $item.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+                    Start-Sleep -Milliseconds 300
+                } else {
+                    $item.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                }
+            }
+            if (-not $ok) { $failed = $true; break }
+            Start-Sleep -Milliseconds 500
+            Write-Output "menu $value"
+        }
+        "window" {
+            if ($value -eq "main") {
+                $handle = $process.MainWindowHandle
+                $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+                Write-Output "window main"
+                break
+            }
+            $desktop = [System.Windows.Automation.AutomationElement]::RootElement
+            $found = $null
+            for ($try = 0; $try -lt 25 -and $null -eq $found; $try++) {
+                $wins = $desktop.FindAll([System.Windows.Automation.TreeScope]::Children, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $process.Id)))
+                foreach ($w in $wins) { if ($w.Current.Name -like "*$value*") { $found = $w; break } }
+                if ($null -eq $found) {
+                    # Owned windows can sit under the main window in the automation tree.
+                    $main = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+                    $owned = $main.FindAll($tree, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Window)))
+                    foreach ($w in $owned) { if ($w.Current.Name -like "*$value*") { $found = $w; break } }
+                }
+                if ($null -eq $found) { Start-Sleep -Milliseconds 200 }
+            }
+            if ($null -eq $found) { Write-Output "No window '$value'."; $failed = $true; break }
+            $root = $found
+            $handle = [IntPtr]$found.Current.NativeWindowHandle
+            Write-Output ("window " + $found.Current.Name)
         }
         "wait" { Start-Sleep -Milliseconds ([int]$value) }
         "until" {

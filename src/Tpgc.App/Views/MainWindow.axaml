@@ -5,36 +5,81 @@
         x:DataType="vm:MainViewModel"
         Icon="/Assets/avalonia-logo.ico"
         Title="TPGC - Test Pattern Generator and Calibrator"
-        Width="1400" Height="900" MinWidth="980" MinHeight="620"
-        Background="#0B0D14">
-  <Grid ColumnDefinitions="232,*" RowDefinitions="56,*">
+        Width="1600" Height="980" MinWidth="1100" MinHeight="680"
+        WindowState="Maximized">
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Ctrl+D1" Command="{Binding ShowSectionCommand}" CommandParameter="Calibration" />
+    <KeyBinding Gesture="Ctrl+D2" Command="{Binding ShowSectionCommand}" CommandParameter="3D LUT" />
+    <KeyBinding Gesture="Ctrl+D3" Command="{Binding ShowSectionCommand}" CommandParameter="Display Profiling" />
+    <KeyBinding Gesture="Ctrl+D4" Command="{Binding ShowSectionCommand}" CommandParameter="Meter Profiling" />
+    <KeyBinding Gesture="Ctrl+D5" Command="{Binding ShowSectionCommand}" CommandParameter="Patterns" />
+    <KeyBinding Gesture="Ctrl+G" Command="{Binding OpenWindowCommand}" CommandParameter="Pattern Generator" />
+    <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenWindowCommand}" CommandParameter="Sessions" />
+    <KeyBinding Gesture="Ctrl+OemComma" Command="{Binding OpenWindowCommand}" CommandParameter="Preferences" />
+  </Window.KeyBindings>
 
-    <Border Grid.ColumnSpan="2" Background="#141829" BorderBrush="#232842" BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="Auto,Auto,*" Margin="20,0">
-        <TextBlock Text="TPGC" FontSize="22" FontWeight="Bold" Foreground="White" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" Text="{Binding Version, StringFormat=v{0}}" Classes="muted" Margin="14,4,0,0" VerticalAlignment="Center" />
-      </Grid>
+  <DockPanel>
+    <Menu DockPanel.Dock="Top" Classes="main">
+      <MenuItem Header="_File">
+        <MenuItem Header="_Sessions..." InputGesture="Ctrl+O" Command="{Binding OpenWindowCommand}" CommandParameter="Sessions" />
+        <Separator />
+        <MenuItem Header="Open _Data Folder" Command="{Binding OpenDataFolderCommand}" />
+        <Separator />
+        <MenuItem Header="E_xit" InputGesture="Alt+F4" Click="OnExit" />
+      </MenuItem>
+      <MenuItem Header="_View">
+        <MenuItem Header="_Calibration" InputGesture="Ctrl+1" Command="{Binding ShowSectionCommand}" CommandParameter="Calibration" />
+        <MenuItem Header="_3D LUT" InputGesture="Ctrl+2" Command="{Binding ShowSectionCommand}" CommandParameter="3D LUT" />
+        <MenuItem Header="_Display Profiling" InputGesture="Ctrl+3" Command="{Binding ShowSectionCommand}" CommandParameter="Display Profiling" />
+        <MenuItem Header="_Meter Profiling" InputGesture="Ctrl+4" Command="{Binding ShowSectionCommand}" CommandParameter="Meter Profiling" />
+        <MenuItem Header="Diagnostic _Patterns" InputGesture="Ctrl+5" Command="{Binding ShowSectionCommand}" CommandParameter="Patterns" />
+        <Separator />
+        <MenuItem Header="_Full Screen" InputGesture="F11" Click="OnFullScreen" />
+      </MenuItem>
+      <MenuItem Header="_Devices">
+        <MenuItem Header="_Pattern Generator..." InputGesture="Ctrl+G" Command="{Binding OpenWindowCommand}" CommandParameter="Pattern Generator" />
+        <MenuItem Header="_Output Signal..." Command="{Binding OpenWindowCommand}" CommandParameter="Output Signal" />
+        <MenuItem Header="_LG TV..." Command="{Binding OpenWindowCommand}" CommandParameter="LG TV" />
+      </MenuItem>
+      <MenuItem Header="_Options">
+        <MenuItem Header="_Preferences..." InputGesture="Ctrl+OemComma" Command="{Binding OpenWindowCommand}" CommandParameter="Preferences" />
+      </MenuItem>
+      <MenuItem Header="_Help">
+        <MenuItem Header="_About TPGC" Click="OnAbout" />
+      </MenuItem>
+    </Menu>
+
+    <Border DockPanel.Dock="Bottom" Classes="statusbar">
+      <StackPanel Orientation="Horizontal" Spacing="2">
+        <Button Classes="status" Command="{Binding OpenWindowCommand}" CommandParameter="Pattern Generator" ToolTip.Tip="Pattern generator (Ctrl+G)">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Ellipse Width="7" Height="7" Classes="dot" Classes.ok="{Binding GeneratorReady}" />
+            <TextBlock Text="{Binding GeneratorStatus}" />
+          </StackPanel>
+        </Button>
+        <Rectangle Classes="divider" />
+        <Button Classes="status" Command="{Binding ShowSectionCommand}" CommandParameter="Calibration" ToolTip.Tip="Meter (Calibration section)">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Ellipse Width="7" Height="7" Classes="dot" Classes.ok="{Binding MeterReady}" />
+            <TextBlock Text="{Binding MeterStatus}" />
+          </StackPanel>
+        </Button>
+        <Rectangle Classes="divider" />
+        <Button Classes="status" Command="{Binding OpenWindowCommand}" CommandParameter="LG TV" ToolTip.Tip="Display control">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Ellipse Width="7" Height="7" Classes="dot" Classes.ok="{Binding DisplayReady}" />
+            <TextBlock Text="{Binding DisplayStatus}" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
     </Border>
 
-    <Border Grid.Row="1" Background="#0E111C" BorderBrush="#232842" BorderThickness="0,0,1,0">
-      <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Classes="label" Text="WORKSPACES" Margin="22,20,0,10" />
-        <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" Background="Transparent" Margin="10,0">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:PageViewModel">
-              <StackPanel Orientation="Horizontal" Spacing="12" Margin="2,3">
-                <Path Data="{Binding Icon}" Stroke="#9AA3C7" StrokeThickness="1.6" Width="20" Height="20" Stretch="Uniform" />
-                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontWeight="Medium" />
-              </StackPanel>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-      </DockPanel>
-    </Border>
-
-    <DockPanel Grid.Row="1" Grid.Column="1" Margin="28,22,28,20">
-      <TextBlock DockPanel.Dock="Top" Text="{Binding SelectedPage.Title}" FontSize="22" FontWeight="SemiBold" Foreground="White" Margin="0,0,0,18" />
-      <ContentControl Content="{Binding SelectedPage}" />
-    </DockPanel>
-  </Grid>
+    <TabControl Classes="sections" ItemsSource="{Binding Sections}" SelectedItem="{Binding SelectedSection}">
+      <TabControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:PageViewModel">
+          <TextBlock Text="{Binding Title}" />
+        </DataTemplate>
+      </TabControl.ItemTemplate>
+    </TabControl>
+  </DockPanel>
 </Window>

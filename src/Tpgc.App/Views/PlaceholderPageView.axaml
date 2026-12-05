@@ -3,10 +3,10 @@
              xmlns:vm="using:Tpgc.App.ViewModels"
              x:Class="Tpgc.App.Views.PlaceholderPageView"
              x:DataType="vm:PlaceholderPageViewModel">
-  <Border Classes="card" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="700">
+  <Border Classes="card" VerticalAlignment="Top" HorizontalAlignment="Left" MaxWidth="700" Margin="8">
     <StackPanel Spacing="8">
       <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
-      <TextBlock Classes="muted" Text="This workspace is not built yet." />
+      <TextBlock Classes="muted" Text="This section is not built yet." />
     </StackPanel>
   </Border>
 </UserControl>

@@ -3,7 +3,7 @@
              xmlns:vm="using:Tpgc.App.ViewModels"
              x:Class="Tpgc.App.Views.SessionPageView"
              x:DataType="vm:SessionPageViewModel">
-  <Grid ColumnDefinitions="380,*" ColumnSpacing="20">
+  <Grid ColumnDefinitions="380,*" ColumnSpacing="10">
 
     <Border Classes="card">
       <DockPanel>
@@ -35,8 +35,8 @@
         </Grid>
         <TextBlock DockPanel.Dock="Top" Classes="muted small" Text="{Binding SelectedDetail}" TextWrapping="Wrap" Margin="0,0,0,14" />
         <Grid DockPanel.Dock="Top" ColumnDefinitions="120,140,100,100,100,*">
-          <TextBlock Classes="label" Text="PATCH" />
-          <TextBlock Grid.Column="1" Classes="label" Text="CD/M²" />
+          <TextBlock Classes="label" Text="Patch" />
+          <TextBlock Grid.Column="1" Classes="label" Text="cd/m²" />
           <TextBlock Grid.Column="2" Classes="label" Text="X" />
           <TextBlock Grid.Column="3" Classes="label" Text="Y" />
           <TextBlock Grid.Column="4" Classes="label" Text="CCT (K)" />

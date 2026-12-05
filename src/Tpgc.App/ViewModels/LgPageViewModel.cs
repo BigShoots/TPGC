@@ -65,7 +65,7 @@ public partial class LgPageViewModel : PageViewModel
         await UpdateSavedKeyAsync();
     }
 
-    public override string Title => "LG Display";
+    public override string Title => "LG TV";
     public override string Icon => Icons.Tv;
 
     public ObservableCollection<LgFoundTv> FoundTvs { get; } = [];

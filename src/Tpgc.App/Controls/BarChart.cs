@@ -27,9 +27,9 @@ public sealed class BarChart : Control
     public static readonly StyledProperty<BarChartData?> DataProperty =
         AvaloniaProperty.Register<BarChart, BarChartData?>(nameof(Data));
 
-    private static readonly IBrush GridBrush = new SolidColorBrush(Color.Parse("#232842"));
-    private static readonly IBrush LabelBrush = new SolidColorBrush(Color.Parse("#8089AD"));
-    private static readonly IPen GuidePen = new Pen(new SolidColorBrush(Color.Parse("#9AA3C7")), 1, new DashStyle([4, 3], 0));
+    private static readonly IBrush GridBrush = new SolidColorBrush(Color.Parse("#333337"));
+    private static readonly IBrush LabelBrush = new SolidColorBrush(Color.Parse("#9A9A9A"));
+    private static readonly IPen GuidePen = new Pen(new SolidColorBrush(Color.Parse("#B0B0B0")), 1, new DashStyle([4, 3], 0));
     private static readonly Typeface LabelFace = new("Inter");
 
     static BarChart()

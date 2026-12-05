@@ -45,7 +45,7 @@ public partial class OutputPageViewModel : PageViewModel
         _ = AttachAsync();
     }
 
-    public override string Title => "Output";
+    public override string Title => "Output Signal";
     public override string Icon => Icons.Monitor;
 
     public ObservableCollection<IntChoice> Modes { get; } = [];

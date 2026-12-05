@@ -46,11 +46,11 @@ public partial class CalibrationPageViewModel
 
     /// <summary>The greyscale error chart's title, for example "ΔE ITP (Absolute Y w/o gamma)".</summary>
     [ObservableProperty]
-    public partial string GreyDeltaELabel { get; set; } = "";
+    public partial string GreyDeltaELabel { get; set; } = "Colour error";
 
     /// <summary>The colour error chart's title, for example "ΔE 2000 (Color Accuracy, Chroma Only)".</summary>
     [ObservableProperty]
-    public partial string ColorDeltaELabel { get; set; } = "";
+    public partial string ColorDeltaELabel { get; set; } = "Colour error";
 
     private bool _loadingAnalysis;
 

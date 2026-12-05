@@ -41,11 +41,11 @@ public sealed class CieChart : Control
         new(0.7260, 0.2740), new(0.7300, 0.2700), new(0.7334, 0.2666), new(0.7347, 0.2653),
     ];
 
-    private static readonly IBrush GridBrush = new SolidColorBrush(Color.Parse("#232842"));
-    private static readonly IBrush LabelBrush = new SolidColorBrush(Color.Parse("#8089AD"));
-    private static readonly IPen LocusPen = new Pen(new SolidColorBrush(Color.Parse("#9AA3C7")), 1.5);
-    private static readonly IPen GamutPen = new Pen(new SolidColorBrush(Color.Parse("#C8CEE6")), 1, new DashStyle([4, 3], 0));
-    private static readonly IBrush LocusFill = new SolidColorBrush(Color.Parse("#161A2E"));
+    private static readonly IBrush GridBrush = new SolidColorBrush(Color.Parse("#333337"));
+    private static readonly IBrush LabelBrush = new SolidColorBrush(Color.Parse("#9A9A9A"));
+    private static readonly IPen LocusPen = new Pen(new SolidColorBrush(Color.Parse("#B0B0B0")), 1.5);
+    private static readonly IPen GamutPen = new Pen(new SolidColorBrush(Color.Parse("#D0D0D0")), 1, new DashStyle([4, 3], 0));
+    private static readonly IBrush LocusFill = new SolidColorBrush(Color.Parse("#2A2A2E"));
     private static readonly Typeface LabelFace = new("Inter");
 
     static CieChart()

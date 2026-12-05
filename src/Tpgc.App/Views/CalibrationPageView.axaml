@@ -4,194 +4,230 @@
              xmlns:c="using:Tpgc.App.Controls"
              x:Class="Tpgc.App.Views.CalibrationPageView"
              x:DataType="vm:CalibrationPageViewModel">
-  <ScrollViewer>
-    <StackPanel Spacing="20" MaxWidth="980" HorizontalAlignment="Left">
+  <UserControl.Styles>
+    <Style Selector="Grid.form > TextBlock.label">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.form > ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Border.chart">
+      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="8,6,8,6" />
+    </Style>
+    <Style Selector="TextBlock.big">
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </UserControl.Styles>
 
-      <Border Classes="card">
-        <StackPanel Spacing="14">
-          <TextBlock Classes="h2" Text="Meter" />
-          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-            <TextBlock Classes="label" Text="INSTRUMENT" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1" ItemsSource="{Binding Meters}" SelectedItem="{Binding SelectedMeter}"
-                      IsEnabled="{Binding IsDisconnected}" HorizontalAlignment="Stretch" />
-            <Button Grid.Column="2" Content="Look for meters" Command="{Binding DetectCommand}" />
-          </Grid>
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-            <TextBlock Classes="label" Text="DISPLAY TYPE" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1" ItemsSource="{Binding CorrectionChoices}" SelectedItem="{Binding SelectedCorrection}"
-                      IsEnabled="{Binding IsDisconnected}" HorizontalAlignment="Stretch" />
-          </Grid>
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <Button Classes="accent" Content="Connect" Command="{Binding ConnectCommand}" />
-            <Button Content="Disconnect" Command="{Binding DisconnectCommand}" />
-            <TextBlock Text="{Binding MeterStatus}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
-          </StackPanel>
-          <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
-                     IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        </StackPanel>
-      </Border>
+  <Grid ColumnDefinitions="400,5,*">
 
-      <Border Classes="card">
-        <StackPanel Spacing="14">
-          <TextBlock Classes="h2" Text="Targets" />
-          <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="10">
-            <TextBlock Classes="label" Text="SIGNAL" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1" ItemsSource="{Binding SignalChoices}" SelectedItem="{Binding SelectedSignal}" HorizontalAlignment="Stretch" />
-            <TextBlock Grid.Column="2" Classes="label" Text="COLOUR SPACE" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="3" ItemsSource="{Binding GamutChoices}" SelectedItem="{Binding SelectedGamut}" HorizontalAlignment="Stretch" />
-            <TextBlock Grid.Row="1" Classes="label" Text="GAMMA / EOTF" VerticalAlignment="Center" />
-            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding EotfChoices}" SelectedItem="{Binding SelectedEotf}" HorizontalAlignment="Stretch" />
-          </Grid>
-          <WrapPanel Orientation="Horizontal">
-            <CheckBox Content="Custom white point" IsChecked="{Binding CustomWhiteEnabled}" Margin="0,0,14,6" />
-            <TextBlock Classes="label" Text="x" VerticalAlignment="Center" Margin="0,0,6,6" />
-            <NumericUpDown Value="{Binding CustomWhiteX}" Minimum="0.001" Maximum="0.999" Increment="0.0001" FormatString="0.0000"
-                           PlaceholderText="0.3127" Width="165" IsEnabled="{Binding CustomWhiteEnabled}" Margin="0,0,12,6" />
-            <TextBlock Classes="label" Text="y" VerticalAlignment="Center" Margin="0,0,6,6" />
-            <NumericUpDown Value="{Binding CustomWhiteY}" Minimum="0.001" Maximum="0.999" Increment="0.0001" FormatString="0.0000"
-                           PlaceholderText="0.3290" Width="165" IsEnabled="{Binding CustomWhiteEnabled}" Margin="0,0,12,6" />
-            <Button Content="Use measured" Command="{Binding UseMeasuredWhitePointCommand}" Margin="0,0,0,6" />
-          </WrapPanel>
-          <WrapPanel Orientation="Horizontal" IsVisible="{Binding IsPqTarget}">
-            <CheckBox Content="HDR roll-off (BT.2390)" IsChecked="{Binding HdrRollOff}" Margin="0,0,14,6" />
-            <TextBlock Classes="label" Text="MASTERING PEAK (CD/M²)" VerticalAlignment="Center" Margin="0,0,8,6" />
-            <NumericUpDown Value="{Binding MasteringPeakNits}" Minimum="100" Maximum="10000" Increment="100" FormatString="0"
-                           Width="130" IsEnabled="{Binding HdrRollOff}" Margin="0,0,0,6" />
-          </WrapPanel>
-          <Grid ColumnDefinitions="Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
-            <TextBlock Classes="label" Text="TARGET WHITE (CD/M²)" VerticalAlignment="Center" />
-            <NumericUpDown Grid.Column="1" Value="{Binding TargetWhiteNits}" Minimum="0" Maximum="10000" Increment="1" FormatString="0.##"
-                           Width="150" IsEnabled="{Binding TargetWhiteFixed}" />
-            <CheckBox Grid.Column="2" Content="Use measured" IsChecked="{Binding TargetWhiteFollowsMeasured}" />
-            <Button Grid.Column="3" Content="Measure white" Command="{Binding MeasureTargetWhiteCommand}" />
-            <TextBlock Grid.Row="1" Classes="label" Text="TARGET BLACK (CD/M²)" VerticalAlignment="Center" />
-            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding TargetBlackNits}" Minimum="0" Maximum="100" Increment="0.001" FormatString="0.####"
-                           Width="150" IsEnabled="{Binding TargetBlackFixed}" />
-            <CheckBox Grid.Row="1" Grid.Column="2" Content="Use measured" IsChecked="{Binding TargetBlackFollowsMeasured}" />
-            <Button Grid.Row="1" Grid.Column="3" Content="Measure black" Command="{Binding MeasureTargetBlackCommand}" />
-          </Grid>
-          <TextBlock Classes="muted" Text="{Binding TargetStatus}" TextWrapping="Wrap"
-                     IsVisible="{Binding TargetStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        </StackPanel>
-      </Border>
+    <!-- Settings and actions -->
+    <ScrollViewer>
+      <StackPanel Spacing="8" Margin="8,8,4,8">
 
-      <Border Classes="card">
-        <StackPanel Spacing="14">
-          <TextBlock Classes="h2" Text="Measure" />
-          <TabStrip SelectedIndex="{Binding SeriesTab}">
-            <TabStripItem Content="Greyscale" />
-            <TabStripItem Content="Color" />
-          </TabStrip>
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <Button Classes="accent" Content="Read" Command="{Binding ReadCommand}" />
-            <ComboBox ItemsSource="{Binding GreyscaleChoices}" SelectedItem="{Binding SelectedGreyscale}" Width="320"
-                      IsVisible="{Binding IsGreyscaleTab}" />
-            <ComboBox ItemsSource="{Binding ColorChoices}" SelectedItem="{Binding SelectedColor}" Width="320"
-                      IsVisible="{Binding IsColorTab}" />
-            <Button Content="Measure series" Command="{Binding MeasureGreyscaleCommand}" />
-            <Button Content="Stop" Command="{Binding StopRunCommand}" />
-          </StackPanel>
-          <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="6"
-                       IsVisible="{Binding IsRunningSeries}" />
-          <TextBlock Classes="muted" Text="{Binding ProgressText}"
-                     IsVisible="{Binding ProgressText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="16">
-            <StackPanel Spacing="4">
-              <TextBlock Classes="label" Text="LUMINANCE" />
-              <TextBlock Text="{Binding LastLuminance}" FontSize="26" FontWeight="SemiBold" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" Spacing="4">
-              <TextBlock Classes="label" Text="CHROMATICITY" />
-              <TextBlock Text="{Binding LastChromaticity}" FontSize="26" FontWeight="SemiBold" />
-            </StackPanel>
-            <StackPanel Grid.Column="2" Spacing="4">
-              <TextBlock Classes="label" Text="COLOUR TEMPERATURE" />
-              <TextBlock Text="{Binding LastCct}" FontSize="26" FontWeight="SemiBold" />
-            </StackPanel>
-          </Grid>
-          <TextBlock Classes="muted small" Text="{Binding LastXyz}" />
-        </StackPanel>
-      </Border>
-
-      <Border Classes="card" IsVisible="{Binding HasCharts}">
-        <StackPanel Spacing="14">
-          <TextBlock Classes="h2" Text="Greyscale" />
-          <TextBlock Classes="muted" Text="{Binding SummaryText}" TextWrapping="Wrap" />
-          <WrapPanel Orientation="Horizontal">
-            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,6">
-              <TextBlock Classes="label" Text="GREY REF" VerticalAlignment="Center" />
-              <ComboBox ItemsSource="{Binding GreyReferenceChoices}" SelectedItem="{Binding SelectedGreyReference}" AutomationProperties.Name="Grey ref" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,6">
-              <TextBlock Classes="label" Text="GREY WORLD" VerticalAlignment="Center" />
-              <ComboBox ItemsSource="{Binding GrayWorldChoices}" SelectedItem="{Binding SelectedGrayWorld}" AutomationProperties.Name="Grey World" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,6">
-              <TextBlock Classes="label" Text="GREY ΔE" VerticalAlignment="Center" />
-              <ComboBox ItemsSource="{Binding GreyFormulaChoices}" SelectedItem="{Binding SelectedGreyFormula}" AutomationProperties.Name="Grey delta E" />
-            </StackPanel>
-          </WrapPanel>
-          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="20" RowSpacing="6">
-            <TextBlock Classes="label" Text="LUMINANCE" />
-            <TextBlock Grid.Column="1" Classes="label" Text="RGB BALANCE (%)" />
-            <c:LineChart Grid.Row="1" Height="230" Data="{Binding LuminanceChart}" />
-            <c:LineChart Grid.Row="1" Grid.Column="1" Height="230" Data="{Binding BalanceChart}" />
-            <TextBlock Grid.Row="2" Classes="label" Text="{Binding SecondChartLabel}" Margin="0,10,0,0" />
-            <TextBlock Grid.Row="2" Grid.Column="1" Classes="label" Text="{Binding GreyDeltaELabel}" Margin="0,10,0,0" />
-            <c:LineChart Grid.Row="3" Height="200" Data="{Binding GammaChart}" />
-            <c:LineChart Grid.Row="3" Grid.Column="1" Height="200" Data="{Binding ErrorChart}" />
-          </Grid>
-        </StackPanel>
-      </Border>
-
-      <Border Classes="card" IsVisible="{Binding HasColors}">
-        <StackPanel Spacing="14">
-          <TextBlock Classes="h2" Text="Colours" />
-          <TextBlock Classes="muted" Text="{Binding ColorSummaryText}" TextWrapping="Wrap" />
-          <StackPanel Orientation="Horizontal" Spacing="16">
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="Meter" />
+            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+              <TextBlock Classes="label" Text="Instrument" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding Meters}" SelectedItem="{Binding SelectedMeter}" IsEnabled="{Binding IsDisconnected}" />
+              <TextBlock Grid.Row="1" Classes="label" Text="Display type" />
+              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding CorrectionChoices}" SelectedItem="{Binding SelectedCorrection}" IsEnabled="{Binding IsDisconnected}" />
+            </Grid>
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Classes="label" Text="COLOR ΔE" VerticalAlignment="Center" />
-              <ComboBox ItemsSource="{Binding ColorFormulaChoices}" SelectedItem="{Binding SelectedColorFormula}" AutomationProperties.Name="Color delta E" />
+              <Button Classes="accent" Content="Connect" Command="{Binding ConnectCommand}" />
+              <Button Content="Disconnect" Command="{Binding DisconnectCommand}" />
+              <Button Content="Look for meters" Command="{Binding DetectCommand}" />
             </StackPanel>
-            <CheckBox Content="Include luminance error" IsChecked="{Binding ColorIncludeLuminance}" />
+            <TextBlock Classes="muted small" Text="{Binding MeterStatus}" TextWrapping="Wrap" />
+            <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
+                       IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>
-          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="20" RowSpacing="6">
-            <TextBlock Classes="label" Text="CHROMATICITY (CIE 1931)" />
-            <TextBlock Grid.Column="1" Classes="label" Text="{Binding ColorDeltaELabel}" />
-            <c:CieChart Grid.Row="1" Height="360" Data="{Binding CieData}" />
-            <c:BarChart Grid.Row="1" Grid.Column="1" Height="360" Data="{Binding DeltaEBars}" />
-          </Grid>
-        </StackPanel>
-      </Border>
+        </Border>
 
-      <Border Classes="card">
-        <StackPanel Spacing="10">
-          <TextBlock Classes="h2" Text="Readings" />
-          <Grid ColumnDefinitions="120,140,100,100,100,*">
-            <TextBlock Classes="label" Text="PATCH" />
-            <TextBlock Grid.Column="1" Classes="label" Text="CD/M²" />
-            <TextBlock Grid.Column="2" Classes="label" Text="X" />
-            <TextBlock Grid.Column="3" Classes="label" Text="Y" />
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="Targets" />
+            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+              <TextBlock Classes="label" Text="Signal" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding SignalChoices}" SelectedItem="{Binding SelectedSignal}" />
+              <TextBlock Grid.Row="1" Classes="label" Text="Colour space" />
+              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding GamutChoices}" SelectedItem="{Binding SelectedGamut}" />
+              <TextBlock Grid.Row="2" Classes="label" Text="Gamma / EOTF" />
+              <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding EotfChoices}" SelectedItem="{Binding SelectedEotf}" />
+            </Grid>
+            <CheckBox Content="Custom white point" IsChecked="{Binding CustomWhiteEnabled}" />
+            <Grid ColumnDefinitions="Auto,*,Auto,*,Auto" ColumnSpacing="6">
+              <TextBlock Classes="label" Text="x" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Column="1" Value="{Binding CustomWhiteX}" Minimum="0.001" Maximum="0.999" Increment="0.0001" FormatString="0.0000"
+                             PlaceholderText="0.3127" IsEnabled="{Binding CustomWhiteEnabled}" ShowButtonSpinner="False" />
+              <TextBlock Grid.Column="2" Classes="label" Text="y" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Column="3" Value="{Binding CustomWhiteY}" Minimum="0.001" Maximum="0.999" Increment="0.0001" FormatString="0.0000"
+                             PlaceholderText="0.3290" IsEnabled="{Binding CustomWhiteEnabled}" ShowButtonSpinner="False" />
+              <Button Grid.Column="4" Content="Use measured" Command="{Binding UseMeasuredWhitePointCommand}" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" IsVisible="{Binding IsPqTarget}">
+              <CheckBox Content="HDR roll-off (BT.2390), mastering peak" IsChecked="{Binding HdrRollOff}" />
+              <NumericUpDown Grid.Column="1" Value="{Binding MasteringPeakNits}" Minimum="100" Maximum="10000" Increment="100" FormatString="0"
+                             Width="96" IsEnabled="{Binding HdrRollOff}" ShowButtonSpinner="False" />
+            </Grid>
+            <Grid ColumnDefinitions="88,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="6">
+              <TextBlock Classes="label" Text="White (cd/m²)" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Column="1" Value="{Binding TargetWhiteNits}" Minimum="0" Maximum="10000" Increment="1" FormatString="0.##"
+                             IsEnabled="{Binding TargetWhiteFixed}" ShowButtonSpinner="False" />
+              <CheckBox Grid.Column="2" Content="Measured" IsChecked="{Binding TargetWhiteFollowsMeasured}" />
+              <Button Grid.Column="3" Content="Measure" Command="{Binding MeasureTargetWhiteCommand}" AutomationProperties.Name="Measure white" />
+              <TextBlock Grid.Row="1" Classes="label" Text="Black (cd/m²)" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding TargetBlackNits}" Minimum="0" Maximum="100" Increment="0.001" FormatString="0.####"
+                             IsEnabled="{Binding TargetBlackFixed}" ShowButtonSpinner="False" />
+              <CheckBox Grid.Row="1" Grid.Column="2" Content="Measured" IsChecked="{Binding TargetBlackFollowsMeasured}" />
+              <Button Grid.Row="1" Grid.Column="3" Content="Measure" Command="{Binding MeasureTargetBlackCommand}" AutomationProperties.Name="Measure black" />
+            </Grid>
+            <TextBlock Classes="muted small" Text="{Binding TargetStatus}" TextWrapping="Wrap"
+                       IsVisible="{Binding TargetStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="Measure" />
+            <TabStrip SelectedIndex="{Binding SeriesTab}">
+              <TabStripItem Content="Greyscale" />
+              <TabStripItem Content="Color" />
+            </TabStrip>
+            <ComboBox ItemsSource="{Binding GreyscaleChoices}" SelectedItem="{Binding SelectedGreyscale}" HorizontalAlignment="Stretch"
+                      IsVisible="{Binding IsGreyscaleTab}" />
+            <ComboBox ItemsSource="{Binding ColorChoices}" SelectedItem="{Binding SelectedColor}" HorizontalAlignment="Stretch"
+                      IsVisible="{Binding IsColorTab}" />
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button Classes="accent" Content="Measure series" Command="{Binding MeasureGreyscaleCommand}" />
+              <Button Content="Read" Command="{Binding ReadCommand}" />
+              <Button Content="Stop" Command="{Binding StopRunCommand}" />
+            </StackPanel>
+            <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="4" IsVisible="{Binding IsRunningSeries}" />
+            <TextBlock Classes="muted small" Text="{Binding ProgressText}" TextWrapping="Wrap"
+                       IsVisible="{Binding ProgressText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="14" Margin="0,4,0,0">
+              <TextBlock Classes="label" Text="Luminance" />
+              <TextBlock Grid.Column="1" Classes="label" Text="Chromaticity" />
+              <TextBlock Grid.Column="2" Classes="label" Text="CCT" />
+              <TextBlock Grid.Row="1" Classes="big" Text="{Binding LastLuminance}" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Classes="big" Text="{Binding LastChromaticity}" />
+              <TextBlock Grid.Row="1" Grid.Column="2" Classes="big" Text="{Binding LastCct}" />
+            </Grid>
+            <TextBlock Classes="muted small" Text="{Binding LastXyz}" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="h2" Text="Analysis" />
+            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+              <TextBlock Classes="label" Text="Grey ref" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding GreyReferenceChoices}" SelectedItem="{Binding SelectedGreyReference}" AutomationProperties.Name="Grey ref" />
+              <TextBlock Grid.Row="1" Classes="label" Text="Grey World" />
+              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding GrayWorldChoices}" SelectedItem="{Binding SelectedGrayWorld}" AutomationProperties.Name="Grey World" />
+              <TextBlock Grid.Row="2" Classes="label" Text="Grey ΔE" />
+              <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding GreyFormulaChoices}" SelectedItem="{Binding SelectedGreyFormula}" AutomationProperties.Name="Grey delta E" />
+              <TextBlock Grid.Row="3" Classes="label" Text="Color ΔE" />
+              <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding ColorFormulaChoices}" SelectedItem="{Binding SelectedColorFormula}" AutomationProperties.Name="Color delta E" />
+              <CheckBox Grid.Row="4" Grid.Column="1" Content="Include luminance error (color)" IsChecked="{Binding ColorIncludeLuminance}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+
+    <!-- Results -->
+    <Grid Grid.Column="2" RowDefinitions="Auto,*,5,240" Margin="4,8,8,8">
+      <TextBlock Classes="muted" Margin="2,0,0,6" TextWrapping="Wrap"
+                 Text="{Binding SummaryText}" IsVisible="{Binding IsGreyscaleTab}" />
+      <TextBlock Classes="muted" Margin="2,0,0,6" TextWrapping="Wrap"
+                 Text="{Binding ColorSummaryText}" IsVisible="{Binding IsColorTab}" />
+
+      <!-- Greyscale charts -->
+      <Grid Grid.Row="1" ColumnDefinitions="*,*" RowDefinitions="*,*" ColumnSpacing="6" RowSpacing="6" IsVisible="{Binding IsGreyscaleTab}">
+        <Border Classes="chart">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Classes="label" Text="Luminance" Margin="0,0,0,4" />
+            <c:LineChart Data="{Binding LuminanceChart}" />
+          </DockPanel>
+        </Border>
+        <Border Grid.Column="1" Classes="chart">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Classes="label" Text="RGB balance (%)" Margin="0,0,0,4" />
+            <c:LineChart Data="{Binding BalanceChart}" />
+          </DockPanel>
+        </Border>
+        <Border Grid.Row="1" Classes="chart">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding SecondChartLabel}" Margin="0,0,0,4" />
+            <c:LineChart Data="{Binding GammaChart}" />
+          </DockPanel>
+        </Border>
+        <Border Grid.Row="1" Grid.Column="1" Classes="chart">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding GreyDeltaELabel}" Margin="0,0,0,4" />
+            <c:LineChart Data="{Binding ErrorChart}" />
+          </DockPanel>
+        </Border>
+      </Grid>
+
+      <!-- Colour charts -->
+      <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="6" IsVisible="{Binding IsColorTab}">
+        <Border Classes="chart">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Classes="label" Text="Chromaticity (CIE 1931)" Margin="0,0,0,4" />
+            <c:CieChart Data="{Binding CieData}" />
+          </DockPanel>
+        </Border>
+        <Border Grid.Column="1" Classes="chart">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding ColorDeltaELabel}" Margin="0,0,0,4" />
+            <c:BarChart Data="{Binding DeltaEBars}" />
+          </DockPanel>
+        </Border>
+      </Grid>
+
+      <GridSplitter Grid.Row="2" Background="Transparent" ResizeDirection="Rows" />
+
+      <!-- Readings table -->
+      <Border Grid.Row="3" Classes="chart">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="140,110,90,90,90,*" Margin="0,0,0,4">
+            <TextBlock Classes="label" Text="Patch" />
+            <TextBlock Grid.Column="1" Classes="label" Text="cd/m²" />
+            <TextBlock Grid.Column="2" Classes="label" Text="x" />
+            <TextBlock Grid.Column="3" Classes="label" Text="y" />
             <TextBlock Grid.Column="4" Classes="label" Text="CCT (K)" />
             <TextBlock Grid.Column="5" Classes="label" Text="XYZ" />
           </Grid>
-          <ItemsControl ItemsSource="{Binding Readings}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:ReadingRow">
-                <Grid ColumnDefinitions="120,140,100,100,100,*" Margin="0,3">
-                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                  <TextBlock Grid.Column="1" Text="{Binding Luminance}" />
-                  <TextBlock Grid.Column="2" Text="{Binding X}" />
-                  <TextBlock Grid.Column="3" Text="{Binding Y}" />
-                  <TextBlock Grid.Column="4" Text="{Binding Cct}" />
-                  <TextBlock Grid.Column="5" Classes="muted small" Text="{Binding Xyz}" VerticalAlignment="Center" />
-                </Grid>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
+          <Rectangle DockPanel.Dock="Top" Height="1" Fill="{StaticResource LineBrush}" Margin="0,0,0,2" />
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Readings}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ReadingRow">
+                  <Grid ColumnDefinitions="140,110,90,90,90,*" Margin="0,1">
+                    <TextBlock Text="{Binding Name}" />
+                    <TextBlock Grid.Column="1" Text="{Binding Luminance}" />
+                    <TextBlock Grid.Column="2" Text="{Binding X}" />
+                    <TextBlock Grid.Column="3" Text="{Binding Y}" />
+                    <TextBlock Grid.Column="4" Text="{Binding Cct}" />
+                    <TextBlock Grid.Column="5" Classes="muted" Text="{Binding Xyz}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </DockPanel>
       </Border>
-
-    </StackPanel>
-  </ScrollViewer>
+    </Grid>
+  </Grid>
 </UserControl>

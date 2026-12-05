@@ -21,7 +21,7 @@ public partial class SessionPageViewModel : PageViewModel
         Refresh();
     }
 
-    public override string Title => "Session";
+    public override string Title => "Sessions";
     public override string Icon => Icons.Folder;
 
     public ObservableCollection<SessionRow> Sessions { get; } = [];
