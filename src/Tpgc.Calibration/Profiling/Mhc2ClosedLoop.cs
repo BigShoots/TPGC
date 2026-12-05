@@ -191,7 +191,7 @@ public static class Mhc2ClosedLoop
         {
             await host.InstallAsync(profiles[stage.ProfileKey], stage.Clut, token);
             var steps = Mhc2ActivePath.CurveFeedbackSteps(stage.Label, stage.Variant, stage.IncludePeak);
-            mhc2.AddRange(await MeasureStageAsync(host, steps, stage.Description.Replace("The ", "", StringComparison.Ordinal), stage.Description, token));
+            mhc2.AddRange(await MeasureStageAsync(host, steps, stage.Description.Replace("The ", "", StringComparison.Ordinal).Replace("Windows ", "", StringComparison.Ordinal), stage.Description, token));
         }
     }
 

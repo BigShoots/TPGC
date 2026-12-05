@@ -582,13 +582,28 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
     private void CloseFineTuneReport() => IsFineTuneReportOpen = false;
 
     /// <summary>
-    /// UI-test hook (TPGC_DEMO_FINETUNE=progress or report): shows the progress dialog part way
-    /// through a session, or the report of a finished one, with sample values. Nothing is measured
-    /// or installed.
+    /// UI-test hook (TPGC_DEMO_FINETUNE=progress, report, mode or closedloop): shows the progress
+    /// dialog part way through a session, the report of a finished one, the mode choice with
+    /// closed-loop available, or a closed-loop refine part way, with sample values. Nothing is
+    /// measured or installed.
     /// </summary>
     public void DemoFineTune(string stage)
     {
         const string parent = "Living-Room-OLED-HDR.icc";
+        if (stage == "mode")
+        {
+            FineTuneModeFile = parent;
+            FineTuneModeReason = "";
+            IsFineTuneModeOpen = true;
+            return;
+        }
+        if (stage == "closedloop")
+        {
+            IsRunning = true;
+            StatusText = "Applying the provisional final MHC2 profile for closed-loop verification...";
+            ShowProgress("Measuring MHC2 red feedback probe", "6 / 11 · about 1 min left", percent: 55);
+            return;
+        }
         if (stage == "progress")
         {
             OpenFineTuneProgress(parent, tuneColor: true, maxPasses: 4);
