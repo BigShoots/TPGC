@@ -1,4 +1,5 @@
 using Tpgc.Core.Color;
+using Tpgc.Core.Patterns;
 
 namespace Tpgc.Calibration.Analysis;
 
@@ -13,6 +14,12 @@ public enum GreyscaleCurve
 
     /// <summary>HDR10: the absolute SMPTE ST 2084 (PQ) luminance of the stimulus.</summary>
     Pq,
+
+    /// <summary>
+    /// The chart target of the selected EOTF for the signal mode (BT.1886, power 2.2 or 2.4, sRGB,
+    /// ST 2084 or HLG), the same curves the measurement charts of PGenerator+ use.
+    /// </summary>
+    Eotf,
 }
 
 /// <summary>What a greyscale is judged against.</summary>
@@ -34,6 +41,39 @@ public sealed record GreyscaleTarget
 
     public RgbColorSpace? Gamut { get; init; }
     public Chromaticity? WhitePoint { get; init; }
+
+    /// <summary>EOTF curve only: the selected curve.</summary>
+    public TargetGamma Eotf { get; init; } = TargetGamma.Bt1886;
+
+    /// <summary>EOTF curve only: the signal mode the series was sent in.</summary>
+    public SignalMode Mode { get; init; } = SignalMode.Sdr;
+
+    /// <summary>Target white in cd/m2; null follows the measured white (the peak for PQ).</summary>
+    public double? WhiteNits { get; init; }
+
+    /// <summary>Target black in cd/m2; null follows the measured black.</summary>
+    public double? BlackNits { get; init; }
+
+    /// <summary>True when the target curve is absolute PQ.</summary>
+    public bool IsPq => Curve == GreyscaleCurve.Pq || (Curve == GreyscaleCurve.Eotf && Eotf == TargetGamma.St2084 && Mode != SignalMode.Sdr && Mode != SignalMode.Hlg);
+
+    /// <summary>
+    /// The chart target of an EOTF for a signal mode, as the measurement charts of PGenerator+ draw it.
+    /// </summary>
+    public static GreyscaleTarget ForEotf(SignalMode mode, TargetGamma eotf, RgbColorSpace? gamut = null, Chromaticity? whitePoint = null,
+        double? whiteNits = null, double? blackNits = null, bool rollOff = true, double masteringPeakNits = 1000) => new()
+    {
+        Curve = GreyscaleCurve.Eotf,
+        Mode = mode,
+        Eotf = eotf,
+        Gamut = gamut,
+        WhitePoint = whitePoint,
+        WhiteNits = whiteNits,
+        BlackNits = blackNits,
+        RollOff = rollOff,
+        MasteringPeakNits = masteringPeakNits,
+        Gamma = eotf switch { TargetGamma.Gamma22 => 2.2, TargetGamma.Gamma24 or TargetGamma.Bt1886 => 2.4, _ => 2.2 },
+    };
 
     public static GreyscaleTarget PowerLaw(double gamma) => new() { Curve = GreyscaleCurve.Power, Gamma = gamma };
 
@@ -96,7 +136,7 @@ public sealed record GreyscaleReport
     public double TargetGamma => Target.Gamma;
 
     /// <summary>Name of the colour error metric used.</summary>
-    public string DeltaEName => Target.Curve == GreyscaleCurve.Pq ? "ΔE ITP" : "ΔE 2000";
+    public string DeltaEName => Target.IsPq ? "ΔE ITP" : "ΔE 2000";
 }
 
 /// <summary>Analyses a measured greyscale against an SDR power curve or the HDR10 PQ curve.</summary>
@@ -116,15 +156,28 @@ public static class GreyscaleAnalysis
         ArgumentNullException.ThrowIfNull(target);
         var gamut = target.Gamut ?? RgbColorSpace.Bt709;
         var white = target.WhitePoint ?? gamut.White;
-        var pq = target.Curve == GreyscaleCurve.Pq;
+        var pq = target.IsPq;
         var ordered = readings.OrderBy(r => r.StimulusPercent).ToList();
         if (ordered.Count == 0) return new GreyscaleReport { Target = target };
 
         var whiteXyz = ordered[^1].Measured;
         var whiteY = whiteXyz.Y;
         var blackY = ordered[0].StimulusPercent <= 0 ? Math.Max(0, ordered[0].Measured.Y) : 0;
+        CalibrationTargetContext? eotf = null;
+        if (target.Curve == GreyscaleCurve.Eotf)
+        {
+            eotf = CalibrationTargetContext.Create(new CalibrationTargetRequest
+            {
+                Caller = TargetCaller.Chart,
+                Mode = target.Mode,
+                Gamma = target.Eotf,
+                TargetGamut = target.Gamut?.Key ?? "auto",
+            }) ?? throw new ArgumentException("The target curve does not fit the signal mode.", nameof(target));
+        }
         // In PQ the brightest reading is the display's peak, which the roll-off aims at.
         var peakY = ordered.Max(r => r.Measured.Y);
+        var targetWhite = target.WhiteNits is > 0 ? target.WhiteNits.Value : pq ? peakY : whiteY;
+        var targetBlack = target.BlackNits is >= 0 ? target.BlackNits.Value : blackY;
         // CIEDE2000 is judged against the target white at the measured peak luminance.
         var referenceWhite = white.ToXyz(whiteY);
 
@@ -132,7 +185,9 @@ public static class GreyscaleAnalysis
         foreach (var reading in ordered)
         {
             var level = Math.Clamp(reading.StimulusPercent / 100.0, 0, 1);
-            var targetY = pq ? PqTarget(level, target, peakY) : blackY + (whiteY - blackY) * Math.Pow(level, target.Gamma);
+            var targetY = eotf is not null
+                ? eotf.ChartTargetLuminance(level, targetWhite, targetBlack, pq && target.RollOff ? target.MasteringPeakNits : null) ?? 0
+                : pq ? PqTarget(level, target, targetWhite) : blackY + (whiteY - blackY) * Math.Pow(level, target.Gamma);
             var measured = reading.Measured;
             var lit = measured.Y > 0 && measured.X + measured.Y + measured.Z > 0;
 

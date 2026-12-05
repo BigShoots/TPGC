@@ -162,3 +162,64 @@ public class PqGreyscaleAnalysisTests
         Assert.True(mid.DeltaE > 3);
     }
 }
+
+public class EotfGreyscaleAnalysisTests
+{
+    private static readonly Chromaticity D65 = Illuminants.D65;
+
+    private static List<GreyscaleInput> Display(Func<double, double> luminance) =>
+        Enumerable.Range(0, 11).Select(i => new GreyscaleInput(i * 10, D65.ToXyz(luminance(i / 10.0)))).ToList();
+
+    [Fact]
+    public void A_bt1886_display_meets_the_bt1886_target()
+    {
+        var readings = Display(v => TransferFunctions.Bt1886Decode(v, 120, 0.02));
+        var report = GreyscaleAnalysis.Analyze(readings, GreyscaleTarget.ForEotf(Tpgc.Core.Patterns.SignalMode.Sdr, TargetGamma.Bt1886));
+        Assert.True(report.MaxDeltaE < 1e-6, $"max {report.MaxDeltaE}");
+        Assert.Equal("ΔE 2000", report.DeltaEName);
+        // BT.1886 lifts the shadows over a plain 2.4 power curve, so the measured gamma is below 2.4 there.
+        Assert.True(report.Points[1].Gamma < 2.4);
+    }
+
+    [Fact]
+    public void Power_and_srgb_targets_follow_the_shared_chart_curves()
+    {
+        var readings = Display(v => 100 * Math.Pow(v, 2.2));
+        var twoTwo = GreyscaleAnalysis.Analyze(readings, GreyscaleTarget.ForEotf(Tpgc.Core.Patterns.SignalMode.Sdr, TargetGamma.Gamma22));
+        Assert.True(twoTwo.MaxDeltaE < 1e-6);
+        var twoFour = GreyscaleAnalysis.Analyze(readings, GreyscaleTarget.ForEotf(Tpgc.Core.Patterns.SignalMode.Sdr, TargetGamma.Gamma24));
+        Assert.True(twoFour.Points[5].LuminanceErrorPercent > 0);
+        var srgb = GreyscaleAnalysis.Analyze(readings, GreyscaleTarget.ForEotf(Tpgc.Core.Patterns.SignalMode.Sdr, TargetGamma.Srgb));
+        Assert.Equal(TransferFunctions.SrgbDecode(0.5) * 100, srgb.Points[5].TargetLuminance, 9);
+    }
+
+    [Fact]
+    public void A_fixed_target_white_scales_the_targets()
+    {
+        var readings = Display(v => 100 * Math.Pow(v, 2.2));
+        var report = GreyscaleAnalysis.Analyze(readings, GreyscaleTarget.ForEotf(Tpgc.Core.Patterns.SignalMode.Sdr, TargetGamma.Gamma22, whiteNits: 200));
+        Assert.Equal(200 * Math.Pow(0.5, 2.2), report.Points[5].TargetLuminance, 9);
+        Assert.Equal(-50, report.Points[5].LuminanceErrorPercent!.Value, 6);
+    }
+
+    [Fact]
+    public void St2084_in_hdr10_is_pq_with_optional_roll_off()
+    {
+        var readings = Enumerable.Range(0, 21).Select(i => new GreyscaleInput(i * 5, D65.ToXyz(Math.Min(700, TransferFunctions.PqDecode(i * 0.05))))).ToList();
+        var clip = GreyscaleAnalysis.Analyze(readings, GreyscaleTarget.ForEotf(Tpgc.Core.Patterns.SignalMode.Hdr10, TargetGamma.St2084, rollOff: false));
+        Assert.Equal("ΔE ITP", clip.DeltaEName);
+        Assert.True(clip.MaxDeltaE < 1e-6, $"max {clip.MaxDeltaE}");
+        var rolled = GreyscaleAnalysis.Analyze(readings, GreyscaleTarget.ForEotf(Tpgc.Core.Patterns.SignalMode.Hdr10, TargetGamma.St2084));
+        var p70 = rolled.Points.Single(p => p.StimulusPercent == 70);
+        Assert.True(p70.TargetLuminance < TransferFunctions.PqDecode(0.7));
+    }
+
+    [Fact]
+    public void Hlg_targets_reach_the_measured_white()
+    {
+        var readings = Display(v => 500 * v);
+        var report = GreyscaleAnalysis.Analyze(readings, GreyscaleTarget.ForEotf(Tpgc.Core.Patterns.SignalMode.Hlg, TargetGamma.Hlg));
+        Assert.Equal(500, report.Points[^1].TargetLuminance, 6);
+        Assert.True(report.Points[5].TargetLuminance < 250);
+    }
+}
