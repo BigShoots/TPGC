@@ -216,6 +216,49 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
         }
     }
 
+    /// <summary>
+    /// Shows up to ten flat boxes, the first usually a full-screen background. Positions are
+    /// fractions of the panel and colours full-range 8-bit codes; each box is made at least as
+    /// large as the TV draws.
+    /// </summary>
+    public async Task ShowBoxesAsync(IReadOnlyList<PatternBox> boxes, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(boxes);
+        if (!IsConnected) throw new PatternGeneratorException("The TV's pattern generator is not connected.");
+        if (boxes.Count is 0 or > LgPatternCommands.MaxBoxes)
+            throw new PatternGeneratorException($"The TV's pattern generator draws 1 to {LgPatternCommands.MaxBoxes} boxes.");
+        var requests = boxes.Select((b, i) => LgPatternCommands.WindowBox(i,
+            LgPatternCommands.ToTenBit(b.R, 255, SignalRange.Full),
+            LgPatternCommands.ToTenBit(b.G, 255, SignalRange.Full),
+            LgPatternCommands.ToTenBit(b.B, 255, SignalRange.Full),
+            PanelBox(b))).ToList();
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            for (var i = 0; i < requests.Count; i++)
+                await SendAsync($"ptn_box{i}", requests[i], "set a box", cancellationToken).ConfigureAwait(false);
+            await SwitchAsync(true, requests.Count, cancellationToken).ConfigureAwait(false);
+            _enabled = true;
+            _boxes = requests.Count;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>A box in panel pixels, no smaller than the TV draws and inside the panel.</summary>
+    private LgPatternBox PanelBox(PatternBox box)
+    {
+        int pw = _options.PanelWidth, ph = _options.PanelHeight;
+        var width = Math.Clamp((int)Math.Round(box.Width * pw), LgPatternCommands.MinWidth, pw);
+        var height = Math.Clamp((int)Math.Round(box.Height * ph), LgPatternCommands.MinHeight, ph);
+        var x = Math.Clamp((int)Math.Round(box.X * pw), 0, pw - width);
+        var y = Math.Clamp((int)Math.Round(box.Y * ph), 0, ph - height);
+        return new LgPatternBox(x, y, width, height);
+    }
+
     /// <summary>Turns the pattern off; the TV shows its input again.</summary>
     public async Task ClearAsync(CancellationToken cancellationToken = default)
     {
