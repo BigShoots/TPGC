@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 356**, **Partial 49**, **Missing 214**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 361**, **Partial 49**, **Missing 209**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 1 | 6 | 11 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 93 | 21 | 136 | 4 |
+| 3. Calibration | 98 | 21 | 131 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -567,15 +567,15 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
 | Export CSV | button | Asks for a file name (default "pgenerator_measurements.csv") | meterExportCSV(): builds the file in the browser and downloads it (no API). Needs a 100 % white reading. Black/white refs are added if missing. Columns: Step, Name, IRE, R_code, G_code, B_code, X, Y, Z, x, y, Luminance, CCT, Gamma, R_bal, G_bal, B_bal, dEuv, dEuv_wY, dE2000, dE2000_wY, dEITP, dEITP_wY (each dE without and with luminance). Detects the code range (full/limited) and bit depth (8/10/12-bit) | Done in TPGC | Same columns as the WebUI export (codes, XYZ, xy, CCT, gamma, balance, dEuv/dE2000/dEITP with and without Y). |
-| Generate Report | button | - | meterOpenReportDialog(): opens the report modal | Missing | |
+| Generate Report | button | - | meterOpenReportDialog(): opens the report modal | Done | Generate report... button beside Export CSV; enabled once a series has been measured this session |
 
 #### Generate Measurement Report modal (meterReportOverlay)
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Include Series Data (meterReportSeriesList) | checkbox list (built dynamically) | One checkbox per series, all checked by default: greyscale-2=Greyscale 2pt; greyscale-100=Greyscale 101pt; greyscale-21=Greyscale 21pt (label varies); greyscale-30=Greyscale HDR 30pt; greyscale-26=Greyscale 26pt (label varies); greyscale-11=Greyscale 11pt; colors-29=HCFR ColorChecker; colors-30=ColorChecker; saturations-24=Sat Sweep; saturations-25=HCFR Constant Luminance Sat Sweep | Each row shows "N readings" or "No data yet" from the cached series snapshots | Missing | |
-| Output Format | radio | html=HTML (default); pdf=PDF | - | Missing | |
-| Close / Cancel | buttons | - | meterCloseReportDialog() | Missing | |
-| Generate (meterReportGenerateBtn) | button | Asks for a file name (default "pgenerator_measurement_report.html" or ".pdf") | meterGenerateReport(): for each chosen series it restores that series and re-renders. Builds a self-contained HTML document with summary cards (greyscale: Average ΔE (excl. 0%), Peak Luminance, Black Level, Contrast Ratio, Average CCT; colour: Peak Luminance, Readings) and chart images (PNG from the canvases): Two-point Low/High RGB Balance, RGB Balance (max ±%), ΔE (max), Gamma (avg), EOTF and Luminance (peak), the Greyscale Measurements table (Patch, Y cd/m², x, y, CCT, Gamma, R%, G%, B%, ΔE), CIE 1931 Chromaticity, Colour ΔE, Series Averages and Color Readings tables. HTML is downloaded. PDF opens a new window and calls print() (needs pop-ups). Error: "No reportable series data found" | Missing | No API call; purely client-side |
+| Include Series Data (meterReportSeriesList) | checkbox list (built dynamically) | One checkbox per series, all checked by default: greyscale-2=Greyscale 2pt; greyscale-100=Greyscale 101pt; greyscale-21=Greyscale 21pt (label varies); greyscale-30=Greyscale HDR 30pt; greyscale-26=Greyscale 26pt (label varies); greyscale-11=Greyscale 11pt; colors-29=HCFR ColorChecker; colors-30=ColorChecker; saturations-24=Sat Sweep; saturations-25=HCFR Constant Luminance Sat Sweep | Each row shows "N readings" or "No data yet" from the cached series snapshots | Done | One checkbox per series measured this session (all checked), with "N readings · time" |
+| Output Format | radio | html=HTML (default); pdf=PDF | - | Done | HTML (default) / PDF radio buttons, plus "Open the report when it is saved" |
+| Close / Cancel | buttons | - | meterCloseReportDialog() | Done | Cancel |
+| Generate (meterReportGenerateBtn) | button | Asks for a file name (default "pgenerator_measurement_report.html" or ".pdf") | meterGenerateReport(): for each chosen series it restores that series and re-renders. Builds a self-contained HTML document with summary cards (greyscale: Average ΔE (excl. 0%), Peak Luminance, Black Level, Contrast Ratio, Average CCT; colour: Peak Luminance, Readings) and chart images (PNG from the canvases): Two-point Low/High RGB Balance, RGB Balance (max ±%), ΔE (max), Gamma (avg), EOTF and Luminance (peak), the Greyscale Measurements table (Patch, Y cd/m², x, y, CCT, Gamma, R%, G%, B%, ΔE), CIE 1931 Chromaticity, Colour ΔE, Series Averages and Color Readings tables. HTML is downloaded. PDF opens a new window and calls print() (needs pop-ups). Error: "No reportable series data found" | Done | Save picker (tpgc_measurement_report.html/.pdf). Same summary cards, charts (drawn by the page chart controls), greyscale table, CIE 1931, colour ΔE, Series Averages and Colour Readings tables. PDF printed by headless Edge/Chrome, no pop-up needed. Same "No reportable series data found." error |
 
 #### Shared chart chrome
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
