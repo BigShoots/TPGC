@@ -318,8 +318,13 @@ public partial class CalibrationPageViewModel : PageViewModel
             // Round the span up to 5, 10, 15 ... so the axis reads in round numbers.
             halfRange = Math.Min(Math.Ceiling(halfRange / 5) * 5, 100);
         }
+        var noise = BalanceNoise(report);
+        UpdateMeterNoiseStatus();
         BalanceChart = new ChartData
         {
+            ErrorBars = noise.Bars,
+            HoverNotes = noise.Notes,
+            ErrorBarLegend = noise.Legend,
             YMin = 100 - halfRange,
             YMax = 100 + halfRange,
             YStep = halfRange <= 5 ? 2.5 : halfRange / 2,
@@ -834,6 +839,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         LastCct = row.Cct.Length > 0 ? $"{row.Cct} K" : "";
         LastXyz = row.Xyz;
         ShowLive("", _lastXyz.Value);
+        RecordNoise(_lastXyz.Value);
+        if (NoiseSource == MeterNoiseSource.Measured && HasCharts) UpdateCharts();
     }
 
     internal static ReadingRow Row(string name, Measurement measurement)

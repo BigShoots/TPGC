@@ -82,6 +82,9 @@ public sealed class AppSettings
     /// <summary>Greyscale RGB balance view: absolute, perceptual or hcfr (chromaticity).</summary>
     public string RgbBalanceFormula { get; set; } = "absolute";
 
+    /// <summary>Meter noise on the RGB balance: "auto" (meter model), "measured" (repeat reads) or "off".</summary>
+    public string MeterNoiseSource { get; set; } = "auto";
+
     public bool ColorSeparateLuminance { get; set; }
 
     /// <summary>Low and high levels of the 2-point greyscale, in percent.</summary>

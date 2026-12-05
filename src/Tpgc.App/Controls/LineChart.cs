@@ -12,6 +12,12 @@ namespace Tpgc.App.Controls;
 /// <param name="Tag">Short text drawn after the last point, for example "R"; null for none.</param>
 public sealed record ChartLine(string Name, Color Color, IReadOnlyList<Point> Points, bool Dashed = false, bool Markers = true, string? Tag = null);
 
+/// <summary>
+/// An error bar centred on <paramref name="Center"/> with a half-width per channel; drawn as one
+/// neutral bar when the three land within a pixel of each other, otherwise one per channel.
+/// </summary>
+public sealed record ChartErrorBar(double X, double Center, double HalfR, double HalfG, double HalfB);
+
 /// <summary>What a chart shows: its lines and the range of its axes.</summary>
 public sealed record ChartData
 {
@@ -49,6 +55,15 @@ public sealed record ChartData
 
     /// <summary>Text after the x value in the hover read-out, for example "%".</summary>
     public string XUnit { get; init; } = "%";
+
+    /// <summary>Error bars drawn under the lines, for example the meter noise; null for none.</summary>
+    public IReadOnlyList<ChartErrorBar>? ErrorBars { get; init; }
+
+    /// <summary>A small note at the top right of the plot that explains the error bars.</summary>
+    public string ErrorBarLegend { get; init; } = "";
+
+    /// <summary>An extra line in the hover read-out per x value; null for none.</summary>
+    public IReadOnlyDictionary<double, string>? HoverNotes { get; init; }
 
     public static ChartData Empty { get; } = new();
 }
@@ -170,6 +185,11 @@ public sealed class LineChart : Control
             context.DrawLine(new Pen(ChartTheme.ReferenceBrush, 1, new DashStyle([4, 4], 0)), new Point(plot.Left, py), new Point(plot.Right, py));
         }
 
+        if (data.ErrorBars is { Count: > 0 } errorBars && !log)
+        {
+            DrawErrorBars(context, data, errorBars, plot, MapX, MapY);
+        }
+
         using (context.PushClip(plot.Inflate(4)))
         {
             foreach (var line in data.Lines)
@@ -281,8 +301,14 @@ public sealed class LineChart : Control
         }
         if (rows.Count == 0) return;
         var title = ChartTheme.Format(x.ToString("0.##", CultureInfo.InvariantCulture) + data.XUnit, 11, ChartTheme.TextBrush, bold: true);
-        var width = Math.Max(title.Width, rows.Max(r => r.Text.Width + 14)) + 16;
-        var height = 8 + title.Height + rows.Sum(r => r.Text.Height) + 6;
+        FormattedText? note = null;
+        if (data.HoverNotes is { } notes && notes.TryGetValue(x, out var noteText) && noteText.Length > 0)
+        {
+            note = ChartTheme.Format(noteText, 10, ChartTheme.MutedBrush);
+            note.MaxTextWidth = 300;
+        }
+        var width = Math.Max(Math.Max(title.Width, rows.Max(r => r.Text.Width + 14)), note?.Width ?? 0) + 16;
+        var height = 8 + title.Height + rows.Sum(r => r.Text.Height) + (note is null ? 0 : note.Height + 4) + 6;
         var bx = px + 12 + width > plot.Right ? px - 12 - width : px + 12;
         var by = Math.Clamp(pointer.Y - height / 2, plot.Top, Math.Max(plot.Top, plot.Bottom - height));
         var box = new Rect(bx, by, width, height);
@@ -294,6 +320,47 @@ public sealed class LineChart : Control
             context.DrawRectangle(new SolidColorBrush(color), null, new Rect(bx + 8, cursor + text.Height / 2 - 3, 6, 6));
             context.DrawText(text, new Point(bx + 20, cursor));
             cursor += text.Height;
+        }
+        if (note is not null) context.DrawText(note, new Point(bx + 8, cursor + 4));
+    }
+
+    /// <summary>
+    /// Thin error bars under the lines at low opacity. An end beyond the visible axis is left open
+    /// (no cap), so a clipped bar never reads as its size.
+    /// </summary>
+    private static void DrawErrorBars(DrawingContext context, ChartData data, IReadOnlyList<ChartErrorBar> bars, Rect plot,
+        Func<double, double> mapX, Func<double, double> mapY)
+    {
+        var pxPerUnit = plot.Height / (data.YMax - data.YMin);
+        using (context.PushClip(plot))
+        using (context.PushOpacity(0.55))
+        {
+            foreach (var bar in bars)
+            {
+                var halves = new[] { bar.HalfR, bar.HalfG, bar.HalfB };
+                if (!halves.All(h => double.IsFinite(h) && h > 0)) continue;
+                var px = Math.Round(mapX(bar.X)) + 0.5;
+                IEnumerable<(Color Color, double Half, double Dx)> whiskers = (halves.Max() - halves.Min()) * pxPerUnit < 1
+                    ? [(ChartTheme.Muted, halves.Max(), 0)]
+                    : [(ChartTheme.Red, bar.HalfR, -3), (ChartTheme.Green, bar.HalfG, 0), (ChartTheme.Blue, bar.HalfB, 3)];
+                foreach (var (color, half, dx) in whiskers)
+                {
+                    var pen = new Pen(new SolidColorBrush(color), 1.5);
+                    var x = px + dx;
+                    var hi = bar.Center + half;
+                    var lo = bar.Center - half;
+                    var yHi = mapY(hi);
+                    var yLo = mapY(lo);
+                    context.DrawLine(pen, new Point(x, yHi), new Point(x, yLo));
+                    if (hi <= data.YMax) context.DrawLine(pen, new Point(x - 3, yHi), new Point(x + 3, yHi));
+                    if (lo >= data.YMin) context.DrawLine(pen, new Point(x - 3, yLo), new Point(x + 3, yLo));
+                }
+            }
+        }
+        if (data.ErrorBarLegend.Length > 0)
+        {
+            var text = ChartTheme.Format(data.ErrorBarLegend, 9, ChartTheme.MutedBrush);
+            context.DrawText(text, new Point(plot.Right - 6 - text.Width, plot.Top + 4));
         }
     }
 

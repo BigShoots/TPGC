@@ -138,7 +138,20 @@ public sealed record GreyscalePoint
     /// the part that is colour alone. Null with the other references, whose error has no luminance.
     /// </summary>
     public double? DeltaEChroma { get; init; }
+
+    /// <summary>What the meter-noise band of the RGB balance is figured from; null without a balance.</summary>
+    public BalanceNoiseBasis? BalanceNoise { get; init; }
 }
+
+/// <summary>
+/// The inputs that turn a meter's luminance noise into the plotted units of the RGB balance.
+/// </summary>
+/// <param name="Percent">True for the Chromaticity view (plain percentages); false for the L* views.</param>
+/// <param name="Y">Measured luminance in cd/m².</param>
+/// <param name="WhiteY">Luminance of the white the channels are divided by.</param>
+/// <param name="LinR">L* views: the reading's linear red relative to that white.</param>
+/// <param name="Gain">The shadow gain the plotted deviation got (1 when none).</param>
+public sealed record BalanceNoiseBasis(bool Percent, double Y, double WhiteY, double LinR, double LinG, double LinB, double Gain);
 
 /// <summary>The whole greyscale: every level and the summary figures.</summary>
 public sealed record GreyscaleReport
@@ -155,6 +168,12 @@ public sealed record GreyscaleReport
     public double? MaxDeltaE { get; init; }
 
     public GreyscaleTarget Target { get; init; } = new();
+
+    /// <summary>The measured white every balance is figured against.</summary>
+    public CieXyz WhiteReference { get; init; }
+
+    /// <summary>The target white in cd/m² the chroma-only balance divides the target by.</summary>
+    public double BalanceTargetWhite { get; init; }
 
     /// <summary>Gamma of the target; kept for the power curve.</summary>
     public double TargetGamma => Target.Gamma;
@@ -229,26 +248,11 @@ public static class GreyscaleAnalysis
             }
 
             double? red = null, green = null, blue = null, cct = null, deltaE = GreyDeltaE(measured, targetY, white, labWhite, target);
+            BalanceNoiseBasis? basis = null;
             if (lit && whiteY > 0)
             {
-                var reference = target.Reference == GreyReference.AbsoluteWithGamma ? BalanceReference.TargetCurve : BalanceReference.ChromaOnly;
-                if (target.BalanceFormula != RgbBalanceFormula.Chromaticity)
-                {
-                    var lstar = RgbBalance.Lstar(measured, whiteXyz, targetY, targetWhite, reference, gamut, white,
-                        target.BalanceFormula == RgbBalanceFormula.Perceptual ? RgbBalance.ShadowGain(reading.StimulusPercent) : 1);
-                    if (lstar.HasChroma) (red, green, blue) = (lstar.R, lstar.G, lstar.B);
-                }
-                var balance = target.BalanceFormula == RgbBalanceFormula.Chromaticity
-                    ? RgbBalance.UnitLuminance(measured, whiteXyz, targetY, reference, gamut)
-                    : RgbBalanceResult.NoChroma;
-                if (balance.HasChroma)
-                {
-                    // The balance is against a neutral grey at the target white point.
-                    var neutral = gamut.FromXyz(white.ToUnitXyz());
-                    red = balance.R / neutral.R;
-                    green = balance.G / neutral.G;
-                    blue = balance.B / neutral.B;
-                }
+                if (BalanceAt(measured, reading.StimulusPercent, targetY, whiteXyz, targetWhite, target, gamut, white) is { } bal)
+                    (red, green, blue, basis) = (bal.R, bal.G, bal.B, bal.Basis);
                 if (ColorTemperature.McCamy(measured.ToChromaticity()) is { } kelvin && kelvin is > 1000 and < 25000) cct = kelvin;
             }
 
@@ -263,6 +267,7 @@ public static class GreyscaleAnalysis
                 Green = green,
                 Blue = blue,
                 Cct = cct,
+                BalanceNoise = basis,
                 DeltaE = deltaE,
                 DeltaEChroma = target.Reference == GreyReference.AbsoluteWithGamma
                     ? GreyDeltaE(measured, targetY, white, labWhite, target with { Reference = GreyReference.AbsoluteWithoutGamma })
@@ -282,7 +287,51 @@ public static class GreyscaleAnalysis
             AverageDeltaE = errors.Count > 0 ? errors.Average() : null,
             MaxDeltaE = errors.Count > 0 ? errors.Max() : null,
             Target = target,
+            WhiteReference = whiteXyz,
+            BalanceTargetWhite = targetWhite,
         };
+    }
+
+    /// <summary>
+    /// The RGB balance of one reading in the view of the target, with the inputs the meter-noise
+    /// conversion needs; null without light or white.
+    /// </summary>
+    private static (double R, double G, double B, BalanceNoiseBasis Basis)? BalanceAt(CieXyz measured, double stimulus, double targetY,
+        CieXyz whiteXyz, double targetWhite, GreyscaleTarget target, RgbColorSpace gamut, Chromaticity white)
+    {
+        if (!(measured.Y > 0) || !(whiteXyz.Y > 0) || measured.X + measured.Y + measured.Z <= 0) return null;
+        var reference = target.Reference == GreyReference.AbsoluteWithGamma ? BalanceReference.TargetCurve : BalanceReference.ChromaOnly;
+        if (target.BalanceFormula != RgbBalanceFormula.Chromaticity)
+        {
+            var gain = target.BalanceFormula == RgbBalanceFormula.Perceptual ? RgbBalance.ShadowGain(stimulus) : 1;
+            var lstar = RgbBalance.Lstar(measured, whiteXyz, targetY, targetWhite, reference, gamut, white, gain);
+            if (!lstar.HasChroma) return null;
+            var lin = gamut.FromXyz(new CieXyz(measured.X / whiteXyz.Y, measured.Y / whiteXyz.Y, measured.Z / whiteXyz.Y));
+            return (lstar.R, lstar.G, lstar.B, new BalanceNoiseBasis(false, measured.Y, whiteXyz.Y, lin.R, lin.G, lin.B, gain));
+        }
+        var balance = RgbBalance.UnitLuminance(measured, whiteXyz, targetY, reference, gamut);
+        if (!balance.HasChroma) return null;
+        // The balance is against a neutral grey at the target white point.
+        var neutral = gamut.FromXyz(white.ToUnitXyz());
+        return (balance.R / neutral.R, balance.G / neutral.G, balance.B / neutral.B,
+            new BalanceNoiseBasis(true, measured.Y, whiteXyz.Y, 0, 0, 0, 1));
+    }
+
+    /// <summary>
+    /// Another reading of one level, judged against the same white, targets and view as the
+    /// report: the R, G and B balance it would plot. Null when the level is not in the report
+    /// or the reading has no light. Used to turn repeat reads into a spread in plotted units.
+    /// </summary>
+    public static (double R, double G, double B)? SampleBalance(GreyscaleReport report, double stimulusPercent, CieXyz sample)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        var point = report.Points.FirstOrDefault(p => Math.Abs(p.StimulusPercent - stimulusPercent) < 1e-6);
+        if (point is null) return null;
+        var target = report.Target;
+        var gamut = target.Gamut ?? RgbColorSpace.Bt709;
+        var white = target.WhitePoint ?? gamut.White;
+        return BalanceAt(sample, stimulusPercent, point.TargetLuminance, report.WhiteReference, report.BalanceTargetWhite, target, gamut, white)
+            is { } b ? (b.R, b.G, b.B) : null;
     }
 
     /// <summary>

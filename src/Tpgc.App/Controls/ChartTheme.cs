@@ -43,6 +43,7 @@ public static class ChartTheme
     public static readonly IBrush FocusVeil = new SolidColorBrush(Color.FromArgb(0x6B, 0x12, 0x13, 0x14));
     public static readonly IBrush GridBrush = new SolidColorBrush(Grid);
     public static readonly IBrush AxisBrush = new SolidColorBrush(Axis);
+    public static readonly IBrush MutedBrush = new SolidColorBrush(Muted);
     public static readonly IBrush LabelBrush = new SolidColorBrush(Label);
     public static readonly IBrush TextBrush = new SolidColorBrush(Text);
     public static readonly IBrush ReferenceBrush = new SolidColorBrush(Reference);

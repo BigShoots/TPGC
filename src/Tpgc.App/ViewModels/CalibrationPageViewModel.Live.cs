@@ -50,6 +50,10 @@ public sealed record LiveReadout(
     /// <summary>The luminance error in cd/m².</summary>
     public string DeltaLuminanceAbsolute { get; init; } = "";
 
+    /// <summary>Greyscale: the meter noise at this step and which channels sit inside it.</summary>
+    public string NoiseNote { get; init; } = "";
+
+    public bool HasNoiseNote => NoiseNote.Length > 0;
     public bool HasSwatches => TargetSwatch is not null;
     public bool HasWireRgb => WireRgb.Length > 0;
     public bool HasMeasuredRgb => MeasuredRgb.Length > 0;
@@ -101,6 +105,7 @@ public partial class CalibrationPageViewModel
                 WireRgb = WireRgb(step.Patch),
                 MeasuredRgb = MeasuredRgb(measured, step.Patch, _greyReport.WhiteLuminance, _greyReport.BlackLuminance),
                 DeltaLuminanceAbsolute = DeltaLuminance(measured, grey.TargetLuminance),
+                NoiseNote = level > 0 ? NoiseNote(NoiseBand(_greyReport, grey), grey.Red, grey.Green, grey.Blue) : "",
             };
             return;
         }
