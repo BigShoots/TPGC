@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 588**, **Partial 3**, **Missing 17**, **N/A 246** (854 rows).
+Rows per status: **Done in TPGC 590**, **Partial 1**, **Missing 17**, **N/A 246** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -54,9 +54,9 @@ Rows per status: **Done in TPGC 588**, **Partial 3**, **Missing 17**, **N/A 246*
 | 2. Patterns | 19 | 0 | 0 | 0 |
 | 3. Calibration | 246 | 0 | 0 | 8 |
 | 4. Automation | 0 | 0 | 0 | 162 |
-| 5. 3D LUT | 70 | 1 | 0 | 1 |
+| 5. 3D LUT | 71 | 0 | 0 | 1 |
 | 6. Display Profiler | 73 | 1 | 17 | 7 |
-| 7. Meter Profiler | 32 | 1 | 0 | 0 |
+| 7. Meter Profiler | 33 | 0 | 0 | 0 |
 | 8. LG Display | 83 | 0 | 0 | 5 |
 | 9. Connectivity | 5 | 0 | 0 | 18 |
 | 10. UI Settings | 3 | 0 | 0 | 1 |
@@ -925,7 +925,7 @@ Desktop layout: workspace card `meter3dLutWorkspaceCard` (nav target `3d-lut`, a
 | Count line | Text | | "Profile measurements: N patches... Output: full 17³/33³ LUT upload" | Done | |
 | Export cube size | Radio | 17=17³ (4,913 nodes) recommended (AutoCal first-run default); 33=33³ (35,937 nodes) | Host-export cube size; TV upload size unaffected | Done | Default 17, remembered |
 | Cancel | Button | | Close | Done | |
-| Start 3D LUT AutoCal | Button (primary) | | `meterStartLg3dAutoCal` -> POST `/api/meter/series/ready` (meter prep), POST `/api/meter/lg-3d-autocal/start` {method, lattice series, profile source, solve cube size} | Partial | Imported: resamples to the TV grid (CubeFile.ToLgPayload) and uploads with LgCalibrationSession.Upload3dLutAsync. Measured: resets the TV LUT to unity, measures, solves in the AutoCal domain (SolveOnly off), saves with the .bin payload and uploads. Not yet run against a TV; the Pi meter prep step and the LG greyscale wizard parts of AutoCal are not included |
+| Start 3D LUT AutoCal | Button (primary) | | `meterStartLg3dAutoCal` -> POST `/api/meter/series/ready` (meter prep), POST `/api/meter/lg-3d-autocal/start` {method, lattice series, profile source, solve cube size} | Done | Imported: resamples to the TV grid (CubeFile.ToLgPayload) and uploads. Measured: resets the TV LUT to unity, measures (volume profiles read W/R/G/B drift anchors at the start, every 180 s or 40 patches and at the end, and the readings are drift corrected as on the Pi), solves in the AutoCal domain, saves with the .bin payload and uploads. The Pi meter prep call is not needed (TPGC reads the meter itself); greyscale runs in Greyscale AutoCal / Full Auto Cal. Post-check stays off as in the WebUI. Not yet run against a real TV |
 
 ### Select 3D LUT Series modal (meterLg3dSelectSeriesModal)
 
@@ -1171,7 +1171,7 @@ Desktop layout: workspace card `meterProfileCard` (nav target `meter-profile`); 
 | Close | Button | | Closes the modal | Done in TPGC | Not needed: the form is a page card |
 | Stop | Button (danger) | Visible while a job runs | POST `/api/ccss/create/stop` | Done in TPGC | |
 | Continue | Button (success) | Visible at setup steps; label from the step (calibrate / aim) | POST `/api/ccss/create/setup/ack` {step_id} | Done in TPGC | Shown with the instrument prompt (calibrate, aim) |
-| Start Creation / Create CCMX | Button (primary) | Disabled with a tooltip reason until ready; label "Create CCMX" for a supplied matrix | Measure: POST `/api/ccss/create/start` {name, format, display_type, profiling_meter_port, target_meter_port, high_resolution, + signal context}. Supplied matrix: builds the CCMX text locally, POST `/api/ccss/upload`, selects it for the target | Partial | Supplied-matrix CCMX done. Measured CCSS/CCMX runs spotread on each meter, shows the patches through the active generator and builds the file with ccxxmake; not yet tried with a real spectrophotometer |
+| Start Creation / Create CCMX | Button (primary) | Disabled with a tooltip reason until ready; label "Create CCMX" for a supplied matrix | Measure: POST `/api/ccss/create/start` {name, format, display_type, profiling_meter_port, target_meter_port, high_resolution, + signal context}. Supplied matrix: builds the CCMX text locally, POST `/api/ccss/upload`, selects it for the target | Done | Supplied-matrix CCMX built locally. Measured CCSS/CCMX runs spotread on each meter, shows the patches through the active generator and builds the file with ccxxmake. Not yet tried with a real spectrophotometer |
 
 ## 8. LG Display
 
