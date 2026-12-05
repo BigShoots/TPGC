@@ -661,7 +661,7 @@ public partial class LutPageViewModel : PageViewModel
         try
         {
             var runner = new SeriesRunner(_generators.Selected, meter);
-            var schedule = driftAnchors && VolumeDrift.AppliesTo(profile.Method) ? AnchorSchedule(series) : null;
+            var schedule = driftAnchors && VolumeDrift.AppliesTo(profile.Method) ? AnchorSchedule() : null;
             // The Measurement Options apply here too: pattern delay, insertion rests, low-light averaging.
             var options = MeasurementRunOptions.From(_settings, Signal != SignalMode.Sdr, _meters.CurrentSettings?.CorrectionFile) with { Anchors = schedule };
             var result = await Task.Run(() => runner.RunAsync(series, options, progress, _run.Token));
@@ -699,18 +699,15 @@ public partial class LutPageViewModel : PageViewModel
     private static double[] Xyz(Measurement m) => [m.X, m.Y, m.Z];
 
     /// <summary>
-    /// The white, red, green and blue 100% steps of a series as drift anchors (every volume
-    /// profile starts with its corners), or null when one is missing.
+    /// Drift anchors: 100% white, red, green and blue patches in the signal settings of the series,
+    /// built on their own (as the reference reads separate anchor patches), whatever the series holds.
     /// </summary>
-    private static DriftAnchorSchedule? AnchorSchedule(MeasurementSeries series)
+    private DriftAnchorSchedule AnchorSchedule()
     {
-        SeriesStep? Find(double r, double g, double b) => series.Steps.FirstOrDefault(s =>
-            LutSolveRequest.TryParseTriplet(s.Name, out var sr, out var sg, out var sb) && sr == r && sg == g && sb == b);
-        var steps = new[] { Find(1, 1, 1), Find(1, 0, 0), Find(0, 1, 0), Find(0, 0, 1) };
-        if (steps.Any(s => s is null)) return null;
+        var anchors = SeriesBuilder.BuildPoints(SignalOptions(), [(1, 1, 1), (1, 0, 0), (0, 1, 0), (0, 0, 1)], "Drift anchors");
         string[] names = ["Drift anchor W", "Drift anchor R", "Drift anchor G", "Drift anchor B"];
         return new DriftAnchorSchedule(
-            steps.Select((s, i) => s! with { Name = names[i] }).ToList(),
+            anchors.Steps.Select((s, i) => s with { Name = names[i], IsWhiteReference = false, IsBlackReference = false }).ToList(),
             TimeSpan.FromSeconds(VolumeDrift.IntervalSeconds), VolumeDrift.IntervalPatches);
     }
 
@@ -741,6 +738,9 @@ public partial class LutPageViewModel : PageViewModel
             SolveOnly = solveOnly,
             // An AutoCal for an older LG set leaves the near-neutral nodes to the greyscale stage.
             NeutralNeighborhoodIdentity = !solveOnly && _lg?.Session?.Generation.LegacyNeutralGuard == true,
+            // The Targets card's manual white and black levels (null follows the measurement), as the greyscale stage uses.
+            TargetWhiteLuminance = _settings.TargetWhiteNits is > 0 ? _settings.TargetWhiteNits : null,
+            TargetBlackLuminance = _settings.TargetBlackNits is >= 0 ? _settings.TargetBlackNits : null,
         };
     }
 

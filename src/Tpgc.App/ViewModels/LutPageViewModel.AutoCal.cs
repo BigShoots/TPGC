@@ -194,8 +194,13 @@ public partial class LutPageViewModel
         if (SeriesForKey(methodKey, latticeKey) is not { } profile) return LutWorkflowResult.Fail("Unknown 3D LUT profiling method " + methodKey + ".");
         ErrorText = "";
         using var link = ct.Register(() => _run?.Cancel());
-        status?.Invoke("Resetting the TV's 3D LUT to unity...");
-        if (!await ResetTvLutAsync(WorkflowStepOptions())) return LutWorkflowResult.Fail(ErrorText);
+        // Inside Full Auto Cal's held session the greyscale stage already loaded and verified the unity 3D LUT,
+        // so the reference leaves it alone; a standalone run resets it first.
+        if (_lg?.CalibrationModeActive != true)
+        {
+            status?.Invoke("Resetting the TV's 3D LUT to unity...");
+            if (!await ResetTvLutAsync(WorkflowStepOptions())) return LutWorkflowResult.Fail(ErrorText);
+        }
         if (ct.IsCancellationRequested) return LutWorkflowResult.Cancelled();
         status?.Invoke($"Measuring {profile.Name} ({profile.PatchCount.ToString("N0", CultureInfo.InvariantCulture)} patches)...");
         var readings = await MeasureAsync(profile, driftAnchors: true);
