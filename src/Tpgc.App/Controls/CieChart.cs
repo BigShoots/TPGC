@@ -4,6 +4,10 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using System.Runtime.InteropServices;
+using Tpgc.Core.Color;
 
 namespace Tpgc.App.Controls;
 
@@ -41,12 +45,12 @@ public sealed class CieChart : Control
         new(0.7260, 0.2740), new(0.7300, 0.2700), new(0.7334, 0.2666), new(0.7347, 0.2653),
     ];
 
-    private static readonly IBrush GridBrush = new SolidColorBrush(Color.Parse("#333337"));
-    private static readonly IBrush LabelBrush = new SolidColorBrush(Color.Parse("#9A9A9A"));
-    private static readonly IPen LocusPen = new Pen(new SolidColorBrush(Color.Parse("#B0B0B0")), 1.5);
-    private static readonly IPen GamutPen = new Pen(new SolidColorBrush(Color.Parse("#D0D0D0")), 1, new DashStyle([4, 3], 0));
-    private static readonly IBrush LocusFill = new SolidColorBrush(Color.Parse("#2A2A2E"));
-    private static readonly Typeface LabelFace = new("Inter");
+    private static readonly IPen LocusPen = new Pen(new SolidColorBrush(Color.Parse("#8A8A8A")), 1.2);
+    private static readonly IPen GamutPen = new Pen(new SolidColorBrush(Color.Parse("#E8E8E8")), 1.2);
+    private static readonly IPen WhitePen = new Pen(new SolidColorBrush(Color.Parse("#E8E8E8")), 1);
+
+    private WriteableBitmap? _fill;
+    private Size _fillSize;
 
     static CieChart()
     {
@@ -71,17 +75,28 @@ public sealed class CieChart : Control
         var originX = left;
         var originY = top + yMax * scale;
         Point Map(double x, double y) => new(originX + x * scale, originY - y * scale);
+        var plot = new Rect(Map(0, yMax), Map(xMax, 0));
 
-        for (var v = 0.0; v <= 0.8001; v += 0.1)
+        context.DrawRectangle(ChartTheme.PlotBrush, null, plot);
+        var grid = new Pen(ChartTheme.GridBrush, 1);
+        for (var i = 0; i <= 8; i++)
         {
-            context.DrawLine(new Pen(GridBrush, 1), Map(v, 0), Map(v, yMax));
-            Label(context, v.ToString("0.0", CultureInfo.InvariantCulture), Map(v, 0) + new Point(-8, 4));
+            var v = i / 10.0;
+            context.DrawLine(grid, Map(v, 0), Map(v, yMax));
+            var text = ChartTheme.Format(v.ToString("0.0", CultureInfo.InvariantCulture), 10);
+            context.DrawText(text, Map(v, 0) + new Point(-text.Width / 2, 4));
         }
-        for (var v = 0.0; v <= 0.9001; v += 0.1)
+        for (var i = 0; i <= 9; i++)
         {
-            context.DrawLine(new Pen(GridBrush, 1), Map(0, v), Map(xMax, v));
-            Label(context, v.ToString("0.0", CultureInfo.InvariantCulture), Map(0, v) + new Point(-30, -7));
+            var v = i / 10.0;
+            context.DrawLine(grid, Map(0, v), Map(xMax, v));
+            var text = ChartTheme.Format(v.ToString("0.0", CultureInfo.InvariantCulture), 10);
+            context.DrawText(text, Map(0, v) + new Point(-text.Width - 6, -text.Height / 2));
         }
+
+        // The horseshoe filled with the colours it stands for, dimmed so the marks stay readable.
+        var fill = Fill(plot.Size, scale);
+        if (fill is not null) context.DrawImage(fill, plot);
 
         var locus = new StreamGeometry();
         using (var g = locus.Open())
@@ -90,7 +105,8 @@ public sealed class CieChart : Control
             for (var i = 1; i < Locus.Length; i++) g.LineTo(Map(Locus[i].X, Locus[i].Y));
             g.EndFigure(true);
         }
-        context.DrawGeometry(LocusFill, LocusPen, locus);
+        context.DrawGeometry(null, LocusPen, locus);
+        context.DrawRectangle(null, new Pen(ChartTheme.AxisBrush, 1), plot);
 
         if (data.Gamut.Count >= 3)
         {
@@ -102,34 +118,86 @@ public sealed class CieChart : Control
                 g.EndFigure(true);
             }
             context.DrawGeometry(null, GamutPen, gamut);
-            if (data.GamutName.Length > 0) Label(context, data.GamutName, Map(0.45, 0.85));
+            if (data.GamutName.Length > 0)
+            {
+                context.DrawText(ChartTheme.Format(data.GamutName, 11, ChartTheme.TextBrush), Map(0.45, 0.86));
+            }
         }
         if (data.WhitePoint is { } white)
         {
             var w = Map(white.X, white.Y);
-            context.DrawLine(GamutPen, w + new Point(-5, 0), w + new Point(5, 0));
-            context.DrawLine(GamutPen, w + new Point(0, -5), w + new Point(0, 5));
+            context.DrawLine(WhitePen, w + new Point(-6, 0), w + new Point(6, 0));
+            context.DrawLine(WhitePen, w + new Point(0, -6), w + new Point(0, 6));
         }
 
+        var outline = new Pen(Brushes.Black, 1);
         foreach (var point in data.Points)
         {
             var target = Map(point.TargetX, point.TargetY);
             var brush = new SolidColorBrush(point.Color);
-            context.DrawRectangle(null, new Pen(brush, 1.5), new Rect(target.X - 4, target.Y - 4, 8, 8));
+            context.DrawRectangle(null, new Pen(Brushes.Black, 3), new Rect(target.X - 4.5, target.Y - 4.5, 9, 9));
+            context.DrawRectangle(null, new Pen(brush, 1.5), new Rect(target.X - 4.5, target.Y - 4.5, 9, 9));
             if (point.MeasuredX is { } mx && point.MeasuredY is { } my)
             {
                 var measured = Map(mx, my);
-                context.DrawLine(new Pen(brush, 1), target, measured);
-                context.DrawEllipse(brush, new Pen(Brushes.Black, 0.8), measured, 3.5, 3.5);
+                context.DrawLine(new Pen(Brushes.White, 1), target, measured);
+                context.DrawEllipse(brush, outline, measured, 4, 4);
             }
         }
 
-        Label(context, "□ target   ● measured", new Point(left + plotW - 150, top - 18));
+        var legend = ChartTheme.Format("□ target   ● measured", 11);
+        context.DrawText(legend, new Point(plot.Right - legend.Width - 6, plot.Top + 6));
+        context.DrawText(ChartTheme.Format("CIE 1931 xy", 11), new Point(left, 3));
     }
 
-    private static void Label(DrawingContext context, string text, Point at)
+    /// <summary>The coloured horseshoe as a bitmap the size of the plot, made again only when the size changes.</summary>
+    private WriteableBitmap? Fill(Size size, double scale)
     {
-        var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 11, LabelBrush);
-        context.DrawText(formatted, at);
+        if (size.Width < 4 || size.Height < 4) return null;
+        if (_fill is not null && _fillSize == size) return _fill;
+        var dpi = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
+        var w = (int)Math.Ceiling(size.Width * dpi);
+        var h = (int)Math.Ceiling(size.Height * dpi);
+        var pixels = new int[w * h];
+        var s = scale * dpi;
+        for (var row = 0; row < h; row++)
+        {
+            var y = 0.9 - (row + 0.5) / s;
+            if (y <= 0.001) continue;
+            for (var col = 0; col < w; col++)
+            {
+                var x = (col + 0.5) / s;
+                if (!InsideLocus(x, y)) continue;
+                var rgb = RgbColorSpace.Bt709.FromXyz(new Chromaticity(x, y).ToXyz(1));
+                var r = Math.Max(0, rgb.R); var g = Math.Max(0, rgb.G); var b = Math.Max(0, rgb.B);
+                var peak = Math.Max(r, Math.Max(g, b));
+                if (!(peak > 0)) continue;
+                int Encode(double v) => (int)Math.Round(255 * 0.62 * TransferFunctions.SrgbEncodeBounded(v / peak));
+                pixels[row * w + col] = unchecked((int)0xFF000000) | (Encode(r) << 16) | (Encode(g) << 8) | Encode(b);
+            }
+        }
+        _fill?.Dispose();
+        _fill = new WriteableBitmap(new PixelSize(w, h), new Vector(96 * dpi, 96 * dpi), PixelFormat.Bgra8888, AlphaFormat.Premul);
+        using (var buffer = _fill.Lock())
+        {
+            for (var row = 0; row < h; row++)
+            {
+                Marshal.Copy(pixels, row * w, buffer.Address + row * buffer.RowBytes, w);
+            }
+        }
+        _fillSize = size;
+        return _fill;
+    }
+
+    private static bool InsideLocus(double x, double y)
+    {
+        var inside = false;
+        for (int i = 0, j = Locus.Length - 1; i < Locus.Length; j = i++)
+        {
+            var a = Locus[i];
+            var b = Locus[j];
+            if ((a.Y > y) != (b.Y > y) && x < (b.X - a.X) * (y - a.Y) / (b.Y - a.Y) + a.X) inside = !inside;
+        }
+        return inside;
     }
 }

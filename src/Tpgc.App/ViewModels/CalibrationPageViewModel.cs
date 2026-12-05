@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -28,6 +29,14 @@ public sealed record CorrectionChoice(string Label, string Key)
 {
     public override string ToString() => Label;
 }
+
+/// <summary>One greyscale step in the results table.</summary>
+public sealed record GreyResultRow(string Step, string Luminance, string TargetLuminance, string X, string Y, string Cct,
+    string Gamma, string Red, string Green, string Blue, string DeltaE, IBrush DeltaEBrush);
+
+/// <summary>One colour patch in the results table.</summary>
+public sealed record ColorResultRow(string Name, IBrush TargetSwatch, IBrush? ActualSwatch, string Luminance, string X, string Y,
+    string TargetX, string TargetY, string TargetLuminance, string LuminanceError, string DeltaE, IBrush DeltaEBrush);
 
 public sealed record ReadingRow(string Name, string Luminance, string X, string Y, string Cct, string Xyz);
 
@@ -61,6 +70,15 @@ public partial class CalibrationPageViewModel : PageViewModel
 
     public ObservableCollection<MeterChoice> Meters { get; } = [];
     public ObservableCollection<ReadingRow> Readings { get; } = [];
+
+    /// <summary>The analysed greyscale steps, one row each.</summary>
+    public ObservableCollection<GreyResultRow> GreyRows { get; } = [];
+
+    /// <summary>The analysed colour patches, one row each.</summary>
+    public ObservableCollection<ColorResultRow> ColorRows { get; } = [];
+
+    private static string F(double? value, string format) =>
+        value is { } v && double.IsFinite(v) ? v.ToString(format, CultureInfo.InvariantCulture) : "";
 
     /// <summary>Display types the meter can be set up for, with the correction each one uses.</summary>
     public IReadOnlyList<CorrectionChoice> CorrectionChoices { get; } =
@@ -131,7 +149,7 @@ public partial class CalibrationPageViewModel : PageViewModel
     public partial ChartData? GammaChart { get; set; }
 
     [ObservableProperty]
-    public partial ChartData? ErrorChart { get; set; }
+    public partial BarChartData? ErrorChart { get; set; }
 
     [ObservableProperty]
     public partial string SummaryText { get; set; } = "";
@@ -172,10 +190,24 @@ public partial class CalibrationPageViewModel : PageViewModel
         };
         DeltaEBars = new BarChartData
         {
-            Bars = report.Points.Where(p => p.DeltaE is not null)
-                .Select(p => new ChartBar(p.Name, p.DeltaE!.Value, BarChart.ErrorColor(p.DeltaE!.Value))).ToList(),
-            Guides = [1, 3],
+            Bars = report.Points
+                .Select(p => new ChartBar(p.Name, p.DeltaE, p.DeltaE is { } e ? ChartTheme.ErrorColor(e) : ChartTheme.Axis,
+                    Swatch(p.Target), p.MeasuredChromaticity is { } m ? Swatch(m) : null)).ToList(),
+            Guides = BarChartData.ErrorGuides,
+            Annotation = report.AverageDeltaE is { } avg
+                ? FormattableString.Invariant($"Average {avg:0.00}   Max {report.MaxDeltaE:0.00}")
+                : "",
         };
+        ColorRows.Clear();
+        foreach (var p in report.Points)
+        {
+            ColorRows.Add(new ColorResultRow(p.Name, new SolidColorBrush(Swatch(p.Target)),
+                p.MeasuredChromaticity is { } mc ? new SolidColorBrush(Swatch(mc)) : null,
+                F(p.Measured.Y, "0.000"), F(p.MeasuredChromaticity?.X, "0.0000"), F(p.MeasuredChromaticity?.Y, "0.0000"),
+                F(p.Target.X, "0.0000"), F(p.Target.Y, "0.0000"), F(p.TargetLuminance, "0.000"),
+                F(p.LuminanceErrorPercent, "+0.0;-0.0;0.0"), F(p.DeltaE, "0.00"),
+                p.DeltaE is { } de ? new SolidColorBrush(ChartTheme.ErrorColor(de)) : Brushes.Transparent));
+        }
         ColorSummaryText = report.AverageDeltaE is { } average
             ? FormattableString.Invariant($"{report.Points.Count} patches, {report.DeltaEName} average {average:0.00}, highest {report.MaxDeltaE:0.00}.")
             : $"{report.Points.Count} patches. Colour errors need a white reading first.";
@@ -216,41 +248,50 @@ public partial class CalibrationPageViewModel : PageViewModel
 
         var peak = Math.Max(report.WhiteLuminance, 1);
         var top = NiceCeiling(peak);
+        var steps = report.Points.Select(p => p.StimulusPercent).Distinct().OrderBy(v => v).ToList();
         LuminanceChart = new ChartData
         {
             YMax = top,
             YStep = top / 5,
+            XTicks = steps,
             Lines =
             [
-                new ChartLine(TargetLabel(target), Color.Parse("#8089AD"), Line(report, p => p.TargetLuminance), Dashed: true, Markers: false),
-                new ChartLine("Measured cd/m²", Color.Parse("#F2F4FF"), Line(report, p => p.Measured.Y)),
+                new ChartLine(TargetLabel(target), ChartTheme.Target, Line(report, p => p.TargetLuminance), Dashed: true, Markers: false),
+                new ChartLine("Measured", ChartTheme.Measured, Line(report, p => p.Measured.Y)),
             ],
         };
-        // The balance axis is 100 plus and minus 10 unless the display is further out than that.
-        var deviation = report.Points
-            .Where(p => p.StimulusPercent >= 10)
+        // Centred on 100 percent, at least 5 either side, wide enough for every step but black.
+        var balances = report.Points
+            .Where(p => p.StimulusPercent > 0)
             .SelectMany(p => new[] { p.Red, p.Green, p.Blue })
             .Where(v => v is not null)
-            .Select(v => Math.Abs(v!.Value - 100))
-            .DefaultIfEmpty(0)
-            .Max();
-        var span = deviation <= 10 ? 10 : deviation <= 20 ? 20 : 50;
+            .Select(v => v!.Value)
+            .ToList();
+        var halfRange = 5.0;
+        if (balances.Count > 0)
+        {
+            var margin = Math.Max(1, (balances.Max() - balances.Min()) * 0.15);
+            halfRange = Math.Max(5, Math.Ceiling(Math.Max(100 - (balances.Min() - margin), balances.Max() + margin - 100)));
+            halfRange = Math.Min(halfRange, 100);
+        }
         BalanceChart = new ChartData
         {
-            YMin = 100 - span,
-            YMax = 100 + span,
-            YStep = span / 2.0,
+            YMin = 100 - halfRange,
+            YMax = 100 + halfRange,
+            YStep = halfRange / 2,
+            YFormat = "0.0",
+            XTicks = steps,
             Reference = 100,
             Lines =
             [
-                new ChartLine("Red", Color.Parse("#FF5C5C"), Line(report, p => p.Red)),
-                new ChartLine("Green", Color.Parse("#4CD97B"), Line(report, p => p.Green)),
-                new ChartLine("Blue", Color.Parse("#5B8CFF"), Line(report, p => p.Blue)),
+                new ChartLine("Red", ChartTheme.Red, Line(report, p => p.StimulusPercent > 0 ? p.Red : null), Tag: "R"),
+                new ChartLine("Green", ChartTheme.Green, Line(report, p => p.StimulusPercent > 0 ? p.Green : null), Tag: "G"),
+                new ChartLine("Blue", ChartTheme.Blue, Line(report, p => p.StimulusPercent > 0 ? p.Blue : null), Tag: "B"),
             ],
         };
         if (pq)
         {
-            // Below 1 percent stimulus the target is a fraction of a cd/m², so percentages there mean little.
+            // Below 1 percent stimulus the target is a fraction of a cd/m2, so percentages there mean little.
             var lumErrors = report.Points.Where(p => p.StimulusPercent >= 10 && p.LuminanceErrorPercent is not null).Select(p => Math.Abs(p.LuminanceErrorPercent!.Value)).DefaultIfEmpty(0).Max();
             var lumSpan = lumErrors <= 10 ? 10 : lumErrors <= 25 ? 25 : 50;
             GammaChart = new ChartData
@@ -258,32 +299,56 @@ public partial class CalibrationPageViewModel : PageViewModel
                 YMin = -lumSpan,
                 YMax = lumSpan,
                 YStep = lumSpan / 2.0,
+                XTicks = steps,
                 Reference = 0,
-                Lines = [new ChartLine("Measured against target", Color.Parse("#FFC857"), Line(report, p => p.StimulusPercent >= 5 ? p.LuminanceErrorPercent : null))],
+                Lines = [new ChartLine("Measured against target", ChartTheme.Gamma, Line(report, p => p.StimulusPercent >= 5 ? p.LuminanceErrorPercent : null))],
             };
         }
         else
         {
+            var gammas = report.Points.Where(p => p.Gamma is not null).Select(p => p.Gamma!.Value).ToList();
+            var gLow = Math.Floor(Math.Min(report.TargetGamma - 0.3, gammas.DefaultIfEmpty(report.TargetGamma).Min() - 0.1) * 10) / 10;
+            var gHigh = Math.Ceiling(Math.Max(report.TargetGamma + 0.3, gammas.DefaultIfEmpty(report.TargetGamma).Max() + 0.1) * 10) / 10;
             GammaChart = new ChartData
             {
-                YMin = 1.8,
-                YMax = 2.8,
-                YStep = 0.2,
-                YFormat = "0.0",
+                YMin = gLow,
+                YMax = gHigh,
+                YStep = 0.1 * Math.Max(1, Math.Round((gHigh - gLow) * 10 / 6)),
+                YFormat = "0.00",
+                XTicks = steps,
                 Reference = report.TargetGamma,
-                Lines = [new ChartLine("Gamma", Color.Parse("#FFC857"), Line(report, p => p.Gamma))],
+                Annotation = report.AverageGamma is { } avgGamma ? FormattableString.Invariant($"Average {avgGamma:0.00}   Target {report.TargetGamma:0.00}") : "",
+                Lines = [new ChartLine("Gamma", ChartTheme.Gamma, Line(report, p => p.Gamma))],
             };
         }
-        var worst = Math.Max(report.MaxDeltaE ?? 0, 5);
-        var errorTop = NiceCeiling(worst);
-        ErrorChart = new ChartData
+        var whitePoint = report.Points.LastOrDefault(p => p.StimulusPercent >= 100) ?? report.Points.LastOrDefault();
+        var whiteText = "";
+        if (whitePoint is not null && whitePoint.Measured.Y > 0)
         {
-            YMax = errorTop,
-            YStep = errorTop / 5,
-            YFormat = errorTop <= 5 ? "0.0" : "0",
-            Reference = 3,
-            Lines = [new ChartLine(report.DeltaEName, Color.Parse("#4FA3E0"), Line(report, p => p.StimulusPercent > 0 ? p.DeltaE : null))],
+            var wc = whitePoint.Measured.ToChromaticity();
+            var tw = TargetWhitePoint;
+            var dxy = Math.Sqrt(Math.Pow(wc.X - tw.X, 2) + Math.Pow(wc.Y - tw.Y, 2));
+            whiteText = (whitePoint.Cct is { } cct ? FormattableString.Invariant($"{cct:0}K   ") : "") + FormattableString.Invariant($"Δxy {dxy:0.0000}");
+        }
+        ErrorChart = new BarChartData
+        {
+            Bars = report.Points.Select(p => new ChartBar(p.StimulusPercent.ToString("0.#", CultureInfo.InvariantCulture),
+                p.StimulusPercent > 0 ? p.DeltaE : null,
+                p.DeltaE is { } e ? ChartTheme.ErrorColor(e) : ChartTheme.Axis)).ToList(),
+            Guides = BarChartData.ErrorGuides,
+            Annotation = whiteText,
         };
+        GreyRows.Clear();
+        foreach (var p in report.Points)
+        {
+            var c = p.Measured.Y > 0 ? p.Measured.ToChromaticity() : (Chromaticity?)null;
+            GreyRows.Add(new GreyResultRow(p.StimulusPercent.ToString("0.#", CultureInfo.InvariantCulture),
+                F(p.Measured.Y, p.Measured.Y < 1 ? "0.0000" : "0.000"), F(p.TargetLuminance, p.TargetLuminance < 1 ? "0.0000" : "0.000"),
+                F(c?.X, "0.0000"), F(c?.Y, "0.0000"), F(p.Cct, "0"), F(p.Gamma, "0.00"),
+                F(p.Red, "0.0"), F(p.Green, "0.0"), F(p.Blue, "0.0"),
+                p.StimulusPercent > 0 ? F(p.DeltaE, "0.00") : "",
+                p.StimulusPercent > 0 && p.DeltaE is { } de ? new SolidColorBrush(ChartTheme.ErrorColor(de)) : Brushes.Transparent));
+        }
 
         var parts = new List<string> { $"White {report.WhiteLuminance:F1} cd/m²", $"black {report.BlackLuminance:F4} cd/m²" };
         if (report.Contrast is { } contrast) parts.Add($"contrast {contrast:F0}:1");
@@ -486,6 +551,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         IsRunningSeries = true;
         Readings.Clear();
         _greys.Clear();
+        GreyRows.Clear();
+        ColorRows.Clear();
         _colorReadings.Clear();
         HasCharts = false;
         HasColors = false;

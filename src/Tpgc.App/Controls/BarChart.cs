@@ -9,28 +9,46 @@ using Avalonia.Media;
 namespace Tpgc.App.Controls;
 
 /// <summary>One bar: a label, a value and its colour.</summary>
-public sealed record ChartBar(string Label, double Value, Color Color);
+/// <param name="Target">For a colour patch, the colour it should be; drawn as the left half of a swatch under the bar.</param>
+/// <param name="Actual">For a colour patch, the colour that was measured; drawn as the right half of the swatch.</param>
+public sealed record ChartBar(string Label, double? Value, Color Color, Color? Target = null, Color? Actual = null);
+
+/// <summary>A horizontal guide line, for example a colour error threshold.</summary>
+public sealed record ChartGuide(double Value, Color Color);
 
 /// <summary>What a bar chart shows.</summary>
 public sealed record BarChartData
 {
     public IReadOnlyList<ChartBar> Bars { get; init; } = [];
-    public string Title { get; init; } = "";
 
     /// <summary>Horizontal guide lines, for example the visibility thresholds of a colour error.</summary>
-    public IReadOnlyList<double> Guides { get; init; } = [];
+    public IReadOnlyList<ChartGuide> Guides { get; init; } = [];
+
+    /// <summary>Draw each bar's value above it.</summary>
+    public bool ShowValues { get; init; } = true;
+
+    /// <summary>Number format of the values above the bars.</summary>
+    public string ValueFormat { get; init; } = "0.00";
+
+    /// <summary>The smallest top of the value axis, so small errors do not fill the chart.</summary>
+    public double MinimumTop { get; init; } = 2;
+
+    /// <summary>Text in the top left corner of the plot, for example the white point.</summary>
+    public string Annotation { get; init; } = "";
+
+    /// <summary>The usual thresholds of a colour error: 1 (not visible) and 3 (just visible).</summary>
+    public static IReadOnlyList<ChartGuide> ErrorGuides { get; } =
+        [new(1, Color.FromArgb(0x90, 0x4C, 0xAF, 0x50)), new(3, Color.FromArgb(0x90, 0xFF, 0x98, 0x00))];
 }
 
-/// <summary>A small vertical bar chart with a value axis and labels under the bars.</summary>
+/// <summary>
+/// A vertical bar chart for errors per step or per patch, with value labels, threshold guides
+/// and, for colour patches, a target and measured swatch under each bar.
+/// </summary>
 public sealed class BarChart : Control
 {
     public static readonly StyledProperty<BarChartData?> DataProperty =
         AvaloniaProperty.Register<BarChart, BarChartData?>(nameof(Data));
-
-    private static readonly IBrush GridBrush = new SolidColorBrush(Color.Parse("#333337"));
-    private static readonly IBrush LabelBrush = new SolidColorBrush(Color.Parse("#9A9A9A"));
-    private static readonly IPen GuidePen = new Pen(new SolidColorBrush(Color.Parse("#B0B0B0")), 1, new DashStyle([4, 3], 0));
-    private static readonly Typeface LabelFace = new("Inter");
 
     static BarChart()
     {
@@ -44,61 +62,103 @@ public sealed class BarChart : Control
     }
 
     /// <summary>Colour of a bar for a colour error: green below 1, amber below 3, red above.</summary>
-    public static Color ErrorColor(double deltaE) =>
-        deltaE < 1 ? Color.Parse("#3FB27F") : deltaE < 3 ? Color.Parse("#E0A43A") : Color.Parse("#E05252");
+    public static Color ErrorColor(double deltaE) => ChartTheme.ErrorColor(deltaE);
 
     public override void Render(DrawingContext context)
     {
         var data = Data ?? new BarChartData();
-        const double left = 40, right = 8, top = 22, bottom = 96;
-        var plotW = Math.Max(10, Bounds.Width - left - right);
-        var plotH = Math.Max(10, Bounds.Height - top - bottom);
-        if (data.Title.Length > 0) Label(context, data.Title, new Point(left, 2), 11);
-        if (data.Bars.Count == 0) return;
+        var bars = data.Bars;
+        var swatches = bars.Any(b => b.Target is not null || b.Actual is not null);
+        var n = Math.Max(1, bars.Count);
+        const double left = 40, right = 10, top = 22;
+        var width = Math.Max(10, Bounds.Width - left - right);
+        var slot = width / n;
 
-        var max = Math.Max(data.Bars.Max(b => b.Value), data.Guides.DefaultIfEmpty(0).Max());
-        var step = NiceStep(max / 4);
-        var yMax = Math.Max(step, Math.Ceiling(max / step) * step);
-        double Y(double v) => top + plotH - v / yMax * plotH;
+        // Labels go flat under the bars when they fit, otherwise they turn to read downwards.
+        var labels = bars.Select(b => ChartTheme.Format(b.Label, 10)).ToList();
+        var widest = labels.Count == 0 ? 0 : labels.Max(t => t.Width);
+        var flat = widest <= slot - 4;
+        var labelBand = flat ? 16 : Math.Min(90, widest * (slot < 22 ? 1 : 0.72) + 8);
+        var swatchBand = swatches ? Math.Clamp(slot * 0.6, 10, 18) + 6 : 0;
+        var plot = new Rect(left, top, width, Math.Max(10, Bounds.Height - top - labelBand - swatchBand - 4));
 
+        context.DrawRectangle(ChartTheme.PlotBrush, null, plot);
+        if (data.Annotation.Length > 0) context.DrawText(ChartTheme.Format(data.Annotation, 11, ChartTheme.TextBrush), new Point(left, 3));
+        if (bars.Count == 0)
+        {
+            context.DrawRectangle(null, new Pen(ChartTheme.AxisBrush, 1), plot);
+            return;
+        }
+
+        var max = bars.Select(b => b.Value ?? 0).DefaultIfEmpty(0).Max();
+        var yMax = Math.Max(data.MinimumTop, Math.Ceiling(max * 1.2 * 2) / 2);
+        var step = ChartTheme.NiceStep(yMax / 5);
+        yMax = Math.Ceiling(yMax / step - 1e-9) * step;
+        double Y(double v) => plot.Bottom - Math.Clamp(v / yMax, 0, 1) * plot.Height;
+
+        var grid = new Pen(ChartTheme.GridBrush, 1);
         for (var v = 0.0; v <= yMax + 1e-9; v += step)
         {
-            context.DrawLine(new Pen(GridBrush, 1), new Point(left, Y(v)), new Point(left + plotW, Y(v)));
-            Label(context, v.ToString(step < 1 ? "0.0" : "0", CultureInfo.InvariantCulture), new Point(4, Y(v) - 7), 10);
+            var py = Math.Round(Y(v)) + 0.5;
+            context.DrawLine(grid, new Point(plot.Left, py), new Point(plot.Right, py));
+            var text = ChartTheme.Format(v.ToString(step < 1 ? "0.0" : "0", CultureInfo.InvariantCulture), 10);
+            context.DrawText(text, new Point(plot.Left - 6 - text.Width, py - text.Height / 2));
         }
-        foreach (var guide in data.Guides) context.DrawLine(GuidePen, new Point(left, Y(guide)), new Point(left + plotW, Y(guide)));
-
-        var slot = plotW / data.Bars.Count;
-        var width = Math.Max(2, slot * 0.7);
-        for (var i = 0; i < data.Bars.Count; i++)
+        foreach (var guide in data.Guides.Where(g => g.Value <= yMax))
         {
-            var bar = data.Bars[i];
-            var x = left + i * slot + (slot - width) / 2;
-            var height = Math.Max(0, bar.Value) / yMax * plotH;
-            context.DrawRectangle(new SolidColorBrush(bar.Color), null, new Rect(x, top + plotH - height, width, height));
-            // Labels run down at an angle; steeper when the bars are narrow so they do not overlap.
-            var text = new FormattedText(bar.Label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, 10, LabelBrush);
-            var angle = slot < 26 ? Math.PI / 2 : Math.PI / 4;
-            var anchor = new Point(x + width / 2 + (slot < 26 ? 6 : -2), top + plotH + 4);
-            var turn = Matrix.CreateTranslation(-anchor.X, -anchor.Y) * Matrix.CreateRotation(angle) * Matrix.CreateTranslation(anchor.X, anchor.Y);
-            using (context.PushTransform(turn))
+            var py = Math.Round(Y(guide.Value)) + 0.5;
+            context.DrawLine(new Pen(new SolidColorBrush(guide.Color), 1, new DashStyle([5, 4], 0)), new Point(plot.Left, py), new Point(plot.Right, py));
+        }
+
+        var barWidth = Math.Clamp(slot * 0.62, 3, 34);
+        var showValues = data.ShowValues && slot >= 22;
+        for (var i = 0; i < bars.Count; i++)
+        {
+            var bar = bars[i];
+            var cx = plot.Left + slot * i + slot / 2;
+            if (bar.Value is { } value)
             {
-                context.DrawText(text, anchor);
+                var y = Y(Math.Max(0, value));
+                var rect = new Rect(cx - barWidth / 2, y, barWidth, Math.Max(1.5, plot.Bottom - y));
+                context.DrawRectangle(new SolidColorBrush(bar.Color), null, rect);
+                if (showValues)
+                {
+                    var text = ChartTheme.Format(value.ToString(data.ValueFormat, CultureInfo.InvariantCulture), 10, ChartTheme.TextBrush);
+                    context.DrawText(text, new Point(cx - text.Width / 2, Math.Max(plot.Top - 2, y - text.Height - 1)));
+                }
+            }
+            else
+            {
+                context.DrawRectangle(ChartTheme.AxisBrush, null, new Rect(cx - 1, plot.Bottom - 2, 2, 2));
+            }
+
+            var below = plot.Bottom + 4;
+            if (swatches)
+            {
+                var size = Math.Clamp(slot * 0.6, 10, 18);
+                var sw = new Rect(cx - size / 2, below + 1, size, size);
+                if (bar.Target is { } t) context.DrawRectangle(new SolidColorBrush(t), null, new Rect(sw.X, sw.Y, sw.Width / 2, sw.Height));
+                if (bar.Actual is { } a) context.DrawRectangle(new SolidColorBrush(a), null, new Rect(sw.X + sw.Width / 2, sw.Y, sw.Width / 2, sw.Height));
+                context.DrawRectangle(null, new Pen(ChartTheme.AxisBrush, 1), sw);
+                below += swatchBand;
+            }
+
+            var label = labels[i];
+            if (flat)
+            {
+                context.DrawText(label, new Point(cx - label.Width / 2, below));
+            }
+            else
+            {
+                var angle = slot < 22 ? Math.PI / 2 : Math.PI / 4;
+                var anchor = new Point(cx + (slot < 22 ? 6 : -2), below);
+                var turn = Matrix.CreateTranslation(-anchor.X, -anchor.Y) * Matrix.CreateRotation(angle) * Matrix.CreateTranslation(anchor.X, anchor.Y);
+                using (context.PushTransform(turn))
+                {
+                    context.DrawText(label, anchor);
+                }
             }
         }
-    }
-
-    private static double NiceStep(double raw)
-    {
-        if (!(raw > 0)) return 1;
-        var magnitude = Math.Pow(10, Math.Floor(Math.Log10(raw)));
-        var fraction = raw / magnitude;
-        return (fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10) * magnitude;
-    }
-
-    private static void Label(DrawingContext context, string text, Point at, double size)
-    {
-        var formatted = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, LabelFace, size, LabelBrush);
-        context.DrawText(formatted, at);
+        context.DrawRectangle(null, new Pen(ChartTheme.AxisBrush, 1), plot);
     }
 }

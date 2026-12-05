@@ -78,7 +78,7 @@ public partial class CalibrationPageViewModel
 
     /// <summary>0 for the greyscale tab, 1 for the colour tab.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsGreyscaleTab), nameof(IsColorTab))]
+    [NotifyPropertyChangedFor(nameof(IsGreyscaleTab), nameof(IsColorTab), nameof(ShowGreyTable), nameof(ShowColorTable))]
     public partial int SeriesTab { get; set; }
 
     public bool IsGreyscaleTab => SeriesTab == 0;
