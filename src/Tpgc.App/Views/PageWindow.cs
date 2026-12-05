@@ -17,7 +17,7 @@ public sealed class PageWindow : Window
             "LG TV" => (1180, 860),
             "Pattern Generator" => (880, 780),
             "Output Signal" => (720, 820),
-            "Sessions" => (880, 600),
+            "Sessions" => (1080, 640),
             "Measurement Options" => (760, 900),
             _ => (720, 560),
         };
