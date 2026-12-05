@@ -105,6 +105,19 @@ public class ShadowFixTests
     }
 
     [Fact]
+    public async Task A_seed_from_a_converged_run_does_not_slow_the_next_run()
+    {
+        int[] zones = [30, 46, 60, 80, 100, 130];
+        var first = await new LgShadowFix(Options(), new FakeShadowPanel(700, 1.25, 1.0, zones)).RunAsync(CancellationToken.None);
+        Assert.True(first.MCounts > 0);
+        var seededPanel = new FakeShadowPanel(700, 1.25, 1.0, zones);
+        var seeded = await new LgShadowFix(Options() with { SeedCounts = first.MCounts }, seededPanel).RunAsync(CancellationToken.None);
+        Assert.Contains(seeded.Status, new[] { "converged", "best_effort" });
+        Assert.True(seeded.Passes <= first.Passes, $"seeded {seeded.Passes} passes, unseeded {first.Passes}");
+        Assert.True(seeded.BestWorst <= 0.08, $"worst {seeded.BestWorst}");
+    }
+
+    [Fact]
     public async Task On_target_shadows_self_gate_and_hot_midtones_are_trimmed()
     {
         var panel = new FakeShadowPanel(700, 1.0, 1.04, [30, 46, 60, 80, 100, 130]);
