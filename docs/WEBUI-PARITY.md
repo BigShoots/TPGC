@@ -1224,7 +1224,7 @@ Sources: webui-lg-card.html (card + modals), webui-lg.js (behaviour), webui-body
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Connect / Pair With PIN / Finish Pairing / Enter PIN | Button | Label depends on state | lgConnect(): opens LG Connect modal at once; with a saved key `POST /api/lg/connect`; without one `POST /api/lg/pair-pin/start` {ip, pairing_mode} (15 s), then waits for a PIN | Done | Prompt button reads Connect with a saved key, else Pair With PIN; both paths exist on the LG page |
+| Connect / Pair With PIN / Finish Pairing / Enter PIN | Button | Label depends on state | lgConnect(): opens LG Connect modal at once; with a saved key `POST /api/lg/connect`; without one `POST /api/lg/pair-pin/start` {ip, pairing_mode} (15 s), then waits for a PIN | Done | Separate Connect (accept prompt) and Pair With PIN buttons |
 | Disconnect | Button | Disabled unless connected with a saved key | `POST /api/lg/disconnect`; pairing kept | Done in TPGC | |
 | Refresh | Button | | loadLgStatus(): `GET /api/lg/status` | Done in TPGC | TPGC "Read again" |
 | Forget Pairing | Button (danger) | | `POST /api/lg/forget` {ip: selected list entry, or active TV}; then rescans | Done in TPGC | With confirmation |
