@@ -278,6 +278,7 @@ public partial class CalibrationPageViewModel
     partial void OnSeriesTabChanged(int value)
     {
         if (value == 0 && TableTab == 2) TableTab = 0;
+        UpdateLgRgb();
         OnPropertyChanged(nameof(IsGreyscaleTab));
         OnPropertyChanged(nameof(IsColorTab));
         OnPropertyChanged(nameof(IsAutoCalTab));
