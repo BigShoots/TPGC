@@ -186,6 +186,13 @@ public partial class CalibrationPageViewModel
         var token = ++_lgRgbToken;
         _lgRgbState = "loading";
         UpdateLgRgb();
+        if (_lg.Session?.Generation.DdcOnlyWhiteBalance == true)
+        {
+            // These sets take white balance only as a calibration 1D LUT upload; the settings
+            // service neither reports nor accepts the 22-point tables.
+            LgRgbFail("This LG TV (2021 or older) takes white balance only as a 1D LUT upload in calibration mode, which the RGB controls do not build. Use Greyscale Auto Cal on this TV.", false);
+            return;
+        }
         try
         {
             var status = await _lg.GetStatusAsync();

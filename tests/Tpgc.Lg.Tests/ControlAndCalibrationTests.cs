@@ -110,15 +110,16 @@ public class ControlTests
     [Fact]
     public async Task Permission_refusal_on_the_public_route_falls_back_to_the_bridge()
     {
+        // Panel light has its own ladder (see SettingsWriteParityTests); any other key takes this path.
         var (tv, session, client) = await OpenAsync(t => t.SettingsWriteDenied = true);
         await using var _ = tv;
         await using var __ = session;
         var scope = new LgPictureScope { TvInput = "hdmi2", PictureMode = "cinema" };
-        var result = await client.SetPictureSettingsAsync(new JsonObject { ["backlight"] = 33 }, scope, ["backlight"]);
+        var result = await client.SetPictureSettingsAsync(new JsonObject { ["contrast"] = 33 }, scope, ["contrast"]);
         Assert.True(result.Accepted);
         Assert.Equal("luna.settings", result.Route);
         Assert.True(result.Unacknowledged);
-        Assert.Equal(33, (int)result.Readback["backlight"]!);
+        Assert.Equal(33, (int)result.Readback["contrast"]!);
 
         var create = tv.RequestsFor("ssap://system.notifications/createAlert").Single();
         var alert = (JsonObject)create["payload"]!;
@@ -126,7 +127,7 @@ public class ControlTests
         Assert.Equal("luna://com.webos.settingsservice/setSystemSettings", (string)alert["onclose"]!["uri"]!);
         Assert.Equal("luna://com.webos.settingsservice/setSystemSettings", (string)alert["buttons"]![0]!["onClick"]!);
         Assert.Equal("picture$hdmi2.cinema.2d.x", (string)alert["onclose"]!["params"]!["category"]!);
-        Assert.Equal(33, (int)alert["onfail"]!["params"]!["settings"]!["backlight"]!);
+        Assert.Equal(33, (int)alert["onfail"]!["params"]!["settings"]!["contrast"]!);
         var close = tv.RequestsFor("ssap://system.notifications/closeAlert").Single();
         Assert.DoesNotContain(".pub-", (string)close["payload"]!["alertId"]!);
         Assert.StartsWith("com.webos.service.apiadapter-77-", (string)close["payload"]!["alertId"]!);

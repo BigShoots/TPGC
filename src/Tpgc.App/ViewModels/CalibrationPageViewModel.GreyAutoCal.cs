@@ -482,7 +482,8 @@ public partial class CalibrationPageViewModel
                         // Per-point luminance offsets from an earlier session would skew every reading.
                         ["adjustingLuminance"] = zeros.DeepClone(),
                     };
-                    await _lg.RunAsync("Clearing LG white balance", c => c.SetPictureSettingsAsync(settings, WizardScope()));
+                    var cleared = await _lg.RunAsync("Clearing LG white balance", c => c.SetPictureSettingsAsync(settings, WizardScope()));
+                    if (!cleared.Accepted && cleared.ErrorCode.Length > 0) notes.Add("White balance points not cleared: " + cleared.Message);
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
