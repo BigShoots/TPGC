@@ -45,13 +45,13 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 578**, **Partial 5**, **Missing 25**, **N/A 246** (854 rows).
+Rows per status: **Done in TPGC 588**, **Partial 3**, **Missing 17**, **N/A 246** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
-| 0. Application shell (header, navigation, global overlays) | 15 | 0 | 1 | 11 |
+| 0. Application shell (header, navigation, global overlays) | 16 | 0 | 0 | 11 |
 | 1. Output | 23 | 0 | 0 | 6 |
-| 2. Patterns | 10 | 2 | 7 | 0 |
+| 2. Patterns | 19 | 0 | 0 | 0 |
 | 3. Calibration | 246 | 0 | 0 | 8 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 70 | 1 | 0 | 1 |
@@ -105,7 +105,7 @@ Rows per status: **Done in TPGC 578**, **Partial 5**, **Missing 25**, **N/A 246*
 | Meter Stop modal `meterStop*` | Modal (spinner) + Cancel | "Waiting for the meter to stop" | Waits on GET /api/meter/stop/status | Done | After Stop, a strip with a spinner reads "Waiting for the meter to stop" until the run has ended; Stop is disabled meanwhile |
 | Meter Setup wizard `meterSpectroSetupModal` | Modal, step text + Continue/Cancel | Steps reported by the meter (for example "place on the white tile", "place on the screen") | Continue: POST /api/meter/setup/ack; Cancel stops | Done | A strip under the menu bar, shown on every page: the step (cover the sensor, white tile, calibration failed, device ready?) with Continue / Device ready and Cancel. The refresh-rate patch (80 % full field) is shown without asking |
 | DV Config done modal `dvProfileDone*` | Modal + OK | "Dolby Vision configuration uploaded" + status | Shown after a DV Config pass | Done in TPGC | Inline box on the Auto Cal tab until OK: "Dolby Vision configuration uploaded" / "DV Config pass failed" with the message |
-| Diagnostic upload modal `diagUploadModal` | Modal with per-file progress list | Close; Upload | See Patterns | Missing | Patterns page |
+| Diagnostic upload modal `diagUploadModal` | Modal with per-file progress list | Close; Upload | See Patterns | Done | Patterns page: Adding files overlay with per-file range, progress and state; Upload / Close |
 | Site footer | Links | GitHub; Buy Me a Coffee | External links | N/A | The footer links are the PGenerator project's own; TPGC has Help > About and the About card in Preferences |
 
 ## 1. Output
@@ -179,22 +179,22 @@ The WebUI Patterns workspace is the Diagnostic Patterns card. Every tile calls P
 | Intro text | Text | "Set the TV's basic picture controls before calibrating..." | Info | Done in TPGC | |
 | Now showing `diagNow` + Stop `diagStopBtn` | Status line + button | "No diagnostic pattern" / name of the pattern; Stop disabled when idle | Stop: POST /api/pattern {name:"stop"} | Done in TPGC | Patterns page: Now showing and Stop; pressing the showing tile again also stops |
 | Pattern info `diagInfo` | Info panel | Details of the selected pattern (what to look for) | Local | Done in TPGC | |
-| AVS SDR note `diagAvsHd709SdrNote` | Warning | Shown when an AVS video is chosen outside SDR | "Switch Signal Mode to SDR and apply" | Missing | |
+| AVS SDR note `diagAvsHd709SdrNote` | Warning | Shown when an AVS video is chosen outside SDR | "Switch Signal Mode to SDR and apply" | Done | Note on the Patterns page when the PGenerator is outside SDR (AVS tiles then disabled) or the TV is the generator |
 | Brightness: Black Clipping (test image) | Tile | black_clipping | POST /api/pattern | Done in TPGC | Built-in and remote PGenerator |
-| Brightness: Black Clipping (AVS video, SDR) | Tile | avs_hd_709_black_clipping | POST /api/pattern | Missing | Needs video playback in the built-in generator (plan: later work) |
+| Brightness: Black Clipping (AVS video, SDR) | Tile | avs_hd_709_black_clipping | POST /api/pattern | Done | AVS frame sequence (24 frames, 8 fps) played by the local pattern window; avs_hd_709_* on a PGenerator |
 | Contrast: White Clipping (test image) | Tile | white_clipping | POST /api/pattern | Done in TPGC | |
-| Contrast: White Clipping (AVS video, SDR) | Tile | avs_hd_709_white_clipping | POST /api/pattern | Missing | Video |
-| Contrast: APL Clipping (AVS video, SDR) | Tile | avs_hd_709_apl_clipping | POST /api/pattern | Missing | Video |
+| Contrast: White Clipping (AVS video, SDR) | Tile | avs_hd_709_white_clipping | POST /api/pattern | Done | Video tile, as above |
+| Contrast: APL Clipping (AVS video, SDR) | Tile | avs_hd_709_apl_clipping | POST /api/pattern | Done | Video tile, as above |
 | Color: Color Bars (test image) | Tile | color_bars | POST /api/pattern | Done in TPGC | |
-| Color: Flashing Color Bars (AVS video, SDR) | Tile | avs_hd_709_flashing_color_bars | POST /api/pattern | Missing | Video |
+| Color: Flashing Color Bars (AVS video, SDR) | Tile | avs_hd_709_flashing_color_bars | POST /api/pattern | Done | Video tile, as above |
 | Gradation: Gray Ramp (test image) | Tile | gray_ramp | POST /api/pattern | Done in TPGC | |
 | Picture size: Overscan (test image) | Tile | overscan | POST /api/pattern | Done in TPGC | Not available through the LG internal generator (lines finer than its smallest box) |
-| Picture size: Sharpness & Overscan (AVS video, SDR) | Tile | avs_hd_709_sharpness_overscan | POST /api/pattern | Missing | Video |
+| Picture size: Sharpness & Overscan (AVS video, SDR) | Tile | avs_hd_709_sharpness_overscan | POST /api/pattern | Done | Video tile, as above |
 | Tile thumbnails | Display | Built-in thumbnails per tile (`diagAddBuiltinThumbs`) | Local | Done in TPGC | |
-| Your patterns grid `diagCustomGrid` | Tile grid | One tile per uploaded image or video, with Delete | Show: POST /api/pattern {name:"uploaded_diag_image" or "uploaded_diag_video", filename, signal_mode, max_luma}; Delete: confirm, POST /api/diagnostic/delete {kind, filename} | Partial | Local library in the TPGC data folder with a two-press Delete; shown by this computer only, not yet sent to a PGenerator |
-| + Add images or videos `diagAddTile` | Tile + file picker (multiple) | Accepts PNG, JPEG, BMP, PPM, GIF, MP4, M4V, MOV, WEBM, MKV, AVI, HEVC/H.265, H.264, TS, M2TS | Upload in 192 KiB base64 chunks to POST /api/diagnostic/upload {kind, upload_id, filename, offset, total_size, is_final, content}. Videos are also decoded in the browser into a PNG frame sequence (limited range unless full), each frame POST /api/diagnostic/video-sequence | Partial | Images only (PNG, JPEG, BMP, GIF); videos later |
+| Your patterns grid `diagCustomGrid` | Tile grid | One tile per uploaded image or video, with Delete | Show: POST /api/pattern {name:"uploaded_diag_image" or "uploaded_diag_video", filename, signal_mode, max_luma}; Delete: confirm, POST /api/diagnostic/delete {kind, filename} | Done | Your patterns card: image/video tiles with Delete (confirm); shown locally or uploaded to and shown by the PGenerator |
+| + Add images or videos `diagAddTile` | Tile + file picker (multiple) | Accepts PNG, JPEG, BMP, PPM, GIF, MP4, M4V, MOV, WEBM, MKV, AVI, HEVC/H.265, H.264, TS, M2TS | Upload in 192 KiB base64 chunks to POST /api/diagnostic/upload {kind, upload_id, filename, offset, total_size, is_final, content}. Videos are also decoded in the browser into a PNG frame sequence (limited range unless full), each frame POST /api/diagnostic/video-sequence | Done | Add images or videos… picker with the same extensions; 192 KiB chunked upload and ffmpeg 8 fps / 3 s frame extraction (limited or full range) |
 | Download all `diagDownloadAllBtn` | Button (shown when there are uploads) | | POST /api/diagnostic/download-all, returns a zip | Done in TPGC | Open folder |
-| Upload status `diagUploadStatus` + Adding files modal | Progress text / modal list | Per-file progress, Close, Upload | Local | Missing | |
+| Upload status `diagUploadStatus` + Adding files modal | Progress text / modal list | Per-file progress, Close, Upload | Local | Done | Per-file progress and state in the Adding files overlay; auto-closes after success |
 
 ## 3. Calibration
 
