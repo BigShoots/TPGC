@@ -95,6 +95,16 @@ public sealed partial class CustomSeriesManagerViewModel : ObservableObject
     /// <summary>Loads a series into the page; returns an error, or null when it is loaded.</summary>
     public Func<int, string?>? LoadSeries { get; set; }
 
+    /// <summary>The user asked for a new 3D LUT lattice; the window closes and the 3D LUT workspace opens its lattice generator.</summary>
+    public bool LatticeRequested { get; private set; }
+
+    [CommunityToolkit.Mvvm.Input.RelayCommand]
+    private void NewLattice()
+    {
+        LatticeRequested = true;
+        CloseRequested?.Invoke();
+    }
+
     /// <summary>Raised when the manager should close (a series was loaded).</summary>
     public event Action? CloseRequested;
 

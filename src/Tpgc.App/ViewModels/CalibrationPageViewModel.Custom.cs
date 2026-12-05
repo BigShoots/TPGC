@@ -123,6 +123,7 @@ public partial class CalibrationPageViewModel
         // Series may have been renamed, edited or deleted.
         RefreshSeriesChoices();
         RebuildThumbs();
+        if (manager.LatticeRequested) OpenLutWorkspace?.Invoke("lattice");
     }
 
     private void SaveCustomSeries()

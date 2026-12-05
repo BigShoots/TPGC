@@ -504,6 +504,7 @@
           <TextBlock Text="{Binding CubeMessage}" TextWrapping="Wrap" />
           <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
             <Button Content="Close" Command="{Binding CloseCubeCommand}" />
+            <Button Content="View in 3D LUT Workspace" Command="{Binding ViewCubeCommand}" AutomationProperties.Name="View in 3D LUT Workspace" />
             <Button Classes="accent" Content="Save .cube..." Command="{Binding SaveCubeCommand}" />
           </StackPanel>
         </StackPanel>

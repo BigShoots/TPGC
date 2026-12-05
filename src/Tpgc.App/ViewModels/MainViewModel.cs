@@ -99,10 +99,22 @@ public partial class MainViewModel : ViewModelBase
                 _ => null,
             };
             if (command?.CanExecute(null) == true) command.Execute(null);
+            // "lattice" goes one step further, into the lattice generator of the custom series manager.
+            if (what == "lattice")
+            {
+                if (lutPage.OpenCustomSeriesCommand.CanExecute(null)) lutPage.OpenCustomSeriesCommand.Execute(null);
+                if (lutPage.NewLatticeCommand.CanExecute(null)) lutPage.NewLatticeCommand.Execute(null);
+            }
         };
         var displayProfiling = new DisplayProfilingPageViewModel(generators, Meters, Settings, AppPaths.DataDirectory, store);
         var meterProfiling = new MeterProfilingPageViewModel(generators, Meters, Settings);
         Calibration.OpenDisplayProfiler = () => SelectedSection = displayProfiling;
+        displayProfiling.ViewInLutWorkspace = name =>
+        {
+            SelectedSection = lutPage;
+            lutPage.RefreshLibraryCommand.Execute(null);
+            lutPage.ViewSolved(name);
+        };
         Calibration.OpenMeterProfiler = () => SelectedSection = meterProfiling;
         Sections =
         [
