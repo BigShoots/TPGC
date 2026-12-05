@@ -117,13 +117,27 @@
         <StackPanel Spacing="14">
           <TextBlock Classes="h2" Text="Greyscale" />
           <TextBlock Classes="muted" Text="{Binding SummaryText}" TextWrapping="Wrap" />
+          <WrapPanel Orientation="Horizontal">
+            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,6">
+              <TextBlock Classes="label" Text="GREY REF" VerticalAlignment="Center" />
+              <ComboBox ItemsSource="{Binding GreyReferenceChoices}" SelectedItem="{Binding SelectedGreyReference}" AutomationProperties.Name="Grey ref" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,6">
+              <TextBlock Classes="label" Text="GREY WORLD" VerticalAlignment="Center" />
+              <ComboBox ItemsSource="{Binding GrayWorldChoices}" SelectedItem="{Binding SelectedGrayWorld}" AutomationProperties.Name="Grey World" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,6">
+              <TextBlock Classes="label" Text="GREY ΔE" VerticalAlignment="Center" />
+              <ComboBox ItemsSource="{Binding GreyFormulaChoices}" SelectedItem="{Binding SelectedGreyFormula}" AutomationProperties.Name="Grey delta E" />
+            </StackPanel>
+          </WrapPanel>
           <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="20" RowSpacing="6">
             <TextBlock Classes="label" Text="LUMINANCE" />
             <TextBlock Grid.Column="1" Classes="label" Text="RGB BALANCE (%)" />
             <c:LineChart Grid.Row="1" Height="230" Data="{Binding LuminanceChart}" />
             <c:LineChart Grid.Row="1" Grid.Column="1" Height="230" Data="{Binding BalanceChart}" />
             <TextBlock Grid.Row="2" Classes="label" Text="{Binding SecondChartLabel}" Margin="0,10,0,0" />
-            <TextBlock Grid.Row="2" Grid.Column="1" Classes="label" Text="COLOUR ERROR" Margin="0,10,0,0" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Classes="label" Text="{Binding GreyDeltaELabel}" Margin="0,10,0,0" />
             <c:LineChart Grid.Row="3" Height="200" Data="{Binding GammaChart}" />
             <c:LineChart Grid.Row="3" Grid.Column="1" Height="200" Data="{Binding ErrorChart}" />
           </Grid>
@@ -134,9 +148,16 @@
         <StackPanel Spacing="14">
           <TextBlock Classes="h2" Text="Colours" />
           <TextBlock Classes="muted" Text="{Binding ColorSummaryText}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="16">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Classes="label" Text="COLOR ΔE" VerticalAlignment="Center" />
+              <ComboBox ItemsSource="{Binding ColorFormulaChoices}" SelectedItem="{Binding SelectedColorFormula}" AutomationProperties.Name="Color delta E" />
+            </StackPanel>
+            <CheckBox Content="Include luminance error" IsChecked="{Binding ColorIncludeLuminance}" />
+          </StackPanel>
           <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="20" RowSpacing="6">
             <TextBlock Classes="label" Text="CHROMATICITY (CIE 1931)" />
-            <TextBlock Grid.Column="1" Classes="label" Text="COLOUR ERROR PER PATCH" />
+            <TextBlock Grid.Column="1" Classes="label" Text="{Binding ColorDeltaELabel}" />
             <c:CieChart Grid.Row="1" Height="360" Data="{Binding CieData}" />
             <c:BarChart Grid.Row="1" Grid.Column="1" Height="360" Data="{Binding DeltaEBars}" />
           </Grid>

@@ -166,6 +166,7 @@ public partial class CalibrationPageViewModel
             SelectedEotf = EotfChoices.FirstOrDefault(c => c.Key == _settings.TargetEotf) ?? DefaultEotf();
             SelectedGreyscale = GreyscaleChoices.FirstOrDefault(c => c.Key == _settings.GreyscaleSeries) ?? GreyscaleChoices.First(c => c.Key == "21");
             SelectedColor = ColorChoices.FirstOrDefault(c => c.Key == _settings.ColorSeries) ?? ColorChoices[0];
+            LoadAnalysis();
             CustomWhiteEnabled = _settings.CustomWhiteEnabled;
             CustomWhiteX = _settings.CustomWhiteX;
             CustomWhiteY = _settings.CustomWhiteY;
