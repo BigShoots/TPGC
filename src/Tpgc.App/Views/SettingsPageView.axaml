@@ -24,7 +24,7 @@
       <Border Classes="card">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Interface" />
-          <Grid ColumnDefinitions="220,160,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+          <Grid ColumnDefinitions="220,160,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
             <TextBlock Classes="label" Text="Zoom" VerticalAlignment="Center" />
             <ComboBox Grid.Column="1" ItemsSource="{Binding ZoomChoices}" SelectedItem="{Binding SelectedZoom}" HorizontalAlignment="Stretch"
                       AutomationProperties.Name="Interface zoom" />
@@ -33,6 +33,10 @@
             <CheckBox Grid.Row="1" Grid.Column="1" Content="On" IsChecked="{Binding ChartFocus}" AutomationProperties.Name="Chart focus" />
             <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted small" TextWrapping="Wrap" VerticalAlignment="Center"
                        Text="When a patch is selected by hand, the Calibration charts dim the other steps (not during a run)." />
+            <TextBlock Grid.Row="2" Classes="label" Text="Theme" VerticalAlignment="Center" />
+            <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding ThemeChoices}" SelectedItem="{Binding SelectedTheme}" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="Theme" />
+            <TextBlock Grid.Row="2" Grid.Column="2" Classes="muted small" Text="Colours of every window and chart." VerticalAlignment="Center" />
           </Grid>
           <TextBlock Classes="muted small" Text="{Binding SavedText}" IsVisible="{Binding SavedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         </StackPanel>

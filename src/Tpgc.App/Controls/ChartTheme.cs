@@ -5,48 +5,108 @@ namespace Tpgc.App.Controls;
 
 /// <summary>
 /// Colours and text used by every chart, so the charts share one look with the application
-/// theme: a dark plot area, quiet grid lines and the usual red, green and blue channel colours.
+/// theme: a dark (or, in the light theme, white) plot area, quiet grid lines and the usual red,
+/// green and blue channel colours.
 /// </summary>
 public static class ChartTheme
 {
-    public static readonly Color PlotBackground = Color.Parse("#121314");
-    public static readonly Color Grid = Color.Parse("#232427");
-    public static readonly Color Axis = Color.Parse("#3A3B3D");
-    public static readonly Color Label = Color.Parse("#9D9D9D");
-    public static readonly Color Text = Color.Parse("#CCCCCC");
-    public static readonly Color Reference = Color.Parse("#7A7A7A");
+    /// <summary>True while the light application theme is in use; the colours below follow it.</summary>
+    public static bool IsLight { get; private set; }
 
-    public static readonly Color Red = Color.Parse("#F14C4C");
-    public static readonly Color Green = Color.Parse("#4CAF50");
-    public static readonly Color Blue = Color.Parse("#42A5F5");
-    public static readonly Color Measured = Color.Parse("#E8E8E8");
-    public static readonly Color Target = Color.Parse("#8A8F98");
-    public static readonly Color Gamma = Color.Parse("#E2C08D");
+    /// <summary>Raised after the theme changes, so charts can redraw.</summary>
+    public static event System.Action? Changed;
 
+    public static Color PlotBackground { get; private set; }
+    public static Color Grid { get; private set; }
+    public static Color Axis { get; private set; }
+    public static Color Label { get; private set; }
+    public static Color Text { get; private set; }
+    public static Color Reference { get; private set; }
+    public static Color Red { get; private set; }
+    public static Color Green { get; private set; }
+    public static Color Blue { get; private set; }
+    public static Color Measured { get; private set; }
+    public static Color Target { get; private set; }
+    public static Color Gamma { get; private set; }
     /// <summary>The xyY deviation bars: Δx, Δy and ΔY.</summary>
-    public static readonly Color DeltaX = Color.Parse("#FF44BB");
-    public static readonly Color DeltaY = Color.Parse("#FFDD44");
-    public static readonly Color DeltaLuminance = Color.Parse("#88DDFF");
-    public static readonly Color Muted = Color.Parse("#888888");
-
-    public static readonly Color Good = Color.Parse("#4CAF50");
-    public static readonly Color Fair = Color.Parse("#FF9800");
-    public static readonly Color Poor = Color.Parse("#F44336");
-
+    public static Color DeltaX { get; private set; }
+    public static Color DeltaY { get; private set; }
+    public static Color DeltaLuminance { get; private set; }
+    public static Color Muted { get; private set; }
+    public static Color Good { get; private set; }
+    public static Color Fair { get; private set; }
+    public static Color Poor { get; private set; }
     /// <summary>The selection accent, a lighter tone of the application accent so it reads on the plot.</summary>
-    public static readonly Color Accent = Color.Parse("#4AA3D6");
+    public static Color Accent { get; private set; }
+    /// <summary>CIE chart lines: spectral locus, target gamut and measured gamut.</summary>
+    public static Color Locus { get; private set; }
+    public static Color Gamut { get; private set; }
+    public static Color MeasuredGamut { get; private set; }
+    /// <summary>Background of the hover boxes drawn on a plot.</summary>
+    public static Color Tooltip { get; private set; }
 
-    public static readonly IBrush PlotBrush = new SolidColorBrush(PlotBackground);
-    public static readonly IBrush AccentBrush = new SolidColorBrush(Accent);
+    public static IBrush PlotBrush { get; private set; } = Brushes.Transparent;
+    public static IBrush AccentBrush { get; private set; } = Brushes.Transparent;
+    public static IBrush GridBrush { get; private set; } = Brushes.Transparent;
+    public static IBrush AxisBrush { get; private set; } = Brushes.Transparent;
+    public static IBrush MutedBrush { get; private set; } = Brushes.Transparent;
+    public static IBrush LabelBrush { get; private set; } = Brushes.Transparent;
+    public static IBrush TextBrush { get; private set; } = Brushes.Transparent;
+    public static IBrush ReferenceBrush { get; private set; } = Brushes.Transparent;
+    public static IBrush TooltipBrush { get; private set; } = Brushes.Transparent;
 
     /// <summary>Dims the rest of a plot while one step is in focus.</summary>
-    public static readonly IBrush FocusVeil = new SolidColorBrush(Color.FromArgb(0x6B, 0x12, 0x13, 0x14));
-    public static readonly IBrush GridBrush = new SolidColorBrush(Grid);
-    public static readonly IBrush AxisBrush = new SolidColorBrush(Axis);
-    public static readonly IBrush MutedBrush = new SolidColorBrush(Muted);
-    public static readonly IBrush LabelBrush = new SolidColorBrush(Label);
-    public static readonly IBrush TextBrush = new SolidColorBrush(Text);
-    public static readonly IBrush ReferenceBrush = new SolidColorBrush(Reference);
+    public static IBrush FocusVeil { get; private set; } = Brushes.Transparent;
+
+    static ChartTheme() => Build();
+
+    /// <summary>Switches every chart colour to the light or dark set and tells the charts.</summary>
+    public static void SetLight(bool light)
+    {
+        if (IsLight == light) return;
+        IsLight = light;
+        Build();
+        Changed?.Invoke();
+    }
+
+    private static void Build()
+    {
+        Color Pick(string dark, string light) => Color.Parse(IsLight ? light : dark);
+        PlotBackground = Pick("#121314", "#FFFFFF");
+        Grid = Pick("#232427", "#E6E8EB");
+        Axis = Pick("#3A3B3D", "#B8BCC2");
+        Label = Pick("#9D9D9D", "#5A6068");
+        Text = Pick("#CCCCCC", "#1F2328");
+        Reference = Pick("#7A7A7A", "#8A8F98");
+        Red = Pick("#F14C4C", "#D93636");
+        Green = Pick("#4CAF50", "#2E8B3A");
+        Blue = Pick("#42A5F5", "#1E7BD6");
+        Measured = Pick("#E8E8E8", "#2B2F33");
+        Target = Pick("#8A8F98", "#8A8F98");
+        Gamma = Pick("#E2C08D", "#A8741A");
+        DeltaX = Pick("#FF44BB", "#D6249A");
+        DeltaY = Pick("#FFDD44", "#B89400");
+        DeltaLuminance = Pick("#88DDFF", "#1F95C8");
+        Muted = Pick("#888888", "#8A8F98");
+        Good = Pick("#4CAF50", "#2E8B3A");
+        Fair = Pick("#FF9800", "#D97A00");
+        Poor = Pick("#F44336", "#D32F2F");
+        Accent = Pick("#4AA3D6", "#22719A");
+        Locus = Pick("#8A8A8A", "#7A7F87");
+        Gamut = Pick("#E8E8E8", "#3A3F45");
+        MeasuredGamut = Pick("#E2C08D", "#A8741A");
+        Tooltip = Pick("#202122", "#FFFFFF");
+        PlotBrush = new SolidColorBrush(PlotBackground);
+        AccentBrush = new SolidColorBrush(Accent);
+        GridBrush = new SolidColorBrush(Grid);
+        AxisBrush = new SolidColorBrush(Axis);
+        MutedBrush = new SolidColorBrush(Muted);
+        LabelBrush = new SolidColorBrush(Label);
+        TextBrush = new SolidColorBrush(Text);
+        ReferenceBrush = new SolidColorBrush(Reference);
+        TooltipBrush = new SolidColorBrush(Tooltip);
+        FocusVeil = new SolidColorBrush(Color.FromArgb(0x6B, PlotBackground.R, PlotBackground.G, PlotBackground.B));
+    }
 
     public static readonly Typeface Face = new("Segoe UI, Inter");
     public static readonly Typeface BoldFace = new("Segoe UI, Inter", FontStyle.Normal, FontWeight.SemiBold);
@@ -87,7 +147,7 @@ public static class ChartTheme
         var help = Format(ZoomHelp, 10, TextBrush);
         help.MaxTextWidth = System.Math.Min(320, System.Math.Max(120, width - glyph.Right - 16));
         var box = new Avalonia.Rect(glyph.Right + 6, glyph.Top, help.Width + 16, help.Height + 10);
-        context.DrawRectangle(new SolidColorBrush(Color.Parse("#202122")), new Pen(AxisBrush, 1), box, 4, 4);
+        context.DrawRectangle(TooltipBrush, new Pen(AxisBrush, 1), box, 4, 4);
         context.DrawText(help, new Avalonia.Point(box.Left + 8, box.Top + 5));
     }
 
@@ -96,7 +156,7 @@ public static class ChartTheme
     {
         var hint = Format("Zoomed · double-click to reset", 9, TextBrush);
         var at = new Avalonia.Point(plot.Right - 8 - hint.Width, plot.Bottom - 6 - hint.Height);
-        context.DrawRectangle(new SolidColorBrush(Color.FromArgb(0xD8, 0x20, 0x21, 0x22)), new Pen(AxisBrush, 1),
+        context.DrawRectangle(new SolidColorBrush(Color.FromArgb(0xD8, Tooltip.R, Tooltip.G, Tooltip.B)), new Pen(AxisBrush, 1),
             new Avalonia.Rect(at.X - 5, at.Y - 2, hint.Width + 10, hint.Height + 4), 3, 3);
         context.DrawText(hint, at);
     }

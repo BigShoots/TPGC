@@ -141,7 +141,7 @@
         <StackPanel Spacing="8">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Classes="h2" Text="Resolve (HCFR, DisplayCAL)" />
-            <Border Grid.Column="1" CornerRadius="9" Padding="8,2" Background="#26FFFFFF" AutomationProperties.Name="Resolve status">
+            <Border Grid.Column="1" CornerRadius="9" Padding="8,2" Background="{DynamicResource SoftLineBrush}" AutomationProperties.Name="Resolve status">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <Ellipse Classes="dot" Classes.ok="{Binding ResolveConnected}" Width="8" Height="8" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding ResolveStateText}" FontSize="12" />

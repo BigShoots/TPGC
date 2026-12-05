@@ -33,9 +33,9 @@ public sealed class LutCubeView : Control
     private double _yaw = DefaultYaw, _pitch = DefaultPitch, _scale = 1;
     private Point? _drag;
 
-    private static readonly IPen EdgePen = new Pen(new SolidColorBrush(Color.FromArgb(115, 132, 148, 178)), 1);
-    private static readonly IBrush BackgroundBrush = Tpgc.App.Controls.ChartTheme.PlotBrush;
-    private static readonly IBrush Footer = Tpgc.App.Controls.ChartTheme.LabelBrush;
+    private static IPen EdgePen => new Pen(new SolidColorBrush(Tpgc.App.Controls.ChartTheme.IsLight ? Color.FromArgb(200, 120, 128, 140) : Color.FromArgb(115, 132, 148, 178)), 1);
+    private static IBrush BackgroundBrush => Tpgc.App.Controls.ChartTheme.PlotBrush;
+    private static IBrush Footer => Tpgc.App.Controls.ChartTheme.LabelBrush;
     private static readonly Typeface Face = new("Inter");
 
     static LutCubeView()
@@ -116,7 +116,7 @@ public sealed class LutCubeView : Control
         Label(context, "R", "#F14C4C", corners[1].X + 8, corners[1].Y + 4);
         Label(context, "G", "#4CAF50", corners[2].X - 8, corners[2].Y - 6);
         Label(context, "B", "#42A5F5", corners[4].X - 8, corners[4].Y + 10);
-        Label(context, "W", "#E8E8E8", corners[7].X + 8, corners[7].Y - 6);
+        Label(context, "W", Tpgc.App.Controls.ChartTheme.IsLight ? "#2B2F33" : "#E8E8E8", corners[7].X + 8, corners[7].Y - 6);
         if (cube is null || !cube.Ok || cube.Size < 2)
         {
             Text(context, "Select a solved LUT or import a .cube to view it here.", 8, h - 18, Footer);
@@ -144,8 +144,9 @@ public sealed class LutCubeView : Control
         double msz = (dense ? 0.4 : 1) * Math.Clamp(MarkerSize, 0.2, 5);
         var drawn = nodes.Select(nd => (Node: nd, In: Project(nd.Fr, nd.Fg, nd.Fb, w, h), Out: Project(nd.Or, nd.Og, nd.Ob, w, h)))
             .OrderByDescending(d => d.In.Z).ToList();
-        var connector = new Pen(new SolidColorBrush(Color.FromArgb(71, 255, 255, 255)), Math.Max(dense ? 0.25 : 0.4, 0.7 * scale * msz));
-        var outline = new Pen(new SolidColorBrush(Color.FromArgb(128, 255, 255, 255)), 0.6);
+        var ink = Tpgc.App.Controls.ChartTheme.IsLight ? (byte)0 : (byte)255;
+        var connector = new Pen(new SolidColorBrush(Color.FromArgb(71, ink, ink, ink)), Math.Max(dense ? 0.25 : 0.4, 0.7 * scale * msz));
+        var outline = new Pen(new SolidColorBrush(Color.FromArgb(128, ink, ink, ink)), 0.6);
         foreach (var d in drawn)
         {
             var color = Color.FromRgb((byte)Math.Round(d.Node.Fr * 255), (byte)Math.Round(d.Node.Fg * 255), (byte)Math.Round(d.Node.Fb * 255));

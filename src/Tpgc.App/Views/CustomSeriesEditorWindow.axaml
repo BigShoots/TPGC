@@ -21,10 +21,10 @@
     <Style Selector="StackPanel.th > TextBlock">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
     <Style Selector="Button.danger">
-      <Setter Property="Foreground" Value="#FF8F8F" />
+      <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
     </Style>
     <Style Selector="Border.handle">
       <Setter Property="Cursor" Value="SizeNorthSouth" />
@@ -53,9 +53,9 @@
       </StackPanel>
 
       <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,8,0,0">
-        <TextBlock Text="{Binding ErrorText}" Foreground="#F48771" TextWrapping="Wrap"
+        <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap"
                    IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        <Border BorderBrush="#F48771" BorderThickness="1" CornerRadius="4" Padding="8,5" IsVisible="{Binding IsConfirmingDiscard}">
+        <Border BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5" IsVisible="{Binding IsConfirmingDiscard}">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="This series has unsaved changes (imported or edited patches). Close without saving?" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="10,0,0,0">
@@ -64,7 +64,7 @@
             </StackPanel>
           </Grid>
         </Border>
-        <Border BorderBrush="#F48771" BorderThickness="1" CornerRadius="4" Padding="8,5" IsVisible="{Binding IsConfirmingDelete}">
+        <Border BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5" IsVisible="{Binding IsConfirmingDelete}">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="{Binding DeletePrompt}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="10,0,0,0">
@@ -91,7 +91,7 @@
 
       <Button DockPanel.Dock="Bottom" Content="+ Add Patch" Command="{Binding AddPatchCommand}" HorizontalAlignment="Left" Margin="0,8,0,0" />
 
-      <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4">
+      <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4">
         <DockPanel>
           <StackPanel DockPanel.Dock="Top" Classes="th" Orientation="Horizontal" Spacing="4" Margin="8,5">
             <TextBlock Width="24" Text="" />
@@ -109,7 +109,7 @@
             <TextBlock Width="72" Text="Tgt y" IsVisible="{Binding IsColor}" />
             <TextBlock Width="110" Text="Target Y (cd/m²)" IsVisible="{Binding IsHdr}" />
           </StackPanel>
-          <Rectangle DockPanel.Dock="Top" Height="1" Fill="{StaticResource LineBrush}" />
+          <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource LineBrush}" />
           <ScrollViewer Name="PatchScroll" HorizontalScrollBarVisibility="Auto">
             <ItemsControl Name="PatchList" ItemsSource="{Binding Rows}" Margin="8,2">
               <ItemsControl.ItemTemplate>
@@ -117,9 +117,9 @@
                   <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,2">
                     <Border Classes="handle" Width="24" PointerPressed="OnHandlePressed"
                             ToolTip.Tip="Drag to reorder patch">
-                      <TextBlock Text="☰" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                      <TextBlock Text="☰" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
                     </Border>
-                    <TextBlock Width="28" Text="{Binding Number}" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" FontSize="12" />
+                    <TextBlock Width="28" Text="{Binding Number}" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
                     <TextBox Classes="cell" Width="150" Text="{Binding Name}" MaxLength="40" AutomationProperties.Name="Patch name" />
                     <TextBox Classes="cell code" Text="{Binding Grey8}" AutomationProperties.Name="Patch code, 8-bit"
                              IsVisible="{Binding $parent[Window].((vm:CustomSeriesEditorViewModel)DataContext).IsGreyscale}" />

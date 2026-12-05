@@ -50,6 +50,8 @@ public partial class CalibrationPageViewModel
     {
         Tpgc.App.Services.UiPreferences.Changed -= OnUiPreferencesChanged;
         Tpgc.App.Services.UiPreferences.Changed += OnUiPreferencesChanged;
+        Tpgc.App.Controls.ChartTheme.Changed -= OnChartThemeChanged;
+        Tpgc.App.Controls.ChartTheme.Changed += OnChartThemeChanged;
         ChartFocus = _settings.ChartFocus;
         CieShowTargets = _settings.CieShowTargets;
         CieShowGamut = _settings.CieShowGamut;
@@ -57,6 +59,13 @@ public partial class CalibrationPageViewModel
     }
 
     private void OnUiPreferencesChanged() => ChartFocus = _settings.ChartFocus;
+
+    /// <summary>Series colours come from the chart theme, so the charts are rebuilt in the new colours.</summary>
+    private void OnChartThemeChanged()
+    {
+        UpdateCharts();
+        UpdateColorCharts();
+    }
 
     partial void OnChartFocusChanged(bool value) => UpdateFocus();
 

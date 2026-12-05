@@ -15,26 +15,26 @@
       <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
     <Style Selector="Border.chart">
-      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="10,8,10,8" />
     </Style>
     <Style Selector="Border.chart > DockPanel > TextBlock.label">
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{StaticResource BrightTextBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource BrightTextBrush}" />
     </Style>
     <Style Selector="Border.overlay">
-      <Setter Property="Background" Value="#B0000000" />
+      <Setter Property="Background" Value="{DynamicResource OverlayBrush}" />
     </Style>
     <Style Selector="Border.overlay > Border.card">
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Border.tile">
-      <Setter Property="Background" Value="{StaticResource WindowBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource WindowBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="4" />
       <Setter Property="Padding" Value="8,4" />
@@ -46,7 +46,7 @@
     <Style Selector="Grid.th > TextBlock">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
     <Style Selector="Grid.td > TextBlock">
       <Setter Property="FontSize" Value="12" />
@@ -75,7 +75,7 @@
       <Setter Property="FontSize" Value="12" />
     </Style>
     <Style Selector="Border.badge">
-      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
       <Setter Property="CornerRadius" Value="3" />
       <Setter Property="Padding" Value="4,0" />
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -102,8 +102,8 @@
               <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
                 <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}"
                           AutomationProperties.Name="Profile category" ToolTip.Tip="{Binding CategoryHelp}" />
-                <Border Grid.Column="1" Width="18" Height="18" CornerRadius="9" BorderThickness="1" BorderBrush="{StaticResource LineBrush}"
-                        Background="{StaticResource InputBrush}" ToolTip.Tip="{Binding CategoryHelp}" VerticalAlignment="Center"
+                <Border Grid.Column="1" Width="18" Height="18" CornerRadius="9" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}"
+                        Background="{DynamicResource InputBrush}" ToolTip.Tip="{Binding CategoryHelp}" VerticalAlignment="Center"
                         AutomationProperties.Name="Profile category help">
                   <TextBlock Text="?" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
@@ -410,14 +410,14 @@
                   <TextBlock Grid.Column="3" Text="RGB %" />
                   <TextBlock Grid.Column="4" Text="ΔE00" TextAlignment="Right" />
                 </Grid>
-                <Rectangle DockPanel.Dock="Top" Height="1" Fill="{StaticResource LineBrush}" />
+                <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource LineBrush}" />
                 <TextBlock DockPanel.Dock="Top" Classes="muted small" Margin="6,4" Text="{Binding FitErrorsEmptyText}"
                            IsVisible="{Binding FitErrorsEmptyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <ListBox Classes="table" ItemsSource="{Binding FitErrors}" AutomationProperties.Name="Profile-fit errors">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:FitErrorRow">
                       <Grid Classes="td" ColumnDefinitions="60,*,30,160,80">
-                        <TextBlock Text="{Binding Index}" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Text="{Binding Index}" Foreground="{DynamicResource MutedBrush}" />
                         <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                         <Border Grid.Column="2" Width="16" Height="11" Background="{Binding Swatch}" HorizontalAlignment="Left" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="3" Text="{Binding Rgb}" />
@@ -436,7 +436,7 @@
                   <TextBlock Grid.Column="3" Text="x" TextAlignment="Right" />
                   <TextBlock Grid.Column="4" Text="y" TextAlignment="Right" />
                 </Grid>
-                <Rectangle DockPanel.Dock="Top" Height="1" Fill="{StaticResource LineBrush}" />
+                <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource LineBrush}" />
                 <ListBox Classes="table" ItemsSource="{Binding LiveReadings}" AutomationProperties.Name="Readings">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:ProfileReadingRow">

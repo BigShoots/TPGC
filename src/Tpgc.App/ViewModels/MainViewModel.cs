@@ -25,6 +25,7 @@ public partial class MainViewModel : ViewModelBase
         Store = store;
         Settings = store.Load();
         UiPreferences.SetZoom(Settings.InterfaceZoom);
+        ThemeService.Apply(Settings.Theme);
         Meters = new MeterService(generators);
         MeterPrompt = new MeterPromptViewModel(generators, Settings);
         Meters.PromptHandler = MeterPrompt;

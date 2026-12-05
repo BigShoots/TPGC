@@ -22,14 +22,14 @@
       <Setter Property="Foreground" Value="White" />
     </Style>
     <Style Selector="TextBlock.notice">
-      <Setter Property="Foreground" Value="#6FD39A" />
+      <Setter Property="Foreground" Value="{DynamicResource OkTextBrush}" />
     </Style>
     <Style Selector="TextBlock.warning">
-      <Setter Property="Foreground" Value="#F0A050" />
+      <Setter Property="Foreground" Value="{DynamicResource WarnTextBrush}" />
     </Style>
     <Style Selector="Border.cell">
-      <Setter Property="Background" Value="#181D30" />
-      <Setter Property="BorderBrush" Value="#3C3C3C" />
+      <Setter Property="Background" Value="{DynamicResource CellBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource StrongLineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="12,10" />
@@ -37,10 +37,10 @@
       <Setter Property="Width" Value="300" />
     </Style>
     <Style Selector="Button.danger">
-      <Setter Property="Foreground" Value="#FF8F8F" />
+      <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
     </Style>
     <Style Selector="Button.warning">
-      <Setter Property="Foreground" Value="#F0A050" />
+      <Setter Property="Foreground" Value="{DynamicResource WarnTextBrush}" />
     </Style>
   </UserControl.Styles>
 
@@ -190,12 +190,12 @@
                     <ItemsControl ItemsSource="{Binding Rows}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:LgHistoryRow">
-                          <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,6">
+                          <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,6">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                               <StackPanel Spacing="2">
                                 <TextBlock Text="{Binding Title}" />
                                 <TextBlock Classes="muted small" Text="{Binding Detail}" TextWrapping="Wrap" />
-                                <TextBlock Classes="small" Foreground="#E0A040" Text="{Binding Note}" TextWrapping="Wrap" MaxHeight="34" TextTrimming="CharacterEllipsis"
+                                <TextBlock Classes="small" Foreground="{DynamicResource WarnTextBrush}" Text="{Binding Note}" TextWrapping="Wrap" MaxHeight="34" TextTrimming="CharacterEllipsis"
                                            IsVisible="{Binding HasNote}" ToolTip.Tip="{Binding Note}" />
                               </StackPanel>
                               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -223,7 +223,7 @@
       </StackPanel>
     </ScrollViewer>
 
-    <Border Background="#B0000000" IsVisible="{Binding IsConfirmVisible}">
+    <Border Background="{DynamicResource OverlayBrush}" IsVisible="{Binding IsConfirmVisible}">
       <Border Classes="card" MaxWidth="520" HorizontalAlignment="Center" VerticalAlignment="Center">
         <StackPanel Spacing="16">
           <TextBlock Classes="h2" Text="{Binding ConfirmTitle}" />

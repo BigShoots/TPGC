@@ -11,7 +11,7 @@
       <Setter Property="Padding" Value="10" />
     </Style>
     <Style Selector="Border.overlay">
-      <Setter Property="Background" Value="#B0000000" />
+      <Setter Property="Background" Value="{DynamicResource OverlayBrush}" />
     </Style>
     <Style Selector="Border.overlay > Border.card">
       <Setter Property="HorizontalAlignment" Value="Center" />
@@ -24,8 +24,8 @@
       <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
     <Style Selector="Border.lutrow.viewed">
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     </Style>
     <Style Selector="Border.lutrow Button">
       <Setter Property="Padding" Value="6,2" />

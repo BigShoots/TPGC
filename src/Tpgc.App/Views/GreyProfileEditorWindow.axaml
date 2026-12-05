@@ -21,7 +21,7 @@
                   ToolTip.Tip="Edit the profile shared by every signal mode instead of this mode's own" />
       </StackPanel>
       <StackPanel DockPanel.Dock="Bottom" Spacing="8" Margin="0,10,0,0">
-        <TextBlock Text="{Binding ErrorText}" Foreground="#F48771" TextWrapping="Wrap"
+        <TextBlock Text="{Binding ErrorText}" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap"
                    IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         <Grid ColumnDefinitions="Auto,*,Auto">
           <Button Content="Reset defaults" Command="{Binding ResetDefaultsCommand}" />
@@ -31,7 +31,7 @@
           </StackPanel>
         </Grid>
       </StackPanel>
-      <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6">
+      <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6">
         <DockPanel>
           <Grid DockPanel.Dock="Top" ColumnDefinitions="90,90,*" Margin="12,6">
             <TextBlock Classes="label" Text="Step" />
@@ -44,7 +44,7 @@
                 <DataTemplate x:DataType="vm:GreyEditRow">
                   <Grid ColumnDefinitions="90,90,*" Margin="12,2">
                     <TextBlock Text="{Binding Step}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding Default}" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Default}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                     <NumericUpDown Grid.Column="2" Value="{Binding Stimulus}" Minimum="0" Maximum="100" Increment="0.1"
                                    FormatString="0.0##" ShowButtonSpinner="False"
                                    AutomationProperties.Name="{Binding Step, StringFormat='Stimulus {0}'}" />

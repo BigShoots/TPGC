@@ -9,24 +9,85 @@
   </Application.DataTemplates>
 
   <!--
-    Colours follow the dark editor theme the rest of the desk uses: a #191A1B shell (menu, status
-    bar, side panels), #121314 content, #2A2B2C hairlines and a muted blue accent.
+    Colours follow an editor theme in two variants. Dark: a #191A1B shell (menu, status bar, side
+    panels), #121314 content, #2A2B2C hairlines and a muted blue accent. Light: the same layout on a
+    pale grey shell with white panels. Views use DynamicResource so a theme change applies at once.
   -->
   <Application.Resources>
-    <SolidColorBrush x:Key="ShellBrush" Color="#191A1B" />
-    <SolidColorBrush x:Key="WindowBrush" Color="#121314" />
-    <SolidColorBrush x:Key="SurfaceBrush" Color="#191A1B" />
-    <SolidColorBrush x:Key="ChromeBrush" Color="#191A1B" />
-    <SolidColorBrush x:Key="InputBrush" Color="#202122" />
-    <SolidColorBrush x:Key="HoverBrush" Color="#2A2B2C" />
-    <SolidColorBrush x:Key="LineBrush" Color="#2A2B2C" />
-    <SolidColorBrush x:Key="TextBrush" Color="#CCCCCC" />
-    <SolidColorBrush x:Key="BrightTextBrush" Color="#E7E7E7" />
-    <SolidColorBrush x:Key="MutedBrush" Color="#9D9D9D" />
-    <SolidColorBrush x:Key="AccentBrush" Color="#297AA0" />
-    <SolidColorBrush x:Key="AccentHoverBrush" Color="#3088B2" />
-    <SolidColorBrush x:Key="AccentPressedBrush" Color="#236A8B" />
-    <SolidColorBrush x:Key="FocusBrush" Color="#3994BC" />
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="ShellBrush" Color="#191A1B" />
+          <SolidColorBrush x:Key="WindowBrush" Color="#121314" />
+          <SolidColorBrush x:Key="SurfaceBrush" Color="#191A1B" />
+          <SolidColorBrush x:Key="ChromeBrush" Color="#191A1B" />
+          <SolidColorBrush x:Key="InputBrush" Color="#202122" />
+          <SolidColorBrush x:Key="HoverBrush" Color="#2A2B2C" />
+          <SolidColorBrush x:Key="LineBrush" Color="#2A2B2C" />
+          <SolidColorBrush x:Key="StrongLineBrush" Color="#3A3B3D" />
+          <SolidColorBrush x:Key="TextBrush" Color="#CCCCCC" />
+          <SolidColorBrush x:Key="BrightTextBrush" Color="#E7E7E7" />
+          <SolidColorBrush x:Key="MutedBrush" Color="#9D9D9D" />
+          <SolidColorBrush x:Key="AccentBrush" Color="#297AA0" />
+          <SolidColorBrush x:Key="AccentHoverBrush" Color="#3088B2" />
+          <SolidColorBrush x:Key="AccentPressedBrush" Color="#236A8B" />
+          <SolidColorBrush x:Key="FocusBrush" Color="#3994BC" />
+          <SolidColorBrush x:Key="MenuBrush" Color="#202122" />
+          <SolidColorBrush x:Key="PanelAltBrush" Color="#181919" />
+          <SolidColorBrush x:Key="RaisedBrush" Color="#2D2D30" />
+          <SolidColorBrush x:Key="SoftFillBrush" Color="#14FFFFFF" />
+          <SolidColorBrush x:Key="SoftLineBrush" Color="#26FFFFFF" />
+          <SolidColorBrush x:Key="InfoBrush" Color="#1B2A33" />
+          <SolidColorBrush x:Key="InfoBorderBrush" Color="#297AA0" />
+          <SolidColorBrush x:Key="ErrorBrush" Color="#F48771" />
+          <SolidColorBrush x:Key="ErrorFillBrush" Color="#33F48771" />
+          <SolidColorBrush x:Key="OkTextBrush" Color="#4CC38A" />
+          <SolidColorBrush x:Key="WarnTextBrush" Color="#E5A44B" />
+          <SolidColorBrush x:Key="BannerTextBrush" Color="#E8E8E8" />
+          <SolidColorBrush x:Key="BannerMutedBrush" Color="#9DA5AD" />
+          <SolidColorBrush x:Key="ShowingBarBrush" Color="#1D2B22" />
+          <SolidColorBrush x:Key="PromptBarBrush" Color="#1F3A52" />
+          <SolidColorBrush x:Key="OverlayBrush" Color="#B0000000" />
+          <SolidColorBrush x:Key="ProgressFillBrush" Color="#E8E8E8" />
+          <SolidColorBrush x:Key="CellBrush" Color="#181D30" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="ShellBrush" Color="#EDEEF0" />
+          <SolidColorBrush x:Key="WindowBrush" Color="#F7F8F9" />
+          <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ChromeBrush" Color="#EDEEF0" />
+          <SolidColorBrush x:Key="InputBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="HoverBrush" Color="#E2E4E7" />
+          <SolidColorBrush x:Key="LineBrush" Color="#D5D8DC" />
+          <SolidColorBrush x:Key="StrongLineBrush" Color="#B8BCC2" />
+          <SolidColorBrush x:Key="TextBrush" Color="#1F2328" />
+          <SolidColorBrush x:Key="BrightTextBrush" Color="#0B0D10" />
+          <SolidColorBrush x:Key="MutedBrush" Color="#5A6068" />
+          <SolidColorBrush x:Key="AccentBrush" Color="#22719A" />
+          <SolidColorBrush x:Key="AccentHoverBrush" Color="#2A80AC" />
+          <SolidColorBrush x:Key="AccentPressedBrush" Color="#1C5E80" />
+          <SolidColorBrush x:Key="FocusBrush" Color="#22719A" />
+          <SolidColorBrush x:Key="MenuBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="PanelAltBrush" Color="#F1F2F4" />
+          <SolidColorBrush x:Key="RaisedBrush" Color="#ECEDEF" />
+          <SolidColorBrush x:Key="SoftFillBrush" Color="#0A000000" />
+          <SolidColorBrush x:Key="SoftLineBrush" Color="#1F000000" />
+          <SolidColorBrush x:Key="InfoBrush" Color="#E6F1F7" />
+          <SolidColorBrush x:Key="InfoBorderBrush" Color="#7FB3D0" />
+          <SolidColorBrush x:Key="ErrorBrush" Color="#B4262E" />
+          <SolidColorBrush x:Key="ErrorFillBrush" Color="#1FB4262E" />
+          <SolidColorBrush x:Key="OkTextBrush" Color="#1B7A47" />
+          <SolidColorBrush x:Key="WarnTextBrush" Color="#9A5800" />
+          <SolidColorBrush x:Key="BannerTextBrush" Color="#14171A" />
+          <SolidColorBrush x:Key="BannerMutedBrush" Color="#4F5861" />
+          <SolidColorBrush x:Key="ShowingBarBrush" Color="#E3F3E7" />
+          <SolidColorBrush x:Key="PromptBarBrush" Color="#DCEBF6" />
+          <SolidColorBrush x:Key="OverlayBrush" Color="#80000000" />
+          <SolidColorBrush x:Key="ProgressFillBrush" Color="#3A3F45" />
+          <SolidColorBrush x:Key="CellBrush" Color="#EEF1F8" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
   </Application.Resources>
 
   <Application.Styles>
@@ -41,19 +102,28 @@
                                ChromeLow="#191A1B"
                                ChromeHigh="#3A3B3D"
                                ErrorText="#F48771" />
+        <ColorPaletteResources x:Key="Light"
+                               Accent="#22719A"
+                               RegionColor="#F7F8F9"
+                               AltHigh="#FFFFFF"
+                               ChromeMediumLow="#EDEEF0"
+                               ChromeMedium="#E2E4E7"
+                               ChromeLow="#F1F2F4"
+                               ChromeHigh="#B8BCC2"
+                               ErrorText="#B4262E" />
       </Fluent2Theme.Palettes>
     </Fluent2Theme>
 
     <!-- Base typography and window colours -->
     <Style Selector="Window">
-      <Setter Property="Background" Value="{StaticResource ShellBrush}" />
+      <Setter Property="Background" Value="{DynamicResource ShellBrush}" />
       <Setter Property="FontFamily" Value="Segoe UI, Inter, Arial" />
       <Setter Property="FontSize" Value="13" />
-      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
     <Style Selector="Border.window-body">
-      <Setter Property="Background" Value="{StaticResource WindowBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource WindowBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Margin" Value="4,0,4,4" />
@@ -62,28 +132,28 @@
 
     <!-- Menu bar -->
     <Style Selector="Menu.main">
-      <Setter Property="Background" Value="{StaticResource ShellBrush}" />
+      <Setter Property="Background" Value="{DynamicResource ShellBrush}" />
       <Setter Property="Padding" Value="4,2" />
     </Style>
     <Style Selector="Menu.main > MenuItem">
       <Setter Property="FontSize" Value="13" />
       <Setter Property="Padding" Value="9,4" />
       <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
     <Style Selector="MenuItem">
       <Setter Property="FontSize" Value="13" />
     </Style>
     <Style Selector="MenuFlyoutPresenter, ContextMenu">
-      <Setter Property="Background" Value="#202122" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource MenuBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="CornerRadius" Value="6" />
     </Style>
 
     <!-- Section tabs: editor-style tabs on the shell, the page below in a rounded content panel. -->
     <Style Selector="TabControl.sections">
       <Setter Property="Padding" Value="0" />
-      <Setter Property="Background" Value="{StaticResource ShellBrush}" />
+      <Setter Property="Background" Value="{DynamicResource ShellBrush}" />
     </Style>
     <Style Selector="TabControl.sections /template/ ItemsPresenter#PART_ItemsPresenter">
       <Setter Property="Margin" Value="4,0,0,0" />
@@ -92,23 +162,23 @@
       <Setter Property="FontSize" Value="13" />
       <Setter Property="MinHeight" Value="34" />
       <Setter Property="Padding" Value="14,0" />
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
     <Style Selector="TabControl.sections > TabItem:selected">
-      <Setter Property="Foreground" Value="{StaticResource BrightTextBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource BrightTextBrush}" />
     </Style>
     <Style Selector="TabControl.sections /template/ ContentPresenter#PART_SelectedContentHost">
       <Setter Property="Margin" Value="4,0,4,4" />
-      <Setter Property="Background" Value="{StaticResource WindowBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource WindowBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="8" />
     </Style>
 
     <!-- Status bar -->
     <Style Selector="Border.statusbar">
-      <Setter Property="Background" Value="{StaticResource ShellBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource ShellBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="0,1,0,0" />
       <Setter Property="Height" Value="26" />
       <Setter Property="Padding" Value="6,0" />
@@ -120,7 +190,7 @@
       <Setter Property="MinHeight" Value="22" />
       <Setter Property="FontSize" Value="12" />
       <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Ellipse.dot">
@@ -132,22 +202,22 @@
     <Style Selector="Rectangle.divider">
       <Setter Property="Width" Value="1" />
       <Setter Property="Height" Value="14" />
-      <Setter Property="Fill" Value="{StaticResource LineBrush}" />
+      <Setter Property="Fill" Value="{DynamicResource LineBrush}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
     <!-- Group boxes: shell-coloured panels with a hairline, like editor side panels. -->
     <Style Selector="Border.card">
-      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="12,10" />
     </Style>
     <!-- Info boxes: setup notes and hints. -->
     <Style Selector="Border.info">
-      <Setter Property="Background" Value="#1B2A33" />
-      <Setter Property="BorderBrush" Value="#297AA0" />
+      <Setter Property="Background" Value="{DynamicResource InfoBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource InfoBorderBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="10,8" />
@@ -155,58 +225,58 @@
     <Style Selector="TextBlock.h2">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{StaticResource BrightTextBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource BrightTextBrush}" />
     </Style>
     <Style Selector="TextBlock.muted">
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
     <Style Selector="TextBlock.small">
       <Setter Property="FontSize" Value="12" />
     </Style>
     <Style Selector="TextBlock.label">
       <Setter Property="FontSize" Value="12" />
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
     <Style Selector="TextBlock.error">
-      <Setter Property="Foreground" Value="#F48771" />
+      <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
     </Style>
 
     <!-- Controls -->
     <Style Selector="Button">
       <Setter Property="CornerRadius" Value="4" />
       <Setter Property="FontSize" Value="13" />
-      <Setter Property="Background" Value="{StaticResource InputBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+      <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
     </Style>
     <Style Selector="Button.status:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+      <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
     </Style>
     <Style Selector="Button.accent">
-      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
       <Setter Property="Foreground" Value="White" />
     </Style>
     <Style Selector="Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource AccentHoverBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource AccentHoverBrush}" />
+      <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}" />
       <Setter Property="Foreground" Value="White" />
     </Style>
     <Style Selector="Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{StaticResource AccentPressedBrush}" />
+      <Setter Property="Background" Value="{DynamicResource AccentPressedBrush}" />
       <Setter Property="Foreground" Value="White" />
     </Style>
     <Style Selector="ComboBox, TextBox, NumericUpDown">
       <Setter Property="FontSize" Value="13" />
       <Setter Property="CornerRadius" Value="4" />
-      <Setter Property="Background" Value="{StaticResource InputBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
     </Style>
     <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
-      <Setter Property="BorderBrush" Value="{StaticResource FocusBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
     </Style>
     <Style Selector="CheckBox">
       <Setter Property="FontSize" Value="13" />
@@ -221,7 +291,7 @@
       <Setter Property="Width" Value="34" />
       <Setter Property="Height" Value="34" />
       <Setter Property="Padding" Value="0" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="4" />
     </Style>

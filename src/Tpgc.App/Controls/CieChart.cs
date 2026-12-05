@@ -52,9 +52,9 @@ public sealed class CieChart : Control
         new(0.7260, 0.2740), new(0.7300, 0.2700), new(0.7334, 0.2666), new(0.7347, 0.2653),
     ];
 
-    private static readonly IPen LocusPen = new Pen(new SolidColorBrush(Color.Parse("#8A8A8A")), 1.2);
-    private static readonly IPen GamutPen = new Pen(new SolidColorBrush(Color.Parse("#E8E8E8")), 1.2, new DashStyle([5, 3], 0));
-    private static readonly IPen WhitePen = new Pen(new SolidColorBrush(Color.Parse("#E8E8E8")), 1);
+    private static IPen LocusPen => new Pen(new SolidColorBrush(ChartTheme.Locus), 1.2);
+    private static IPen GamutPen => new Pen(new SolidColorBrush(ChartTheme.Gamut), 1.2, new DashStyle([5, 3], 0));
+    private static IPen WhitePen => new Pen(new SolidColorBrush(ChartTheme.Gamut), 1);
 
     private WriteableBitmap? _fill;
     private Size _fillSize;
@@ -272,7 +272,7 @@ public sealed class CieChart : Control
         if (_pointer is { } pointer && Hit(pointer) is { } hover) DrawTooltip(context, hover, pointer, plot);
     }
 
-    private static readonly IPen MeasuredGamutPen = new Pen(new SolidColorBrush(Color.Parse("#E2C08D")), 1.2);
+    private static IPen MeasuredGamutPen => new Pen(new SolidColorBrush(ChartTheme.MeasuredGamut), 1.2);
 
     private static StreamGeometry Polygon(IReadOnlyList<Point> corners, Func<double, double, Point> map)
     {
@@ -309,7 +309,7 @@ public sealed class CieChart : Control
         var height = title.Height + texts.Sum(t => t.Height) + 10;
         var bx = pointer.X + 14 + width > plot.Right ? pointer.X - 14 - width : pointer.X + 14;
         var by = Math.Clamp(pointer.Y - height / 2, plot.Top, Math.Max(plot.Top, plot.Bottom - height));
-        context.DrawRectangle(new SolidColorBrush(Color.Parse("#202122")), new Pen(ChartTheme.AxisBrush, 1), new Rect(bx, by, width, height), 4, 4);
+        context.DrawRectangle(ChartTheme.TooltipBrush, new Pen(ChartTheme.AxisBrush, 1), new Rect(bx, by, width, height), 4, 4);
         context.DrawText(title, new Point(bx + 8, by + 4));
         var cursor = by + 4 + title.Height + 2;
         foreach (var text in texts)

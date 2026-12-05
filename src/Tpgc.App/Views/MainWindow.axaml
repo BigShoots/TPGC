@@ -55,11 +55,11 @@
     </Menu>
 
     <Border DockPanel.Dock="Top" DataContext="{Binding Patterns}" IsVisible="{Binding IsShowing}"
-            Background="#1D2B22" BorderBrush="#4CAF50" BorderThickness="0,0,0,1" Padding="14,5" AutomationProperties.Name="Showing bar">
+            Background="{DynamicResource ShowingBarBrush}" BorderBrush="#4CAF50" BorderThickness="0,0,0,1" Padding="14,5" AutomationProperties.Name="Showing bar">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
         <Ellipse Width="8" Height="8" Fill="#4CAF50" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="#E8E8E8" TextTrimming="CharacterEllipsis">
-          <Run Text="Showing: " Foreground="#9DA5AD" /><Run Text="{Binding Showing}" FontWeight="SemiBold" />
+        <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{DynamicResource BannerTextBrush}" TextTrimming="CharacterEllipsis">
+          <Run Text="Showing: " Foreground="{DynamicResource BannerMutedBrush}" /><Run Text="{Binding Showing}" FontWeight="SemiBold" />
         </TextBlock>
         <Button Grid.Column="2" Content="Stop" Command="{Binding StopCommand}" Padding="12,2" AutomationProperties.Name="Stop showing pattern"
                 ToolTip.Tip="Take the diagnostic pattern off the display" />
@@ -67,14 +67,14 @@
     </Border>
 
     <Border DockPanel.Dock="Top" Classes="prompt" DataContext="{Binding MeterPrompt}" IsVisible="{Binding IsOpen}"
-            Background="#1F3A52" BorderBrush="#4AA3D6" BorderThickness="0,0,0,1" Padding="14,8">
+            Background="{DynamicResource PromptBarBrush}" BorderBrush="#4AA3D6" BorderThickness="0,0,0,1" Padding="14,8">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
         <Border Width="22" Height="22" CornerRadius="11" Background="#4AA3D6" VerticalAlignment="Center">
           <TextBlock Text="i" FontWeight="Bold" Foreground="#121314" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
         <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="#E8E8E8" />
-          <TextBlock Text="{Binding Message}" Foreground="#CCCCCC" TextWrapping="Wrap" AutomationProperties.Name="Meter setup message" />
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource BannerTextBrush}" />
+          <TextBlock Text="{Binding Message}" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" AutomationProperties.Name="Meter setup message" />
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Button Classes="accent" Content="{Binding ContinueLabel}" Command="{Binding ContinueCommand}" AutomationProperties.Name="Continue meter setup" />

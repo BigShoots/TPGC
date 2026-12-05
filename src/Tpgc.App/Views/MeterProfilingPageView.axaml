@@ -13,8 +13,8 @@
       <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
     <Style Selector="Border.chart">
-      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="10,8,10,8" />
@@ -22,7 +22,7 @@
     <Style Selector="Grid.th > TextBlock">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
     <Style Selector="ListBox.profiles">
       <Setter Property="Background" Value="Transparent" />
@@ -35,28 +35,28 @@
       <Setter Property="FontSize" Value="12" />
     </Style>
     <Style Selector="TextBlock.ok">
-      <Setter Property="Foreground" Value="#89D185" />
+      <Setter Property="Foreground" Value="{DynamicResource OkTextBrush}" />
     </Style>
     <Style Selector="Border.step">
-      <Setter Property="Background" Value="#1D2A33" />
-      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource InfoBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="4" />
       <Setter Property="Padding" Value="8,6" />
     </Style>
     <Style Selector="Border.chip">
-      <Setter Property="Background" Value="#202122" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="10" />
       <Setter Property="Padding" Value="8,2" />
       <Setter Property="Margin" Value="0,0,6,4" />
     </Style>
     <Style Selector="Border.overlay">
-      <Setter Property="Background" Value="#B0000000" />
+      <Setter Property="Background" Value="{DynamicResource OverlayBrush}" />
     </Style>
     <Style Selector="Button.danger">
-      <Setter Property="Foreground" Value="#F48771" />
+      <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
     </Style>
     <Style Selector="TextBox.cell">
       <Setter Property="FontFamily" Value="Consolas, Menlo, monospace" />
@@ -233,11 +233,11 @@
               <DataTemplate x:DataType="vm:CorrectionRow">
                 <Grid ColumnDefinitions="18,52,2*,*,*,70" ToolTip.Tip="{Binding File.FileName}">
                   <TextBlock Text="{Binding InUseMark}" Classes="ok" ToolTip.Tip="Used for measurements" />
-                  <TextBlock Grid.Column="1" Text="{Binding Format}" Foreground="{StaticResource MutedBrush}" />
+                  <TextBlock Grid.Column="1" Text="{Binding Format}" Foreground="{DynamicResource MutedBrush}" />
                   <TextBlock Grid.Column="2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
-                  <TextBlock Grid.Column="3" Text="{Binding Technology}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" Foreground="{StaticResource MutedBrush}" />
-                  <TextBlock Grid.Column="4" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" Foreground="{StaticResource MutedBrush}" />
-                  <TextBlock Grid.Column="5" Text="{Binding Source}" Foreground="{StaticResource MutedBrush}" />
+                  <TextBlock Grid.Column="3" Text="{Binding Technology}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" Foreground="{DynamicResource MutedBrush}" />
+                  <TextBlock Grid.Column="4" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" Foreground="{DynamicResource MutedBrush}" />
+                  <TextBlock Grid.Column="5" Text="{Binding Source}" Foreground="{DynamicResource MutedBrush}" />
                 </Grid>
               </DataTemplate>
             </ListBox.ItemTemplate>
@@ -250,7 +250,7 @@
       <Border Grid.Row="2" Classes="chart">
         <DockPanel>
           <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
-            <TextBlock Text="{Binding PreviewMeta}" TextWrapping="Wrap" Foreground="{StaticResource BrightTextBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding PreviewMeta}" TextWrapping="Wrap" Foreground="{DynamicResource BrightTextBrush}" VerticalAlignment="Center" />
             <CheckBox Grid.Column="1" Content="Lock X axis (380-780 nm)" IsChecked="{Binding LockXAxis}" IsVisible="{Binding ShowSpectrum}"
                       ToolTip.Tip="Keep every spectral plot on the same 380 to 780 nm scale" Margin="8,0,0,0" />
           </Grid>
@@ -267,7 +267,7 @@
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <Ellipse Width="9" Height="9" Fill="{Binding Brush}" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding Label}" FontSize="12" />
-                    <TextBlock Text="{Binding Peak}" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                    <TextBlock Text="{Binding Peak}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
                   </StackPanel>
                 </Border>
               </DataTemplate>

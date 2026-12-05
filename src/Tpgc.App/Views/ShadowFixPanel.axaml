@@ -5,8 +5,8 @@
              x:DataType="vm:CalibrationPageViewModel">
   <UserControl.Styles>
     <Style Selector="Border.cell">
-      <Setter Property="Background" Value="#14FFFFFF" />
-      <Setter Property="BorderBrush" Value="#22FFFFFF" />
+      <Setter Property="Background" Value="{DynamicResource SoftFillBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SoftLineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="4" />
       <Setter Property="Padding" Value="8,5" />

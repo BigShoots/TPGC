@@ -183,6 +183,9 @@ public sealed class AppSettings
     /// <summary>Scale of the whole interface: 0.75 to 1.25, 1 for 100 %.</summary>
     public double InterfaceZoom { get; set; } = 1;
 
+    /// <summary>Application theme: "dark" (default) or "light".</summary>
+    public string Theme { get; set; } = "dark";
+
     /// <summary>Calibration overlays of the red, green and blue gamma and EOTF.</summary>
     public bool PerChannelGamma { get; set; }
 

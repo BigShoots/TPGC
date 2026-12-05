@@ -92,7 +92,7 @@
             <TextBlock Grid.Row="5" Classes="label" Text="MaxFALL" VerticalAlignment="Center" />
             <NumericUpDown Grid.Row="5" Grid.Column="1" Value="{Binding MaxFall}" Minimum="0" Maximum="10000" Increment="1" FormatString="0" />
           </Grid>
-          <Border Background="#2D2D30" CornerRadius="3" Padding="8" IsVisible="{Binding HasDvDisplay}">
+          <Border Background="{DynamicResource RaisedBrush}" CornerRadius="3" Padding="8" IsVisible="{Binding HasDvDisplay}">
             <StackPanel Spacing="8">
               <TextBlock Text="{Binding DvDisplayFacts}" TextWrapping="Wrap" />
               <TextBlock Classes="error" Text="{Binding DvWarnings}" TextWrapping="Wrap"

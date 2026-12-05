@@ -401,7 +401,7 @@ public sealed class BarChart : Control
             var height = title.Height + value.Height + 10 + (detail is null ? 0 : detail.Height + 4);
             var bx = cx + 12 + boxWidth > plot.Right ? cx - 12 - boxWidth : cx + 12;
             var by = Math.Clamp(pointer.Y - height / 2, plot.Top, Math.Max(plot.Top, plot.Bottom - height));
-            context.DrawRectangle(new SolidColorBrush(Color.Parse("#202122")), new Pen(ChartTheme.AxisBrush, 1), new Rect(bx, by, boxWidth, height), 4, 4);
+            context.DrawRectangle(ChartTheme.TooltipBrush, new Pen(ChartTheme.AxisBrush, 1), new Rect(bx, by, boxWidth, height), 4, 4);
             context.DrawText(title, new Point(bx + 8, by + 4));
             context.DrawText(value, new Point(bx + 8, by + 4 + title.Height + 2));
             if (detail is not null) context.DrawText(detail, new Point(bx + 8, by + 4 + title.Height + 2 + value.Height + 4));

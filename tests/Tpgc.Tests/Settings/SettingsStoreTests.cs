@@ -33,6 +33,23 @@ public class SettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public void Theme_and_resolve_settings_round_trip()
+    {
+        var store = new SettingsStore(_folder);
+        var settings = store.Load();
+        Assert.Equal("dark", settings.Theme);
+        Assert.Equal(20002, settings.ResolvePort);
+        Assert.Null(settings.ResolvePatchSize);
+        settings.Theme = "light";
+        settings.ResolveAddress = "calibration-pc";
+        settings.ResolvePort = 20010;
+        settings.ResolvePatchSize = 18;
+        store.Save(settings);
+        var back = new SettingsStore(_folder).Load();
+        Assert.Equal(("light", "calibration-pc", 20010, (int?)18), (back.Theme, back.ResolveAddress, back.ResolvePort, back.ResolvePatchSize));
+    }
+
+    [Fact]
     public void Missing_file_gives_defaults()
     {
         var settings = new SettingsStore(_folder).Load();
