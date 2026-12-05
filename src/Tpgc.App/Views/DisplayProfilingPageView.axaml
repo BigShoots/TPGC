@@ -592,8 +592,8 @@
             <Button Content="Cancel" Command="{Binding CancelFineTuneModeCommand}" />
             <Button Content="Grey and colour loop" Command="{Binding ChooseGreyColourLoopCommand}"
                     ToolTip.Tip="Apply this profile, read grey and colour patches through it, and write a fine-tuned copy" />
-            <Button Classes="accent" Content="Closed-loop MHC2 refine" IsEnabled="{Binding CanClosedLoop}"
-                    ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding FineTuneModeReason}" />
+            <Button Classes="accent" Content="Closed-loop MHC2 refine" IsEnabled="{Binding CanClosedLoop}" Command="{Binding ChooseClosedLoopCommand}"
+                    ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding ClosedLoopTip}" />
           </StackPanel>
         </StackPanel>
       </Border>
