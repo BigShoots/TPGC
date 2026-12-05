@@ -52,8 +52,8 @@ Rows per status: **Done in TPGC 608**, **Partial 0**, **Missing 0**, **N/A 246**
 | 0. Application shell (header, navigation, global overlays) | 16 | 0 | 0 | 11 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 19 | 0 | 0 | 0 |
-| 3. Calibration | 246 | 0 | 0 | 8 |
-| 4. Automation | 0 | 0 | 0 | 162 |
+| 3. Calibration | 247 | 0 | 0 | 8 |
+| 4. Automation | 0 | 0 | 0 | 165 |
 | 5. 3D LUT | 71 | 0 | 0 | 1 |
 | 6. Display Profiler | 91 | 0 | 0 | 7 |
 | 7. Meter Profiler | 33 | 0 | 0 | 0 |
