@@ -291,7 +291,15 @@ public sealed record FineTuneFinalizeResult
 /// <param name="TuneColor">Colour patches can be used (same as <paramref name="Tunable"/>).</param>
 /// <param name="HasClut">It has a B2A0 table.</param>
 /// <param name="HasMhc2">It has an MHC2 tag.</param>
-public sealed record FineTuneCapability(bool Tunable, string TuneMode, bool TuneColor, bool HasClut, bool HasMhc2);
+public sealed record FineTuneCapability(bool Tunable, string TuneMode, bool TuneColor, bool HasClut, bool HasMhc2)
+{
+    /// <summary>
+    /// An HDR profile with a cLUT but no MHC2 is not applied by the operating system's HDR path,
+    /// so its passes are measured through the patch window's own conversion of the profile's cLUT.
+    /// Everything else is measured with the operating system applying the profile.
+    /// </summary>
+    public bool MeasuresThroughOwnClut => TuneMode != "sdr" && HasClut && !HasMhc2;
+}
 
 /// <summary>
 /// Checks one profile against a characterization .ti3 (ArgyllCMS profcheck in production).

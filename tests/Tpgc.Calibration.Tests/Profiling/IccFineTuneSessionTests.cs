@@ -233,5 +233,10 @@ public class IccFineTuneMathTests
         var mhc2Sdr = IccFile.Rebuild(bare, new Dictionary<string, byte[]?> { ["MHC2"] = IccFile.Mhc2Tag(0, 160, FineTuneFixture.IdentityMatrix, curves) });
         Assert.Equal(new FineTuneCapability(false, "sdr", false, false, true), IccFineTune.Inspect(mhc2Sdr));
         Assert.False(IccFineTune.Inspect(new byte[10]).Tunable);
+
+        // Only an HDR cLUT profile without MHC2 is measured through the patch window's own cLUT.
+        Assert.True(IccFineTune.Inspect(clut).MeasuresThroughOwnClut);
+        Assert.False(IccFineTune.Inspect(sdrCicp).MeasuresThroughOwnClut);
+        Assert.False(IccFineTune.Inspect(mhc2Hdr).MeasuresThroughOwnClut);
     }
 }
