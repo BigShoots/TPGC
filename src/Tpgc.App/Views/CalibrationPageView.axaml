@@ -35,6 +35,15 @@
     <Style Selector="Grid.th > TextBlock:nth-child(1), Grid.td > TextBlock:nth-child(1)">
       <Setter Property="TextAlignment" Value="Left" />
     </Style>
+    <Style Selector="TabStrip.mini > TabStripItem">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="Padding" Value="8,0" />
+    </Style>
+    <Style Selector="CheckBox.mini">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="22" />
+    </Style>
     <Style Selector="Border.row:pointerover">
       <Setter Property="Background" Value="{StaticResource HoverBrush}" />
     </Style>
@@ -127,7 +136,9 @@
             <StackPanel Orientation="Horizontal" Spacing="6">
               <Button Classes="accent" Content="Measure series" Command="{Binding MeasureGreyscaleCommand}" />
               <Button Content="Read" Command="{Binding ReadCommand}" />
+              <Button Content="Continuous" Command="{Binding ContinuousCommand}" ToolTip.Tip="Read again and again until Stop" />
               <Button Content="Stop" Command="{Binding StopRunCommand}" />
+              <Button Content="Clear" Command="{Binding ClearChartDataCommand}" ToolTip.Tip="Clear the readings and charts" AutomationProperties.Name="Clear chart data" />
             </StackPanel>
             <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="4" IsVisible="{Binding IsRunningSeries}" />
             <TextBlock Classes="muted small" Text="{Binding ProgressText}" TextWrapping="Wrap"
@@ -176,7 +187,10 @@
       <Grid Grid.Row="1" ColumnDefinitions="*,*" RowDefinitions="*,*" ColumnSpacing="6" RowSpacing="6" IsVisible="{Binding IsGreyscaleTab}">
         <Border Classes="chart">
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Classes="label" Text="Luminance" Margin="0,0,0,4" />
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+              <TextBlock Classes="label" Text="Luminance" VerticalAlignment="Center" />
+              <CheckBox Grid.Column="1" Classes="mini" Content="Log scale" IsChecked="{Binding LuminanceLogScale}" AutomationProperties.Name="Luminance log scale" />
+            </Grid>
             <c:LineChart Data="{Binding LuminanceChart}" />
           </DockPanel>
         </Border>
@@ -188,8 +202,20 @@
         </Border>
         <Border Grid.Row="1" Classes="chart">
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding SecondChartLabel}" Margin="0,0,0,4" />
-            <c:LineChart Data="{Binding GammaChart}" />
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,4">
+              <TabStrip Classes="mini" SelectedIndex="{Binding GammaView}">
+                <TabStripItem Content="{Binding SecondChartLabel}" />
+                <TabStripItem Content="EOTF" />
+              </TabStrip>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowEotfChart}" VerticalAlignment="Center">
+                <CheckBox Classes="mini" Content="Absolute" IsChecked="{Binding EotfAbsolute}" AutomationProperties.Name="EOTF absolute" />
+                <CheckBox Classes="mini" Content="Log scale" IsChecked="{Binding EotfLogScale}" AutomationProperties.Name="EOTF log scale" />
+              </StackPanel>
+            </Grid>
+            <Panel>
+              <c:LineChart Data="{Binding GammaChart}" IsVisible="{Binding ShowGammaChart}" />
+              <c:LineChart Data="{Binding EotfChart}" IsVisible="{Binding ShowEotfChart}" />
+            </Panel>
           </DockPanel>
         </Border>
         <Border Grid.Row="1" Grid.Column="1" Classes="chart">
@@ -221,10 +247,14 @@
       <!-- Results and readings -->
       <Border Grid.Row="3" Classes="chart">
         <DockPanel>
-          <TabStrip DockPanel.Dock="Top" SelectedIndex="{Binding TableTab}" Margin="0,0,0,4">
-            <TabStripItem Content="Results" />
-            <TabStripItem Content="Readings" />
-          </TabStrip>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,4">
+            <TabStrip Classes="mini" SelectedIndex="{Binding TableTab}">
+              <TabStripItem Content="Results" />
+              <TabStripItem Content="Readings" />
+            </TabStrip>
+            <TextBlock Grid.Column="2" Classes="muted small" Text="{Binding ExportStatus}" VerticalAlignment="Center" />
+            <Button Grid.Column="3" Content="Export CSV..." Command="{Binding ExportCsvCommand}" VerticalAlignment="Center" />
+          </Grid>
 
           <Panel>
           <!-- Greyscale results -->

@@ -64,6 +64,22 @@ public sealed class BarChart : Control
     /// <summary>Colour of a bar for a colour error: green below 1, amber below 3, red above.</summary>
     public static Color ErrorColor(double deltaE) => ChartTheme.ErrorColor(deltaE);
 
+    private Point? _pointer;
+
+    protected override void OnPointerMoved(Avalonia.Input.PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        _pointer = e.GetPosition(this);
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerExited(Avalonia.Input.PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        _pointer = null;
+        InvalidateVisual();
+    }
+
     public override void Render(DrawingContext context)
     {
         var data = Data ?? new BarChartData();
@@ -160,5 +176,24 @@ public sealed class BarChart : Control
             }
         }
         context.DrawRectangle(null, new Pen(ChartTheme.AxisBrush, 1), plot);
+
+        // Hover: outline the bar under the pointer and show its name and value.
+        if (_pointer is { } pointer && pointer.X >= plot.Left && pointer.X < plot.Right && pointer.Y >= plot.Top && pointer.Y <= Bounds.Height)
+        {
+            var index = Math.Clamp((int)((pointer.X - plot.Left) / slot), 0, bars.Count - 1);
+            var bar = bars[index];
+            var cx = plot.Left + slot * index + slot / 2;
+            var highlight = new Rect(cx - slot / 2 + 1, plot.Top, slot - 2, plot.Height);
+            context.DrawRectangle(new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)), null, highlight);
+            var title = ChartTheme.Format(bar.Label, 11, ChartTheme.TextBrush, bold: true);
+            var value = ChartTheme.Format(bar.Value is { } v ? v.ToString(data.ValueFormat, CultureInfo.InvariantCulture) : "not measured", 11, ChartTheme.TextBrush);
+            var boxWidth = Math.Max(title.Width, value.Width) + 16;
+            var height = title.Height + value.Height + 10;
+            var bx = cx + 12 + boxWidth > plot.Right ? cx - 12 - boxWidth : cx + 12;
+            var by = Math.Clamp(pointer.Y - height / 2, plot.Top, Math.Max(plot.Top, plot.Bottom - height));
+            context.DrawRectangle(new SolidColorBrush(Color.Parse("#202122")), new Pen(ChartTheme.AxisBrush, 1), new Rect(bx, by, boxWidth, height), 4, 4);
+            context.DrawText(title, new Point(bx + 8, by + 4));
+            context.DrawText(value, new Point(bx + 8, by + 4 + title.Height + 2));
+        }
     }
 }

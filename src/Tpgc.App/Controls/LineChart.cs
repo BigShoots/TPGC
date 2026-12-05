@@ -38,6 +38,18 @@ public sealed record ChartData
     /// <summary>Text in the top left corner of the plot, for example an average.</summary>
     public string Annotation { get; init; } = "";
 
+    /// <summary>
+    /// Draw the vertical axis on a logarithmic scale; <see cref="YMin"/> must then be above zero
+    /// and grid lines fall on powers of ten.
+    /// </summary>
+    public bool LogY { get; init; }
+
+    /// <summary>Number format of the values in the hover read-out.</summary>
+    public string ValueFormat { get; init; } = "0.###";
+
+    /// <summary>Text after the x value in the hover read-out, for example "%".</summary>
+    public string XUnit { get; init; } = "%";
+
     public static ChartData Empty { get; } = new();
 }
 
@@ -58,17 +70,36 @@ public sealed class LineChart : Control
         set => SetValue(DataProperty, value);
     }
 
+    private Point? _pointer;
+
+    protected override void OnPointerMoved(Avalonia.Input.PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        _pointer = e.GetPosition(this);
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerExited(Avalonia.Input.PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        _pointer = null;
+        InvalidateVisual();
+    }
+
     public override void Render(DrawingContext context)
     {
         var data = Data ?? ChartData.Empty;
         const double left = 44, right = 22, top = 22, bottom = 22;
         var plot = new Rect(left, top, Math.Max(10, Bounds.Width - left - right), Math.Max(10, Bounds.Height - top - bottom));
         var xSpan = data.XMax - data.XMin;
-        var ySpan = data.YMax - data.YMin;
+        var log = data.LogY && data.YMin > 0 && data.YMax > data.YMin;
+        double Scale(double y) => log ? Math.Log10(Math.Max(y, data.YMin * 1e-3)) : y;
+        var yLow = Scale(data.YMin);
+        var ySpan = Scale(data.YMax) - yLow;
         if (xSpan <= 0 || ySpan <= 0) return;
 
         double MapX(double x) => plot.Left + (x - data.XMin) / xSpan * plot.Width;
-        double MapY(double y) => plot.Bottom - (y - data.YMin) / ySpan * plot.Height;
+        double MapY(double y) => plot.Bottom - (Scale(y) - yLow) / ySpan * plot.Height;
 
         context.DrawRectangle(ChartTheme.PlotBrush, null, plot);
         if (data.Lines.All(l => l.Points.Count == 0))
@@ -94,11 +125,11 @@ public sealed class LineChart : Control
                 lastLabelRight = lx + text.Width;
             }
         }
-        foreach (var y in Steps(data.YMin, data.YMax, data.YStep))
+        foreach (var y in log ? Decades(data.YMin, data.YMax) : Steps(data.YMin, data.YMax, data.YStep))
         {
             var py = Math.Round(MapY(y)) + 0.5;
             context.DrawLine(grid, new Point(plot.Left, py), new Point(plot.Right, py));
-            var text = ChartTheme.Format(y.ToString(data.YFormat, CultureInfo.InvariantCulture), 10);
+            var text = ChartTheme.Format(y.ToString(log ? "0.####" : data.YFormat, CultureInfo.InvariantCulture), 10);
             context.DrawText(text, new Point(plot.Left - 6 - text.Width, py - text.Height / 2));
         }
         context.DrawRectangle(null, new Pen(ChartTheme.AxisBrush, 1), plot);
@@ -146,6 +177,8 @@ public sealed class LineChart : Control
             context.DrawText(text, new Point(Math.Min(last.X + 5, Bounds.Width - text.Width), Math.Clamp(last.Y, plot.Top, plot.Bottom) - text.Height / 2));
         }
 
+        DrawHover(context, data, plot, MapX, MapY);
+
         // Legend, right aligned above the plot.
         var cursor = plot.Right;
         foreach (var line in data.Lines.Reverse())
@@ -165,8 +198,57 @@ public sealed class LineChart : Control
 
         List<Point> Mapped(ChartLine line) => line.Points
             .Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y))
-            .Select(p => new Point(MapX(p.X), MapY(Math.Clamp(p.Y, data.YMin - ySpan, data.YMax + ySpan))))
+            .Select(p => new Point(MapX(p.X), MapY(log ? Math.Max(p.Y, data.YMin * 0.5) : Math.Clamp(p.Y, data.YMin - ySpan, data.YMax + ySpan))))
             .ToList();
+    }
+
+    /// <summary>A crosshair at the measured step nearest the pointer, with every line's value there.</summary>
+    private void DrawHover(DrawingContext context, ChartData data, Rect plot, Func<double, double> mapX, Func<double, double> mapY)
+    {
+        if (_pointer is not { } pointer || !plot.Inflate(4).Contains(pointer)) return;
+        var xs = data.Lines.SelectMany(l => l.Points).Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y)).Select(p => p.X).Distinct().ToList();
+        if (xs.Count == 0) return;
+        var x = xs.MinBy(v => Math.Abs(mapX(v) - pointer.X));
+        var px = Math.Round(mapX(x)) + 0.5;
+        context.DrawLine(new Pen(ChartTheme.TextBrush, 1, new DashStyle([2, 3], 0)), new Point(px, plot.Top), new Point(px, plot.Bottom));
+
+        var rows = new List<(Color Color, FormattedText Text)>();
+        foreach (var line in data.Lines)
+        {
+            var hit = line.Points.Where(p => p.X == x && double.IsFinite(p.Y)).Select(p => (double?)p.Y).FirstOrDefault();
+            if (hit is not { } value) continue;
+            var py = mapY(value);
+            if (py >= plot.Top - 4 && py <= plot.Bottom + 4)
+            {
+                context.DrawEllipse(new SolidColorBrush(line.Color), new Pen(ChartTheme.TextBrush, 1.5), new Point(px, py), 4.5, 4.5);
+            }
+            rows.Add((line.Color, ChartTheme.Format($"{line.Name}  {value.ToString(data.ValueFormat, CultureInfo.InvariantCulture)}", 11, ChartTheme.TextBrush)));
+        }
+        if (rows.Count == 0) return;
+        var title = ChartTheme.Format(x.ToString("0.##", CultureInfo.InvariantCulture) + data.XUnit, 11, ChartTheme.TextBrush, bold: true);
+        var width = Math.Max(title.Width, rows.Max(r => r.Text.Width + 14)) + 16;
+        var height = 8 + title.Height + rows.Sum(r => r.Text.Height) + 6;
+        var bx = px + 12 + width > plot.Right ? px - 12 - width : px + 12;
+        var by = Math.Clamp(pointer.Y - height / 2, plot.Top, Math.Max(plot.Top, plot.Bottom - height));
+        var box = new Rect(bx, by, width, height);
+        context.DrawRectangle(new SolidColorBrush(Color.Parse("#202122")), new Pen(ChartTheme.AxisBrush, 1), box, 4, 4);
+        context.DrawText(title, new Point(bx + 8, by + 4));
+        var cursor = by + 4 + title.Height + 2;
+        foreach (var (color, text) in rows)
+        {
+            context.DrawRectangle(new SolidColorBrush(color), null, new Rect(bx + 8, cursor + text.Height / 2 - 3, 6, 6));
+            context.DrawText(text, new Point(bx + 20, cursor));
+            cursor += text.Height;
+        }
+    }
+
+    private static IEnumerable<double> Decades(double min, double max)
+    {
+        for (var e = Math.Floor(Math.Log10(min)); e <= Math.Ceiling(Math.Log10(max)); e++)
+        {
+            var v = Math.Pow(10, e);
+            if (v >= min * 0.999 && v <= max * 1.001) yield return v;
+        }
     }
 
     private static IEnumerable<double> Steps(double min, double max, double step)
