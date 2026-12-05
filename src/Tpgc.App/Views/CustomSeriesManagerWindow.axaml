@@ -43,6 +43,8 @@
                   ToolTip.Tip="Create a greyscale series in the editor" />
           <Button Classes="accent" Content="New Color" Command="{Binding NewSeriesCommand}" IsVisible="{Binding IsColor}"
                   ToolTip.Tip="Create a colour series in the editor" />
+          <Button Content="New 3D LUT Lattice..." Command="{Binding NewLatticeCommand}" AutomationProperties.Name="New 3D LUT Lattice"
+                  ToolTip.Tip="Lattices for 3D LUT profiling are made in the 3D LUT workspace: this opens its lattice generator" />
           <Button Content="Import..." Command="{Binding ImportCommand}"
                   ToolTip.Tip="Import patch series from a CalMAN CSV, ColourSpace CSV, or CalMAN CCFX (multiple series)" />
         </StackPanel>

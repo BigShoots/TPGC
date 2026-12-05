@@ -254,6 +254,17 @@ public partial class DisplayProfilingPageViewModel
     [RelayCommand]
     private void CloseCube() => IsCubeOpen = false;
 
+    /// <summary>Set by the main window: shows a library LUT (by file name) in the 3D LUT workspace viewer.</summary>
+    public Action<string>? ViewInLutWorkspace { get; set; }
+
+    [RelayCommand]
+    private void ViewCube()
+    {
+        if (_cube is not { } cube || ViewInLutWorkspace is null) return;
+        IsCubeOpen = false;
+        ViewInLutWorkspace(cube.FileName);
+    }
+
     // ---- Readings table ----
 
     /// <summary>The readings of the run in progress, or the saved readings of the selected profile.</summary>
