@@ -128,15 +128,8 @@ public sealed partial class LgTvClient
             toSend = normalized.Value?.DeepClone() ?? toSend;
         }
 
-        // Some TVs hold integers as text (sharpness "10"); keep the TV's own form so a
-        // write and its undo leave the setting exactly as it was.
-        if (observed is JsonValue seen && seen.TryGetValue<string>(out var seenText)
-            && long.TryParse(seenText, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)
-            && toSend is JsonValue number && number.TryGetValue<long>(out var integer))
-        {
-            toSend = JsonValue.Create(integer.ToString(CultureInfo.InvariantCulture));
-        }
-
+        // Integers go out as JSON numbers even when the TV reports them as text
+        // (sharpness "10"), as the reference does; the readback check treats "10" and 10 alike.
         var write = await SetPictureSettingsAsync(new JsonObject { [key] = toSend.DeepClone() }, scope, [key, "pictureMode"], cancellationToken).ConfigureAwait(false);
         if (!write.Accepted)
         {

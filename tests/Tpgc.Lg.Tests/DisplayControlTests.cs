@@ -244,7 +244,7 @@ public class PictureActionTests
     }
 
     [Fact]
-    public async Task A_setting_the_tv_holds_as_text_is_written_as_text()
+    public async Task A_setting_the_tv_holds_as_text_is_written_as_a_number()
     {
         var (tv, session, client) = await OpenAsync();
         await using var _ = tv;
@@ -253,8 +253,8 @@ public class PictureActionTests
         var result = await client.WriteSettingVerifiedAsync("tint", JsonValue.Create(3), contracts["tint"], HdrScope, JsonValue.Create("0"));
         Assert.True(result.Verified, result.Message);
         var sent = tv.RequestsFor("ssap://settings/setSystemSettings").Last()["payload"]!["settings"]!["tint"]!;
-        Assert.Equal(System.Text.Json.JsonValueKind.String, sent.GetValueKind());
-        Assert.Equal("3", LgJson.Text(sent));
+        Assert.Equal(System.Text.Json.JsonValueKind.Number, sent.GetValueKind());
+        Assert.Equal(3, sent.GetValue<int>());
     }
 
     [Fact]
