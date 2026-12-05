@@ -303,6 +303,30 @@
                   <c:BalanceBars Height="96"
                                  Red="{Binding Live.Red}" Green="{Binding Live.Green}" Blue="{Binding Live.Blue}"
                                  IsVisible="{Binding Live.HasBalance}" ToolTip.Tip="RGB balance: 100 is neutral at the target white" />
+                  <Grid ColumnDefinitions="4*,3*" ColumnSpacing="6" IsVisible="{Binding Live.IsColor}">
+                    <c:BalanceBars Height="128" Bars="{Binding Live.RgbBars}" AutomationProperties.Name="Colour RGB bars"
+                                   ToolTip.Tip="RGB balance of the patch against its target, 100 on target (chroma only unless Include luminance is on), and the colour error" />
+                    <c:BalanceBars Grid.Column="1" Height="128" Bars="{Binding Live.XyyBars}" AutomationProperties.Name="Colour xyY bars"
+                                   ToolTip.Tip="xyY deviation shown around 100: Δx and Δy times 1000, and the luminance error in percent of the target luminance" />
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="2">
+                    <StackPanel Grid.RowSpan="2" Orientation="Horizontal" Spacing="6" IsVisible="{Binding Live.HasSwatches}" VerticalAlignment="Center">
+                      <StackPanel Spacing="1">
+                        <Border Width="40" Height="24" CornerRadius="3" BorderBrush="#3A3B3D" BorderThickness="1" Background="{Binding Live.TargetSwatch}"
+                                AutomationProperties.Name="Target swatch" />
+                        <TextBlock Classes="muted small" Text="Target" HorizontalAlignment="Center" />
+                      </StackPanel>
+                      <StackPanel Spacing="1">
+                        <Border Width="40" Height="24" CornerRadius="3" BorderBrush="#3A3B3D" BorderThickness="1" Background="{Binding Live.MeasuredSwatch}"
+                                AutomationProperties.Name="Measured swatch" />
+                        <TextBlock Classes="muted small" Text="Measured" HorizontalAlignment="Center" />
+                      </StackPanel>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding Live.WireRgb, StringFormat='Wire RGB  {0}'}" IsVisible="{Binding Live.HasWireRgb}"
+                               ToolTip.Tip="The code values sent for this patch" AutomationProperties.Name="Live wire RGB" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="muted small" Text="{Binding Live.DeltaLuminanceAbsolute, StringFormat='ΔY  {0}'}"
+                               IsVisible="{Binding Live.DeltaLuminanceAbsolute, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  </Grid>
                 </StackPanel>
                 <TextBlock Classes="muted small" Text="{Binding Live.Xyz, StringFormat='Measured  {0}'}" />
                 <TextBlock Classes="muted small" Text="{Binding Live.TargetXyz, StringFormat='Target    {0}'}"
