@@ -41,8 +41,9 @@ public partial class CalibrationPageViewModel : PageViewModel
     private readonly SettingsStore? _store;
     private CancellationTokenSource? _run;
 
-    public CalibrationPageViewModel(GeneratorService generators, MeterService meters, AppSettings settings, SessionStore? sessions = null, Action? sessionSaved = null, SettingsStore? store = null)
+    public CalibrationPageViewModel(GeneratorService generators, MeterService meters, AppSettings settings, SessionStore? sessions = null, Action? sessionSaved = null, SettingsStore? store = null, LgService? lg = null)
     {
+        _lg = lg;
         _generators = generators;
         _meters = meters;
         _settings = settings;
@@ -289,6 +290,38 @@ public partial class CalibrationPageViewModel : PageViewModel
         SummaryText = string.Join(", ", parts) + ".";
     }
 
+    private readonly LgService? _lg;
+
+    /// <summary>
+    /// With the TV's own generator the TV keeps the mode of what it is playing, so a series in
+    /// another signal mode would be measured in the wrong mode. Returns why, or null when it fits
+    /// or cannot be told.
+    /// </summary>
+    private async Task<string?> TvModeProblemAsync()
+    {
+        if (_lg is null || !_lg.IsConnected || _generators.Current?.Info.Id != "lg-internal") return null;
+        try
+        {
+            var status = await _lg.GetStatusAsync();
+            var tv = status.Signal;
+            var wanted = Signal switch
+            {
+                SignalMode.Hdr10 or SignalMode.Hlg => "hdr10",
+                SignalMode.DolbyVision => "dv",
+                _ => "sdr",
+            };
+            if (tv.Length == 0 || tv == wanted) return null;
+            static string Name(string s) => s switch { "hdr10" => "HDR", "dv" => "Dolby Vision", _ => "SDR" };
+            return $"The TV is in {Name(tv)} (picture mode {status.PictureMode}) but the series is {SelectedSignal?.Label}. "
+                + $"Play {Name(wanted)} on the TV, or change the signal on this page.";
+        }
+        catch (Exception)
+        {
+            // A TV that does not answer is no reason to refuse the run.
+            return null;
+        }
+    }
+
     private string TargetLabel(GreyscaleTarget target)
     {
         var name = SelectedEotf?.Label ?? "target";
@@ -441,6 +474,11 @@ public partial class CalibrationPageViewModel : PageViewModel
             return;
         }
         if (_meters.Current is not { } meter) return;
+        if (await TvModeProblemAsync() is { } problem)
+        {
+            ErrorText = problem;
+            return;
+        }
 
         IsBusy = true;
         IsRunningSeries = true;
