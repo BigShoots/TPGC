@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 418**, **Partial 46**, **Missing 112**, **N/A 278** (854 rows).
+Rows per status: **Done in TPGC 419**, **Partial 45**, **Missing 112**, **N/A 278** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 2 | 6 | 9 | 10 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 152 | 18 | 38 | 46 |
+| 3. Calibration | 153 | 17 | 38 | 46 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -481,7 +481,7 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 |---|---|---|---|---|---|
 | RGB balance chart (chartRGB) | canvas line chart 800x220, horizontally scrollable (meterRgbChartScroller, scroll-synced with the other greyscale charts) | X: category axis, one column per series step (IRE % label, rotated when dense), including 0 %. Y: RGB balance %, centred on 100, half-range at least ±5 (auto: data span + 15 % margin, widened by noise up to 2x), 4 grid steps, 1 dp | drawRGBChart: 3 lines R #f44, G #4caf50, B #42a5f5 (2 px). Dashed #555 reference at 100 %. R/G/B end labels. A no-chroma black sits on 100. Off-range values are clamped and get a direction triangle in the channel colour. With no white reference it draws a preset empty grid | Done in TPGC | Centred on 100 with at least ±5, R/G/B end tags, hover read-out. TPGC has an RGB balance % chart without noise whiskers, off-scale markers, zoom or formula choice |
 | Meter-noise whiskers on chartRGB | overlay | Shown when Meter noise ≠ Off | meterDrawRgbBalanceNoiseWhiskers: error bars per measured step (meter k·σ converted to balance %); open ends when clipped | Done | Whiskers at 100±k·σ per step under the traces (one neutral bar, or R/G/B when they differ by a pixel), open ends when clipped, legend 'meter noise, k=2 (model)'; hover line 'Meter noise ±x (model..., k=2): R, G within noise'; live panel note |
-| Hover tooltip (chartTooltip, shared by the 5 greyscale charts) | floating tooltip | Hit radius 25 px around a step column | Shows step %, Read Y and Target Y cd/m², CCT K, x and y (4 dp), R/G/B balance (3 dp) or "no chroma at this level", perceptual gain (Perceptual mode), meter noise ± and channels within noise, Gamma (or "at panel clip (excluded)"), the selected ΔE (with a chroma + luminance split when the split is on), Reference ΔE 2000 (when the form is not 2000). On chartDeltaE it adds Y error % | Partial | TPGC charts show a crosshair read-out of every line at the nearest step; click and focus are not done. |
+| Hover tooltip (chartTooltip, shared by the 5 greyscale charts) | floating tooltip | Hit radius 25 px around a step column | Shows step %, Read Y and Target Y cd/m², CCT K, x and y (4 dp), R/G/B balance (3 dp) or "no chroma at this level", perceptual gain (Perceptual mode), meter noise ± and channels within noise, Gamma (or "at panel clip (excluded)"), the selected ΔE (with a chroma + luminance split when the split is on), Reference ΔE 2000 (when the form is not 2000). On chartDeltaE it adds Y error % | Done | All greyscale charts (luminance, RGB balance, gamma, EOTF, ΔE bars): step, Read Y and Target Y, CCT, x/y, R/G/B (3 dp) or 'no chroma at this level', perceptual gain, meter noise with channels within noise, gamma with its target or 'at panel clip (excluded)', selected ΔE with chroma + luminance split, Reference ΔE 2000; ΔE bars add Y error %. Click selects the step (focus) |
 | Click on a chart point | click | Ignored while a series runs | chartHandleClick → meterSelectPatchFromInteraction(step,{pin:true}): selects that patch (pattern shown, live panels updated) | Done | Click on any greyscale line chart point or ΔE bar selects that patch (pinned), shows it and fills the live panel with its last reading |
 | Chart Focus (all greyscale charts) | visual state | On by default; turned off by UI Settings > Chart Focus (pgChartFocus) | meterChartFocusApply: when a patch is selected by hand, the rest of the plot is dimmed (42 % veil), each series gets a dot at that step, and an accent tab sits under the x-axis. Off during series runs and Auto Cal | Done | Veil outside the focused step, accent-ringed dots on each line, accent tab under the axis; also on the colour ΔE bars and a ring on the CIE chart. Off during runs; switch in Preferences |
 | Box zoom (chartRGB, chartDeltaE, chartGammaValue, chartEOTF, chartGamma) | mouse drag | Left-drag a rectangle inside the plot | Zooms the X and Y view (blue overlay rectangle). Double-click inside the plot resets | Done | Every line chart and the ΔE bar charts: left-drag a box inside the plot (blue overlay) to zoom X and Y, nested; a short drag is still a click that selects the step; double-click the plot resets; 'Zoomed · double-click to reset' note; grid re-steps with enough decimals |

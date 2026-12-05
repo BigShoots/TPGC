@@ -67,6 +67,7 @@ public partial class CalibrationPageViewModel
         var floor = positives.Count == 0 ? top / 1000 : Math.Pow(10, Math.Floor(Math.Log10(positives.Min())));
         EotfChart = new ChartData
         {
+            HoverNotes = _greyHover,
             YMin = EotfLogScale ? floor : 0,
             YMax = top,
             YStep = top / 5,

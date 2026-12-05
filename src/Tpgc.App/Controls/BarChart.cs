@@ -15,8 +15,9 @@ namespace Tpgc.App.Controls;
 /// When set below <paramref name="Value"/>, the bar is drawn split: a base up to this value in
 /// <paramref name="BaseColor"/> (the colour-only error) and a luminance cap above it.
 /// </param>
+/// <param name="Detail">More lines for the hover read-out, for example the reading behind the bar.</param>
 public sealed record ChartBar(string Label, double? Value, Color Color, Color? Target = null, Color? Actual = null,
-    double? Base = null, Color? BaseColor = null);
+    double? Base = null, Color? BaseColor = null, string? Detail = null);
 
 /// <summary>A horizontal guide line, for example a colour error threshold.</summary>
 public sealed record ChartGuide(double Value, Color Color);
@@ -355,13 +356,20 @@ public sealed class BarChart : Control
             if (bar.Value is { } tv && bar.Base is { } tb && tb < tv)
                 valueText += string.Create(CultureInfo.InvariantCulture, $"  (colour {tb.ToString(data.ValueFormat, CultureInfo.InvariantCulture)}, luminance +{(tv - tb).ToString(data.ValueFormat, CultureInfo.InvariantCulture)})");
             var value = ChartTheme.Format(valueText, 11, ChartTheme.TextBrush);
-            var boxWidth = Math.Max(title.Width, value.Width) + 16;
-            var height = title.Height + value.Height + 10;
+            FormattedText? detail = null;
+            if (!string.IsNullOrEmpty(bar.Detail))
+            {
+                detail = ChartTheme.Format(bar.Detail, 10, ChartTheme.MutedBrush);
+                detail.MaxTextWidth = 340;
+            }
+            var boxWidth = Math.Max(Math.Max(title.Width, value.Width), detail?.Width ?? 0) + 16;
+            var height = title.Height + value.Height + 10 + (detail is null ? 0 : detail.Height + 4);
             var bx = cx + 12 + boxWidth > plot.Right ? cx - 12 - boxWidth : cx + 12;
             var by = Math.Clamp(pointer.Y - height / 2, plot.Top, Math.Max(plot.Top, plot.Bottom - height));
             context.DrawRectangle(new SolidColorBrush(Color.Parse("#202122")), new Pen(ChartTheme.AxisBrush, 1), new Rect(bx, by, boxWidth, height), 4, 4);
             context.DrawText(title, new Point(bx + 8, by + 4));
             context.DrawText(value, new Point(bx + 8, by + 4 + title.Height + 2));
+            if (detail is not null) context.DrawText(detail, new Point(bx + 8, by + 4 + title.Height + 2 + value.Height + 4));
         }
     }
 }

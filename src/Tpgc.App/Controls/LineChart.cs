@@ -431,7 +431,7 @@ public sealed class LineChart : Control
         if (data.HoverNotes is { } notes && notes.TryGetValue(x, out var noteText) && noteText.Length > 0)
         {
             note = ChartTheme.Format(noteText, 10, ChartTheme.MutedBrush);
-            note.MaxTextWidth = 300;
+            note.MaxTextWidth = 340;
         }
         var width = Math.Max(Math.Max(title.Width, rows.Max(r => r.Text.Width + 14)), note?.Width ?? 0) + 16;
         var height = 8 + title.Height + rows.Sum(r => r.Text.Height) + (note is null ? 0 : note.Height + 4) + 6;
