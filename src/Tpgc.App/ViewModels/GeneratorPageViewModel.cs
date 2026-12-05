@@ -54,6 +54,7 @@ public partial class GeneratorPageViewModel : PageViewModel
         _statusTimer.Tick += (_, _) => RefreshStatus();
         _statusTimer.Start();
         RefreshDisplays();
+        LoadResolveSettings();
     }
 
     public override string Title => "Pattern Generator";
