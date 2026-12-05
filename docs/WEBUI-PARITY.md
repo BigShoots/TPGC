@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 424**, **Partial 45**, **Missing 150**, **N/A 235** (854 rows).
+Rows per status: **Done in TPGC 425**, **Partial 44**, **Missing 150**, **N/A 235** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 2 | 6 | 10 | 9 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 158 | 17 | 75 | 4 |
+| 3. Calibration | 159 | 16 | 75 | 4 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 64 | 7 | 21 | 6 |
@@ -317,9 +317,9 @@ Every setting in this card is saved by `saveMeterSettings()` (POST /api/meter/se
 | 3D LUT tab | Tab button | | `meterSetSeriesTab('3dlut')` | Missing | TPGC 3D LUT page is a placeholder. Engine exists (lattice/cube series) |
 | Display Profiler tab | Tab button | | Opens the ICC profile builder (`meterOpenIccProfileBuilder`) | Missing | Covered by the Display Profiler section |
 | Auto Cal tab | Tab button | | `meterSetSeriesTab('autocal')` | Missing | LG Auto Cal is in scope (only the Automation workspace is excluded); engine exists in Tpgc.Lg.Calibration |
-| Greyscale Series `meterGreyscaleSeriesSelect` | Dropdown | custom=Custom Series (hidden; shown when a custom series is loaded); custom-manager=Custom Series… (opens the manager); 2=Greyscale 2pt; 11=Greyscale 11pt; 21=Greyscale 21pt (default); 30=Greyscale HDR 30pt (HDR only); 26=Greyscale 26pt (shown only while AutoCal is active); 100=Greyscale 101pt | Selects the series. Each series keeps its own measurement cache (`meterSelectGreyscaleSeries`) | Partial | TPGC has Greyscale 11/21/2 and HDR10 greyscale 21/11, plus "Custom Series..." (opens the manager) and "Custom Series" (shown once a custom series is loaded; Measure series runs it). Missing: 101pt, HDR 30pt (engine exists) |
+| Greyscale Series `meterGreyscaleSeriesSelect` | Dropdown | custom=Custom Series (hidden; shown when a custom series is loaded); custom-manager=Custom Series… (opens the manager); 2=Greyscale 2pt; 11=Greyscale 11pt; 21=Greyscale 21pt (default); 30=Greyscale HDR 30pt (HDR only); 26=Greyscale 26pt (shown only while AutoCal is active); 100=Greyscale 101pt | Selects the series. Each series keeps its own measurement cache (`meterSelectGreyscaleSeries`) | Done in TPGC | Greyscale 2 / 11 / 21 / HDR 30 (HDR10) / 101 point, plus Custom Series... and the loaded Custom Series. The 26 pt LG ladder comes with Auto Cal |
 | Loaded custom series name (grey) | Text | Hidden unless a custom series is loaded | Name of the loaded custom series | Done | "Loaded: <name>" under the drop-down while Custom Series is selected |
-| Color Series `meterColorCheckerSeriesSelect` | Dropdown (optgroups) | custom=Custom Series (hidden); custom-manager=Custom Series…; ColorChecker: 30=Classic + Primaries (30) (default); 800024=Classic (24); 29=HCFR GCD + Primaries (30); 800124=HCFR GCD Classic (24); 800096=ColorChecker SG (up to 96); 800019=SG Skin Tones (up to 19). Saturation: 24=Sat Sweep (24); 25=HCFR Constant Luminance Sat Sweep (30). MacLeod-Boynton: 800137=MacLeod-Boynton Hue Circle (37); 800008=MacLeod-Boynton Focal Colours (8) (MB observer only); 800064=MacLeod-Boynton OSA-UCS Map (64) (MB observer only) | Selects the colour verification series (`meterSelectBuiltinSeries`). SG sets are Bradford-adapted to the target white and patches outside the target gamut are dropped | Partial | TPGC has ColorChecker Classic, Saturation sweep and their HDR10 versions, plus "Custom Series..." / "Custom Series" as for greyscale. Engine exists for HCFR GCD and constant-luminance saturations |
+| Color Series `meterColorCheckerSeriesSelect` | Dropdown (optgroups) | custom=Custom Series (hidden); custom-manager=Custom Series…; ColorChecker: 30=Classic + Primaries (30) (default); 800024=Classic (24); 29=HCFR GCD + Primaries (30); 800124=HCFR GCD Classic (24); 800096=ColorChecker SG (up to 96); 800019=SG Skin Tones (up to 19). Saturation: 24=Sat Sweep (24); 25=HCFR Constant Luminance Sat Sweep (30). MacLeod-Boynton: 800137=MacLeod-Boynton Hue Circle (37); 800008=MacLeod-Boynton Focal Colours (8) (MB observer only); 800064=MacLeod-Boynton OSA-UCS Map (64) (MB observer only) | Selects the colour verification series (`meterSelectBuiltinSeries`). SG sets are Bradford-adapted to the target white and patches outside the target gamut are dropped | Partial | ColorChecker Classic + primaries (30), Classic (24), HCFR GCD + primaries (30), HCFR GCD Classic (24), ColorChecker SG (up to 96; Bradford-adapted D50 Lab, out-of-gamut references dropped), SG skin tones (up to 19), saturation sweep, HCFR constant-luminance sweep, and the custom series. Missing: the three MacLeod-Boynton sets (they need the MB observer view) |
 | Loaded custom series name (color) | Text | Hidden unless a custom series is loaded | | Done | "Loaded: <name>" under the drop-down while Custom Series is selected |
 | 3D LUT: Select series… `meter3dLutSelectSeriesBtn` | Button | | Opens the 3D LUT profiling series chooser modal (lattice/skeleton/hybrid) (`meterOpenLg3dSelectSeriesModal`) | Missing | Engine exists |
 | 3D LUT: Custom Series `meterCustomSeriesBtn3dLut` | Button | | Opens the Custom Series manager for lattices | Missing | |

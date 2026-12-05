@@ -79,6 +79,12 @@ public static partial class SeriesBuilder
         var steps = new List<Draft>();
         const SeriesStepKind kind = SeriesStepKind.ColorChecker;
 
+        if (c.Options.Colors is ColorSet.ColorCheckerSg or ColorSet.ColorCheckerSgSkin)
+        {
+            BuildSg(w, steps, c.Options.Colors == ColorSet.ColorCheckerSgSkin);
+            return steps;
+        }
+
         if (w.Hcfr)
         {
             var top = SolveFixedRgb(w, 100, 100, 100);
@@ -118,8 +124,46 @@ public static partial class SeriesBuilder
             }
         }
 
-        AddGamutCorners(w, steps);
+        if (c.Options.ColorPrimaries) AddGamutCorners(w, steps);
         return steps;
+    }
+
+    // The ColorChecker SG sets: full-code white and black anchors, then each reference that lies
+    // inside the target gamut (tested in linear light after adapting to the target white), solved
+    // like the Classic references.
+    private static void BuildSg(ColorWork w, List<Draft> steps, bool skinOnly)
+    {
+        const SeriesStepKind kind = SeriesStepKind.ColorChecker;
+        var white = w.Gamuts.TargetWhite;
+        var wanted = skinOnly ? new HashSet<string>(ColorCheckerPatches.SgSkinNames) : null;
+        foreach (var patch in ColorCheckerPatches.Sg)
+        {
+            if (wanted is not null && !wanted.Contains(patch.Name)) continue;
+            if (patch.Name is "White" or "Black")
+            {
+                bool top = patch.Name == "White";
+                double code = top ? w.Range.Max : w.Range.Min;
+                var anchor = w.Step(patch.Name, code, code, code, kind, white, top ? 1 : 0);
+                if (top) anchor.IsWhite = true;
+                else anchor.IsBlack = true;
+                steps.Add(anchor);
+                continue;
+            }
+            var xyz = patch.ToD65Xyz();
+            if (!SgFitsTargetGamut(w, xyz)) continue;
+            double sum = xyz.X + xyz.Y + xyz.Z;
+            if (!(sum > 0)) continue;
+            var s = SolveReferenceColor(w, new Chromaticity(xyz.X / sum, xyz.Y / sum), xyz.Y);
+            steps.Add(w.Step(patch.Name, s.R, s.G, s.B, kind, s.Target, s.RelativeLuminance));
+        }
+    }
+
+    private static bool SgFitsTargetGamut(ColorWork w, CieXyz d65)
+    {
+        var adapted = ChromaticAdaptation.Adapt(d65, ColorCheckerPatches.ReferenceWhite, w.Gamuts.TargetWhite);
+        var rgb = w.Gamuts.Target.XyzToRgb.Transform(adapted.X, adapted.Y, adapted.Z);
+        const double epsilon = 1e-6;
+        return new[] { rgb.A, rgb.B, rgb.C }.All(v => double.IsFinite(v) && v >= -epsilon && v <= 1 + epsilon);
     }
 
     // Turns a D65 reference colour into codes for the signal in use. The reference is adapted to
