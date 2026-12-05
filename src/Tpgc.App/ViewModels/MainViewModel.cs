@@ -43,6 +43,11 @@ public partial class MainViewModel : ViewModelBase
         GeneratorPage = new GeneratorPageViewModel(generators, store, Settings, Lg);
         OutputPage = new OutputPageViewModel(generators, Settings, store);
         LgPage = new LgPageViewModel(Lg, store, Settings);
+        LgPage.RestartRenderer = async () =>
+        {
+            if (generators.Current is Tpgc.Generators.PGenerator.PGeneratorRemoteGenerator { IsConnected: true } device)
+                await device.RestartRendererAsync();
+        };
         PreferencesPage = new SettingsPageViewModel(store, Settings);
         MeasurementOptionsPage = new MeasurementOptionsViewModel(store, Settings);
         Calibration = new CalibrationPageViewModel(generators, Meters, Settings, Sessions, SessionsPage.Refresh, store, Lg);

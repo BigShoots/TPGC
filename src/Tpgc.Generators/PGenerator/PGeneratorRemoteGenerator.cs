@@ -356,6 +356,18 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
         return true;
     }
 
+    /// <summary>
+    /// Restarts the device's pattern renderer (POST /api/restart) and waits until it answers again. Used after
+    /// an LG picture-mode switch, which resets the TV's HDMI link and can leave an older renderer showing the old frame.
+    /// </summary>
+    public async Task RestartRendererAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureConnected();
+        var reply = await SendAsync(HttpMethod.Post, "api/restart", "{}", "restarting the pattern renderer", cancellationToken).ConfigureAwait(false);
+        ThrowIfRefused(reply, "restart the pattern renderer");
+        await WaitForRendererAsync(Text(reply, "restart_id"), cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Reads what the display connected to the device accepts, from its EDID.</summary>
     public async Task<PGeneratorCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default)
     {

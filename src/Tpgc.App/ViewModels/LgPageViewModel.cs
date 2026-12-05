@@ -33,6 +33,9 @@ public partial class LgPageViewModel : PageViewModel
     private bool _suppressCalibrationChange;
     private bool _hasSavedKey;
 
+    /// <summary>Restarts the pattern renderer after a picture-mode switch, or null when the generator has none to restart.</summary>
+    public Func<Task>? RestartRenderer { get; set; }
+
     public LgPageViewModel(LgService lg, SettingsStore store, AppSettings settings)
     {
         _lg = lg;
@@ -539,6 +542,19 @@ public partial class LgPageViewModel : PageViewModel
             if (result.Verified)
             {
                 NoticeText = $"LG picture mode set to {option.Label}.";
+                // The switch resets the TV's HDMI link; resynchronise the pattern renderer, as the reference does,
+                // only when the mode really changed (not when the TV was already on it).
+                if (RestartRenderer is { } restart && result.Route != "already-active" && !string.Equals(result.Before, result.After, StringComparison.Ordinal))
+                {
+                    try
+                    {
+                        await restart();
+                    }
+                    catch (Exception error)
+                    {
+                        NoticeText += " The pattern renderer did not restart: " + error.Message;
+                    }
+                }
             }
             else if (result.Switched)
             {
