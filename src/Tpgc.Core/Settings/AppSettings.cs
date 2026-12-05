@@ -186,6 +186,9 @@ public sealed class AppSettings
     /// <summary>Application theme: "dark" (default) or "light".</summary>
     public string Theme { get; set; } = "dark";
 
+    /// <summary>The Live Information drawer on the right of the main window is open.</summary>
+    public bool LiveInfoOpen { get; set; }
+
     /// <summary>Calibration overlays of the red, green and blue gamma and EOTF.</summary>
     public bool PerChannelGamma { get; set; }
 

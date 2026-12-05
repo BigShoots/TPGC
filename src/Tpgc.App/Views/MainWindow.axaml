@@ -16,6 +16,7 @@
     <KeyBinding Gesture="Ctrl+G" Command="{Binding OpenWindowCommand}" CommandParameter="Pattern Generator" />
     <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenWindowCommand}" CommandParameter="Sessions" />
     <KeyBinding Gesture="Ctrl+OemComma" Command="{Binding OpenWindowCommand}" CommandParameter="Preferences" />
+    <KeyBinding Gesture="F9" Command="{Binding ToggleLiveInfoCommand}" />
   </Window.KeyBindings>
 
   <Grid>
@@ -38,6 +39,7 @@
         <MenuItem Header="_Meter Profiling" InputGesture="Ctrl+4" Command="{Binding ShowSectionCommand}" CommandParameter="Meter Profiling" />
         <MenuItem Header="Diagnostic _Patterns" InputGesture="Ctrl+5" Command="{Binding ShowSectionCommand}" CommandParameter="Patterns" />
         <Separator />
+        <MenuItem Header="_Live Information" InputGesture="F9" Command="{Binding ToggleLiveInfoCommand}" />
         <MenuItem Header="_Full Screen" InputGesture="F11" Click="OnFullScreen" />
       </MenuItem>
       <MenuItem Header="_Devices">
@@ -85,6 +87,14 @@
     </Border>
 
     <Border DockPanel.Dock="Bottom" Classes="statusbar">
+      <DockPanel>
+      <Button DockPanel.Dock="Right" Classes="status" Command="{Binding ToggleLiveInfoCommand}" ToolTip.Tip="Show or hide the Live Information panel (F9)"
+              AutomationProperties.Name="Live Information toggle">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <TextBlock Text="ⓘ" />
+          <TextBlock Text="Live Information" />
+        </StackPanel>
+      </Button>
       <StackPanel Orientation="Horizontal" Spacing="2">
         <Button Classes="status" Command="{Binding OpenWindowCommand}" CommandParameter="Pattern Generator" ToolTip.Tip="Pattern generator (Ctrl+G)">
           <StackPanel Orientation="Horizontal" Spacing="6">
@@ -125,6 +135,35 @@
           </Border>
         </Button>
       </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Right" Width="290" IsVisible="{Binding LiveInfoOpen}" Margin="0,0,4,4"
+            Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8"
+            AutomationProperties.Name="Live Information">
+      <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="12,8,6,4">
+          <TextBlock Classes="h2" Text="Live Information" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Content="✕" Padding="6,0" MinHeight="20" FontSize="11" Background="Transparent" BorderThickness="0"
+                  Command="{Binding ToggleLiveInfoCommand}" ToolTip.Tip="Close (F9)" AutomationProperties.Name="Close Live Information" />
+        </Grid>
+        <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding LiveInfo}" Margin="12,0,12,10">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:LiveInfoRow">
+                <Panel>
+                  <TextBlock IsVisible="{Binding IsHeading}" Text="{Binding Key}" FontWeight="SemiBold" FontSize="12" Margin="0,10,0,3"
+                             Foreground="{DynamicResource BrightTextBrush}" />
+                  <Grid IsVisible="{Binding !IsHeading}" ColumnDefinitions="118,*" Margin="0,1">
+                    <TextBlock Classes="label" Text="{Binding Key}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="12" TextWrapping="Wrap" />
+                  </Grid>
+                </Panel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
     </Border>
 
     <TabControl Classes="sections" ItemsSource="{Binding Sections}" SelectedItem="{Binding SelectedSection}">
