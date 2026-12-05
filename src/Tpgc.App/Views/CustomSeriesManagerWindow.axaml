@@ -12,10 +12,10 @@
       <Setter Property="MinHeight" Value="24" />
     </Style>
     <Style Selector="Button.danger">
-      <Setter Property="Foreground" Value="#FF8F8F" />
+      <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
     </Style>
     <Style Selector="Border.badge">
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="3" />
       <Setter Property="Padding" Value="5,0" />
@@ -28,13 +28,13 @@
     <Style Selector="Grid.th > TextBlock">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
   </Window.Styles>
   <Border Classes="window-body" Padding="14">
     <DockPanel>
       <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,8">
-        <Border Background="#33F48771" BorderBrush="#F48771" BorderThickness="1" CornerRadius="4" Padding="8,5"
+        <Border Background="{DynamicResource ErrorFillBrush}" BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5"
                 IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
           <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap" FontSize="12" />
         </Border>
@@ -51,7 +51,7 @@
           <CheckBox Grid.Column="1" Content="Show all modes &amp; ranges" IsChecked="{Binding ShowAll}"
                     ToolTip.Tip="Off: only series that match the signal mode and output range in use are shown, because those are the only ones that render correctly. On: every custom series across all modes (SDR/HDR/DV) and ranges (Limited/Full)." />
         </Grid>
-        <Border BorderBrush="#F48771" BorderThickness="1" CornerRadius="4" Padding="8,5" IsVisible="{Binding IsConfirmingDelete}">
+        <Border BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="1" CornerRadius="4" Padding="8,5" IsVisible="{Binding IsConfirmingDelete}">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="{Binding DeletePrompt}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="10,0,0,0">
@@ -65,7 +65,7 @@
         <TextBlock Classes="muted small" Text="{Binding InfoText}" TextWrapping="Wrap" VerticalAlignment="Center" />
         <Button Grid.Column="1" Name="CloseButton" Content="Close" IsCancel="True" MinWidth="80" />
       </Grid>
-      <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="4">
+      <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4">
         <DockPanel>
           <Grid DockPanel.Dock="Top" Classes="th" ColumnDefinitions="*,82,56,66,88,292" Margin="10,5">
             <TextBlock Text="Name" />
@@ -74,7 +74,7 @@
             <TextBlock Grid.Column="3" Text="Range" />
             <TextBlock Grid.Column="4" Text="Patches" />
           </Grid>
-          <Rectangle DockPanel.Dock="Top" Height="1" Fill="{StaticResource LineBrush}" />
+          <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource LineBrush}" />
           <Panel>
             <TextBlock Classes="muted small" Text="{Binding EmptyText}" TextWrapping="Wrap" Margin="10"
                        IsVisible="{Binding !HasRows}" />
@@ -82,7 +82,7 @@
               <ItemsControl ItemsSource="{Binding Rows}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:CustomSeriesRow">
-                    <Border BorderBrush="#26FFFFFF" BorderThickness="0,0,0,1" Padding="10,4">
+                    <Border BorderBrush="{DynamicResource SoftLineBrush}" BorderThickness="0,0,0,1" Padding="10,4">
                       <Grid ColumnDefinitions="*,82,56,66,88,292">
                         <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                    ToolTip.Tip="{Binding Name}" Margin="0,0,8,0" />

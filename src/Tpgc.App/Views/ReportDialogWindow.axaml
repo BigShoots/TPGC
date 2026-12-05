@@ -8,7 +8,7 @@
   <Border Classes="window-body" Padding="16">
     <StackPanel Spacing="10">
       <TextBlock Classes="label" Text="Include series data" />
-      <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4" MaxHeight="360">
+      <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,4" MaxHeight="360">
         <ScrollViewer>
           <ItemsControl ItemsSource="{Binding Choices}">
             <ItemsControl.ItemTemplate>

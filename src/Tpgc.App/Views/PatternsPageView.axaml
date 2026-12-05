@@ -55,7 +55,7 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <Border Background="#2D2D30" CornerRadius="3" Padding="8">
+          <Border Background="{DynamicResource RaisedBrush}" CornerRadius="3" Padding="8">
             <TextBlock Text="{Binding Info}" TextWrapping="Wrap" />
           </Border>
         </StackPanel>
@@ -88,7 +88,7 @@
                   <Button Content="Delete" HorizontalAlignment="Left" IsVisible="{Binding !ConfirmDelete}"
                           Command="{Binding $parent[ItemsControl].((vm:PatternsPageViewModel)DataContext).DeleteImageCommand}"
                           CommandParameter="{Binding}" />
-                  <Button Content="Delete for good" HorizontalAlignment="Left" Foreground="#FF7A7A" IsVisible="{Binding ConfirmDelete}"
+                  <Button Content="Delete for good" HorizontalAlignment="Left" Foreground="{DynamicResource ErrorBrush}" IsVisible="{Binding ConfirmDelete}"
                           Command="{Binding $parent[ItemsControl].((vm:PatternsPageViewModel)DataContext).DeleteImageCommand}"
                           CommandParameter="{Binding}" />
                 </StackPanel>

@@ -48,6 +48,12 @@ public partial class SettingsPageViewModel : PageViewModel
     [ObservableProperty]
     public partial KeyChoice? SelectedZoom { get; set; }
 
+    public IReadOnlyList<KeyChoice> ThemeChoices { get; } = [new("Dark", ThemeService.Dark), new("Light", ThemeService.Light)];
+
+    /// <summary>Dark or light colours for every window and chart.</summary>
+    [ObservableProperty]
+    public partial KeyChoice? SelectedTheme { get; set; }
+
     /// <summary>Calibration charts dim all but the patch selected by hand.</summary>
     [ObservableProperty]
     public partial bool ChartFocus { get; set; }
@@ -60,6 +66,7 @@ public partial class SettingsPageViewModel : PageViewModel
         var zoom = _settings.InterfaceZoom.ToString("0.##", CultureInfo.InvariantCulture);
         SelectedZoom = ZoomChoices.FirstOrDefault(c => c.Key == zoom) ?? ZoomChoices.First(c => c.Key == "1");
         ChartFocus = _settings.ChartFocus;
+        SelectedTheme = ThemeChoices.First(c => c.Key == ThemeService.Normalize(_settings.Theme));
         _loading = false;
     }
 
@@ -68,6 +75,14 @@ public partial class SettingsPageViewModel : PageViewModel
         if (_loading || value is null) return;
         _settings.InterfaceZoom = double.Parse(value.Key, CultureInfo.InvariantCulture);
         UiPreferences.SetZoom(_settings.InterfaceZoom);
+        SaveInterface();
+    }
+
+    partial void OnSelectedThemeChanged(KeyChoice? value)
+    {
+        if (_loading || value is null) return;
+        _settings.Theme = value.Key;
+        ThemeService.Apply(value.Key);
         SaveInterface();
     }
 

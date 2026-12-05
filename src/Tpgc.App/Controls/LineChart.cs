@@ -478,7 +478,7 @@ public sealed class LineChart : Control
         var bx = px + 12 + width > plot.Right ? px - 12 - width : px + 12;
         var by = Math.Clamp(pointer.Y - height / 2, plot.Top, Math.Max(plot.Top, plot.Bottom - height));
         var box = new Rect(bx, by, width, height);
-        context.DrawRectangle(new SolidColorBrush(Color.Parse("#202122")), new Pen(ChartTheme.AxisBrush, 1), box, 4, 4);
+        context.DrawRectangle(ChartTheme.TooltipBrush, new Pen(ChartTheme.AxisBrush, 1), box, 4, 4);
         context.DrawText(title, new Point(bx + 8, by + 4));
         var cursor = by + 4 + title.Height + 2;
         foreach (var (color, text) in rows)

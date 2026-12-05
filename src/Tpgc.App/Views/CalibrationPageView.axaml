@@ -8,7 +8,7 @@
              x:DataType="vm:CalibrationPageViewModel">
   <UserControl.Styles>
     <Style Selector="Border.overlay">
-      <Setter Property="Background" Value="#B0000000" />
+      <Setter Property="Background" Value="{DynamicResource OverlayBrush}" />
     </Style>
     <Style Selector="Border.overlay > Border.card">
       <Setter Property="HorizontalAlignment" Value="Center" />
@@ -16,10 +16,10 @@
       <Setter Property="Padding" Value="16" />
     </Style>
     <Style Selector="TextBlock.pass">
-      <Setter Property="Foreground" Value="#4CC38A" />
+      <Setter Property="Foreground" Value="{DynamicResource OkTextBrush}" />
     </Style>
     <Style Selector="TextBlock.fail">
-      <Setter Property="Foreground" Value="#E5A44B" />
+      <Setter Property="Foreground" Value="{DynamicResource WarnTextBrush}" />
     </Style>
     <Style Selector="Grid.form > TextBlock.label">
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -28,20 +28,20 @@
       <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
     <Style Selector="Border.chart">
-      <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="10,8,10,8" />
     </Style>
     <Style Selector="Border.chart > DockPanel > TextBlock.label">
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{StaticResource BrightTextBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource BrightTextBrush}" />
     </Style>
     <Style Selector="Grid.th > TextBlock">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
       <Setter Property="TextAlignment" Value="Right" />
     </Style>
     <Style Selector="Grid.td > TextBlock">
@@ -61,11 +61,11 @@
       <Setter Property="MinHeight" Value="22" />
     </Style>
     <Style Selector="Border.row:pointerover">
-      <Setter Property="Background" Value="{StaticResource HoverBrush}" />
+      <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
     </Style>
     <Style Selector="Border.thumbs">
-      <Setter Property="Background" Value="#181919" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource PanelAltBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="6" />
@@ -75,11 +75,11 @@
       <Setter Property="Height" Value="44" />
       <Setter Property="CornerRadius" Value="4" />
       <Setter Property="BorderThickness" Value="2" />
-      <Setter Property="BorderBrush" Value="#2A2B2C" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="Border.thumb:pointerover">
-      <Setter Property="BorderBrush" Value="#6B6C6E" />
+      <Setter Property="BorderBrush" Value="{DynamicResource MutedBrush}" />
     </Style>
     <Style Selector="Border.thumb.done">
       <Setter Property="BorderBrush" Value="#4CAF50" />
@@ -91,14 +91,14 @@
       <Setter Property="BorderBrush" Value="#3994BC" />
     </Style>
     <Style Selector="Border.sub">
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="10,8" />
     </Style>
     <Style Selector="Border.live">
-      <Setter Property="Background" Value="#181919" />
-      <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource PanelAltBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="10,8" />
@@ -111,20 +111,20 @@
     </Style>
     <Style Selector="Grid.live > TextBlock.head">
       <Setter Property="FontFamily" Value="Segoe UI" />
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
       <Setter Property="FontSize" Value="11" />
     </Style>
     <Style Selector="Grid.live > TextBlock.key">
       <Setter Property="FontFamily" Value="Segoe UI" />
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
       <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
     <Style Selector="Grid.live > TextBlock.value">
-      <Setter Property="Foreground" Value="{StaticResource BrightTextBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource BrightTextBrush}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Grid.live > TextBlock.target">
-      <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
     <Style Selector="Grid.live > TextBlock.delta">
       <Setter Property="Foreground" Value="#E2C08D" />
@@ -157,8 +157,8 @@
           <StackPanel Spacing="6">
             <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
               <TextBlock Classes="h2" Text="Meter" VerticalAlignment="Center" />
-              <Border Grid.Column="1" Width="18" Height="18" CornerRadius="9" BorderThickness="1" BorderBrush="{StaticResource LineBrush}"
-                      Background="{StaticResource InputBrush}" VerticalAlignment="Center" AutomationProperties.Name="Meter help"
+              <Border Grid.Column="1" Width="18" Height="18" CornerRadius="9" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}"
+                      Background="{DynamicResource InputBrush}" VerticalAlignment="Center" AutomationProperties.Name="Meter help"
                       ToolTip.Tip="Used for Read, Continuous and series measurements. Display type picks the meter correction (CCSS or CCMX) for the panel technology.">
                 <TextBlock Text="?" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
@@ -449,7 +449,7 @@
                       <TextBlock Classes="muted small" Text="cd/m²" VerticalAlignment="Bottom" Margin="0,0,0,3" />
                     </StackPanel>
                   </Grid>
-                  <ProgressBar Minimum="0" Maximum="100" Value="{Binding ToneMapFill}" Height="6" Foreground="#E8E8E8"
+                  <ProgressBar Minimum="0" Maximum="100" Value="{Binding ToneMapFill}" Height="6" Foreground="{DynamicResource ProgressFillBrush}"
                                ToolTip.Tip="Peak on a 0 to 2000 cd/m² scale" />
                   <TextBlock Classes="muted small" TextWrapping="Wrap"
                              Text="Shadow Fix reloads the last calibration of this picture mode, measures the 5 to 65% greys and trims the tone curve so the shadows and mid-tones land on the PQ target. Allow 20 to 30 minutes." />
@@ -467,7 +467,7 @@
               <v:ShadowFixPanel IsVisible="{Binding !GreyWizardOpen}" />
               <Border Classes="info" IsVisible="{Binding ShadowConfirmOpen}">
                 <StackPanel Spacing="6">
-                  <TextBlock FontWeight="SemiBold" Text="Tone Mapping Shadow Fix" Foreground="{StaticResource BrightTextBrush}" />
+                  <TextBlock FontWeight="SemiBold" Text="Tone Mapping Shadow Fix" Foreground="{DynamicResource BrightTextBrush}" />
                   <TextBlock Classes="small" Text="{Binding ShadowConfirmText}" TextWrapping="Wrap" />
                   <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
                     <Button Content="Cancel" Command="{Binding ShadowConfirmCancelCommand}" MinWidth="64" />
@@ -477,7 +477,7 @@
               </Border>
               <Border Classes="info" IsVisible="{Binding DvDoneOpen}">
                 <StackPanel Spacing="6">
-                  <TextBlock FontWeight="SemiBold" Text="{Binding DvDoneTitle}" Foreground="{StaticResource BrightTextBrush}" />
+                  <TextBlock FontWeight="SemiBold" Text="{Binding DvDoneTitle}" Foreground="{DynamicResource BrightTextBrush}" />
                   <TextBlock Classes="small" Text="{Binding DvDoneMessage}" TextWrapping="Wrap" />
                   <Button Content="OK" Command="{Binding CloseDvDoneCommand}" HorizontalAlignment="Right" MinWidth="64" />
                 </StackPanel>
@@ -496,7 +496,7 @@
             <Border Classes="live" IsVisible="{Binding Live, Converter={x:Static ObjectConverters.IsNotNull}}">
               <StackPanel Spacing="6">
                 <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Classes="label" Text="{Binding Live.Name}" FontWeight="SemiBold" Foreground="{StaticResource BrightTextBrush}" />
+                  <TextBlock Classes="label" Text="{Binding Live.Name}" FontWeight="SemiBold" Foreground="{DynamicResource BrightTextBrush}" />
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" IsVisible="{Binding Live.HasDeltaE}">
                     <TextBlock Classes="label" Text="{Binding Live.DeltaEName}" VerticalAlignment="Center" />
                     <Border Background="{Binding Live.DeltaEBrush}" CornerRadius="3" Padding="6,1">
@@ -543,12 +543,12 @@
                   <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="2">
                     <StackPanel Grid.RowSpan="3" Orientation="Horizontal" Spacing="6" IsVisible="{Binding Live.HasSwatches}" VerticalAlignment="Center">
                       <StackPanel Spacing="1">
-                        <Border Width="40" Height="24" CornerRadius="3" BorderBrush="#3A3B3D" BorderThickness="1" Background="{Binding Live.TargetSwatch}"
+                        <Border Width="40" Height="24" CornerRadius="3" BorderBrush="{DynamicResource StrongLineBrush}" BorderThickness="1" Background="{Binding Live.TargetSwatch}"
                                 AutomationProperties.Name="Target swatch" />
                         <TextBlock Classes="muted small" Text="Target" HorizontalAlignment="Center" />
                       </StackPanel>
                       <StackPanel Spacing="1">
-                        <Border Width="40" Height="24" CornerRadius="3" BorderBrush="#3A3B3D" BorderThickness="1" Background="{Binding Live.MeasuredSwatch}"
+                        <Border Width="40" Height="24" CornerRadius="3" BorderBrush="{DynamicResource StrongLineBrush}" BorderThickness="1" Background="{Binding Live.MeasuredSwatch}"
                                 AutomationProperties.Name="Measured swatch" />
                         <TextBlock Classes="muted small" Text="Measured" HorizontalAlignment="Center" />
                       </StackPanel>
@@ -759,7 +759,7 @@
               <TextBlock Grid.Column="9" Text="B %" Foreground="#42A5F5" />
               <TextBlock Grid.Column="10" Text="ΔE" />
             </Grid>
-            <Rectangle DockPanel.Dock="Top" Height="1" Fill="{StaticResource LineBrush}" />
+            <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource LineBrush}" />
             <ScrollViewer>
               <ItemsControl ItemsSource="{Binding GreyRows}">
                 <ItemsControl.ItemTemplate>
@@ -768,7 +768,7 @@
                       <Grid Classes="td" ColumnDefinitions="60,100,100,80,80,70,64,64,64,64,70,*">
                         <TextBlock Text="{Binding Step}" />
                         <TextBlock Grid.Column="1" Text="{Binding Luminance}" />
-                        <TextBlock Grid.Column="2" Text="{Binding TargetLuminance}" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Grid.Column="2" Text="{Binding TargetLuminance}" Foreground="{DynamicResource MutedBrush}" />
                         <TextBlock Grid.Column="3" Text="{Binding X}" />
                         <TextBlock Grid.Column="4" Text="{Binding Y}" />
                         <TextBlock Grid.Column="5" Text="{Binding Cct}" />
@@ -799,7 +799,7 @@
               <TextBlock Grid.Column="8" Text="Y err %" />
               <TextBlock Grid.Column="9" Text="ΔE" />
             </Grid>
-            <Rectangle DockPanel.Dock="Top" Height="1" Fill="{StaticResource LineBrush}" />
+            <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource LineBrush}" />
             <ScrollViewer>
               <ItemsControl ItemsSource="{Binding ColorRows}">
                 <ItemsControl.ItemTemplate>
@@ -814,9 +814,9 @@
                         <TextBlock Grid.Column="2" Text="{Binding Luminance}" />
                         <TextBlock Grid.Column="3" Text="{Binding X}" />
                         <TextBlock Grid.Column="4" Text="{Binding Y}" />
-                        <TextBlock Grid.Column="5" Text="{Binding TargetX}" Foreground="{StaticResource MutedBrush}" />
-                        <TextBlock Grid.Column="6" Text="{Binding TargetY}" Foreground="{StaticResource MutedBrush}" />
-                        <TextBlock Grid.Column="7" Text="{Binding TargetLuminance}" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Grid.Column="5" Text="{Binding TargetX}" Foreground="{DynamicResource MutedBrush}" />
+                        <TextBlock Grid.Column="6" Text="{Binding TargetY}" Foreground="{DynamicResource MutedBrush}" />
+                        <TextBlock Grid.Column="7" Text="{Binding TargetLuminance}" Foreground="{DynamicResource MutedBrush}" />
                         <TextBlock Grid.Column="8" Text="{Binding LuminanceError}" />
                         <TextBlock Grid.Column="9" Text="{Binding DeltaE}" Foreground="{Binding DeltaEBrush}" FontWeight="SemiBold" />
                       </Grid>
@@ -838,7 +838,7 @@
               <TextBlock Grid.Column="5" Text="Avg ΔE" />
               <TextBlock Grid.Column="6" Text="Max ΔE" />
             </Grid>
-            <Rectangle DockPanel.Dock="Top" Height="1" Fill="{StaticResource LineBrush}" />
+            <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource LineBrush}" />
             <ScrollViewer>
               <ItemsControl ItemsSource="{Binding ColorAverageRows}">
                 <ItemsControl.ItemTemplate>
@@ -849,7 +849,7 @@
                           <Border Width="10" Height="10" CornerRadius="2" Background="{Binding Swatch}" VerticalAlignment="Center" />
                           <TextBlock Text="{Binding Group}" FontFamily="Segoe UI" FontWeight="{Binding Weight}" />
                         </StackPanel>
-                        <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{DynamicResource MutedBrush}" />
                         <TextBlock Grid.Column="2" Text="{Binding AverageDx}" />
                         <TextBlock Grid.Column="3" Text="{Binding AverageDy}" />
                         <TextBlock Grid.Column="4" Text="{Binding AverageLuminance}" />
@@ -873,7 +873,7 @@
               <TextBlock Grid.Column="4" Text="CCT" />
               <TextBlock Grid.Column="5" Text="XYZ" />
             </Grid>
-            <Rectangle DockPanel.Dock="Top" Height="1" Fill="{StaticResource LineBrush}" />
+            <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource LineBrush}" />
             <ScrollViewer>
               <ItemsControl ItemsSource="{Binding Readings}">
                 <ItemsControl.ItemTemplate>
@@ -885,7 +885,7 @@
                         <TextBlock Grid.Column="2" Text="{Binding X}" />
                         <TextBlock Grid.Column="3" Text="{Binding Y}" />
                         <TextBlock Grid.Column="4" Text="{Binding Cct}" />
-                        <TextBlock Grid.Column="5" Text="{Binding Xyz}" Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Grid.Column="5" Text="{Binding Xyz}" Foreground="{DynamicResource MutedBrush}" />
                       </Grid>
                     </Border>
                   </DataTemplate>
@@ -907,7 +907,7 @@
               <TextBlock Classes="h2" Text="LG Auto Cal" />
               <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding WizardStepText}" VerticalAlignment="Center" />
             </Grid>
-            <TextBlock FontWeight="SemiBold" Text="{Binding WizardTitle}" Foreground="{StaticResource BrightTextBrush}" />
+            <TextBlock FontWeight="SemiBold" Text="{Binding WizardTitle}" Foreground="{DynamicResource BrightTextBrush}" />
             <TextBlock Classes="small" Text="{Binding WizardStatus}" TextWrapping="Wrap" Classes.error="{Binding WizardStatusIsError}"
                        Classes.muted="{Binding !WizardStatusIsError}" AutomationProperties.Name="Auto Cal wizard status" />
           </StackPanel>
@@ -1079,7 +1079,7 @@
                     <TextBlock Classes="muted small" Text="cd/m²" VerticalAlignment="Bottom" Margin="0,0,0,3" />
                   </StackPanel>
                 </Grid>
-                <ProgressBar Minimum="0" Maximum="100" Value="{Binding WizardLiveFill}" Height="6" Foreground="#E8E8E8" />
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding WizardLiveFill}" Height="6" Foreground="{DynamicResource ProgressFillBrush}" />
                 <TextBlock Classes="muted small" Text="{Binding WizardLiveScaleText}" HorizontalAlignment="Right" />
                 <Border Classes="sub">
                   <StackPanel Spacing="4">
