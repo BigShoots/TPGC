@@ -101,11 +101,11 @@ public partial class CalibrationPageViewModel : PageViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDisconnected))]
-    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(ReadCommand), nameof(MeasureGreyscaleCommand), nameof(MeasureTargetWhiteCommand), nameof(MeasureTargetBlackCommand), nameof(ContinuousCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(ReadCommand), nameof(MeasureGreyscaleCommand), nameof(MeasureTargetWhiteCommand), nameof(MeasureTargetBlackCommand), nameof(ContinuousCommand), nameof(ReadSelectionCommand))]
     public partial bool IsConnected { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(ReadCommand), nameof(MeasureGreyscaleCommand), nameof(MeasureTargetWhiteCommand), nameof(MeasureTargetBlackCommand), nameof(DetectCommand), nameof(StopRunCommand), nameof(ContinuousCommand), nameof(ClearChartDataCommand), nameof(ExportCsvCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(ReadCommand), nameof(MeasureGreyscaleCommand), nameof(MeasureTargetWhiteCommand), nameof(MeasureTargetBlackCommand), nameof(DetectCommand), nameof(StopRunCommand), nameof(ContinuousCommand), nameof(ClearChartDataCommand), nameof(ExportCsvCommand), nameof(ReadSelectionCommand))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -228,6 +228,7 @@ public partial class CalibrationPageViewModel : PageViewModel
     }
 
     private readonly List<GreyscaleInput> _greys = [];
+    private readonly List<double> _rowKeys = [];
     private SignalMode _runSignal = SignalMode.Sdr;
 
     [ObservableProperty]
@@ -539,7 +540,10 @@ public partial class CalibrationPageViewModel : PageViewModel
 
     /// <summary>Measures grey from 0 to 100 percent in steps of 10 through the selected generator.</summary>
     [RelayCommand(CanExecute = nameof(CanUseMeter))]
-    private async Task MeasureGreyscaleAsync()
+    private Task MeasureGreyscaleAsync() => RunSeriesAsync(null);
+
+    /// <summary>Runs the chosen series, or only the named steps of it, merged into the readings already shown.</summary>
+    private async Task RunSeriesAsync(IReadOnlyCollection<string>? only)
     {
         ErrorText = "";
         if (_generators.Current is null)
@@ -556,16 +560,20 @@ public partial class CalibrationPageViewModel : PageViewModel
 
         IsBusy = true;
         IsRunningSeries = true;
-        Readings.Clear();
-        _greys.Clear();
-        GreyRows.Clear();
-        ColorRows.Clear();
-        _colorReadings.Clear();
-        _greyReport = null;
-        _colorReport = null;
-        HasCharts = false;
-        HasColors = false;
-        SummaryText = "";
+        if (only is null)
+        {
+            Readings.Clear();
+            _rowKeys.Clear();
+            _greys.Clear();
+            GreyRows.Clear();
+            ColorRows.Clear();
+            _colorReadings.Clear();
+            _greyReport = null;
+            _colorReport = null;
+            HasCharts = false;
+            HasColors = false;
+            SummaryText = "";
+        }
         _run = new CancellationTokenSource();
         var (seriesOptions, seriesLabel) = CurrentSeries();
         MeasurementSeries series;
@@ -582,7 +590,11 @@ public partial class CalibrationPageViewModel : PageViewModel
         }
         _runSignal = series.Signal;
         series = series with { Title = seriesLabel };
-        var rowKeys = new List<double>();
+        // Colour rows keep the order of the full series, whichever steps a run measures.
+        var order = new Dictionary<string, int>();
+        for (var i = 0; i < series.Steps.Count; i++) order.TryAdd(series.Steps[i].Name, i);
+        if (only is not null) series = series with { Steps = SelectionSteps(series, only) };
+        ResetThumbStates();
         var progress = new Progress<SeriesProgress>(update =>
         {
             ProgressPercent = 100.0 * (update.Index + (update.Phase == SeriesPhase.StepDone ? 1 : 0)) / update.Count;
@@ -593,20 +605,35 @@ public partial class CalibrationPageViewModel : PageViewModel
                 SeriesPhase.Inserting => $"Inserted grey before {update.Step.Name} ({update.Index + 1} of {update.Count})",
                 _ => $"Showing {update.Step.Name} ({update.Index + 1} of {update.Count})",
             };
+            if (update.Phase == SeriesPhase.Reading) SetThumbState(update.Step.Name, ThumbState.Reading);
+            else if (update.Phase == SeriesPhase.StepDone) SetThumbState(update.Step.Name, ThumbState.Done);
             if (update.Reading is { } reading)
             {
                 Show(reading.Measurement);
                 // Grey levels are listed from dark to bright even though white is measured first.
-                var key = reading.Step.Kind == SeriesStepKind.Greyscale && reading.Step.StimulusPercent is { } level ? level : 1000.0 + update.Index;
-                var at = rowKeys.FindIndex(k => k > key);
-                if (at < 0) at = rowKeys.Count;
-                rowKeys.Insert(at, key);
-                Readings.Insert(at, Row(reading.Step.Name, reading.Measurement));
+                var key = reading.Step.Kind == SeriesStepKind.Greyscale && reading.Step.StimulusPercent is { } level
+                    ? level
+                    : 1000.0 + (order.TryGetValue(reading.Step.Name, out var position) ? position : update.Index);
+                var row = Row(reading.Step.Name, reading.Measurement);
+                var existing = _rowKeys.FindIndex(k => Math.Abs(k - key) < 1e-9);
+                if (existing >= 0)
+                {
+                    Readings[existing] = row;
+                }
+                else
+                {
+                    var at = _rowKeys.FindIndex(k => k > key);
+                    if (at < 0) at = _rowKeys.Count;
+                    _rowKeys.Insert(at, key);
+                    Readings.Insert(at, row);
+                }
                 if (reading.Step.Kind == SeriesStepKind.Greyscale && reading.Step.StimulusPercent is { } stimulus)
                 {
+                    _greys.RemoveAll(g => Math.Abs(g.StimulusPercent - stimulus) < 1e-9);
                     _greys.Add(new GreyscaleInput(stimulus, new CieXyz(reading.Measurement.X, reading.Measurement.Y, reading.Measurement.Z)));
                     UpdateCharts();
                 }
+                _colorReadings.RemoveAll(r => r.Step.Name == reading.Step.Name);
                 _colorReadings.Add(new ColorInput(reading.Step, new CieXyz(reading.Measurement.X, reading.Measurement.Y, reading.Measurement.Z)));
                 if (ColorAnalysis.IsColor(reading.Step)) UpdateColorCharts();
                 ShowLive(reading.Step, new CieXyz(reading.Measurement.X, reading.Measurement.Y, reading.Measurement.Z));
@@ -620,7 +647,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             // Progress reports are queued to this thread; let them arrive before the summary replaces them.
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             if (result.Error is not null) ErrorText = result.Error;
-            if (result.Readings.Count > 0 && _sessions is not null)
+            if (only is null && result.Readings.Count > 0 && _sessions is not null)
             {
                 _sessions.Save(SessionRecord.FromResult(result, _generators.Current?.Info.DisplayName ?? "", _meters.CurrentChoice?.Label ?? ""));
                 _sessionSaved?.Invoke();
