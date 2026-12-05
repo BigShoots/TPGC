@@ -7,10 +7,24 @@
 
     <Border Classes="card">
       <DockPanel>
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
           <TextBlock Classes="h2" Text="Saved runs" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Content="Refresh" Command="{Binding RefreshCommand}" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Button Content="New session" Command="{Binding NewSessionCommand}" ToolTip.Tip="Empty the Calibration charts; every run stays saved here" />
+            <Button Content="Refresh" Command="{Binding RefreshCommand}" />
+          </StackPanel>
         </Grid>
+        <TextBlock DockPanel.Dock="Top" Classes="muted small" Text="{Binding CurrentText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,10,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Content="Import HCFR..." Command="{Binding ImportHcfrCommand}"
+                    ToolTip.Tip="Read an HCFR .chc session into new saved runs. The display output is not changed." />
+            <Button Content="Export HCFR..." Command="{Binding ExportHcfrCommand}"
+                    ToolTip.Tip="Write the newest greyscale, saturation and colour runs of the selected run's signal mode to an HCFR v17 .chc file" />
+          </StackPanel>
+          <TextBlock Classes="muted small" Text="{Binding FormatNote}" TextWrapping="Wrap" AutomationProperties.Name="HCFR format note"
+                     IsVisible="{Binding FormatNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
         <TextBlock DockPanel.Dock="Top" Classes="muted" Text="{Binding EmptyText}" TextWrapping="Wrap"
                    IsVisible="{Binding EmptyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         <ListBox ItemsSource="{Binding Sessions}" SelectedItem="{Binding Selected}" Background="Transparent">
@@ -30,8 +44,17 @@
     <Border Grid.Column="1" Classes="card" IsVisible="{Binding HasSelection}">
       <DockPanel>
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-          <TextBlock Classes="h2" Text="{Binding SelectedTitle}" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Content="Delete" Command="{Binding DeleteCommand}" />
+          <TextBlock Classes="h2" Text="{Binding SelectedTitle}" VerticalAlignment="Center" IsVisible="{Binding !IsRenaming}" />
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" IsVisible="{Binding IsRenaming}" Margin="0,0,12,0">
+            <TextBox Text="{Binding RenameText}" MaxLength="80" AutomationProperties.Name="Run name" />
+            <Button Grid.Column="1" Classes="accent" Content="Save" Command="{Binding SaveRenameCommand}" IsDefault="True" />
+            <Button Grid.Column="2" Content="Cancel" Command="{Binding CancelRenameCommand}" IsCancel="True" />
+          </Grid>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Button Classes="accent" Content="Open" Command="{Binding OpenCommand}" ToolTip.Tip="Show this run in the Calibration charts and tables" />
+            <Button Content="Rename" Command="{Binding StartRenameCommand}" />
+            <Button Content="Delete" Command="{Binding DeleteCommand}" />
+          </StackPanel>
         </Grid>
         <TextBlock DockPanel.Dock="Top" Classes="muted small" Text="{Binding SelectedDetail}" TextWrapping="Wrap" Margin="0,0,0,14" />
         <Grid DockPanel.Dock="Top" ColumnDefinitions="120,140,100,100,100,*">

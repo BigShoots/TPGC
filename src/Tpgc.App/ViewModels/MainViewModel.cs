@@ -32,12 +32,25 @@ public partial class MainViewModel : ViewModelBase
         Sessions = new SessionStore(System.IO.Path.Combine(AppPaths.DataDirectory, "sessions"));
 
         SessionsPage = new SessionPageViewModel(Sessions);
+        SessionsPage.OpenInCalibration = record =>
+        {
+            if (!Calibration.OpenSession(record)) return false;
+            SelectedSection = Calibration;
+            return true;
+        };
         GeneratorPage = new GeneratorPageViewModel(generators, store, Settings, Lg);
         OutputPage = new OutputPageViewModel(generators);
         LgPage = new LgPageViewModel(Lg, store, Settings);
         PreferencesPage = new SettingsPageViewModel(store, Settings);
         MeasurementOptionsPage = new MeasurementOptionsViewModel(store, Settings);
         Calibration = new CalibrationPageViewModel(generators, Meters, Settings, Sessions, SessionsPage.Refresh, store, Lg);
+        Calibration.SessionOpened = SessionsPage.MarkCurrent;
+        SessionsPage.NewSessionInCalibration = () =>
+        {
+            if (!Calibration.StartNewSession()) return false;
+            SelectedSection = Calibration;
+            return true;
+        };
         Patterns = new PatternsPageViewModel(generators, Settings, Lg);
 
         var lutPage = new LutPageViewModel(generators, Meters, Settings, Lg, AppPaths.DataDirectory);

@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 503**, **Partial 31**, **Missing 80**, **N/A 240** (854 rows).
+Rows per status: **Done in TPGC 512**, **Partial 29**, **Missing 73**, **N/A 240** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -60,7 +60,7 @@ Rows per status: **Done in TPGC 503**, **Partial 31**, **Missing 80**, **N/A 240
 | 8. LG Display | 73 | 5 | 6 | 4 |
 | 9. Connectivity | 0 | 0 | 6 | 17 |
 | 10. UI Settings | 2 | 0 | 1 | 1 |
-| 11. Session | 3 | 2 | 7 | 1 |
+| 11. Session | 12 | 0 | 0 | 1 |
 | 12. System | 4 | 0 | 0 | 16 |
 | 13. Live Information drawer and secondary cards | 0 | 0 | 2 | 10 |
 
@@ -1393,23 +1393,23 @@ Browser-local preferences (localStorage), never sent to the device.
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| New Session | Button | | Saves the current session to history, then opens the New session dialog (`meterNewSession`) | Missing | TPGC saves every run as its own session; no "current session" concept |
-| Export | Button | | Exports measurements matching the active signal mode as an HCFR v17 CHC file (built in the browser by `hcfr_chc.js`; greyscale, saturation, ColorChecker and unmatched readings are mapped) | Missing | Plan lists HCFR export |
-| Import | Button + file picker (.chc) | | Parses an HCFR CHC (supported historical versions) into preserved chart series and maps analysis preferences; never changes output | Missing | Plan lists HCFR import |
-| Format note `meterHcfrSessionStatus` | Text | Result of the last import/export | Local | Missing | |
+| New Session | Button | | Saves the current session to history, then opens the New session dialog (`meterNewSession`) | Done | Sessions window 'New session' (and the Calibration prompt's 'Start new session') empties the Calibration charts; every run is already saved to the list as it finishes. |
+| Export | Button | | Exports measurements matching the active signal mode as an HCFR v17 CHC file (built in the browser by `hcfr_chc.js`; greyscale, saturation, ColorChecker and unmatched readings are mapped) | Done | Sessions window 'Export HCFR...': newest greyscale, saturation and colour runs of the selected run's signal mode as an HCFR v17 .chc (HcfrChc/HcfrSessionMap port: ladder-aligned greyscale, six sweeps, Classic slots with SDR neutral chips as free measurements, primaries/secondaries with saturation fallback, on/off and prime white, preferences, generator range). Tested round trip. |
+| Import | Button + file picker (.chc) | | Parses an HCFR CHC (supported historical versions) into preserved chart series and maps analysis preferences; never changes output | Done | Sessions window 'Import HCFR...': parses CHC file v1-3 / measurements v1-17 into saved runs (greyscale, near black/white, saturations, ColorChecker with HCFR GCD patches and targets, free measurements); signal from the gamma type; output untouched. |
+| Format note `meterHcfrSessionStatus` | Text | Result of the last import/export | Local | Done | Result line under the HCFR buttons (counts, versions, signal, generator range, warnings). |
 
 ### Session History card
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Current session line | Text | "Current session: <name>" or "No session yet..." | GET /api/sessions | Missing | |
-| History list | List rows | Name, "Current" badge, summary (series count, signal modes, display, date) | GET /api/sessions | Partial | TPGC "Saved runs" list (title, when, detail) |
-| Open | Row button | Disabled for the open session | Saves the current one (POST /api/sessions/save), loads GET /api/sessions/data?id=, sets POST /api/sessions/current?id= | Partial | TPGC shows the selected run's readings table but cannot reopen it into the charts |
-| Rename | Row button | Prompt, max 80 chars | POST /api/sessions/rename?id=&name= | Missing | |
+| Current session line | Text | "Current session: <name>" or "No session yet..." | GET /api/sessions | Done | 'Current: <run> (date), shown in the Calibration charts' / 'No run opened yet...' / new-session text. |
+| History list | List rows | Name, "Current" badge, summary (series count, signal modes, display, date) | GET /api/sessions | Done | Saved runs list: title with '(current)' badge, time, readings, meter and generator. |
+| Open | Row button | Disabled for the open session | Saves the current one (POST /api/sessions/save), loads GET /api/sessions/data?id=, sets POST /api/sessions/current?id= | Done | Open (disabled for the current run) loads the run into the Calibration charts, tables and analysis (CalibrationPageViewModel.OpenSession) and switches to Calibration. |
+| Rename | Row button | Prompt, max 80 chars | POST /api/sessions/rename?id=&name= | Done | Inline rename box, max 80 characters, saved to the run file. |
 | Delete | Row button | Disabled for the current session; confirm | POST /api/sessions/delete?id= | Done in TPGC | |
 | Refresh | Behaviour | Auto-refresh after save | GET /api/sessions | Done in TPGC | TPGC Refresh button |
 | Session autosave | Behaviour | Series cache saved to the device after changes | POST /api/sessions/save?id=&series=&modes=&display= with the series JSON (schema 1) | Done in TPGC | TPGC writes each run to the data folder |
-| Calibration session dialog `pgSessionModal` | Modal on entering Calibration | Last session name + summary; Continue this session; New session name (default "YYYY-MM-DD <mode> <display>", max 80); Start new session; Decide later / Cancel | Continue: open current; Start new: save current then start empty | Missing | |
+| Calibration session dialog `pgSessionModal` | Modal on entering Calibration | Last session name + summary; Continue this session; New session name (default "YYYY-MM-DD <mode> <display>", max 80); Start new session; Decide later / Cancel | Continue: open current; Start new: save current then start empty | Done | Non-modal 'Calibration session' prompt at the top of the Calibration panel when saved runs exist: last run name + summary; Continue this session / Start new session / Decide later. |
 | Storage note | Text | Sessions kept on the device and included in system exports | Info | N/A (Pi only) | TPGC keeps them in the user's data folder |
 
 ## 12. System
