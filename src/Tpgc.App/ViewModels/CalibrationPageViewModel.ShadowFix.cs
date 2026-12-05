@@ -125,10 +125,10 @@ public partial class CalibrationPageViewModel
             {
                 var result = await owner._lg!.RunAsync("Committing the HDR tone curve", async _ =>
                 {
+                    // Its own HDR session each bind, as the reference's DPG upload helper does: CAL_START
+                    // with the HDR block, the de-gamma and re-gamma stages off, the curve, then CAL_END.
                     var calibration = await owner.AutoCalSessionAsync("hdr10");
-                    var start = await calibration.StartAsync(cancellationToken);
-                    if (!start.Ok) return start;
-                    return await calibration.Upload1dLutAsync(values, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = false }, cancellationToken);
+                    return await calibration.Upload1dLutAsync(values, new LgCalibrationStepOptions { CalibrationModeActive = false, KeepCalibrationMode = false }, cancellationToken);
                 }, cancellationToken);
                 return (result.Ok, result.Message.Length > 0 ? result.Message : result.Ok ? "ok" : "no response");
             }
@@ -248,13 +248,26 @@ public partial class CalibrationPageViewModel
     }
 
     /// <summary>Runs the engine and commits its curve with the 3D LUT and tone map. Shared by Full and the standalone button.</summary>
-    private async Task<(bool Ok, string Message)> ShadowFixCoreAsync(IReadOnlyList<int> dpg, double peak, ushort[]? lut3d, bool demo, CancellationToken ct)
+    /// <param name="reload">
+    /// True for a standalone run: the saved 3D LUT and tone map (with <paramref name="dpg"/>) are put back on the TV
+    /// first, so the shadows are measured through the calibration being corrected, not whatever the TV holds now.
+    /// </param>
+    private async Task<(bool Ok, string Message)> ShadowFixCoreAsync(IReadOnlyList<int> dpg, double peak, ushort[]? lut3d, bool demo, CancellationToken ct, bool reload = false)
     {
         if (!(peak > 0) || peak > 10000) return (false, "The peak luminance of this calibration is not saved. Measure it first.");
         ShadowFixVisible = true;
         ShadowFixCells.Clear();
         ShadowFixStageText = "Preparing: loading the calibrated tone curve";
         ShadowFixActivity = "";
+        if (reload && !demo)
+        {
+            var (loaded, why) = await CommitHdrCalibrationAsync(lut3d, dpg, peak, ct);
+            if (!loaded)
+            {
+                ShadowFixVisible = false;
+                return (false, "The saved calibration could not be loaded before the shadow fix: " + why);
+            }
+        }
         LgShadowFixResult result;
         try
         {
@@ -281,40 +294,50 @@ public partial class CalibrationPageViewModel
         var (smoothed, _) = LgDpgCurve.SmoothLowEnd(result.Corrected);
         if (!demo)
         {
-            try
-            {
-                var commit = await _lg!.RunAsync("Saving the HDR calibration", async _ =>
-                {
-                    var calibration = await AutoCalSessionAsync("hdr10");
-                    var start = await calibration.StartAsync(CancellationToken.None);
-                    if (!start.Ok) return start;
-                    var active = new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true };
-                    if (lut3d is { Length: > 0 })
-                    {
-                        var lut = await calibration.Upload3dLutAsync(lut3d, options: active);
-                        if (!lut.Ok || !lut.Verified)
-                        {
-                            await calibration.EndAsync();
-                            return new LgCalibrationResult { Ok = false, Message = "The 3D LUT re-commit was not verified: " + lut.Message };
-                        }
-                    }
-                    return await calibration.UploadToneMapAsync(peak, smoothed.Select(v => (double)v).ToArray(), new LgCalibrationStepOptions { CalibrationModeActive = true });
-                }, CancellationToken.None);
-                if (!commit.Ok)
-                {
-                    ShadowFixVisible = false;
-                    return (false, "The corrected tone curve was not saved: " + commit.Message);
-                }
-            }
-            catch (Exception error)
+            var (saved, why) = await CommitHdrCalibrationAsync(lut3d, smoothed, peak, CancellationToken.None);
+            if (!saved)
             {
                 ShadowFixVisible = false;
-                return (false, "The corrected tone curve was not saved: " + error.Message);
+                return (false, "The corrected tone curve was not saved: " + why);
             }
             ArchiveCalibration("shadow_fix", smoothed, peak, lut3d, result.Summary);
         }
         ShadowFixVisible = false;
         return (true, result.Summary);
+    }
+
+    /// <summary>One HDR session: the 3D LUT (verified), then the tone map with the curve, which ends calibration mode.</summary>
+    private async Task<(bool Ok, string Message)> CommitHdrCalibrationAsync(ushort[]? lut3d, IReadOnlyList<int> dpg, double peak, CancellationToken ct)
+    {
+        try
+        {
+            var commit = await _lg!.RunAsync("Saving the HDR calibration", async _ =>
+            {
+                var calibration = await AutoCalSessionAsync("hdr10");
+                var start = await calibration.StartAsync(ct);
+                if (!start.Ok) return start;
+                var active = new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true };
+                if (lut3d is { Length: > 0 })
+                {
+                    var lut = await calibration.Upload3dLutAsync(lut3d, options: active);
+                    if (!lut.Ok || !lut.Verified)
+                    {
+                        await calibration.EndAsync();
+                        return new LgCalibrationResult { Ok = false, Message = "The 3D LUT upload was not verified: " + lut.Message };
+                    }
+                }
+                return await calibration.UploadToneMapAsync(peak, dpg.Select(v => (double)v).ToArray(), new LgCalibrationStepOptions { CalibrationModeActive = true });
+            }, ct);
+            return (commit.Ok, commit.Message);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception error)
+        {
+            return (false, error.Message);
+        }
     }
 
     private void ArchiveCalibration(string kind, IReadOnlyList<int>? dpg, double peak, ushort[]? lut3d, string note)
@@ -404,7 +427,11 @@ public partial class CalibrationPageViewModel
             SetAutoCalStatus($"No saved HDR 3D LUT was found for picture mode {mode}. Run a 3D LUT or Full Auto Cal on it first.", true);
             return;
         }
-        _shadowPending = (dpg, saved.Peak > 0 ? saved.Peak : ToneMapLiveY ?? 0, lut);
+        // As the reference: the peak of a tone map uploaded in this session on this picture mode wins over the saved one.
+        var peak = _toneMapUpload is { Peak: > 0 } uploaded && uploaded.PictureMode.Length > 0 && uploaded.PictureMode == mode
+            ? uploaded.Peak
+            : saved.Peak > 0 ? saved.Peak : 0;
+        _shadowPending = (dpg, peak, lut);
         ShadowConfirmText = $"Run the Tone Mapping Shadow Fix on {(mode.Length > 0 ? mode : "the current picture mode")}?\n\nIt reloads the 3D LUT and tone curve saved by the last calibration of this picture mode, measures the 5 to 65% greys, trims the tone curve and saves the result to the TV.\n\nIt takes roughly 20 to 30 minutes. Keep the meter on the screen.";
         ShadowConfirmOpen = true;
     }
@@ -440,8 +467,7 @@ public partial class CalibrationPageViewModel
             if (!(peak > 0))
             {
                 SetAutoCalStatus("The peak of this calibration is not saved. Short white flash to measure it...");
-                await MeasureUploadToneMapAsync();
-                peak = ToneMapLiveY ?? 0;
+                if (AutoCalBlocker() is null) peak = await MeasureHdrPeakAsync();
                 if (!(peak > 0))
                 {
                     SetAutoCalStatus("Peak measurement failed. Check meter placement and try again.", true);
@@ -449,7 +475,7 @@ public partial class CalibrationPageViewModel
                 }
             }
             SetAutoCalStatus("Shadow fix running: measuring and trimming the tone curve. Keep the meter on the screen.");
-            var (ok, message) = await ShadowFixCoreAsync(dpg, peak, lut, false, _shadowCts.Token);
+            var (ok, message) = await ShadowFixCoreAsync(dpg, peak, lut, false, _shadowCts.Token, reload: true);
             SetAutoCalStatus(ok ? "Shadow fix complete. " + message : message.StartsWith("Shadow fix", StringComparison.Ordinal) ? message : "Shadow fix failed: " + message, !ok);
         }
         finally

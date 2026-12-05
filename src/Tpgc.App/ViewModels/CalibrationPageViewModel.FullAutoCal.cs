@@ -521,18 +521,40 @@ public partial class CalibrationPageViewModel
             ok = lut.Ok;
             stageText = "";
             if (ok && !demo) ArchiveCalibration("full", grey.Dpg, grey.WhiteReference, lut.Payload, "Full Auto Cal");
+            var curveFinal = false;
             if (ok && Signal == SignalMode.Hdr10)
             {
-                // The HDR10 tone map at the calibrated peak, with the calibrated curve.
-                SetWizardStatus(string.Create(CultureInfo.InvariantCulture, $"Uploading the HDR tone map (peak {grey.WhiteReference:0} cd/m²)..."));
-                stageText += await FullToneMapAsync(grey, demo);
-                if (FullShadowFix)
+                if (!lut.Verified)
                 {
-                    WizardTitle = "Full Auto Cal: Tone Mapping Shadow Fix";
-                    SetWizardStatus("Shadow fix running: measuring and trimming the tone curve. Keep the meter on the screen.");
-                    var shadow = await ShadowFixCoreAsync(grey.Dpg, grey.WhiteReference, lut.Payload, demo, ct);
-                    stageText += " Shadow Fix: " + shadow.Message;
+                    // As the reference: the tone map (and so the shadow fix) only follows a verified 3D LUT.
+                    stageText += " The HDR tone map was not uploaded because the 3D LUT upload was not verified.";
                 }
+                else
+                {
+                    // The HDR10 tone map at the calibrated peak, with the calibrated curve.
+                    SetWizardStatus(string.Create(CultureInfo.InvariantCulture, $"Uploading the HDR tone map (peak {grey.WhiteReference:0} cd/m²)..."));
+                    var (toneMapped, toneText) = await FullToneMapAsync(grey, demo);
+                    stageText += toneText;
+                    if (FullShadowFix && toneMapped)
+                    {
+                        WizardTitle = "Full Auto Cal: Tone Mapping Shadow Fix";
+                        SetWizardStatus("Shadow fix running: measuring and trimming the tone curve. Keep the meter on the screen.");
+                        var shadow = await ShadowFixCoreAsync(grey.Dpg, grey.WhiteReference, lut.Payload, demo, ct);
+                        stageText += " Shadow Fix: " + shadow.Message;
+                        // The shadow fix ends with its own low-end smoothing.
+                        curveFinal = shadow.Ok;
+                    }
+                    else if (FullShadowFix)
+                    {
+                        stageText += " Shadow Fix was skipped because the tone map was not uploaded.";
+                    }
+                }
+            }
+            // The last write to the 1D DPG: smooth its low end, as the reference does after every stage.
+            if (ok && !curveFinal && !ct.IsCancellationRequested)
+            {
+                SetWizardStatus("Smoothing the low end of the tone curve...");
+                stageText += await FullSmoothCurveAsync(grey, lut.Payload, demo);
             }
             exportOnly = ok && !lut.Verified;
             stageText = ok
@@ -558,9 +580,37 @@ public partial class CalibrationPageViewModel
         WizardPhase = "results";
     }
 
-    private async Task<string> FullToneMapAsync(LgGreyscaleResult grey, bool demo)
+    /// <summary>
+    /// Smooths the low end of the calibrated curve and binds it on its own (CAL_START, gamma stages off, curve,
+    /// CAL_END), then saves it to Calibration History. The unsmoothed curve stays on the TV if this fails.
+    /// </summary>
+    private async Task<string> FullSmoothCurveAsync(LgGreyscaleResult grey, ushort[]? lut3d, bool demo)
     {
-        if (demo) return string.Create(CultureInfo.InvariantCulture, $" Tone map uploaded at {grey.WhiteReference:0} cd/m².");
+        var (smoothed, changed) = LgDpgCurve.SmoothLowEnd(grey.Dpg);
+        if (changed == 0) return "";
+        var done = string.Create(CultureInfo.InvariantCulture, $" Low end of the tone curve smoothed ({changed} entries).");
+        if (demo) return done;
+        try
+        {
+            var result = await _lg!.RunAsync("Smoothing the low end of the tone curve", async _ =>
+            {
+                var calibration = await AutoCalSessionAsync(SignalToken);
+                return await calibration.Upload1dLutAsync(smoothed.Select(v => (double)v).ToArray(),
+                    new Tpgc.Lg.Calibration.LgCalibrationStepOptions { CalibrationModeActive = false, KeepCalibrationMode = false });
+            });
+            if (!result.Ok) return " The smoothed tone curve was not accepted, so the unsmoothed curve stays: " + result.Message;
+            ArchiveCalibration("smoothed", smoothed, grey.WhiteReference, lut3d, "Full Auto Cal, low end smoothed");
+            return done;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            return " The smoothed tone curve was not accepted, so the unsmoothed curve stays: " + error.Message;
+        }
+    }
+
+    private async Task<(bool Ok, string Text)> FullToneMapAsync(LgGreyscaleResult grey, bool demo)
+    {
+        if (demo) return (true, string.Create(CultureInfo.InvariantCulture, $" Tone map uploaded at {grey.WhiteReference:0} cd/m²."));
         try
         {
             var dpg = grey.Dpg.Select(v => (double)v).ToArray();
@@ -578,12 +628,12 @@ public partial class CalibrationPageViewModel
             });
             if (result.Ok) ToneMapLiveY = grey.WhiteReference;
             return result.Ok
-                ? string.Create(CultureInfo.InvariantCulture, $" Tone map uploaded at {grey.WhiteReference:0} cd/m².")
-                : " The tone map upload failed: " + result.Message;
+                ? (true, string.Create(CultureInfo.InvariantCulture, $" Tone map uploaded at {grey.WhiteReference:0} cd/m²."))
+                : (false, " The tone map upload failed: " + result.Message);
         }
         catch (Exception error)
         {
-            return " The tone map upload failed: " + error.Message;
+            return (false, " The tone map upload failed: " + error.Message);
         }
     }
 
