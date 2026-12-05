@@ -24,8 +24,11 @@ using Tpgc.Meters;
 
 namespace Tpgc.App.ViewModels;
 
-/// <summary>A display type for the meter and the technology key of its correction.</summary>
-public sealed record CorrectionChoice(string Label, string Key)
+/// <summary>
+/// A choice in the Display type list (a technology key) or the Meter profile list ("" for Auto,
+/// "none", or a correction file token). Disabled entries are listed but cannot be picked.
+/// </summary>
+public sealed record CorrectionChoice(string Label, string Key, bool Enabled = true)
 {
     public override string ToString() => Label;
 }
@@ -61,7 +64,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         _store = store;
         SettleMilliseconds = settings.SettleMilliseconds;
         LoadTargets();
-        LoadCorrectionChoices(settings.MeterDisplayType ?? "");
+        LoadDisplayTypes();
         LoadCorrectionLuts(settings.CorrectionLut);
         HookGenerator();
         CorrectionCatalog.Shared.Changed += () => Dispatcher.UIThread.Post(() => LoadCorrectionChoices(SelectedCorrection?.Key ?? ""));
@@ -89,15 +92,6 @@ public partial class CalibrationPageViewModel : PageViewModel
     /// </summary>
     public ObservableCollection<CorrectionChoice> CorrectionChoices { get; } = [];
 
-    /// <summary>Fills the display types from the shared catalogue, keeping or taking the selection.</summary>
-    private void LoadCorrectionChoices(string keep)
-    {
-        var catalog = CorrectionCatalog.Shared;
-        var wanted = catalog.TakePendingSelection() ?? keep;
-        CorrectionChoices.Clear();
-        foreach (var option in catalog.DisplayTypeOptions()) CorrectionChoices.Add(new CorrectionChoice(option.Label, option.Key));
-        SelectedCorrection = CorrectionChoices.FirstOrDefault(c => c.Key == wanted) ?? CorrectionChoices[0];
-    }
 
     [ObservableProperty]
     public partial CorrectionChoice? SelectedCorrection { get; set; }
@@ -566,20 +560,14 @@ public partial class CalibrationPageViewModel : PageViewModel
         MeterStatus = "Connecting…";
         try
         {
-            var key = SelectedCorrection?.Key ?? "";
-            string? displayType = null, correction = null;
-            if (key.Length > 0)
-            {
-                (displayType, correction) = CorrectionCatalog.Shared.Library.ResolveDisplayType(key);
-            }
-            await _meters.OpenAsync(choice, new MeterSettings
-            {
-                DisplayType = displayType,
-                CorrectionFile = correction,
-                Observer = _settings.MeterObserver,
-                RefreshRate = double.TryParse(_settings.MeterRefreshRate, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var hz) && hz > 0 ? hz : null,
-            });
-            _settings.MeterDisplayType = key.Length > 0 ? key : null;
+            var typeKey = SelectedDisplayType?.Key ?? DefaultDisplayType;
+            var profile = SelectedCorrection?.Key ?? "";
+            var selection = CorrectionCatalog.Shared.Library.Select(typeKey, profile, choice.Instrument?.Kind, choice.Instrument?.UsbId, _settings.MeterObserver,
+                double.TryParse(_settings.MeterRefreshRate, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var hz) && hz > 0 ? hz : null);
+            var correction = selection.CorrectionFile;
+            await _meters.OpenAsync(choice, selection.ToMeterSettings());
+            _settings.MeterDisplayType = typeKey;
+            _settings.MeterCorrection = profile.Length > 0 ? profile : null;
             try
             {
                 _store?.Save(_settings);

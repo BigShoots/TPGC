@@ -92,7 +92,7 @@ public partial class CalibrationPageViewModel
 
     private bool IsOledType()
     {
-        var text = (SelectedCorrection?.Key ?? "") + " " + (SelectedCorrection?.Label ?? "");
+        var text = (SelectedDisplayType?.Key ?? "") + " " + (SelectedCorrection?.Key ?? "") + " " + (SelectedCorrection?.Label ?? "");
         return Regex.IsMatch(text, "oled|wrgb", RegexOptions.IgnoreCase);
     }
 
@@ -292,7 +292,20 @@ public partial class CalibrationPageViewModel
         GreyWizardOpen = true;
     }
 
-    partial void OnSelectedCorrectionChanged(CorrectionChoice? value) => OnPropertyChanged(nameof(WizardDisplayTypeSummary));
+    partial void OnSelectedCorrectionChanged(CorrectionChoice? value)
+    {
+        OnPropertyChanged(nameof(WizardDisplayTypeSummary));
+        if (_loadingDisplayTypes || value is null) return;
+        _settings.MeterCorrection = value.Key.Length > 0 ? value.Key : null;
+        try
+        {
+            _store?.Save(_settings);
+        }
+        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+        {
+            ErrorText = $"The settings could not be saved: {error.Message}";
+        }
+    }
 
     [RelayCommand]
     private void WizardDisplayTypeContinue()
