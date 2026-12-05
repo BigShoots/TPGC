@@ -1029,7 +1029,7 @@ Opened from the Calibration workspace series tabs ("Display Profiler" button, `m
 |---|---|---|---|---|---|
 | Display type | Select | Copied from the Calibration workspace Display type list (same options and selection) | `meterIccLinkedDisplayTypeChanged()` writes it back to the Calibration control | Done | Meter card selector bound to the Calibration tab's Display type list and selection (same options; changes write back); enabled while the meter is disconnected, as on the Calibration tab. |
 | Meter profile (CCSS / CCMX) | Select | Copied from the Calibration CCSS list, excluding custom_editor | `meterIccLinkedMeterProfileChanged()` writes it back; sent as ccss_override | Done | Meter card selector bound to the Calibration tab's meter profile list (unavailable entries disabled) and selection, written back and recorded with the readings. |
-| Pattern insertion | Checkbox | Mirrors the Calibration "Pattern insertion" (default unchecked) | `meterIccLinkedPatternInsertionChanged()`; uses the Calibration timing and level settings | Done in TPGC | Own checkbox and black time in ms on this page; not mirrored to the Calibration tab |
+| Pattern insertion | Checkbox | Mirrors the Calibration "Pattern insertion" (default unchecked) | `meterIccLinkedPatternInsertionChanged()`; uses the Calibration timing and level settings | Done in TPGC | Own checkbox on this page; when on, the Measurement Options time and patch insertion timing and levels apply, as in the reference. Profiling and fine-tune reads also use the shared low light, pattern delay and stabilization. |
 
 ### 5 Review and build
 

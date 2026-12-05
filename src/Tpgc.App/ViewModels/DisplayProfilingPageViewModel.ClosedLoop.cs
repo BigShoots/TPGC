@@ -214,7 +214,7 @@ public partial class DisplayProfilingPageViewModel
 
         public async Task<IReadOnlyList<ProfileReading>> MeasureAsync(IReadOnlyList<ProfilePatch> patches, string label, CancellationToken token)
         {
-            var series = IccMeasurement.ToSeries(patches, _category, page.SelectedPatchSize.Key, page.HdrPeak, label);
+            var series = IccMeasurement.ToSeries(patches, _category, page.SelectedPatchSize.Key, page.ProfilingPeak, label);
             int count = series.Steps.Count;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             page.ShowProgress("Measuring " + label, $"0 / {count.ToString(CultureInfo.InvariantCulture)}");
