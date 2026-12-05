@@ -153,5 +153,9 @@ public partial class CalibrationPageViewModel
     partial void OnSelectedGrayWorldChanged(KeyChoice? value) => AnalysisChanged();
     partial void OnSelectedGreyFormulaChanged(KeyChoice? value) => AnalysisChanged();
     partial void OnSelectedColorFormulaChanged(KeyChoice? value) => AnalysisChanged();
-    partial void OnColorIncludeLuminanceChanged(bool value) => AnalysisChanged();
+    partial void OnColorIncludeLuminanceChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CieRingsActive));
+        AnalysisChanged();
+    }
 }

@@ -45,14 +45,14 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 556**, **Partial 17**, **Missing 35**, **N/A 246** (854 rows).
+Rows per status: **Done in TPGC 559**, **Partial 16**, **Missing 33**, **N/A 246** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
 | 0. Application shell (header, navigation, global overlays) | 15 | 0 | 1 | 11 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 10 | 2 | 7 | 0 |
-| 3. Calibration | 235 | 3 | 8 | 8 |
+| 3. Calibration | 238 | 2 | 6 | 8 |
 | 4. Automation | 0 | 0 | 0 | 162 |
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 65 | 7 | 19 | 7 |
@@ -534,12 +534,12 @@ All charts are hand-drawn HTML canvas (no chart library). They draw in webui-wor
 | Drop lines (meterCieOptDropLines) | checkbox | Default ON (3D only) | Vertical lines from each point to the floor | Missing | |
 | Gamut (meterCieOptGamut) | checkbox | Default ON | Dashed target gamut triangle (R/G/B labels) plus the measured gamut outline | Done | Dashed target gamut with R/G/B labels plus the measured gamut outline (from the full primaries when the series has them) |
 | Locus (meterCieOptLocus) | checkbox | Default ON | Spectral locus outline and chromaticity gradient fill | Done | CIE header switch; hides the locus outline and colour fill |
-| ΔY rings (meterCieOptLumRings) | checkbox | Default ON | Luminance-error gauge rings/stems (only when Include luminance error is on) | Missing | |
+| ΔY rings (meterCieOptLumRings) | checkbox | Default ON | Luminance-error gauge rings/stems (only when Include luminance error is on) | Done | ΔY rings header switch (default on): ring sized by |ΔY| %, green under 1 %, orange under 3 %, red beyond, ▲ brighter / ▼ dimmer; drawn when Include luminance error (color) is on. Corner label Ring = |ΔY|% or Chroma only |
 | RGB Cube view (chartCubeView, in meterCubeViewWrap) | canvas 3D scatter 640x480 (shown 600x450) | Shown only for lattice/cube series. Axes are signal R/G/B, with cube corners labelled R/G/B/W | meterDrawCubeViewNow: lattice nodes at their signal RGB, in the patch colour. Hollow square = not measured, filled = measured. Footer "N nodes · M measured · filled = measured". Drag rotates, wheel zooms, double-click resets | Missing | engine exists (Tpgc.Calibration lattice series) |
 | Cube expand button (chartCubeExpandBtn) | button | Toggle | meterToggleChartExpand('cube'): full width / collapse | Missing | |
-| CIE chart (chartCIE) | canvas scatter 640x600 (shown 450 px tall) | X/Y: chromaticity coordinates per mode (x,y default). Auto-framed on the gamut, with a grid. Wheel zoom, drag pan, double-click reset; zoom text "n.n× · wheel zoom · drag pan · dbl-click reset" | drawCIEChart: locus, target gamut triangle, D65 dot, target squares (stroked in the target colour), dashed target→measured connector, measured dots filled in the measured colour, ΔY rings (green <1, orange <3, red beyond; ▲ brighter / ▼ dimmer). Corner label: gamut name, "Ring = \|ΔY\|%" or "Chroma only". Zoomed inset top-right for the focused patch (hidden on phones). MacLeod-Boynton full-locus inset when zoomed | Partial | TPGC working tree (uncommitted): CIE 1931 xy chart with gamut triangle, white point, target and measured points; no u'v', 3D view or option toggles |
+| CIE chart (chartCIE) | canvas scatter 640x600 (shown 450 px tall) | X/Y: chromaticity coordinates per mode (x,y default). Auto-framed on the gamut, with a grid. Wheel zoom, drag pan, double-click reset; zoom text "n.n× · wheel zoom · drag pan · dbl-click reset" | drawCIEChart: locus, target gamut triangle, D65 dot, target squares (stroked in the target colour), dashed target→measured connector, measured dots filled in the measured colour, ΔY rings (green <1, orange <3, red beyond; ▲ brighter / ▼ dimmer). Corner label: gamut name, "Ring = \|ΔY\|%" or "Chroma only". Zoomed inset top-right for the focused patch (hidden on phones). MacLeod-Boynton full-locus inset when zoomed | Done | CIE 1931 xy or 1976 u′v′ (header choice), auto-framed with a round-step grid, wheel zoom about the pointer, drag pan, double-click reset, zoom text; locus fill, target gamut, white point, target squares, dashed target→measured lines, measured dots, ΔY rings, corner label, zoomed inset for the focused patch |
 | CIE hover / click | tooltip / click | - | Tooltip: name, Target (x,y), Measured (x,y), Δx Δy, Target Y, Measured Y, ΔY cd/m² (%). Click selects the patch (meterSelectPatchFromInteraction, pin) | Done | Tooltip: name, target and measured xy, Δx Δy, target/measured Y and ΔY cd/m² (%). Click selects the patch |
-| CIE expand button (chartCIEExpandBtn) | button | Toggle | meterToggleChartExpand('cie') | Missing | |
+| CIE expand button (chartCIEExpandBtn) | button | Toggle | meterToggleChartExpand('cie') | Done | ⤢ in the CIE header: full width of the chart row (ΔE bars hidden) / collapse |
 | RGB bars (meterRGBCanvasColor) | canvas vertical bars 180x450 | Half-range at least 5 %, headroom 1.6x | drawDeltaBarsVertical: live R/G/B % (glowing rounded bars) + a ΔE bar coloured by threshold, for the selected or live colour reading | Done | Live panel, colour patches: R/G/B balance against the target (ColorPatchBalance, a port of the WebUI maths: chroma only or with luminance per the Include luminance option) plus a ΔE bar coloured by threshold. Same autoscale (at least 5, headroom 1.6). Plain bars, no glow |
 | xyY bars (meterXYYCanvasColor) | canvas vertical bars 180x450 | Half-range at least 5 | Bars x (#f4b) and y (#fd4) = Δ·1000 shown as 100+Δ %. Y (#8df) = luminance error % vs the target (colour series: relative to the target Y; greyscale: relative to the peak) | Done | Beside the RGB bars: x, y as 100+Δ·1000 and Y as 100+ΔY % of the target Y, in the WebUI colours |
 | Colour reading detail (colorReadingDetail / colorDetailContent) | info panel 205x450 | Placeholder "Select a color to see details" | Name with swatch, Target vs Measured colour swatches, then a table: Wire RGB (exact emitted codes), Target/Measured x, Target/Measured y, Target Y, Measured Y, ΔY cd/m², ΔY %, Δx, Δy, ΔE (+Y). Colour-coded | Done | The live panel holds the detail: Target/Measured swatches, Wire RGB with bit depth and range, measured/target/deviation of Y, x, y, u′v′ and CCT, ΔY cd/m² and %, ΔE badge coloured by threshold. Clicking a thumbnail or chart point shows that patch |
