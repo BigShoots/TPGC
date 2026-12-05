@@ -22,6 +22,12 @@ internal sealed class FakePatchProgram : IAsyncDisposable
     public string? RefuseWith { get; set; }
     public bool Confirm { get; set; } = true;
 
+    /// <summary>Install jobs seen: (file name, downloaded profile).</summary>
+    public List<(string File, byte[] Profile)> Installs { get; } = new();
+
+    /// <summary>Null reports success; otherwise the loader's failure message.</summary>
+    public string? InstallFailure { get; set; }
+
     public FakePatchProgram(int port, string token)
     {
         _base = $"http://127.0.0.1:{port}";
@@ -42,6 +48,17 @@ internal sealed class FakePatchProgram : IAsyncDisposable
                 var reply = JsonDocument.Parse(await PollOnceAsync()).RootElement.Clone();
                 lock (Polls) Polls.Add(reply);
                 var status = reply.GetProperty("status").GetString();
+                if (status == "install")
+                {
+                    var job = reply.GetProperty("install_job").GetString()!;
+                    var file = reply.GetProperty("file").GetString()!;
+                    var data = await _http.GetByteArrayAsync($"{_base}/api/icc/companion/profile-install-data?token={_token}&job={job}");
+                    lock (Installs) Installs.Add((file, data));
+                    var ok = InstallFailure is null ? 1 : 0;
+                    var hex = Convert.ToHexString(Encoding.UTF8.GetBytes(InstallFailure ?? "Applied to Test Display"));
+                    await _http.PostAsync($"{_base}/api/icc/companion/profile-install-result?token={_token}&job={job}&ok={ok}&message_hex={hex}", new StringContent("x"));
+                    continue;
+                }
                 if (status is "patch" or "align")
                 {
                     lock (Received) Received.Add(reply);
@@ -239,6 +256,56 @@ public class BuiltInPatchGeneratorTests
         Assert.Equal("none", program.Received[^1].GetProperty("correction_mode").GetString());
         Assert.True(program.Received[^1].GetProperty("settings_revision").GetInt64() > before);
     }
+
+    private static byte[] FakeProfile()
+    {
+        var data = new byte[512];
+        "acsp"u8.CopyTo(data.AsSpan(36));
+        data[200] = 42;
+        return data;
+    }
+
+    [Fact]
+    public async Task A_profile_is_handed_to_the_generator_for_installation()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        var profile = FakeProfile();
+        var message = await generator.InstallProfileAsync("Living Room 2026-12-05 SDR.icc", profile);
+        Assert.Equal("Applied to Test Display", message);
+        var (file, data) = Assert.Single(program.Installs);
+        Assert.Equal("Living_Room_2026-12-05_SDR.icc", file);
+        Assert.Equal(profile, data);
+    }
+
+    [Fact]
+    public async Task A_failed_installation_reports_the_loader_message()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        program.InstallFailure = "Profile Loader could not verify the profile on the selected display";
+        var error = await Assert.ThrowsAsync<PatternGeneratorException>(() => generator.InstallProfileAsync("a.icc", FakeProfile()));
+        Assert.Equal(program.InstallFailure, error.Message);
+    }
+
+    [Fact]
+    public async Task Only_icc_profiles_are_installed()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        await Assert.ThrowsAsync<PatternGeneratorException>(() => generator.InstallProfileAsync("a.icc", new byte[512]));
+        Assert.Empty(program.Installs);
+    }
+
+    [Theory]
+    [InlineData("My Display.icc", "My_Display.icc")]
+    [InlineData("../evil..name.icm", "evil.name.icc")]
+    [InlineData("", "profile.icc")]
+    public void Profile_names_are_made_safe(string name, string expected) =>
+        Assert.Equal(expected, BuiltInPatchGenerator.SafeProfileName(name));
 
     [Fact]
     public async Task Dolby_vision_patches_are_refused_up_front()

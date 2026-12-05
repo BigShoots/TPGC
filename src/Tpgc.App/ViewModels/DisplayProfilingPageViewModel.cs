@@ -109,6 +109,9 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         SaveProfileCommand.NotifyCanExecuteChanged();
         MakeCubeCommand.NotifyCanExecuteChanged();
         DeleteProfileCommand.NotifyCanExecuteChanged();
+        InstallProfileCommand.NotifyCanExecuteChanged();
+        InstallReportCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(InstallTip));
     }
 
     // ---- 1 Profile ----
