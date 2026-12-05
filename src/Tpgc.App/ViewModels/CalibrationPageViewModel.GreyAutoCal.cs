@@ -791,6 +791,7 @@ public partial class CalibrationPageViewModel
         WizardProgress = 0;
         WizardTitle = "LG Auto Cal";
         WizardPhase = "running";
+        _wizardRunStarted = DateTime.UtcNow;
         SetWizardStatus("Entering LG calibration mode...");
         IsBusy = true;
         ErrorText = "";
@@ -891,6 +892,8 @@ public partial class CalibrationPageViewModel
         if (p.Reading is { } xyz) ShowLive(name, xyz);
     }
 
+    private DateTime _wizardRunStarted;
+
     private void ShowWizardResults(LgGreyscaleResult result, string commit)
     {
         WizardRows.Clear();
@@ -913,13 +916,17 @@ public partial class CalibrationPageViewModel
             : "";
         WizardResultSummary = $"{result.Message} {stats} {commit}".Trim();
         WizardTitle = result.Completed ? "LG Auto Cal complete" : result.ExitReason == "cancelled" ? "LG Auto Cal stopped" : "LG Auto Cal did not finish";
-        SetWizardStatus(result.Completed ? $"{result.Anchors.Count} points in {result.Iterations} attempts." : result.Message, !result.Completed && result.ExitReason != "cancelled");
+        SetWizardStatus(result.Completed ? $"{result.Anchors.Count} points in {result.Iterations} attempts, {RunTime(DateTime.UtcNow - _wizardRunStarted)}." : result.Message, !result.Completed && result.ExitReason != "cancelled");
         WizardToneMapOffered = result.Completed && Signal == SignalMode.Hdr10;
         WizardToneMapText = string.Create(CultureInfo.InvariantCulture,
             $"HDR10 greyscale done. Re-read the 100% peak and upload the HDR tone map for the calibrated {result.WhiteReference:0} cd/m² white?");
         WizardProgress = 100;
         WizardPhase = "results";
     }
+
+    private static string RunTime(TimeSpan t) => t.TotalHours >= 1
+        ? $"{(int)t.TotalHours} h {t.Minutes} min"
+        : t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes} min {t.Seconds} s" : $"{Math.Max(0, t.Seconds)} s";
 
     private static string Lum(double y) => y >= 10 ? y.ToString("0.00", CultureInfo.InvariantCulture) : y.ToString("0.0000", CultureInfo.InvariantCulture);
 
