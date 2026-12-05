@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 552**, **Partial 18**, **Missing 39**, **N/A 245** (854 rows).
+Rows per status: **Done in TPGC 555**, **Partial 18**, **Missing 35**, **N/A 246** (854 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -57,7 +57,7 @@ Rows per status: **Done in TPGC 552**, **Partial 18**, **Missing 39**, **N/A 245
 | 5. 3D LUT | 67 | 4 | 0 | 1 |
 | 6. Display Profiler | 65 | 7 | 19 | 7 |
 | 7. Meter Profiler | 32 | 1 | 0 | 0 |
-| 8. LG Display | 80 | 0 | 4 | 4 |
+| 8. LG Display | 83 | 0 | 0 | 5 |
 | 9. Connectivity | 5 | 0 | 0 | 18 |
 | 10. UI Settings | 3 | 0 | 0 | 1 |
 | 11. Session | 12 | 0 | 0 | 1 |
@@ -1255,11 +1255,11 @@ Sources: webui-lg-card.html (card + modals), webui-lg.js (behaviour), webui-body
 |---|---|---|---|---|---|
 | Status badge + status line | Badge + text | "Idle"; "Connect display" / "Picture controls loaded." (+ "HDR modes share their settings with the SDR modes of the same name on this TV" when the profile says so) / cached-during-automation notes / error | Grid dims to 60 % opacity when values came from another input/signal/mode context | Done in TPGC | Busy/Ready/Refresh/Connect badge and shared-settings note |
 | Refresh Settings | Button | Disabled while busy or disconnected | `POST /api/lg/picture-settings` {keys:[pictureMode + the 32 grid keys], picture_mode, signal_mode, include_current_input:true, category:"picture", ignore_calibration_picture_mode:true} (65 s). Reply: picture_settings, supported_picture_keys, unsupported_picture_keys, setting_contracts, logical_controls, generation_profile. During an automation run the daemon answers from cache and pollers pause 60 s | Done in TPGC | engine exists |
-| Verify this TV | Button | | Read-only scan: refresh, require `settings_matrix.context_confirmed`, then repeated `POST /api/lg/picture-settings` {tv_input, picture_mode, signal_mode, expected_tv_input, expected_profile_hash, keys:[pictureMode + 10 keys], verification_scan:true} over up to 128 keys (grid keys + profile read keys + wire keys). Aborts if input, mode or profile hash changes | Missing | |
-| Test panel-light write + restore | Button | Enabled only after a complete scan and when `logical_controls.panel_light.writable` | Confirm, then `POST /api/lg/verify-panel-light` {context, confirm_reversible_test:true} (240 s): steps panel brightness one step, reads back, restores, verifies; evidence saved server-side | Missing | |
+| Verify this TV | Button | | Read-only scan: refresh, require `settings_matrix.context_confirmed`, then repeated `POST /api/lg/picture-settings` {tv_input, picture_mode, signal_mode, expected_tv_input, expected_profile_hash, keys:[pictureMode + 10 keys], verification_scan:true} over up to 128 keys (grid keys + profile read keys + wire keys). Aborts if input, mode or profile hash changes | Done | Display Control > TV verification: refreshes, needs a confirmed input and mode, then reads up to 128 scan keys (grid + profile read keys + wire keys) 10 at a time; stops if the picture mode or input changes. Read-only (LgVerification, VerificationTests) |
+| Test panel-light write + restore | Button | Enabled only after a complete scan and when `logical_controls.panel_light.writable` | Confirm, then `POST /api/lg/verify-panel-light` {context, confirm_reversible_test:true} (240 s): steps panel brightness one step, reads back, restores, verifies; evidence saved server-side | Done | Enabled after a complete scan when the panel-light binding is writable: confirm, step one unit, read back, restore, verify; the row evidence becomes Write + restoration verified or Restoration needs attention |
 | Reset Picture Mode | Button (warning) | Confirm dialog | `POST /api/lg/picture-settings/reset` {picture_mode, signal_mode, require_white_balance_reset:false} (120 s): restores core picture defaults; does NOT wipe greyscale DDC calibration. Reports best-effort / partial / unverified outcomes | Done in TPGC | Confirmation dialog; white balance never reset; reports refused keys |
 | Apply to All Inputs | Button | Opens warning modal | First reads the live mode (`POST /api/lg/picture-settings` {keys:[pictureMode]}) to name it | Done in TPGC | Reads the live mode, then the warning dialog |
-| Verification report | Section + collapsible table | | "<model> · <input> · <picture mode> · <SIGNAL>"; "N readable · N write-verified · N API keys checked"; table API key / evidence (e.g. "Write + restoration verified", "Write verified by readback", "Readable; this TV refuses changes", "Refused by this TV in this picture mode", "Not offered by this TV", "Not applicable to this signal", "Alternate API name; uses <key>", "No value returned; write unverified") | Missing | |
+| Verification report | Section + collapsible table | | "<model> · <input> · <picture mode> · <SIGNAL>"; "N readable · N write-verified · N API keys checked"; table API key / evidence (e.g. "Write + restoration verified", "Write verified by readback", "Readable; this TV refuses changes", "Refused by this TV in this picture mode", "Not offered by this TV", "Not applicable to this signal", "Alternate API name; uses <key>", "No value returned; write unverified") | Done | Header model · input · mode · SIGNAL, status, N readable · N write-verified · N API keys checked, and a collapsible key/evidence list with the WebUI evidence wording |
 | Close | Button | | Closes modal | N/A (Pi only) | A section on the page, nothing to close |
 
 ### Display Control grid (`lgDisplayControlGrid`): how it is generated
@@ -1326,7 +1326,7 @@ These controls sit on the Calibration (meter) card's Auto Cal panel and belong t
 | 3D LUT AutoCal / Select series | Buttons + modal | lattice / skeleton / hybrid / matrix (5-point); LUT grid size from the TV platform | `/api/lg/3d-lut/probe`, `/api/lg/3d-lut/upload` (helper side); retry-upload modal | Done in TPGC | 3D LUT page AutoCal dialog and the Full Auto Cal 3D stage (reset, measure, solve, upload with verify) |
 | DV Config (Measure & Upload) | Button | | Sets DV map mode to Relative; `POST /api/lg/dv-profile/start`; polls `GET /api/lg/dv-profile/status`; `POST /api/lg/dv-profile/upload`; `/stop`; `/kill` | Done in TPGC | Calibration page Auto Cal tab, DV Config choice |
 | Tone Map (Measure & Upload, Shadow Fix) | Buttons | | Measures 100 % white peak, `POST /api/lg/hdr-tone-map/upload` | Done in TPGC | Measure & Upload and Shadow Fix on the Tone Map panel |
-| Panel protection | Endpoint only | | `/api/lg/panel-protection` (no card control) | Missing | |
+| Panel protection | Endpoint only | | `/api/lg/panel-protection` (no card control) | N/A | No WebUI control: only the excluded automation workspace calls it. Engine exists (LgTvClient.SetPanelProtectionAsync) |
 | Remote keys | None | | The WebUI has no remote-key controls | N/A (Pi only) | Nothing to reproduce |
 
 ## 9. Connectivity

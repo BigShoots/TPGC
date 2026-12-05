@@ -54,8 +54,12 @@ public partial class LgPageViewModel
         UpdateDisplayBadge();
     }
 
-    private void UpdateDisplayBadge() =>
+    private void UpdateDisplayBadge()
+    {
         DisplayBadge = DisplayPending ? "Busy" : !IsConnected ? "Connect" : DisplayLoaded ? "Ready" : "Refresh";
+        VerifyThisTvCommand.NotifyCanExecuteChanged();
+        TestPanelLightCommand.NotifyCanExecuteChanged();
+    }
 
     private LgPictureScope CurrentScope() => new()
     {
@@ -136,6 +140,7 @@ public partial class LgPageViewModel
             if (result.Verified)
             {
                 snapshot.Values[cell.Key] = result.Readback?.DeepClone() ?? value.DeepClone();
+                NoteVerifiedWrite(snapshot.Scope, cell.Key);
                 NoticeText = $"{cell.Label} updated.";
             }
             else
