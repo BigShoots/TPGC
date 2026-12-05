@@ -723,7 +723,7 @@ public sealed class SeriesRunner
     private static PatchRequest Black(PatchRequest like) => like with { R = 0, G = 0, B = 0, Name = "Black" };
 
     /// <summary>The black after an insert: code 0, or the limited-range black of a Dolby Vision signal (256 of 4095).</summary>
-    private static PatchRequest InsertionBlackPatch(PatchRequest like) =>
+    public static PatchRequest InsertionBlackPatch(PatchRequest like) =>
         like.Signal == SignalMode.DolbyVision ? Grey(like with { Range = SignalRange.Limited }, 0) with { Range = like.Range, Name = "Black" } : Black(like);
 
     /// <summary>
