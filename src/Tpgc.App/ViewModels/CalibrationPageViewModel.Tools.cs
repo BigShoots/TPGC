@@ -109,6 +109,8 @@ public partial class CalibrationPageViewModel
         ErrorChart = null;
         CieData = null;
         DeltaEBars = null;
+        _greyReport = null;
+        UpdateTwoPointResults(null);
         SummaryText = "";
         ColorSummaryText = "";
         ProgressText = "";

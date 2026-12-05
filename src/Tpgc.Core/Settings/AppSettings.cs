@@ -72,6 +72,12 @@ public sealed class AppSettings
     public double GrayWorld { get; set; } = 1;
     public string GreyDeltaE { get; set; } = "deitp";
 
+    /// <summary>ΔE formula of the two-point greyscale result bars.</summary>
+    public string TwoPointDeltaE { get; set; } = "deitp";
+
+    /// <summary>The Calibration page meter and target settings are collapsed.</summary>
+    public bool MeterSettingsCollapsed { get; set; }
+
     /// <summary>Colour analysis: formula key and whether the luminance error is included.</summary>
     public string ColorDeltaE { get; set; } = "de2000";
     public bool ColorIncludeLuminance { get; set; }

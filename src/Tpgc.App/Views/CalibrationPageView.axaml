@@ -134,8 +134,21 @@
 
         <Border Classes="card">
           <StackPanel Spacing="6">
-            <TextBlock Classes="h2" Text="Meter" />
-            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
+              <TextBlock Classes="h2" Text="Meter" VerticalAlignment="Center" />
+              <Border Grid.Column="1" Width="18" Height="18" CornerRadius="9" BorderThickness="1" BorderBrush="{StaticResource LineBrush}"
+                      Background="{StaticResource InputBrush}" VerticalAlignment="Center" AutomationProperties.Name="Meter help"
+                      ToolTip.Tip="Used for Read, Continuous and series measurements. Display type picks the meter correction (CCSS or CCMX) for the panel technology.">
+                <TextBlock Text="?" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <Button Grid.Column="3" Content="{Binding MeterToggleGlyph}" Command="{Binding ToggleMeterSettingsCommand}" Padding="8,0" MinHeight="22"
+                      FontSize="13" ToolTip.Tip="{Binding MeterToggleTip}" AutomationProperties.Name="Collapse meter settings" />
+            </Grid>
+            <TextBlock Classes="muted small" IsVisible="{Binding MeterSettingsCollapsed}" TextTrimming="CharacterEllipsis"
+                       AutomationProperties.Name="Collapsed settings summary">
+              <Run Text="{Binding SelectedCorrection.Label}" /><Run Text="  ·  " /><Run Text="{Binding SelectedSignal.Label}" /><Run Text="  ·  " /><Run Text="{Binding SelectedEotf.Label}" /><Run Text="  ·  " /><Run Text="{Binding SelectedGamut.Label}" />
+            </TextBlock>
+            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6" IsVisible="{Binding MeterSettingsExpanded}">
               <TextBlock Classes="label" Text="Instrument" />
               <ComboBox Grid.Column="1" ItemsSource="{Binding Meters}" SelectedItem="{Binding SelectedMeter}" IsEnabled="{Binding IsDisconnected}" />
               <TextBlock Grid.Row="1" Classes="label" Text="Display type" />
@@ -161,7 +174,7 @@
           </StackPanel>
         </Border>
 
-        <Border Classes="card">
+        <Border Classes="card" IsVisible="{Binding MeterSettingsExpanded}">
           <StackPanel Spacing="6">
             <TextBlock Classes="h2" Text="Targets" />
             <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
@@ -246,6 +259,25 @@
                 </Grid>
                 <TextBlock Classes="muted small" TextWrapping="Wrap"
                            Text="Codes follow the signal's range and bit depth. The defaults are the common 30 / 100 two-point workflow." />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                  <StackPanel Spacing="2">
+                    <TextBlock Classes="muted small" Text="{Binding TwoPointLowTitle}" />
+                    <c:BalanceBars Height="110" Bars="{Binding TwoPointLowBars}" AutomationProperties.Name="Two point low result"
+                                   ToolTip.Tip="RGB balance of the low patch (100 is neutral at the target white) and its ΔE" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Classes="muted small" Text="{Binding TwoPointHighTitle}" />
+                    <c:BalanceBars Height="110" Bars="{Binding TwoPointHighBars}" AutomationProperties.Name="Two point high result"
+                                   ToolTip.Tip="RGB balance of the high patch (100 is neutral at the target white) and its ΔE" />
+                  </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                  <TextBlock Classes="label" Text="Grey ΔE" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding GreyFormulaChoices}" SelectedItem="{Binding SelectedTwoPointFormula}"
+                            HorizontalAlignment="Stretch" AutomationProperties.Name="Two point delta E"
+                            ToolTip.Tip="The ΔE shown as the fourth bar of each result; it does not change the charts" />
+                </Grid>
+                <TextBlock Classes="muted small" Text="Each result shows RGB balance and Delta E." />
               </StackPanel>
             </Border>
             <Border Classes="sub" IsVisible="{Binding ShowCustomGreyscale}">
