@@ -250,6 +250,7 @@ public partial class CalibrationPageViewModel
         _pinnedCustomId = null;
         RefreshGreyscaleChoices();
         RefreshColorChoices();
+        RefreshAutoCalChoices();
         // A new signal brings its own curve, as the WebUI does when the output mode changes.
         SelectedEotf = DefaultEotf();
         SaveTargets();
@@ -277,6 +278,10 @@ public partial class CalibrationPageViewModel
     partial void OnSeriesTabChanged(int value)
     {
         if (value == 0 && TableTab == 2) TableTab = 0;
+        OnPropertyChanged(nameof(IsGreyscaleTab));
+        OnPropertyChanged(nameof(IsColorTab));
+        OnPropertyChanged(nameof(IsAutoCalTab));
+        if (value == 2) RefreshAutoCalChoices();
         OnPropertyChanged(nameof(ShowAveragesTable));
         RebuildThumbs();
         OnPropertyChanged(nameof(IsTwoPoint));

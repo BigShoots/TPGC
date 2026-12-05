@@ -236,6 +236,7 @@
             <TabStrip SelectedIndex="{Binding SeriesTab}">
               <TabStripItem Content="Greyscale" />
               <TabStripItem Content="Color" />
+              <TabStripItem Content="Auto Cal" AutomationProperties.Name="Auto Cal tab" />
             </TabStrip>
             <ComboBox ItemsSource="{Binding GreyscaleChoices}" SelectedItem="{Binding SelectedGreyscale}" HorizontalAlignment="Stretch"
                       IsVisible="{Binding IsGreyscaleTab}" />
@@ -300,8 +301,64 @@
                       IsVisible="{Binding IsColorTab}" />
             <TextBlock Classes="muted small" Text="{Binding LoadedCustomColorName, StringFormat='Loaded: {0}'}" IsVisible="{Binding ShowLoadedCustomColor}"
                        TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LoadedCustomColorName}" AutomationProperties.Name="Loaded custom color series" />
+            <StackPanel Spacing="8" IsVisible="{Binding IsAutoCalTab}">
+              <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding !AutoCalSignalSupported}"
+                         Text="LG Auto Cal runs in SDR, HDR10 and Dolby Vision. Choose one of them as the signal." />
+              <WrapPanel Orientation="Horizontal" IsVisible="{Binding AutoCalSignalSupported}">
+                <WrapPanel.Styles>
+                  <Style Selector="Button">
+                    <Setter Property="Margin" Value="0,0,6,6" />
+                  </Style>
+                </WrapPanel.Styles>
+                <Button Content="Greyscale" Classes.accent="{Binding AutoCalIsGreyscale}" Command="{Binding SelectAutoCalChoiceCommand}" CommandParameter="greyscale"
+                        ToolTip.Tip="LG greyscale Auto Cal over the TV's white-balance points" />
+                <Button Content="3D LUT" Classes.accent="{Binding AutoCalIs3dLut}" Command="{Binding SelectAutoCalChoiceCommand}" CommandParameter="3d-lut"
+                        IsVisible="{Binding AutoCalShows3dLut}" ToolTip.Tip="Colour-only 3D LUT Auto Cal, after the greyscale" />
+                <Button Content="DV Config" Classes.accent="{Binding AutoCalIsDv}" Command="{Binding SelectAutoCalChoiceCommand}" CommandParameter="dv-profile"
+                        IsVisible="{Binding AutoCalShowsDv}" ToolTip.Tip="Measure the panel and upload the Dolby Vision configuration" />
+                <Button Content="Tone Map" Classes.accent="{Binding AutoCalIsToneMap}" Command="{Binding SelectAutoCalChoiceCommand}" CommandParameter="tone-map"
+                        IsVisible="{Binding AutoCalShowsToneMap}" ToolTip.Tip="Measure the 100 % white peak and upload the HDR tone map" />
+              </WrapPanel>
+              <StackPanel Spacing="6" IsVisible="{Binding AutoCalIs3dLut}">
+                <Button Classes="accent" Content="▶ 3D LUT AutoCal" Command="{Binding Start3dLutAutoCalCommand}" HorizontalAlignment="Left"
+                        ToolTip.Tip="Opens the 3D LUT AutoCal dialog: pick the profiling series, then measure, solve and upload" />
+              </StackPanel>
+              <StackPanel Spacing="6" IsVisible="{Binding AutoCalIsDv}">
+                <TextBlock Classes="muted small" TextWrapping="Wrap"
+                           Text="Reads black, white, red, green and blue at the measurement patch size (never full field) and writes the Dolby Vision configuration (Tmax, Tmin, primaries) to the active Dolby Vision picture mode. Use the Relative Dolby Vision map mode on the Output page." />
+                <Button Classes="accent" Content="▶ Measure &amp; Upload DV Config" Command="{Binding MeasureUploadDvConfigCommand}" HorizontalAlignment="Left"
+                        ToolTip.Tip="Measure the panel profile (black, white, red, green, blue) and upload the Dolby Vision configuration" />
+              </StackPanel>
+              <Border Classes="sub" IsVisible="{Binding AutoCalIsToneMap}">
+                <StackPanel Spacing="6">
+                  <TextBlock Classes="muted small" TextWrapping="Wrap"
+                             Text="HDR tone-map upload uses a short 100% white flash for peak luminance (white is turned off before upload) so the panel does not heat-soak, then writes the tone map to the TV (same path as Full Auto Cal)." />
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="muted small" Text="100% WHITE LUMINANCE" VerticalAlignment="Bottom" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                      <TextBlock Classes="big" Text="{Binding ToneMapLiveText}" AutomationProperties.Name="Tone map peak" />
+                      <TextBlock Classes="muted small" Text="cd/m²" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+                    </StackPanel>
+                  </Grid>
+                  <ProgressBar Minimum="0" Maximum="100" Value="{Binding ToneMapFill}" Height="6" Foreground="#E8E8E8"
+                               ToolTip.Tip="Peak on a 0 to 2000 cd/m² scale" />
+                  <Button Classes="accent" Content="▶ Measure &amp; Upload" Command="{Binding MeasureUploadToneMapCommand}" HorizontalAlignment="Left"
+                          ToolTip.Tip="Measure 100% white peak and upload the HDR tone map" />
+                </StackPanel>
+              </Border>
+              <TextBlock Classes="small" Text="{Binding AutoCalStatus}" TextWrapping="Wrap" Classes.error="{Binding AutoCalStatusIsError}"
+                         Classes.muted="{Binding !AutoCalStatusIsError}" AutomationProperties.Name="Auto Cal status"
+                         IsVisible="{Binding AutoCalStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <Border Classes="info" IsVisible="{Binding DvDoneOpen}">
+                <StackPanel Spacing="6">
+                  <TextBlock FontWeight="SemiBold" Text="{Binding DvDoneTitle}" Foreground="{StaticResource BrightTextBrush}" />
+                  <TextBlock Classes="small" Text="{Binding DvDoneMessage}" TextWrapping="Wrap" />
+                  <Button Content="OK" Command="{Binding CloseDvDoneCommand}" HorizontalAlignment="Right" MinWidth="64" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <Button Classes="accent" Content="Measure series" Command="{Binding MeasureGreyscaleCommand}" />
+              <Button Classes="accent" Content="Measure series" Command="{Binding MeasureGreyscaleCommand}" IsVisible="{Binding !IsAutoCalTab}" />
               <Button Content="Read" Command="{Binding ReadCommand}" />
               <Button Content="Continuous" Command="{Binding ContinuousCommand}" ToolTip.Tip="Read again and again until Stop" />
               <Button Content="Stop" Command="{Binding StopRunCommand}" />
