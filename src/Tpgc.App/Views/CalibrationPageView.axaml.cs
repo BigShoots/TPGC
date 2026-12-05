@@ -43,6 +43,16 @@ public partial class CalibrationPageView : UserControl
         return file?.TryGetLocalPath();
     }
 
+    private async void OnChartPoint(object? sender, double stimulus)
+    {
+        if (DataContext is CalibrationPageViewModel model) await model.SelectChartStimulusAsync(stimulus);
+    }
+
+    private async void OnChartLabel(object? sender, string label)
+    {
+        if (DataContext is CalibrationPageViewModel model) await model.SelectChartLabelAsync(label);
+    }
+
     private async void OnThumbPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
     {
         if (sender is not Control { DataContext: PatchThumb thumb } || DataContext is not CalibrationPageViewModel model) return;

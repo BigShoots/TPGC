@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -12,7 +13,10 @@ using Tpgc.Core.Color;
 namespace Tpgc.App.Controls;
 
 /// <summary>One patch on the chromaticity chart: where it should be and where it measured.</summary>
-public sealed record CiePoint(string Name, double TargetX, double TargetY, double? MeasuredX, double? MeasuredY, Color Color);
+/// <param name="TargetLuminance">Luminance the patch should have, cd/m²; null when unknown.</param>
+/// <param name="MeasuredLuminance">Luminance measured, cd/m²; null when not measured.</param>
+public sealed record CiePoint(string Name, double TargetX, double TargetY, double? MeasuredX, double? MeasuredY, Color Color,
+    double? TargetLuminance = null, double? MeasuredLuminance = null);
 
 /// <summary>What the chromaticity chart shows.</summary>
 public sealed record CieChartData
@@ -23,6 +27,9 @@ public sealed record CieChartData
     public string GamutName { get; init; } = "";
     public Point? WhitePoint { get; init; }
     public IReadOnlyList<CiePoint> Points { get; init; } = [];
+
+    /// <summary>The measured red, green and blue primaries, when the series has them, for the measured gamut outline.</summary>
+    public IReadOnlyList<Point> MeasuredGamut { get; init; } = [];
 }
 
 /// <summary>CIE 1931 xy chromaticity chart with the spectral locus, a gamut, targets and readings.</summary>
@@ -46,21 +53,114 @@ public sealed class CieChart : Control
     ];
 
     private static readonly IPen LocusPen = new Pen(new SolidColorBrush(Color.Parse("#8A8A8A")), 1.2);
-    private static readonly IPen GamutPen = new Pen(new SolidColorBrush(Color.Parse("#E8E8E8")), 1.2);
+    private static readonly IPen GamutPen = new Pen(new SolidColorBrush(Color.Parse("#E8E8E8")), 1.2, new DashStyle([5, 3], 0));
     private static readonly IPen WhitePen = new Pen(new SolidColorBrush(Color.Parse("#E8E8E8")), 1);
 
     private WriteableBitmap? _fill;
     private Size _fillSize;
 
+    /// <summary>The name of the patch in focus, ringed in the accent colour. Null for none.</summary>
+    public static readonly StyledProperty<string?> FocusNameProperty =
+        AvaloniaProperty.Register<CieChart, string?>(nameof(FocusName));
+
+    /// <summary>Draw the target squares, also for patches not measured yet.</summary>
+    public static readonly StyledProperty<bool> ShowTargetsProperty =
+        AvaloniaProperty.Register<CieChart, bool>(nameof(ShowTargets), true);
+
+    /// <summary>Draw the target gamut triangle (dashed, with R, G and B labels) and the measured gamut outline.</summary>
+    public static readonly StyledProperty<bool> ShowGamutProperty =
+        AvaloniaProperty.Register<CieChart, bool>(nameof(ShowGamut), true);
+
+    /// <summary>Draw the spectral locus and its colour fill.</summary>
+    public static readonly StyledProperty<bool> ShowLocusProperty =
+        AvaloniaProperty.Register<CieChart, bool>(nameof(ShowLocus), true);
+
     static CieChart()
     {
-        AffectsRender<CieChart>(DataProperty);
+        AffectsRender<CieChart>(DataProperty, FocusNameProperty, ShowTargetsProperty, ShowGamutProperty, ShowLocusProperty);
     }
 
     public CieChartData? Data
     {
         get => GetValue(DataProperty);
         set => SetValue(DataProperty, value);
+    }
+
+    public string? FocusName
+    {
+        get => GetValue(FocusNameProperty);
+        set => SetValue(FocusNameProperty, value);
+    }
+
+    public bool ShowTargets
+    {
+        get => GetValue(ShowTargetsProperty);
+        set => SetValue(ShowTargetsProperty, value);
+    }
+
+    public bool ShowGamut
+    {
+        get => GetValue(ShowGamutProperty);
+        set => SetValue(ShowGamutProperty, value);
+    }
+
+    public bool ShowLocus
+    {
+        get => GetValue(ShowLocusProperty);
+        set => SetValue(ShowLocusProperty, value);
+    }
+
+    /// <summary>Raised with the name of the patch under a left click.</summary>
+    public event EventHandler<string>? PointClicked;
+
+    private Point? _pointer;
+    private Func<double, double, Point>? _map;
+
+    protected override void OnPointerMoved(Avalonia.Input.PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        _pointer = e.GetPosition(this);
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerExited(Avalonia.Input.PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        _pointer = null;
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerPressed(Avalonia.Input.PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (Hit(e.GetPosition(this)) is not { } hit) return;
+        e.Handled = true;
+        PointClicked?.Invoke(this, hit.Name);
+    }
+
+    /// <summary>The patch whose measured dot (or, when shown, target square) is nearest the pointer, within 12 pixels.</summary>
+    private CiePoint? Hit(Point pointer)
+    {
+        if (_map is not { } map || Data is not { } data) return null;
+        CiePoint? best = null;
+        var bestDistance = 12.0;
+        foreach (var point in data.Points)
+        {
+            var candidates = new List<Point>();
+            if (point.MeasuredX is { } mx && point.MeasuredY is { } my) candidates.Add(map(mx, my));
+            if (ShowTargets || candidates.Count == 0) candidates.Add(map(point.TargetX, point.TargetY));
+            foreach (var c in candidates)
+            {
+                var d = Math.Sqrt((c.X - pointer.X) * (c.X - pointer.X) + (c.Y - pointer.Y) * (c.Y - pointer.Y));
+                if (d < bestDistance)
+                {
+                    bestDistance = d;
+                    best = point;
+                }
+            }
+        }
+        return best;
     }
 
     public override void Render(DrawingContext context)
@@ -75,6 +175,7 @@ public sealed class CieChart : Control
         var originX = left + Math.Max(0, (plotW - xMax * scale) / 2);
         var originY = top + yMax * scale;
         Point Map(double x, double y) => new(originX + x * scale, originY - y * scale);
+        _map = Map;
         var plot = new Rect(Map(0, yMax), Map(xMax, 0));
 
         context.DrawRectangle(ChartTheme.PlotBrush, null, plot);
@@ -95,30 +196,38 @@ public sealed class CieChart : Control
         }
 
         // The horseshoe filled with the colours it stands for, dimmed so the marks stay readable.
-        var fill = Fill(plot.Size, scale);
-        // The bitmap holds device pixels; map all of it onto the plot.
-        if (fill is not null) context.DrawImage(fill, new Rect(fill.Size), plot);
-
-        var locus = new StreamGeometry();
-        using (var g = locus.Open())
+        if (ShowLocus)
         {
-            g.BeginFigure(Map(Locus[0].X, Locus[0].Y), true);
-            for (var i = 1; i < Locus.Length; i++) g.LineTo(Map(Locus[i].X, Locus[i].Y));
-            g.EndFigure(true);
-        }
-        context.DrawGeometry(null, LocusPen, locus);
-        context.DrawRectangle(null, new Pen(ChartTheme.AxisBrush, 1), plot);
+            var fill = Fill(plot.Size, scale);
+            // The bitmap holds device pixels; map all of it onto the plot.
+            if (fill is not null) context.DrawImage(fill, new Rect(fill.Size), plot);
 
-        if (data.Gamut.Count >= 3)
-        {
-            var gamut = new StreamGeometry();
-            using (var g = gamut.Open())
+            var locus = new StreamGeometry();
+            using (var g = locus.Open())
             {
-                g.BeginFigure(Map(data.Gamut[0].X, data.Gamut[0].Y), false);
-                for (var i = 1; i < data.Gamut.Count; i++) g.LineTo(Map(data.Gamut[i].X, data.Gamut[i].Y));
+                g.BeginFigure(Map(Locus[0].X, Locus[0].Y), true);
+                for (var i = 1; i < Locus.Length; i++) g.LineTo(Map(Locus[i].X, Locus[i].Y));
                 g.EndFigure(true);
             }
-            context.DrawGeometry(null, GamutPen, gamut);
+            context.DrawGeometry(null, LocusPen, locus);
+        }
+        context.DrawRectangle(null, new Pen(ChartTheme.AxisBrush, 1), plot);
+
+        if (ShowGamut && data.Gamut.Count >= 3)
+        {
+            context.DrawGeometry(null, GamutPen, Polygon(data.Gamut, Map));
+            string[] names = ["R", "G", "B"];
+            for (var i = 0; i < Math.Min(3, data.Gamut.Count); i++)
+            {
+                var corner = Map(data.Gamut[i].X, data.Gamut[i].Y);
+                var label = ChartTheme.Format(names[i], 11, ChartTheme.TextBrush, bold: true);
+                var offset = i switch { 0 => new Point(8, -label.Height / 2), 1 => new Point(-label.Width / 2, -label.Height - 6), _ => new Point(-label.Width - 8, 0) };
+                context.DrawText(label, corner + offset);
+            }
+            if (data.MeasuredGamut.Count >= 3)
+            {
+                context.DrawGeometry(null, MeasuredGamutPen, Polygon(data.MeasuredGamut, Map));
+            }
             if (data.GamutName.Length > 0)
             {
                 context.DrawText(ChartTheme.Format(data.GamutName, 11, ChartTheme.TextBrush), Map(0.45, 0.86));
@@ -136,19 +245,78 @@ public sealed class CieChart : Control
         {
             var target = Map(point.TargetX, point.TargetY);
             var brush = new SolidColorBrush(point.Color);
-            context.DrawRectangle(null, new Pen(Brushes.Black, 3), new Rect(target.X - 4.5, target.Y - 4.5, 9, 9));
-            context.DrawRectangle(null, new Pen(brush, 1.5), new Rect(target.X - 4.5, target.Y - 4.5, 9, 9));
+            if (ShowTargets)
+            {
+                context.DrawRectangle(null, new Pen(Brushes.Black, 3), new Rect(target.X - 4.5, target.Y - 4.5, 9, 9));
+                context.DrawRectangle(null, new Pen(brush, 1.5), new Rect(target.X - 4.5, target.Y - 4.5, 9, 9));
+            }
             if (point.MeasuredX is { } mx && point.MeasuredY is { } my)
             {
                 var measured = Map(mx, my);
-                context.DrawLine(new Pen(Brushes.White, 1), target, measured);
+                if (ShowTargets) context.DrawLine(new Pen(Brushes.White, 1), target, measured);
                 context.DrawEllipse(brush, outline, measured, 4, 4);
             }
         }
 
-        var legend = ChartTheme.Format("□ target   ● measured", 11);
+        // Chart focus: an accent ring on the selected patch.
+        if (FocusName is { } focusName && data.Points.FirstOrDefault(p => p.Name == focusName) is { } focused)
+        {
+            var at = focused.MeasuredX is { } fx && focused.MeasuredY is { } fy ? Map(fx, fy) : Map(focused.TargetX, focused.TargetY);
+            context.DrawEllipse(null, new Pen(ChartTheme.AccentBrush, 2), at, 9, 9);
+        }
+
+        var legend = ChartTheme.Format(ShowTargets ? "□ target   ● measured" : "● measured", 11);
         context.DrawText(legend, new Point(plot.Right - legend.Width - 6, plot.Top + 6));
         context.DrawText(ChartTheme.Format("CIE 1931 xy", 11), new Point(left, 3));
+
+        if (_pointer is { } pointer && Hit(pointer) is { } hover) DrawTooltip(context, hover, pointer, plot);
+    }
+
+    private static readonly IPen MeasuredGamutPen = new Pen(new SolidColorBrush(Color.Parse("#E2C08D")), 1.2);
+
+    private static StreamGeometry Polygon(IReadOnlyList<Point> corners, Func<double, double, Point> map)
+    {
+        var geometry = new StreamGeometry();
+        using var g = geometry.Open();
+        g.BeginFigure(map(corners[0].X, corners[0].Y), false);
+        for (var i = 1; i < corners.Count; i++) g.LineTo(map(corners[i].X, corners[i].Y));
+        g.EndFigure(true);
+        return geometry;
+    }
+
+    /// <summary>Name, target and measured chromaticity, their difference and the luminance error of a patch.</summary>
+    private static void DrawTooltip(DrawingContext context, CiePoint p, Point pointer, Rect plot)
+    {
+        static string F(double v, string format) => v.ToString(format, CultureInfo.InvariantCulture);
+        var lines = new List<string> { $"Target    x {F(p.TargetX, "0.0000")}  y {F(p.TargetY, "0.0000")}" };
+        if (p.MeasuredX is { } mx && p.MeasuredY is { } my)
+        {
+            lines.Add($"Measured  x {F(mx, "0.0000")}  y {F(my, "0.0000")}");
+            lines.Add($"Δx {F(mx - p.TargetX, "+0.0000;-0.0000")}   Δy {F(my - p.TargetY, "+0.0000;-0.0000")}");
+        }
+        else
+        {
+            lines.Add("Not measured");
+        }
+        if (p.TargetLuminance is { } ty) lines.Add($"Target Y {F(ty, "0.000")} cd/m²");
+        if (p.MeasuredLuminance is { } y) lines.Add($"Measured Y {F(y, "0.000")} cd/m²");
+        if (p.TargetLuminance is { } t && t > 0 && p.MeasuredLuminance is { } m)
+            lines.Add($"ΔY {F(m - t, "+0.000;-0.000")} cd/m² ({F((m - t) / t * 100, "+0.0;-0.0")} %)");
+
+        var title = ChartTheme.Format(p.Name, 11, ChartTheme.TextBrush, bold: true);
+        var texts = lines.Select(l => ChartTheme.Format(l, 11, ChartTheme.TextBrush)).ToList();
+        var width = Math.Max(title.Width, texts.Max(t => t.Width)) + 16;
+        var height = title.Height + texts.Sum(t => t.Height) + 10;
+        var bx = pointer.X + 14 + width > plot.Right ? pointer.X - 14 - width : pointer.X + 14;
+        var by = Math.Clamp(pointer.Y - height / 2, plot.Top, Math.Max(plot.Top, plot.Bottom - height));
+        context.DrawRectangle(new SolidColorBrush(Color.Parse("#202122")), new Pen(ChartTheme.AxisBrush, 1), new Rect(bx, by, width, height), 4, 4);
+        context.DrawText(title, new Point(bx + 8, by + 4));
+        var cursor = by + 4 + title.Height + 2;
+        foreach (var text in texts)
+        {
+            context.DrawText(text, new Point(bx + 8, cursor));
+            cursor += text.Height;
+        }
     }
 
     /// <summary>The coloured horseshoe as a bitmap the size of the plot, made again only when the size changes.</summary>

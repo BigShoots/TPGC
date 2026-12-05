@@ -10,6 +10,7 @@
 #   toggle:<name>   flip the check box with that name, or select the radio button with that name
 #   click:<name>[+ctrl|+shift]  left-click the element with that name, holding Ctrl or Shift if asked
 #   mouse:<fx>,<fy> move the mouse to that fraction of the window (0..1), to show hover read-outs
+#   tap:<fx>,<fy>   left-click at that fraction of the window (0..1)
 #   wait:<ms>       pause
 #   until:<name>:<ms>  wait until the button with that name is enabled
 #   type:<name>=<text>  set the text of the edit box with that name (also the edit inside a combo box)
@@ -34,6 +35,12 @@ public class TpgcWin {
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
+    [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool attach);
+    [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
@@ -55,6 +62,26 @@ if ($handle -eq [IntPtr]::Zero) { Write-Output "The window did not appear."; exi
 Start-Sleep -Milliseconds 1500
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
 $tree = [System.Windows.Automation.TreeScope]::Descendants
+
+# Brings the window forward for a real mouse click. Windows only lets the foreground owner hand
+# over the foreground, so the script joins that thread's input queue for the moment it asks.
+# Returns false when the window is still not in front: the click would land in another program.
+function Enter-Foreground {
+    $top = [TpgcWin]::GetAncestor($handle, 2)
+    if ($top -eq [IntPtr]::Zero) { $top = $handle }
+    for ($try = 0; $try -lt 5; $try++) {
+        $front = [TpgcWin]::GetForegroundWindow()
+        if ($front -eq $top) { return $true }
+        $me = [TpgcWin]::GetCurrentThreadId()
+        $owner = [TpgcWin]::GetWindowThreadProcessId($front, [IntPtr]::Zero)
+        if ($owner -ne 0 -and $owner -ne $me) { [TpgcWin]::AttachThreadInput($me, $owner, $true) | Out-Null }
+        [TpgcWin]::BringWindowToTop($top) | Out-Null
+        [TpgcWin]::SetForegroundWindow($top) | Out-Null
+        if ($owner -ne 0 -and $owner -ne $me) { [TpgcWin]::AttachThreadInput($me, $owner, $false) | Out-Null }
+        Start-Sleep -Milliseconds 150
+    }
+    return [TpgcWin]::GetForegroundWindow() -eq $top
+}
 
 function Find-Named([string]$name, $type) {
     $byName = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $name)
@@ -186,7 +213,7 @@ foreach ($step in $Steps) {
             $el = Find-Named $name $null
             if ($null -eq $el) { Write-Output "Nothing named '$name'."; $failed = $true; break }
             $r = $el.Current.BoundingRectangle
-            [TpgcWin]::SetForegroundWindow($handle) | Out-Null
+            if (-not (Enter-Foreground)) { Write-Output "The window could not be brought to the front; click skipped."; $failed = $true; break }
             [TpgcWin]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) | Out-Null
             Start-Sleep -Milliseconds 150
             $vk = 0
@@ -202,7 +229,7 @@ foreach ($step in $Steps) {
             $fx, $fy = $value -split ",", 2
             $rect = New-Object TpgcWin+RECT
             [TpgcWin]::GetWindowRect($handle, [ref]$rect) | Out-Null
-            [TpgcWin]::SetForegroundWindow($handle) | Out-Null
+            Enter-Foreground | Out-Null
             $mx = [int]($rect.L + ($rect.R - $rect.L) * [double]$fx)
             $my = [int]($rect.T + ($rect.B - $rect.T) * [double]$fy)
             [TpgcWin]::SetCursorPos($mx - 3, $my) | Out-Null
@@ -210,6 +237,19 @@ foreach ($step in $Steps) {
             [TpgcWin]::SetCursorPos($mx, $my) | Out-Null
             Start-Sleep -Milliseconds 300
             Write-Output "mouse $value"
+        }
+        "tap" {
+            # tap:<fx>,<fy>  left-click at that fraction of the window (0..1)
+            $fx, $fy = $value -split ",", 2
+            $rect = New-Object TpgcWin+RECT
+            [TpgcWin]::GetWindowRect($handle, [ref]$rect) | Out-Null
+            if (-not (Enter-Foreground)) { Write-Output "The window could not be brought to the front; tap skipped."; $failed = $true; break }
+            [TpgcWin]::SetCursorPos([int]($rect.L + ($rect.R - $rect.L) * [double]$fx), [int]($rect.T + ($rect.B - $rect.T) * [double]$fy)) | Out-Null
+            Start-Sleep -Milliseconds 150
+            [TpgcWin]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+            [TpgcWin]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 400
+            Write-Output "tapped $value"
         }
         "wait" { Start-Sleep -Milliseconds ([int]$value) }
         "until" {
@@ -252,8 +292,7 @@ foreach ($step in $Steps) {
         "keys" {
             # keys:<text>  sends key strokes to the current window (SendKeys syntax), for native dialogs
             # whose edit boxes UI Automation cannot reach, for example keys:%n then keys:C:\out.html{ENTER}.
-            [TpgcWin]::SetForegroundWindow($handle) | Out-Null
-            Start-Sleep -Milliseconds 300
+            if (-not (Enter-Foreground)) { Write-Output "The window could not be brought to the front; keys skipped."; $failed = $true; break }
             [System.Windows.Forms.SendKeys]::SendWait($value)
             Start-Sleep -Milliseconds 200
             Write-Output "keys sent"

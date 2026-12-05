@@ -52,7 +52,7 @@ public sealed class BarChart : Control
 
     static BarChart()
     {
-        AffectsRender<BarChart>(DataProperty);
+        AffectsRender<BarChart>(DataProperty, FocusLabelProperty);
     }
 
     public BarChartData? Data
@@ -64,7 +64,33 @@ public sealed class BarChart : Control
     /// <summary>Colour of a bar for a colour error: green below 1, amber below 3, red above.</summary>
     public static Color ErrorColor(double deltaE) => ChartTheme.ErrorColor(deltaE);
 
+    /// <summary>The label of the bar in focus; the other bars are dimmed. Null for none.</summary>
+    public static readonly StyledProperty<string?> FocusLabelProperty =
+        AvaloniaProperty.Register<BarChart, string?>(nameof(FocusLabel));
+
+    public string? FocusLabel
+    {
+        get => GetValue(FocusLabelProperty);
+        set => SetValue(FocusLabelProperty, value);
+    }
+
+    /// <summary>Raised with the label of the bar under a left click.</summary>
+    public event EventHandler<string>? BarClicked;
+
     private Point? _pointer;
+    private Rect _plot;
+    private double _slot;
+
+    protected override void OnPointerPressed(Avalonia.Input.PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Data is not { Bars.Count: > 0 } data || _slot <= 0) return;
+        var p = e.GetPosition(this);
+        if (p.X < _plot.Left || p.X >= _plot.Right || p.Y < _plot.Top || p.Y > Bounds.Height) return;
+        e.Handled = true;
+        var index = Math.Clamp((int)((p.X - _plot.Left) / _slot), 0, data.Bars.Count - 1);
+        BarClicked?.Invoke(this, data.Bars[index].Label);
+    }
 
     protected override void OnPointerMoved(Avalonia.Input.PointerEventArgs e)
     {
@@ -98,6 +124,8 @@ public sealed class BarChart : Control
         var swatchBand = swatches ? Math.Clamp(slot * 0.6, 10, 18) + 6 : 0;
         var plot = new Rect(left, top, width, Math.Max(10, Bounds.Height - top - labelBand - swatchBand - 4));
 
+        _plot = plot;
+        _slot = slot;
         context.DrawRectangle(ChartTheme.PlotBrush, null, plot);
         if (data.Annotation.Length > 0) context.DrawText(ChartTheme.Format(data.Annotation, 11, ChartTheme.TextBrush), new Point(left, 3));
         if (bars.Count == 0)
@@ -176,6 +204,16 @@ public sealed class BarChart : Control
             }
         }
         context.DrawRectangle(null, new Pen(ChartTheme.AxisBrush, 1), plot);
+
+        // Chart focus: dim every slot but the focused bar's and mark it under the axis.
+        var focus = FocusLabel is { } fl ? bars.ToList().FindIndex(b => b.Label == fl) : -1;
+        if (focus >= 0)
+        {
+            var fx = plot.Left + slot * focus;
+            if (fx > plot.Left) context.DrawRectangle(ChartTheme.FocusVeil, null, new Rect(plot.Left, plot.Top, fx - plot.Left, plot.Height));
+            if (fx + slot < plot.Right) context.DrawRectangle(ChartTheme.FocusVeil, null, new Rect(fx + slot, plot.Top, plot.Right - fx - slot, plot.Height));
+            context.DrawRectangle(ChartTheme.AccentBrush, null, new Rect(fx + 1, plot.Bottom + 1, slot - 2, 3));
+        }
 
         // Hover: outline the bar under the pointer and show its name and value.
         if (_pointer is { } pointer && pointer.X >= plot.Left && pointer.X < plot.Right && pointer.Y >= plot.Top && pointer.Y <= Bounds.Height)

@@ -177,6 +177,24 @@ public partial class CalibrationPageViewModel : PageViewModel
     private readonly List<ColorInput> _colorReadings = [];
     private CieXyz? _lastXyz;
 
+    /// <summary>
+    /// The measured red, green and blue at full drive (patches whose target is a corner of the
+    /// target gamut), or nothing when the series lacks one of them.
+    /// </summary>
+    private IReadOnlyList<Avalonia.Point> MeasuredPrimaries(ColorReport report)
+    {
+        var corners = new[] { TargetSpace.Red, TargetSpace.Green, TargetSpace.Blue };
+        var found = new List<Avalonia.Point>();
+        foreach (var corner in corners)
+        {
+            var hit = report.Points.LastOrDefault(p => p.MeasuredChromaticity is not null
+                && Math.Abs(p.Target.X - corner.X) < 0.002 && Math.Abs(p.Target.Y - corner.Y) < 0.002);
+            if (hit?.MeasuredChromaticity is not { } m) return [];
+            found.Add(new Avalonia.Point(m.X, m.Y));
+        }
+        return found;
+    }
+
     /// <summary>Rebuilds the chromaticity and colour error charts from the patches measured so far.</summary>
     private void UpdateColorCharts()
     {
@@ -192,7 +210,9 @@ public partial class CalibrationPageViewModel : PageViewModel
             GamutName = TargetSpace.Label,
             WhitePoint = Pt(TargetWhitePoint),
             Points = report.Points.Select(p => new CiePoint(p.Name, p.Target.X, p.Target.Y,
-                p.MeasuredChromaticity?.X, p.MeasuredChromaticity?.Y, Swatch(p.Target))).ToList(),
+                p.MeasuredChromaticity?.X, p.MeasuredChromaticity?.Y, Swatch(p.Target),
+                p.TargetLuminance, p.MeasuredChromaticity is null ? null : p.Measured.Y)).ToList(),
+            MeasuredGamut = MeasuredPrimaries(report),
         };
         DeltaEBars = new BarChartData
         {
@@ -592,6 +612,7 @@ public partial class CalibrationPageViewModel : PageViewModel
 
         IsBusy = true;
         IsRunningSeries = true;
+        UpdateFocus();
         if (only is null)
         {
             Readings.Clear();

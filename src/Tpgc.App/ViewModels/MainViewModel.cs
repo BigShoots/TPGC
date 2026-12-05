@@ -23,6 +23,7 @@ public partial class MainViewModel : ViewModelBase
         Generators = generators;
         Store = store;
         Settings = store.Load();
+        UiPreferences.SetZoom(Settings.InterfaceZoom);
         Meters = new MeterService(generators);
         Lg = new LgService(AppPaths.DataDirectory);
         Sessions = new SessionStore(System.IO.Path.Combine(AppPaths.DataDirectory, "sessions"));

@@ -24,5 +24,6 @@ public sealed class PageWindow : Window
         MinWidth = 560;
         MinHeight = 400;
         Content = new Border { Classes = { "window-body" }, Child = new ContentControl { Content = page } };
+        Tpgc.App.Services.UiPreferences.Follow(this);
     }
 }

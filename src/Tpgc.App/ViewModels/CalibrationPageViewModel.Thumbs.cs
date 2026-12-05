@@ -126,6 +126,7 @@ public partial class CalibrationPageViewModel
             _thumbAnchor = thumb;
         }
         SelectionChanged();
+        if (thumb.IsSelected && SelectedThumbCount == 1) ShowStoredReading(thumb.Step);
         if (thumb.IsSelected) await ShowThumbAsync(thumb);
     }
 
@@ -152,6 +153,7 @@ public partial class CalibrationPageViewModel
 
     private void SelectionChanged()
     {
+        UpdateFocus();
         OnPropertyChanged(nameof(SelectedThumbCount));
         OnPropertyChanged(nameof(HasThumbs));
         OnPropertyChanged(nameof(ReadSelectionLabel));
