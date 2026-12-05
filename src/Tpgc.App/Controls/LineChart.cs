@@ -5,6 +5,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 
 namespace Tpgc.App.Controls;
 
@@ -78,10 +79,44 @@ public sealed class LineChart : Control
     public static readonly StyledProperty<double?> FocusXProperty =
         AvaloniaProperty.Register<LineChart, double?>(nameof(FocusX));
 
+    /// <summary>The step being read right now (an x value), marked with a breathing band; null for none.</summary>
+    public static readonly StyledProperty<double?> LiveXProperty =
+        AvaloniaProperty.Register<LineChart, double?>(nameof(LiveX));
+
     static LineChart()
     {
-        AffectsRender<LineChart>(DataProperty, FocusXProperty);
+        AffectsRender<LineChart>(DataProperty, FocusXProperty, LiveXProperty);
     }
+
+    private readonly LivePulse _pulse;
+
+    public LineChart() => _pulse = new LivePulse(this);
+
+    public double? LiveX
+    {
+        get => GetValue(LiveXProperty);
+        set => SetValue(LiveXProperty, value);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == LiveXProperty) _pulse.Set(LiveX is not null && IsAttachedToVisualTree());
+    }
+
+    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _pulse.Set(LiveX is not null);
+    }
+
+    protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        _pulse.Set(false);
+    }
+
+    private bool IsAttachedToVisualTree() => TopLevel.GetTopLevel(this) is not null;
 
     public double? FocusX
     {
@@ -345,6 +380,11 @@ public sealed class LineChart : Control
         }
 
         if (FocusX is { } focus) DrawFocus(context, data, plot, MapX, MapY, focus);
+        if (LiveX is { } live && live >= xMin && live <= xMax)
+        {
+            var gap = VisibleXs(data).Where(v => Math.Abs(v - live) > 1e-9).Select(v => Math.Abs(MapX(v) - MapX(live))).DefaultIfEmpty(30).Min();
+            ChartTheme.DrawLiveMarker(context, plot, MapX(live), Math.Clamp(gap / 2, 3, 14), _pulse.Value);
+        }
         if (_dragStart is { } dragStart)
         {
             ChartTheme.DrawZoomBox(context, new Rect(Clamp(dragStart), _dragEnd));

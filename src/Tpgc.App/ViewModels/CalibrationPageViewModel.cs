@@ -292,7 +292,11 @@ public partial class CalibrationPageViewModel : PageViewModel
 
         var peak = Math.Max(report.WhiteLuminance, 1);
         var top = NiceCeiling(peak);
-        var steps = report.Points.Select(p => p.StimulusPercent).Distinct().OrderBy(v => v).ToList();
+        // Every grey step of the series is laid out from the start, so the charts do not reflow
+        // as each reading lands; steps not measured yet are empty.
+        var steps = report.Points.Select(p => p.StimulusPercent)
+            .Concat(Thumbs.Where(t => t.Step.Kind == SeriesStepKind.Greyscale && t.Step.StimulusPercent is not null).Select(t => t.Step.StimulusPercent!.Value))
+            .Distinct().OrderBy(v => v).ToList();
         LuminanceChart = new ChartData
         {
             HoverNotes = _greyHover,
@@ -409,12 +413,14 @@ public partial class CalibrationPageViewModel : PageViewModel
         }
         ErrorChart = new BarChartData
         {
-            Bars = report.Points.Select(p => new ChartBar(p.StimulusPercent.ToString("0.#", CultureInfo.InvariantCulture),
-                p.StimulusPercent > 0 ? p.DeltaE : null,
-                p.DeltaE is { } e ? ChartTheme.ErrorColor(e) : ChartTheme.Axis,
-                Base: greySplit && p.StimulusPercent > 0 ? p.DeltaEChroma : null,
-                BaseColor: greySplit && p.DeltaEChroma is { } ce ? ChartTheme.ErrorColor(ce) : null,
-                Detail: ErrorBarDetail(p))).ToList(),
+            Bars = steps.Select(level => report.Points.FirstOrDefault(p => Math.Abs(p.StimulusPercent - level) < 1e-9) is { } p
+                ? new ChartBar(p.StimulusPercent.ToString("0.#", CultureInfo.InvariantCulture),
+                    p.StimulusPercent > 0 ? p.DeltaE : null,
+                    p.DeltaE is { } e ? ChartTheme.ErrorColor(e) : ChartTheme.Axis,
+                    Base: greySplit && p.StimulusPercent > 0 ? p.DeltaEChroma : null,
+                    BaseColor: greySplit && p.DeltaEChroma is { } ce ? ChartTheme.ErrorColor(ce) : null,
+                    Detail: ErrorBarDetail(p))
+                : new ChartBar(level.ToString("0.#", CultureInfo.InvariantCulture), null, ChartTheme.Axis)).ToList(),
             Guides = BarChartData.ErrorGuides,
             Annotation = whiteText,
         };
@@ -752,8 +758,20 @@ public partial class CalibrationPageViewModel : PageViewModel
                 SeriesPhase.Inserting => $"Inserted grey before {update.Step.Name} ({update.Index + 1} of {update.Count})",
                 _ => $"Showing {update.Step.Name} ({update.Index + 1} of {update.Count})",
             };
-            if (update.Phase == SeriesPhase.Reading) SetThumbState(update.Step.Name, ThumbState.Reading);
-            else if (update.Phase == SeriesPhase.StepDone) SetThumbState(update.Step.Name, ThumbState.Done);
+            if (update.Phase == SeriesPhase.Reading)
+            {
+                SetThumbState(update.Step.Name, ThumbState.Reading);
+                // Mark the patch being read on every chart.
+                LiveStimulus = update.Step.Kind == SeriesStepKind.Greyscale ? update.Step.StimulusPercent : null;
+                LiveBar = update.Step.Kind == SeriesStepKind.Greyscale && update.Step.StimulusPercent is { } lv
+                    ? lv.ToString("0.#", CultureInfo.InvariantCulture) : update.Step.Name;
+            }
+            else if (update.Phase == SeriesPhase.StepDone)
+            {
+                SetThumbState(update.Step.Name, ThumbState.Done);
+                LiveStimulus = null;
+                LiveBar = null;
+            }
             if (update.Reading is { } reading)
             {
                 Show(reading.Measurement);
@@ -813,6 +831,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         {
             _run.Dispose();
             _run = null;
+            LiveStimulus = null;
+            LiveBar = null;
             IsRunningSeries = false;
             IsBusy = false;
         }

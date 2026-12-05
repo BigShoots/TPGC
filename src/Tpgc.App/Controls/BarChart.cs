@@ -5,6 +5,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 
 namespace Tpgc.App.Controls;
 
@@ -56,9 +57,41 @@ public sealed class BarChart : Control
     public static readonly StyledProperty<BarChartData?> DataProperty =
         AvaloniaProperty.Register<BarChart, BarChartData?>(nameof(Data));
 
+    /// <summary>The label of the bar being read right now, marked with a breathing band; null for none.</summary>
+    public static readonly StyledProperty<string?> LiveLabelProperty =
+        AvaloniaProperty.Register<BarChart, string?>(nameof(LiveLabel));
+
     static BarChart()
     {
-        AffectsRender<BarChart>(DataProperty, FocusLabelProperty);
+        AffectsRender<BarChart>(DataProperty, FocusLabelProperty, LiveLabelProperty);
+    }
+
+    private readonly LivePulse _pulse;
+
+    public BarChart() => _pulse = new LivePulse(this);
+
+    public string? LiveLabel
+    {
+        get => GetValue(LiveLabelProperty);
+        set => SetValue(LiveLabelProperty, value);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == LiveLabelProperty) _pulse.Set(LiveLabel is not null && TopLevel.GetTopLevel(this) is not null);
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _pulse.Set(LiveLabel is not null);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        _pulse.Set(false);
     }
 
     public BarChartData? Data
@@ -339,6 +372,8 @@ public sealed class BarChart : Control
             context.DrawRectangle(ChartTheme.AccentBrush, null, new Rect(fx + 1, plot.Bottom + 1, slot - 2, 3));
         }
 
+        var live = LiveLabel is { } ll ? bars.ToList().FindIndex(b => b.Label == ll) : -1;
+        if (live >= 0) ChartTheme.DrawLiveMarker(context, plot, plot.Left + slot * live + slot / 2, Math.Max(3, slot / 2 - 1), _pulse.Value);
         if (_dragStart is { } dragStart) ChartTheme.DrawZoomBox(context, new Rect(Clamp(dragStart), _dragEnd));
         if (zoomed) ChartTheme.DrawZoomedHint(context, plot);
         ChartTheme.DrawZoomHelp(context, HelpGlyph, _pointer, Bounds.Width);
