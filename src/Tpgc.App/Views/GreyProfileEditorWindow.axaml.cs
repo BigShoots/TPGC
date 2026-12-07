@@ -9,6 +9,7 @@ public partial class GreyProfileEditorWindow : Window
     public GreyProfileEditorWindow()
     {
         InitializeComponent();
+        PopupTitleBar.Apply(this);
         this.FindControl<Button>("CancelButton")!.Click += (_, _) => Close(false);
         this.FindControl<Button>("SaveButton")!.Click += OnSave;
     }

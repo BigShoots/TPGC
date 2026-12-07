@@ -14,6 +14,7 @@ public partial class CustomSeriesEditorWindow : Window
     public CustomSeriesEditorWindow()
     {
         InitializeComponent();
+        PopupTitleBar.Apply(this);
         // Moving a row recreates its container, so the drag is followed at window level rather
         // than through pointer capture on the handle.
         AddHandler(PointerMovedEvent, OnDragMoved, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);

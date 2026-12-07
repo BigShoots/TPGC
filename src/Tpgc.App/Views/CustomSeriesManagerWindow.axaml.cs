@@ -12,6 +12,7 @@ public partial class CustomSeriesManagerWindow : Window
     public CustomSeriesManagerWindow()
     {
         InitializeComponent();
+        PopupTitleBar.Apply(this);
         this.FindControl<Button>("CloseButton")!.Click += (_, _) => Close();
     }
 

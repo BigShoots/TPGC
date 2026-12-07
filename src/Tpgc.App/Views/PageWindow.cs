@@ -26,6 +26,7 @@ public sealed class PageWindow : Window
         if (page is OutputPageViewModel output) FitOutput(output);
         Content = new Border { Classes = { "window-body" }, Child = new ContentControl { Content = page } };
         Tpgc.App.Services.UiPreferences.Follow(this);
+        PopupTitleBar.Apply(this);
     }
 
     /// <summary>
