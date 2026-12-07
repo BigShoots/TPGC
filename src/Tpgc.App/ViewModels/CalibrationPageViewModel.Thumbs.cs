@@ -74,6 +74,7 @@ public partial class CalibrationPageViewModel
     /// <summary>Rebuilds the strip for the series now chosen.</summary>
     private void RebuildThumbs()
     {
+        _thumbnailFormat = (SeriesRange, SeriesBitDepth);
         Thumbs.Clear();
         _thumbAnchor = null;
         _thumbSeriesSteps = [];

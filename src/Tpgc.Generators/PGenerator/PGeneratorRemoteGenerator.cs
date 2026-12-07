@@ -71,6 +71,9 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
     /// <summary>The signal settings last read from the device; empty before connecting.</summary>
     public PGeneratorConfig? CurrentConfig => _config;
 
+    /// <summary>Raised after a readback changes the signal, range, or depth used to build patches.</summary>
+    public event Action? PatchFormatChanged;
+
     /// <summary>
     /// Checks that the device answers, then reads its identity and its signal settings.
     /// </summary>
@@ -304,8 +307,15 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
     public async Task<PGeneratorConfig> GetConfigAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _config = await ReadConfigAsync(cancellationToken).ConfigureAwait(false);
-        return _config;
+        var previous = _config;
+        var current = await ReadConfigAsync(cancellationToken).ConfigureAwait(false);
+        _config = current;
+        if (previous is not null &&
+            (previous.Signal, previous.Range, previous.BitDepth) != (current.Signal, current.Range, current.BitDepth))
+        {
+            PatchFormatChanged?.Invoke();
+        }
+        return current;
     }
 
     /// <summary>

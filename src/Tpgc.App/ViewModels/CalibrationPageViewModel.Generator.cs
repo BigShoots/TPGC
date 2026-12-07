@@ -1,4 +1,7 @@
 using System;
+using System.Linq;
+using Tpgc.Core.Patterns;
+using Tpgc.Generators.PGenerator;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -9,6 +12,8 @@ namespace Tpgc.App.ViewModels;
 public partial class CalibrationPageViewModel
 {
     private bool _generatorHooked;
+    private PGeneratorRemoteGenerator? _patchFormatDevice;
+    private (SignalRange Range, int BitDepth)? _thumbnailFormat;
 
     /// <summary>Opens the Pattern Generator window (set by the main view model).</summary>
     public Action? OpenGeneratorWindow { get; set; }
@@ -35,6 +40,37 @@ public partial class CalibrationPageViewModel
         PatchGeneratorText = current is null
             ? "None running"
             : current.Info.DisplayName;
+
+        var device = current as PGeneratorRemoteGenerator;
+        if (_patchFormatDevice != device)
+        {
+            if (_patchFormatDevice is not null) _patchFormatDevice.PatchFormatChanged -= QueuePatchFormatRefresh;
+            _patchFormatDevice = device;
+            if (device is not null) device.PatchFormatChanged += QueuePatchFormatRefresh;
+        }
+        RefreshThumbnailFormat();
+    }
+
+    private void QueuePatchFormatRefresh() => Dispatcher.UIThread.Post(RefreshThumbnailFormat);
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        if (!value) RefreshThumbnailFormat();
+    }
+
+    private void RefreshThumbnailFormat()
+    {
+        if (IsBusy || _thumbnailFormat is null || _thumbnailFormat == (SeriesRange, SeriesBitDepth)) return;
+
+        var selected = Thumbs.Where(thumb => thumb.IsSelected).Select(thumb => thumb.Index).ToHashSet();
+        int? anchor = _thumbAnchor?.Index;
+        RebuildThumbs();
+        foreach (var thumb in Thumbs)
+        {
+            thumb.IsSelected = selected.Contains(thumb.Index);
+            if (thumb.Index == anchor) _thumbAnchor = thumb;
+        }
+        SelectionChanged();
     }
 
     [RelayCommand]
