@@ -449,6 +449,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             ErrorBars = noise.Bars,
             HoverNotes = _greyHover,
             ZeroLuminanceSteps = zeroLuminanceSteps,
+            MarkZeroLuminanceInPlot = true,
             ErrorBarLegend = noise.Legend,
             YMin = 100 - halfRange,
             YMax = 100 + halfRange,
@@ -510,6 +511,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             {
                 HoverNotes = _greyHover,
                 ZeroLuminanceSteps = zeroLuminanceSteps,
+                MarkZeroLuminanceInPlot = true,
                 YMin = gLow,
                 YMax = gHigh,
                 YStep = gStep,
