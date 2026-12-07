@@ -1,5 +1,5 @@
 # TPGC
-
+[CENTER][IMG]https://raw.githubusercontent.com/BigShoots/TPGC/main/img/tpgc_logo_dark.png[/IMG][/CENTER]
 TPGC (Test Pattern Generator and Calibrator) is a desktop app for measuring, profiling, and calibrating displays. It can show test patterns on a display connected to your computer or send them through PGenerator+, madTPG, or a compatible LG TV's internal pattern generator.
 
 ## What you can do
