@@ -178,10 +178,13 @@ public partial class CalibrationPageViewModel
         ?? SeriesBuilder.TargetGamut(SignalOptions() with { TargetGamut = null });
 
     /// <summary>The target white chromaticity: the custom one when enabled and valid, else the colour space white.</summary>
-    public Chromaticity TargetWhitePoint =>
-        CustomWhiteEnabled && CustomWhiteX is > 0 and < 1 && CustomWhiteY is > 0 and < 1
+    public Chromaticity TargetWhitePoint => CustomWhiteOverride ?? TargetSpace.White;
+
+    private Chromaticity? CustomWhiteOverride =>
+        CustomWhiteEnabled && CustomWhiteX is > 0 and < 1 && CustomWhiteY is > 0 and < 1 &&
+        CustomWhiteX.Value + CustomWhiteY.Value < 1
             ? new Chromaticity(CustomWhiteX.Value, CustomWhiteY.Value)
-            : TargetSpace.White;
+            : null;
 
     private void LoadTargets()
     {
@@ -418,7 +421,7 @@ public partial class CalibrationPageViewModel
         BitDepth = SeriesBitDepth,
         MaxLuminance = MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000,
         TargetGamut = SelectedGamut?.Key is { } key && key != "auto" ? key : null,
-        CustomWhite = CustomWhiteEnabled ? TargetWhitePoint : null,
+        CustomWhite = CustomWhiteOverride,
     };
 
     /// <summary>The series of the open tab with the signal and targets applied, and its name.</summary>
