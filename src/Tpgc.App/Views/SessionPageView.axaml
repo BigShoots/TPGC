@@ -53,11 +53,16 @@
             <Button Grid.Column="2" Content="Cancel" Command="{Binding CancelRenameCommand}" IsCancel="True" />
           </Grid>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-            <Button Classes="accent" Content="Open" Command="{Binding OpenCommand}" ToolTip.Tip="Show this run in the Calibration charts and tables" />
+            <Button Classes="accent" Content="Open" Command="{Binding OpenCommand}"
+                    ToolTip.Tip="Open this run's whole session in Calibration: every run of the session goes to the report, this run to the charts and tables" />
             <Button Content="Rename" Command="{Binding StartRenameCommand}" />
-            <Button Content="Delete" Command="{Binding DeleteCommand}" />
+            <Button Content="{Binding DeleteText}" Classes.danger="{Binding ConfirmingDelete}" Command="{Binding DeleteCommand}"
+                    ToolTip.Tip="Delete this saved run (asks to confirm). The run in use in Calibration can't be deleted." />
+            <Button Content="Cancel" Command="{Binding CancelDeleteCommand}" IsVisible="{Binding ConfirmingDelete}" />
           </StackPanel>
         </Grid>
+        <TextBlock DockPanel.Dock="Top" Classes="error" Text="{Binding DeleteNote}" TextWrapping="Wrap" Margin="0,0,0,6"
+                   IsVisible="{Binding ConfirmingDelete}" />
         <TextBlock DockPanel.Dock="Top" Classes="muted small" Text="{Binding SelectedDetail}" TextWrapping="Wrap" Margin="0,0,0,14" />
         <Grid DockPanel.Dock="Top" ColumnDefinitions="80,90,72,72,76,*">
           <TextBlock Classes="label" Text="Patch" />

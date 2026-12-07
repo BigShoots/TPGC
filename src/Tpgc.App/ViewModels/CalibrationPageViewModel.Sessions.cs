@@ -18,7 +18,9 @@ namespace Tpgc.App.ViewModels;
 
 public partial class CalibrationPageViewModel
 {
+    /// <summary>The calibration session the prompt offers to continue, or for a run from before sessions, that run's id.</summary>
     private string? _promptSessionId;
+    private string? _promptRunId;
 
     /// <summary>Told when a saved run is opened here, so the Sessions window can mark it current.</summary>
     public Action<SessionRecord?>? SessionOpened { get; set; }
@@ -30,12 +32,34 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial string SessionPromptText { get; set; } = "";
 
+    /// <summary>
+    /// Offers the saved current session (the one new runs go to), or when it has no runs yet, the
+    /// session of the newest run. A run from before sessions is offered alone.
+    /// </summary>
     private void OfferLastSession()
     {
-        if (_sessions?.List().FirstOrDefault() is not { } last) return;
-        _promptSessionId = last.Id;
+        if (_sessions is null) return;
+        _promptSessionId = null;
+        _promptRunId = null;
+        var runs = _sessions.LoadSession(_settings.CurrentSession);
+        if (runs.Count == 0)
+        {
+            if (_sessions.List().FirstOrDefault() is not { } newest) return;
+            runs = _sessions.LoadSession(newest.Session);
+            if (runs.Count == 0)
+            {
+                _promptRunId = newest.Id;
+                SessionPromptText = string.Create(CultureInfo.CurrentCulture,
+                    $"Last run: {newest.Title} ({newest.Started.ToLocalTime():yyyy-MM-dd HH:mm}, {newest.ReadingCount} readings, {SignalName(newest.Signal)}). Continue with it, or start a new session with empty charts?");
+                SessionPromptVisible = true;
+                return;
+            }
+        }
+        var last = runs[^1];
+        _promptSessionId = last.Session;
+        var count = runs.Count == 1 ? "1 run" : $"{runs.Count} runs";
         SessionPromptText = string.Create(CultureInfo.CurrentCulture,
-            $"Last run: {last.Title} ({last.Started.ToLocalTime():yyyy-MM-dd HH:mm}, {last.ReadingCount} readings, {SignalName(last.Signal)}). Continue with it, or start a new session with empty charts?");
+            $"Last session: {count}, newest {last.Title} ({last.Started.ToLocalTime():yyyy-MM-dd HH:mm}, {last.Readings.Count} readings, {SignalName(last.Signal)}). Continue with it, or start a new session with empty charts?");
         SessionPromptVisible = true;
     }
 
@@ -49,6 +73,15 @@ public partial class CalibrationPageViewModel
 
     /// <summary>The saved run on the charts, which a partial re-read is merged into.</summary>
     private string? _currentRunId;
+
+    /// <summary>The saved run on the charts (the Sessions window keeps it from being deleted).</summary>
+    internal string? CurrentRunId => _currentRunId;
+
+    /// <summary>Forgets a deleted run, so a later re-read is saved as a new run instead of into a missing one.</summary>
+    internal void ForgetDeletedRun(string id)
+    {
+        if (_currentRunId == id) _currentRunId = null;
+    }
 
     /// <summary>The calibration session new runs are saved under, started on first use.</summary>
     private string CurrentSession()
@@ -138,28 +171,47 @@ public partial class CalibrationPageViewModel
     private void SessionPromptContinue()
     {
         SessionPromptVisible = false;
-        if (_promptSessionId is not { } id || _sessions?.Load(id) is not { } last) return;
-        // Every run of the last session, oldest first: each becomes a report section, the newest stays on the charts.
-        var runs = new List<SessionRecord> { last };
-        if (last.Session.Length > 0)
+        if (_sessions is null) return;
+        // Every run of the session, oldest first: each becomes a report section, the newest stays on the charts.
+        IReadOnlyList<SessionRecord> runs = _promptSessionId is { Length: > 0 } session ? _sessions.LoadSession(session)
+            : _promptRunId is { } id && _sessions.Load(id) is { } single ? [single] : [];
+        if (runs.Count > 0) RestoreSession(runs, runs[^1], "Continued");
+    }
+
+    /// <summary>
+    /// Opens the whole session of a saved run (the Sessions window's Open), as Continue does: every
+    /// run of the session is restored for the report and the chosen run is left on the charts.
+    /// A run from before sessions opens alone. Returns false while a measurement is running.
+    /// </summary>
+    public bool OpenSavedSession(SessionRecord record)
+    {
+        var runs = _sessions?.LoadSession(record.Session) ?? [];
+        if (!runs.Any(r => r.Id == record.Id)) runs = [.. runs, record];
+        return RestoreSession(runs, record, "Opened");
+    }
+
+    private bool RestoreSession(IReadOnlyList<SessionRecord> runs, SessionRecord shown, string verb)
+    {
+        if (IsBusy || IsRunningSeries)
         {
-            foreach (var summary in _sessions.List().Skip(1).Take(200))
-            {
-                if (_sessions.Load(summary.Id) is not { } older || older.Session != last.Session) break;
-                runs.Insert(0, older);
-            }
-            SetCurrentSession(last.Session);
+            ErrorText = "A saved session can't be opened while a measurement is running.";
+            return false;
         }
-        if (IsBusy || IsRunningSeries) return;
+        // The report holds this session only: drop the series of whatever was open before.
+        ClearReportSnapshots();
         ClearReadingRows();
         ClearSavedPatches();
-        foreach (var run in runs)
+        // The run to show goes last, so it stays on the charts.
+        foreach (var run in runs.Where(r => r.Id != shown.Id).Append(shown))
         {
-            if (!OpenSession(run, keepOtherReadings: true)) return;
+            if (!OpenSession(run, keepOtherReadings: true)) return false;
         }
-        SessionOpened?.Invoke(last);
+        _snapshots.Sort((a, b) => a.Measured.CompareTo(b.Measured));
+        if (shown.Session.Length > 0) SetCurrentSession(shown.Session);
+        SessionOpened?.Invoke(shown);
         if (runs.Count > 1)
-            ProgressText = string.Create(CultureInfo.CurrentCulture, $"Continued the session: {runs.Count} runs restored, \"{last.Title}\" on the charts; every run is in the report.");
+            ProgressText = string.Create(CultureInfo.CurrentCulture, $"{verb} the session: {runs.Count} runs restored, \"{shown.Title}\" on the charts; every run is in the report.");
+        return true;
     }
 
     [RelayCommand]
@@ -177,6 +229,7 @@ public partial class CalibrationPageViewModel
     {
         if (IsBusy || IsRunningSeries) return false;
         if (ClearChartDataCommand.CanExecute(null)) ClearChartDataCommand.Execute(null);
+        ClearReportSnapshots();
         SetCurrentSession(NewSessionId());
         _currentRunId = null;
         ProgressText = "New session: the charts are empty. Every run is saved to the Sessions list as it finishes.";

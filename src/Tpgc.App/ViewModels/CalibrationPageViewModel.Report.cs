@@ -189,6 +189,13 @@ public partial class CalibrationPageViewModel
 
     private bool CanGenerateReport() => !IsBusy && _snapshots.Count > 0;
 
+    /// <summary>Empties the report's list of series (a new session, cleared charts, or a session restored).</summary>
+    private void ClearReportSnapshots()
+    {
+        _snapshots.Clear();
+        GenerateReportCommand.NotifyCanExecuteChanged();
+    }
+
     [RelayCommand(CanExecute = nameof(CanGenerateReport))]
     private async Task GenerateReportAsync()
     {
