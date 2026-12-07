@@ -254,7 +254,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         lock (_gate) last = _lastPatch;
         var black = (last ?? new PatchRequest { R = 0, G = 0, B = 0 }) with
         {
-            R = 0, G = 0, B = 0, Range = SignalRange.Full, WindowPercent = 100, AplPercent = null, Name = "black",
+            R = 0, G = 0, B = 0, Range = SignalRange.Full, WindowPercent = 100, AplPercent = null, Background = null, Name = "black",
         };
         return ShowPatchAsync(black, cancellationToken);
     }
@@ -266,10 +266,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     private static Func<long, string> BuildPatchCommand(PatchRequest patch)
     {
         if (patch.InputMax <= 0) throw new PatternGeneratorException("The patch has no code range.");
-        // An average picture level of zero is a 10% window on black, as on the other generators.
-        var size = patch.AplPercent is { } apl
-            ? apl <= 0 ? 10 : 100 + Math.Clamp(apl, 1, 98)
-            : Math.Clamp(patch.WindowPercent, 1, 100);
+        var size = PatchSize(patch);
         // The companion shows each code as code / input_max on a full-range desktop, so codes authored in
         // limited range are expanded to full range here (limited black and white become 0 and input_max).
         double max = patch.InputMax;
@@ -279,6 +276,32 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
             ? ",\"preserve_hdr_calibration\":1" : "";
         return sequence => string.Create(CultureInfo.InvariantCulture,
             $"{{\"status\":\"patch\",\"sequence\":{sequence},\"r\":{r:R},\"g\":{g:R},\"b\":{b:R},\"size\":{size},\"input_max\":{patch.InputMax},\"code_min\":0,\"code_max\":{max:R},\"signal_mode\":\"{mode}\",\"max_luma\":{patch.MaxLuminance:R},\"min_luma\":{patch.MinLuminance:R},\"max_cll\":{patch.MaxCll},\"max_fall\":{patch.MaxFall}{preserve}");
+    }
+
+    /// <summary>
+    /// The size value the patch program takes: 1 to 100 is the window area in percent, and 101 to 198 a 10%
+    /// window on a grey background that gives an average picture level of the value minus 100.
+    /// </summary>
+    /// <remarks>
+    /// The patch program draws no background colour, only that constant-APL grey. A
+    /// <see cref="PatchRequest.Background"/> on a 10% window (or a constant-APL patch) is sent as the APL that
+    /// makes it draw the background's luma-weighted grey, in full range like the patch codes (whole APL
+    /// percent, so about 1% of the range, up to 98% APL). Any colour tint is lost, and on other window sizes
+    /// the background is not drawn (the window sits on black).
+    /// </remarks>
+    public static int PatchSize(PatchRequest patch)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
+        // An average picture level of zero is a 10% window on black, as on the other generators.
+        if (PatchBackground.Visible(patch) is { } background
+            && (patch.AplPercent is not null || patch.WindowPercent == PatchBackground.SurroundWindowPercent))
+        {
+            var surround = (int)Math.Round(PatchBackground.SurroundAplPercent(patch, background), MidpointRounding.AwayFromZero);
+            return surround <= 0 ? PatchBackground.SurroundWindowPercent : 100 + Math.Clamp(surround, 1, 98);
+        }
+        return patch.AplPercent is { } apl
+            ? apl <= 0 ? 10 : 100 + Math.Clamp(apl, 1, 98)
+            : Math.Clamp(patch.WindowPercent, 1, 100);
     }
 
     /// <summary>A code of <paramref name="patch"/> in full range of the same bit depth.</summary>

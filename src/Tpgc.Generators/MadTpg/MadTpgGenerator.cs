@@ -323,10 +323,20 @@ public sealed class MadTpgGenerator : IPatternGenerator
     /// <summary>
     /// The window area and background level madTPG is given. A constant-APL patch is a 10%
     /// window on a background at the APL percentage; otherwise the window percentage on black.
+    /// A <see cref="PatchRequest.Background"/> wins over the APL background: madTPG takes one grey
+    /// level in whole percent, so the colour is approximated by its luma-weighted grey (any tint is
+    /// lost) on the requested window (10% for a constant-APL patch).
     /// </summary>
     public static (int Area, int Background) PatternArea(PatchRequest patch)
     {
         ArgumentNullException.ThrowIfNull(patch);
+        if (PatchBackground.Visible(patch) is { } background)
+        {
+            int area = patch.AplPercent is not null ? PatchBackground.SurroundWindowPercent
+                : patch.WindowPercent is >= 1 and <= 100 ? patch.WindowPercent : 100;
+            var level = (int)Math.Round(PatchBackground.SignalLevel(patch, background) * 100, MidpointRounding.AwayFromZero);
+            return (area, Math.Clamp(level, 0, 100));
+        }
         if (patch.AplPercent is { } apl) return (10, Math.Clamp(apl, 0, 100));
         return (patch.WindowPercent is >= 1 and <= 100 ? patch.WindowPercent : 100, 0);
     }

@@ -170,28 +170,37 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
 
     /// <summary>
     /// Shows a patch: a black box over the whole panel with the patch box centred on it,
-    /// or one box when the patch covers the whole panel. Returns when the TV has
-    /// accepted every request.
+    /// or one box when the patch covers the whole panel. A set <see cref="PatchRequest.Background"/>
+    /// colours the full-panel box instead of black (a constant-APL patch with a background is a 10%
+    /// window on it). Returns when the TV has accepted every request.
     /// </summary>
     public async Task ShowPatchAsync(PatchRequest patch, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(patch);
         if (!IsConnected) throw new PatternGeneratorException("The TV's pattern generator is not connected.");
-        if (patch.AplPercent is not null)
+        var background = PatchBackground.Visible(patch);
+        if (patch.AplPercent is not null && background is null)
             throw new PatternGeneratorException("The TV's pattern generator cannot hold a constant average picture level. Use a window size instead.");
 
         var red = LgPatternCommands.ToTenBit(patch.R, patch.InputMax, patch.Range);
         var green = LgPatternCommands.ToTenBit(patch.G, patch.InputMax, patch.Range);
         var blue = LgPatternCommands.ToTenBit(patch.B, patch.InputMax, patch.Range);
         var whole = new LgPatternBox(0, 0, _options.PanelWidth, _options.PanelHeight);
-        var fullField = patch.WindowPercent >= 100;
-        var box = fullField ? whole : LgPatternCommands.CenteredBox(patch.WindowPercent, _options.PanelWidth, _options.PanelHeight);
+        var window = patch.AplPercent is not null ? PatchBackground.SurroundWindowPercent : patch.WindowPercent;
+        var fullField = window >= 100;
+        var box = fullField ? whole : LgPatternCommands.CenteredBox(window, _options.PanelWidth, _options.PanelHeight);
         int boxes = fullField ? 1 : 2;
+        var surround = background is { } bg
+            ? LgPatternCommands.WindowBox(0,
+                LgPatternCommands.ToTenBit(bg.R, patch.InputMax, patch.Range),
+                LgPatternCommands.ToTenBit(bg.G, patch.InputMax, patch.Range),
+                LgPatternCommands.ToTenBit(bg.B, patch.InputMax, patch.Range), whole)
+            : LgPatternCommands.WindowBox(0, 0, 0, 0, whole);
 
         async Task ProgramBoxesAsync()
         {
             if (!fullField)
-                await SendAsync("ptn_bg", LgPatternCommands.WindowBox(0, 0, 0, 0, whole), "set the background", cancellationToken).ConfigureAwait(false);
+                await SendAsync("ptn_bg", surround, "set the background", cancellationToken).ConfigureAwait(false);
             await SendAsync("ptn_box", LgPatternCommands.WindowBox(boxes - 1, red, green, blue, box), "set the patch", cancellationToken).ConfigureAwait(false);
         }
 
