@@ -45,5 +45,6 @@ public sealed class AboutWindow : Window
                 },
             },
         };
+        PopupTitleBar.Apply(this);
     }
 }

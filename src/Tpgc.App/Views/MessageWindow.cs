@@ -55,6 +55,7 @@ public sealed class MessageWindow : Window
             Padding = new Thickness(20),
             Child = body,
         };
+        PopupTitleBar.Apply(this);
     }
 
     /// <summary>Shows a message with OK.</summary>

@@ -7,7 +7,8 @@ if [[ $# -ne 3 ]]; then
 fi
 
 icc_source=$(realpath "$1")
-branding_patch="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/tpgc-branding.patch"
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+branding_patch="$script_dir/tpgc-branding.patch"
 sdl=$(realpath "$2")
 out=$(realpath -m "$3")
 work=$(mktemp -d)
@@ -15,7 +16,8 @@ trap 'rm -rf "$work"' EXIT
 
 # Stage the shared sources so the TPGC resource and title changes stay with
 # the TPGC build even when the ICC Tools checkout has the standalone names.
-cp -R "$icc_source"/{Common,Linux,macOS,Windows} "$icc_source/favicon.ico" "$work/"
+cp -R "$icc_source"/{Common,Linux,macOS,Windows} "$work/"
+cp "$script_dir/../../img/tpgc_app_icon.ico" "$work/favicon.ico"
 # Windows checkouts can contain CRLF files while Git emits an LF patch.
 while IFS= read -r path; do
     if [[ -f "$work/$path" ]]; then

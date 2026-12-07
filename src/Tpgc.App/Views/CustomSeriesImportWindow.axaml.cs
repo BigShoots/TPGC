@@ -9,6 +9,7 @@ public partial class CustomSeriesImportWindow : Window
     public CustomSeriesImportWindow()
     {
         InitializeComponent();
+        PopupTitleBar.Apply(this);
         this.FindControl<Button>("CloseButton")!.Click += (_, _) => Close(false);
     }
 

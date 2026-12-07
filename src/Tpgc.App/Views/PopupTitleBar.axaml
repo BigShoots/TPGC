@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Tpgc.App.Views.PopupTitleBar"
+             Height="36"
+             Background="{DynamicResource ShellBrush}"
+             WindowDecorationProperties.ElementRole="TitleBar">
+  <Grid ColumnDefinitions="Auto,*,144" ColumnSpacing="8" Margin="8,0,0,0">
+    <Image Source="/Assets/tpgc_titlebar_lockup.png" Width="95" Height="26"
+           VerticalAlignment="Center" IsHitTestVisible="False" />
+    <TextBlock Grid.Column="1" Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+               VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"
+               TextTrimming="CharacterEllipsis" IsHitTestVisible="False" />
+  </Grid>
+</UserControl>
