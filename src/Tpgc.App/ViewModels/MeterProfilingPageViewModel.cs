@@ -185,9 +185,10 @@ public partial class MeterProfilingPageViewModel : PageViewModel
 
     private static CorrectionRow ToRow(CorrectionFile file, string inUseKey)
     {
-        string detail = file.Format == CorrectionFormat.Ccmx
-            ? (file.Instrument.Length > 0 ? file.Instrument : "")
-            : (file.Reference.Length > 0 ? "Ref: " + CorrectionLabels.Reference(file.Reference) : "");
+        string reference = file.Reference.Length > 0 ? "Ref: " + CorrectionLabels.Reference(file.Reference) : "";
+        string detail = file.Format == CorrectionFormat.Ccmx && file.Instrument.Length > 0
+            ? (reference.Length > 0 ? $"{file.Instrument} · {reference}" : file.Instrument)
+            : reference;
         return new CorrectionRow(
             file,
             file.Format == CorrectionFormat.Ccmx ? "CCMX" : "CCSS",
