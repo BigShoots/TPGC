@@ -54,7 +54,6 @@ public partial class GeneratorPageViewModel : PageViewModel
         _statusTimer.Tick += (_, _) => RefreshStatus();
         _statusTimer.Start();
         RefreshDisplays();
-        LoadResolveSettings();
     }
 
     public override string Title => "Pattern Generator";
@@ -151,12 +150,11 @@ public partial class GeneratorPageViewModel : PageViewModel
     public bool HdrEditable => !HdrFollowsOutput;
 
     /// <summary>
-    /// The signal mode quick-test and Resolve patches are drawn in. A PGenerator draws in the mode its output
-    /// is in, as the device's own Resolve service does, so its patches never switch the output; other
-    /// generators follow the HDR check box.
+    /// The signal mode quick-test patches are drawn in. A PGenerator draws in the mode its output
+    /// is in, so its patches never switch the output; other generators follow the HDR check box.
     /// </summary>
     private SignalMode PatchSignal() =>
-        Tpgc.Generators.Resolve.ResolveProtocol.PatchSignal((_generators.Current as PGeneratorRemoteGenerator)?.CurrentConfig, Hdr);
+        (_generators.Current as PGeneratorRemoteGenerator)?.CurrentConfig?.Signal ?? (Hdr ? SignalMode.Hdr10 : SignalMode.Sdr);
 
     public bool IsBuiltIn => SelectedKind.Id == "builtin";
     public bool IsPGenerator => SelectedKind.Id == "pgenerator";

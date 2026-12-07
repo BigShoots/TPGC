@@ -26,17 +26,6 @@ public sealed class AppSettings
     /// <summary>Address of the computer running madTPG. Null means search the local network.</summary>
     public string? MadTpgAddress { get; set; }
 
-    /// <summary>Address of the computer running calibration software that listens for a Resolve pattern generator.</summary>
-    public string? ResolveAddress { get; set; }
-
-    /// <summary>Port that software listens on (20002 by default).</summary>
-    public int ResolvePort { get; set; } = 20002;
-
-    /// <summary>Patch area forced on Resolve patches, in percent. Null follows the software.</summary>
-    public int? ResolvePatchSize { get; set; }
-
-    /// <summary>True when the Pattern Generator window's "Patches come from" choice is calibration software (Resolve).</summary>
-    public bool PatchesFromResolve { get; set; }
 
     /// <summary>Address of the LG TV last connected to.</summary>
     public string? LgAddress { get; set; }
