@@ -118,9 +118,11 @@ public partial class CalibrationPageViewModel
     }
 
     /// <summary>Binds DPG curves and reads greys for the Shadow Fix engine.</summary>
-    private sealed class ShadowDevice(CalibrationPageViewModel owner) : ILgShadowFixDevice
+    private sealed class ShadowDevice(CalibrationPageViewModel owner, double peak) : ILgShadowFixDevice
     {
         private ReadInsertion? _insertion;
+        private SeriesRunOptions? _run;
+        private Tpgc.Core.Meters.MeterSettings? _sessionBefore;
 
         public async Task<(bool Bound, string Message)> BindAsync(IReadOnlyList<int> dpg, CancellationToken cancellationToken)
         {
@@ -165,17 +167,19 @@ public partial class CalibrationPageViewModel
             };
             // Time and patch insertion from the Measurement Options, full field, as the reference worker
             // does before every shadow read: it keeps an OLED panel's ABL and the meter in the same state.
-            if (_insertion is null)
-            {
-                var run = MeasurementRunOptions.From(settings, hdr: true);
-                _insertion = new ReadInsertion(run.TimeInsertion, run.PatchInsertion, strategy: CodeStrategy.Hdr20Codes);
-            }
+            _run ??= MeasurementRunOptions.From(settings, hdr: true);
+            _insertion ??= new ReadInsertion(_run.TimeInsertion, _run.PatchInsertion, strategy: CodeStrategy.Hdr20Codes);
+            // The Measurement Options low-light handler, as the reference worker applies it to every shadow
+            // read: a grey whose target is below the trigger is read with the low-light integration.
+            var meter = owner._meters.Current ?? throw new InvalidOperationException("The meter was disconnected.");
+            var wanted = MeterSessionSwitch.LowLightMode(LgShadowFix.Target(step, peak), _run);
+            var before = await MeterSessionSwitch.ChangeAsync(meter, s => s with { Integration = wanted }, unattended: true, cancellationToken);
+            _sessionBefore ??= before;
             var inserted = await _insertion.RunAsync((p, t) => Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(p, t)),
                 patch, cancellationToken, settleBeforePatch: false);
             await Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(patch, cancellationToken));
             if (inserted) await Task.Delay(SeriesRunner.AfterInsertion, cancellationToken);
             await Task.Delay(Math.Max(1000, settings.SettleMilliseconds), cancellationToken);
-            var meter = owner._meters.Current ?? throw new InvalidOperationException("The meter was disconnected.");
             for (int attempt = 1; attempt <= 3; attempt++)
             {
                 try
@@ -198,6 +202,22 @@ public partial class CalibrationPageViewModel
                 }
             }
             return null;
+        }
+
+        /// <summary>Puts the meter back on the integration it was opened with, after a low-light read.</summary>
+        public async Task RestoreSessionAsync()
+        {
+            if (_sessionBefore is not { } before) return;
+            _sessionBefore = null;
+            try
+            {
+                if (owner._meters.Current is { IsOpen: true } meter)
+                    await MeterSessionSwitch.RestoreAsync(meter, before, CancellationToken.None);
+            }
+            catch (Tpgc.Core.Meters.MeterException)
+            {
+                // The next series or read reopens the meter as it needs it.
+            }
         }
     }
 
@@ -281,11 +301,19 @@ public partial class CalibrationPageViewModel
             }
         }
         LgShadowFixResult result;
+        ShadowDevice? shadowDevice = demo ? null : new ShadowDevice(this, peak);
         try
         {
-            ILgShadowFixDevice device = demo ? new DemoShadowPanel(peak) : new ShadowDevice(this);
+            ILgShadowFixDevice device = shadowDevice is null ? new DemoShadowPanel(peak) : shadowDevice;
             var engine = new LgShadowFix(ShadowOptions(dpg, peak, demo), device) { Progress = new Progress<LgShadowFixProgress>(OnShadowProgress) };
-            result = await Task.Run(() => engine.RunAsync(ct), CancellationToken.None);
+            try
+            {
+                result = await Task.Run(() => engine.RunAsync(ct), CancellationToken.None);
+            }
+            finally
+            {
+                if (shadowDevice is not null) await shadowDevice.RestoreSessionAsync();
+            }
         }
         catch (OperationCanceledException)
         {
