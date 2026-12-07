@@ -23,6 +23,15 @@ public class SettingsStoreTests : IDisposable
         Assert.Equal(apl, new AppSettings { PatchAplPreset = preset }.MeasurementAplPercent);
     }
 
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(10, null)]
+    [InlineData(25, 25)]
+    public void Stabilization_apl_presets_above_ten_ask_for_a_constant_apl(int preset, int? apl)
+    {
+        Assert.Equal(apl, new AppSettings { StabilizationAplPreset = preset }.StabilizationAplPercent);
+    }
+
     [Fact]
     public void Apl_preset_round_trips()
     {

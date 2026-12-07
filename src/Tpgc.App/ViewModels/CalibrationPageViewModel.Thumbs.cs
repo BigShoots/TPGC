@@ -186,7 +186,7 @@ public partial class CalibrationPageViewModel
         SeriesRunner.Grey(like, _settings.StabilizationStimulus) with
         {
             WindowPercent = Math.Clamp(_settings.StabilizationWindowPercent, 1, 100),
-            AplPercent = null,
+            AplPercent = _settings.StabilizationAplPercent,
             Name = "Stabilization",
         };
 

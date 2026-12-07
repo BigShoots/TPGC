@@ -715,7 +715,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         PatternProvider = _generators.Current?.Info.Id ?? "",
         PatchSize = SelectedPatchSize.Key,
         SettleMilliseconds = Math.Clamp(_settings.SettleMilliseconds, 0, 30000),
-        PatternDelayMilliseconds = Math.Clamp(_settings.PatternDelayMilliseconds, 0, 30000),
+        PatternDelayMilliseconds = Math.Clamp(_settings.PatternDelayMilliseconds, 0, AppSettings.MaxPatternDelayMilliseconds),
         Insertion = InsertionSignature(),
         LowLight = _settings.LowLightEnabled
             ? string.Create(CultureInfo.InvariantCulture, $"{_settings.LowLightSamples}@{_settings.LowLightTrigger}")

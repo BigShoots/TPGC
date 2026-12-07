@@ -52,7 +52,8 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         StabilizationEnabled = settings.StabilizationEnabled;
         StabilizationStimulus = settings.StabilizationStimulus;
         StabilizationMeasurementOnly = settings.StabilizationMeasurementOnly;
-        StabilizationWindow = WindowChoices.FirstOrDefault(c => c.Value == settings.StabilizationWindowPercent) ?? WindowChoices[^1];
+        StabilizationWindow = (settings.StabilizationAplPreset > 0 ? PatchSizeChoices.FirstOrDefault(c => c.Value == AplCode + settings.StabilizationAplPreset) : null)
+            ?? WindowChoices.FirstOrDefault(c => c.Value == settings.StabilizationWindowPercent) ?? WindowChoices[^1];
         SeriesBeep = settings.SeriesBeep;
         _loading = false;
     }
@@ -142,7 +143,7 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         // 5 % and 10 % APL are that window on black; the grey-surround presets use a 10 % window.
         _settings.PatchWindowPercent = size > AplCode ? size - AplCode <= 10 ? size - AplCode : 10 : size;
         _settings.SettleMilliseconds = (int)Math.Round(Math.Clamp(MeterDelaySeconds, 0, 30) * 1000);
-        _settings.PatternDelayMilliseconds = (int)Math.Round(Math.Clamp(PatternDelaySeconds, 0, 30) * 1000);
+        _settings.PatternDelayMilliseconds = (int)Math.Round(Math.Clamp(PatternDelaySeconds, 0, AppSettings.MaxPatternDelayMilliseconds / 1000.0) * 1000);
         _settings.MeterRefreshRate = RefreshRate?.Key ?? "";
         _settings.MeterObserver = Observer?.Key ?? "1931_2";
         _settings.LowLightEnabled = LowLightEnabled;
@@ -162,7 +163,9 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         _settings.PatchInsertLevel = Math.Clamp(PatchInsertLevel, 0, 100);
         _settings.StabilizationEnabled = StabilizationEnabled;
         _settings.StabilizationStimulus = Math.Clamp(StabilizationStimulus, 0, 100);
-        _settings.StabilizationWindowPercent = StabilizationWindow?.Value ?? 100;
+        var stabilization = StabilizationWindow?.Value ?? 100;
+        _settings.StabilizationAplPreset = stabilization > AplCode ? stabilization - AplCode : 0;
+        _settings.StabilizationWindowPercent = stabilization > AplCode ? stabilization - AplCode <= 10 ? stabilization - AplCode : 10 : stabilization;
         _settings.StabilizationMeasurementOnly = StabilizationMeasurementOnly;
         _settings.SeriesBeep = SeriesBeep;
         try
