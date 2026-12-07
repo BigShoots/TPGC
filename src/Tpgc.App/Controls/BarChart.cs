@@ -10,7 +10,7 @@ using Avalonia.VisualTree;
 namespace Tpgc.App.Controls;
 
 /// <summary>One bar: a label, a value and its colour.</summary>
-/// <param name="Target">For a colour patch, the colour it should be; drawn as the left half of a swatch under the bar.</param>
+/// <param name="Target">For a colour patch, the colour it should be; fills the swatch when shown by itself.</param>
 /// <param name="Actual">For a colour patch, the colour that was measured; drawn as the right half of the swatch.</param>
 /// <param name="Base">
 /// When set below <paramref name="Value"/>, the bar is drawn split: a base up to this value in
@@ -42,6 +42,9 @@ public sealed record BarChartData
 
     /// <summary>Text in the top left corner of the plot, for example the white point.</summary>
     public string Annotation { get; init; } = "";
+
+    /// <summary>Summary text right-aligned above the bars.</summary>
+    public string RightAnnotation { get; init; } = "";
 
     /// <summary>The usual thresholds of a colour error: 1 (not visible) and 3 (just visible).</summary>
     public static IReadOnlyList<ChartGuide> ErrorGuides { get; } =
@@ -249,7 +252,7 @@ public sealed class BarChart : Control
         var zoomed = IsZoomed;
         var swatches = bars.Any(b => b.Target is not null || b.Actual is not null);
         var n = Math.Max(1, bars.Count);
-        const double left = 40, right = 10, top = 22;
+        const double left = ChartTheme.PatchPlotLeft, right = ChartTheme.PatchPlotRight, top = 22;
         var width = Math.Max(10, Bounds.Width - left - right);
         var slot = width / n;
 
@@ -264,7 +267,25 @@ public sealed class BarChart : Control
         _plot = plot;
         _slot = slot;
         context.DrawRectangle(ChartTheme.PlotBrush, null, plot);
-        if (data.Annotation.Length > 0) context.DrawText(ChartTheme.Format(data.Annotation, 11, ChartTheme.TextBrush), new Point(left, 3));
+        var annotationRight = plot.Right;
+        if (data.RightAnnotation.Length > 0)
+        {
+            var summary = ChartTheme.Format(data.RightAnnotation, 11, ChartTheme.MutedBrush);
+            summary.MaxTextWidth = plot.Width;
+            summary.MaxLineCount = 1;
+            summary.Trimming = TextTrimming.CharacterEllipsis;
+            annotationRight -= summary.Width;
+            context.DrawText(summary, new Point(annotationRight, 3));
+            annotationRight -= 10;
+        }
+        if (data.Annotation.Length > 0 && annotationRight - left > 10)
+        {
+            var annotation = ChartTheme.Format(data.Annotation, 11, ChartTheme.TextBrush);
+            annotation.MaxTextWidth = annotationRight - left;
+            annotation.MaxLineCount = 1;
+            annotation.Trimming = TextTrimming.CharacterEllipsis;
+            context.DrawText(annotation, new Point(left, 3));
+        }
         if (bars.Count == 0)
         {
             ChartTheme.DrawEmpty(context, plot);
@@ -338,7 +359,11 @@ public sealed class BarChart : Control
             {
                 var size = Math.Clamp(slot * 0.6, 10, 18);
                 var sw = new Rect(cx - size / 2, below + 1, size, size);
-                if (bar.Target is { } t) context.DrawRectangle(new SolidColorBrush(t), null, new Rect(sw.X, sw.Y, sw.Width / 2, sw.Height));
+                if (bar.Target is { } t)
+                {
+                    var targetSwatch = bar.Actual is null ? sw : new Rect(sw.X, sw.Y, sw.Width / 2, sw.Height);
+                    context.DrawRectangle(new SolidColorBrush(t), null, targetSwatch);
+                }
                 if (bar.Actual is { } a) context.DrawRectangle(new SolidColorBrush(a), null, new Rect(sw.X + sw.Width / 2, sw.Y, sw.Width / 2, sw.Height));
                 context.DrawRectangle(null, new Pen(ChartTheme.AxisBrush, 1), sw);
                 below += swatchBand;
@@ -373,7 +398,8 @@ public sealed class BarChart : Control
         }
 
         var live = LiveLabel is { } ll ? bars.ToList().FindIndex(b => b.Label == ll) : -1;
-        if (live >= 0) ChartTheme.DrawLiveMarker(context, plot, plot.Left + slot * live + slot / 2, Math.Max(3, slot / 2 - 1), _pulse.Value);
+        if (live >= 0)
+            ChartTheme.DrawLiveMarker(context, plot, plot.Left + slot * live + slot / 2, slot, _pulse.Value);
         if (_dragStart is { } dragStart) ChartTheme.DrawZoomBox(context, new Rect(Clamp(dragStart), _dragEnd));
         if (zoomed) ChartTheme.DrawZoomedHint(context, plot);
         ChartTheme.DrawZoomHelp(context, HelpGlyph, _pointer, Bounds.Width);

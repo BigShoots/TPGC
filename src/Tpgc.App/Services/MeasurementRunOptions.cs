@@ -29,6 +29,7 @@ public static class MeasurementRunOptions
                 ? new PatchInsertion(TimeSpan.Zero, Math.Max(1, settings.PatchInsertEvery),
                     TimeSpan.FromSeconds(settings.PatchInsertDurationSeconds), settings.PatchInsertLevel)
                 : null,
+            FullFieldInsertion = true,
             LowLightIntegration = settings.LowLightEnabled ? IntegrationModes.FromReadCount(settings.LowLightSamples) : IntegrationMode.Off,
             LowLightTrigger = settings.LowLightTrigger,
             // A step's expected luminance is its target scaled by a fixed target white; with the

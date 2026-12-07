@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
 using Tpgc.App.Services;
+using Tpgc.Calibration.Runner;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.Core.Color;
@@ -17,6 +18,7 @@ using Tpgc.Generators.PGenerator;
 using Tpgc.Lg;
 using Tpgc.Lg.Calibration;
 using Tpgc.Lg.Calibration.Greyscale;
+using Tpgc.Lg.Patterns;
 
 namespace Tpgc.App.ViewModels;
 
@@ -29,6 +31,7 @@ public partial class CalibrationPageViewModel
 {
     /// <summary>The wizard is on screen.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WizardLiveCharts), nameof(WizardOverlayVisible), nameof(ShowManualMeasurementControls))]
     public partial bool GreyWizardOpen { get; set; }
 
     /// <summary>displaytype, usecase, gamma, options, reset, luminance, confirm, running or results.</summary>
@@ -36,7 +39,7 @@ public partial class CalibrationPageViewModel
     [NotifyPropertyChangedFor(nameof(WizardIsDisplayType), nameof(WizardIsUseCase), nameof(WizardIsGamma), nameof(WizardIsOptions),
         nameof(WizardIsReset), nameof(WizardIsLuminance), nameof(WizardIsConfirm), nameof(WizardIsRunning), nameof(WizardIsResults),
         nameof(WizardShowsBack), nameof(WizardStepText), nameof(WizardShowsResetContinue), nameof(WizardIsFullConfirm), nameof(WizardIsPreCal),
-        nameof(WizardShowsGreyResults))]
+        nameof(WizardShowsGreyResults), nameof(WizardLiveCharts), nameof(WizardOverlayVisible), nameof(ShowManualMeasurementControls))]
     public partial string WizardPhase { get; set; } = "";
 
     public bool WizardIsDisplayType => WizardPhase == "displaytype";
@@ -48,6 +51,9 @@ public partial class CalibrationPageViewModel
     public bool WizardIsConfirm => WizardPhase == "confirm";
     public bool WizardIsRunning => WizardPhase == "running";
     public bool WizardIsResults => WizardPhase == "results";
+    public bool WizardLiveCharts => GreyWizardOpen && WizardIsRunning;
+    public bool WizardOverlayVisible => GreyWizardOpen && !WizardIsRunning;
+    public bool ShowManualMeasurementControls => (IsGreyscaleTab || IsColorTab) && !WizardLiveCharts;
     public bool WizardShowsBack => WizardIsConfirm && Signal == SignalMode.Sdr;
     public bool WizardShowsResetContinue => WizardIsReset && WizardResetDone;
 
@@ -185,6 +191,9 @@ public partial class CalibrationPageViewModel
     public partial bool WizardToneMapOffered { get; set; }
 
     [ObservableProperty]
+    public partial bool WizardRetryOffered { get; set; }
+
+    [ObservableProperty]
     public partial string WizardToneMapText { get; set; } = "";
 
     private CancellationTokenSource? _wizardCts;
@@ -241,6 +250,7 @@ public partial class CalibrationPageViewModel
             SetAutoCalStatus(blocked, true);
             return;
         }
+        if (ConfirmFirstAutoCalAsync is { } confirm && !await confirm()) return;
         try
         {
             _wizardTv = DemoAutoCal ? new LgTvStatus("OLED65C2", "Demo TV", "", Signal switch { SignalMode.Hdr10 => "hdrCinema", SignalMode.DolbyVision => "dolbyVisionCinema", _ => "expert1" }, SignalToken, "HDMI 1", "hdmi1") : await _lg!.GetStatusAsync();
@@ -277,6 +287,7 @@ public partial class CalibrationPageViewModel
         WizardRows.Clear();
         WizardResultSummary = "";
         WizardToneMapOffered = false;
+        WizardRetryOffered = false;
         WizardResetDone = false;
         WizardLiveY = null;
         _wizardLiveScale = 100;
@@ -834,6 +845,7 @@ public partial class CalibrationPageViewModel
             SetWizardStatus(blocked, true);
             return;
         }
+        WizardRetryOffered = false;
         WizardTargetDe = Math.Round(Math.Clamp(double.IsFinite(WizardTargetDe) && WizardTargetDe > 0 ? WizardTargetDe : 0.5, 0.1, 10), 1);
         _wizardOptions = WizardGreyOptions();
         var options = _wizardOptions;
@@ -844,6 +856,7 @@ public partial class CalibrationPageViewModel
         _wizardRunStarted = DateTime.UtcNow;
         SetWizardStatus("Entering LG calibration mode...");
         IsBusy = true;
+        BeginAutoCalGreyscale(options);
         ErrorText = "";
         _wizardCts = new CancellationTokenSource();
         var ct = _wizardCts.Token;
@@ -854,6 +867,7 @@ public partial class CalibrationPageViewModel
             {
                 var demo = new LgGreyscaleAutoCal(options, new DemoPanel(this)) { Progress = new Progress<LgGreyscaleProgress>(OnGreyProgress), RetryDelayUnit = TimeSpan.Zero };
                 var result = await Task.Run(() => demo.RunAsync(ct), CancellationToken.None);
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
                 _wizardResult = result;
                 if (_wizardFull && result.Completed) await RunFullStagesAsync(result, "Demo run: nothing was written to a TV.", true, ct);
                 else ShowWizardResults(result, "Demo run: nothing was written to a TV.");
@@ -861,13 +875,21 @@ public partial class CalibrationPageViewModel
             finally
             {
                 IsBusy = false;
+                LiveStimulus = null;
+                LiveBar = null;
                 _wizardCts?.Dispose();
                 _wizardCts = null;
             }
             return;
         }
+        string? restoreMapMode = null;
         try
         {
+            if (Signal == SignalMode.DolbyVision && _generators.Current is PGeneratorRemoteGenerator)
+            {
+                SetWizardStatus("Switching the Dolby Vision map mode to Relative...");
+                restoreMapMode = await SetDvMapModeAsync("2", ct);
+            }
             calibration = await _lg!.RunAsync("Entering LG calibration mode", async _ =>
             {
                 var c = await AutoCalSessionAsync(SignalToken);
@@ -883,6 +905,7 @@ public partial class CalibrationPageViewModel
                 Progress = new Progress<LgGreyscaleProgress>(OnGreyProgress),
             };
             var result = await Task.Run(() => run.RunAsync(ct), CancellationToken.None);
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             _wizardResult = result;
             // A standalone Tone Map later in this session sends this curve with the peak, as the reference does.
             if (Signal == SignalMode.Hdr10 && result.Completed && result.Dpg.Length == 3072) _sessionHdrDpg = result.Dpg;
@@ -915,7 +938,10 @@ public partial class CalibrationPageViewModel
             else
             {
                 var end = await _lg.RunAsync("Leaving LG calibration mode", _ => calibration.EndAsync(), CancellationToken.None);
+                if (!end.Ok && calibration.IsActive) _lg.AdoptCalibration(calibration);
                 commit = end.Ok ? "Calibration mode ended." : "The TV did not confirm leaving calibration mode. Restart the TV before another calibration.";
+                WizardRetryOffered = end.Ok && !end.EndTolerated && !calibration.IsActive &&
+                    result.ExitReason is "pattern_failed" or "read_failed" or "white_no_reading" or "upload_failed";
             }
             if (committed && !_wizardFull) ArchiveCalibration("greyscale", result.Dpg, result.WhiteReference, null, "Greyscale Auto Cal");
             if (_wizardFull && committed) await RunFullStagesAsync(result, commit, false, ct);
@@ -941,7 +967,20 @@ public partial class CalibrationPageViewModel
         }
         finally
         {
+            if (restoreMapMode is not null && _lg?.CalibrationModeActive != true)
+            {
+                try
+                {
+                    await SetDvMapModeAsync(restoreMapMode, CancellationToken.None);
+                }
+                catch (Exception error)
+                {
+                    WizardResultSummary += " The Dolby Vision map mode could not be restored. " + error.Message;
+                }
+            }
             IsBusy = false;
+            LiveStimulus = null;
+            LiveBar = null;
             _wizardCts?.Dispose();
             _wizardCts = null;
         }
@@ -949,12 +988,18 @@ public partial class CalibrationPageViewModel
 
     private void OnGreyProgress(LgGreyscaleProgress p)
     {
+        if (p.Phase == "sample" && p.Step is { } sample && p.Reading is { } measured)
+        {
+            PlotAutoCalGrey(sample, measured);
+            return;
+        }
+        if (_wizardCts?.IsCancellationRequested == true) return;
         var name = p.Step is { } s ? s.Label : "LG Auto Cal";
         var text = p.Message.Length > 0 ? p.Message : name;
         if (p.DeltaE is { } de) text += string.Create(CultureInfo.InvariantCulture, $" | ΔE {de:0.00}");
         SetWizardStatus(text);
         if (p.TotalSteps > 0) WizardProgress = Math.Clamp(100.0 * Math.Max(0, p.StepNumber - 1) / p.TotalSteps, 0, 100);
-        if (p.Reading is { } xyz) ShowLive(name, xyz);
+
     }
 
     private DateTime _wizardRunStarted;
@@ -996,6 +1041,11 @@ public partial class CalibrationPageViewModel
     private static string Lum(double y) => y >= 10 ? y.ToString("0.00", CultureInfo.InvariantCulture) : y.ToString("0.0000", CultureInfo.InvariantCulture);
 
     [RelayCommand]
+    private Task WizardRetryAsync() => WizardIsResults && WizardRetryOffered && !IsBusy
+        ? WizardStartAsync()
+        : Task.CompletedTask;
+
+    [RelayCommand]
     private async Task WizardToneMapAsync()
     {
         WizardToneMapOffered = false;
@@ -1022,6 +1072,7 @@ public partial class CalibrationPageViewModel
             return;
         }
         GreyWizardOpen = false;
+        WizardRetryOffered = false;
         WizardPhase = "";
         _wizardFull = false;
         ResetFullState();
@@ -1043,27 +1094,37 @@ public partial class CalibrationPageViewModel
     /// <summary>Shows patches and reads the meter for the greyscale engine, and uploads its curves to the TV.</summary>
     private sealed class WizardDevice(CalibrationPageViewModel owner, LgCalibrationSession calibration, LgGreyscaleOptions options) : ILgGreyscaleDevice
     {
-        private DateTime _lastInsert = DateTime.MinValue;
+        private readonly ReadInsertion _insertion = AutoCalInsertion(owner._settings, options.IsHdr);
+        private PatchRequest? _confirmedPatch;
+
+        private static ReadInsertion AutoCalInsertion(Tpgc.Core.Settings.AppSettings settings, bool hdr)
+        {
+            var run = MeasurementRunOptions.From(settings, hdr);
+            return new ReadInsertion(run.TimeInsertion, run.PatchInsertion,
+                strategy: hdr ? CodeStrategy.Hdr20Codes : CodeStrategy.Autocal26Codes);
+        }
 
         public async Task<CieXyz> ReadAsync(LgGreyscaleStep step, CancellationToken cancellationToken)
         {
             var settings = owner._settings;
             var patch = owner.GreyPatch(step, options);
-            // SDR on an OLED: a 25 % full-field insert every 45 s keeps the panel's ABL and temperature steady.
-            if (!options.IsHdr && settings.PatternInsertion && settings.TimeInsertEnabled && !step.IsBlack
-                && DateTime.UtcNow - _lastInsert >= TimeSpan.FromSeconds(Math.Max(5, settings.TimeInsertSecondsSdr)))
+            var inserted = await _insertion.RunAsync((frame, token) => Dispatcher.UIThread.InvokeAsync(async () =>
             {
-                _lastInsert = DateTime.UtcNow;
-                int max = step.InputMax;
-                double level = Math.Clamp(settings.TimeInsertLevel, 0, 100) / 100;
-                int lo = options.Limited ? (max == 1023 ? 64 : 16) : 0, hi = options.Limited ? (max == 1023 ? 940 : 235) : max;
-                int code = (int)Math.Round(lo + (hi - lo) * level);
-                await Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(patch with { R = code, G = code, B = code, WindowPercent = 100, AplPercent = null, Name = "Insert" }, cancellationToken));
-                await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(settings.TimeInsertDurationSeconds, 0.5, 30)), cancellationToken);
-                await Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(patch with { R = lo, G = lo, B = lo, WindowPercent = 100, AplPercent = null, Name = "Black" }, cancellationToken));
-                await Task.Delay(500, cancellationToken);
-            }
-            await Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(patch, cancellationToken));
+                _confirmedPatch = null;
+                owner.SetWizardStatus($"Pattern insertion before {step.Label}");
+                await owner._generators.ShowPatchAsync(frame, token);
+            }), patch, cancellationToken, settleBeforePatch: false);
+            await Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                // Repeated reads of an accepted LG patch need a new meter sample but no new switch.
+                if (owner._generators.Current is LgTvPatternGenerator && _confirmedPatch == patch
+                    && owner._generators.LastPatch == patch) return;
+                _confirmedPatch = null;
+                await owner._generators.ShowPatchAsync(patch, cancellationToken);
+                _confirmedPatch = patch;
+            });
+            if (inserted) await Task.Delay(SeriesRunner.AfterInsertion, cancellationToken);
             int settle = Math.Max(Math.Max(1000, settings.SettleMilliseconds), options.IsHdr ? 1000 : 1800);
             if (step.IsPeak && !options.IsHdr) settle = Math.Max(settle, 3000);
             await Task.Delay(settle, cancellationToken);
@@ -1075,6 +1136,8 @@ public partial class CalibrationPageViewModel
 
         public async Task UploadAsync(IReadOnlyList<int> dpg, CancellationToken cancellationToken)
         {
+            // Present the patch again after changing the TV's calibration state.
+            _confirmedPatch = null;
             var values = dpg.Select(v => (double)v).ToArray();
             var result = await owner._lg!.RunAsync("Uploading LG 1D LUT", _ =>
                 calibration.Upload1dLutAsync(values, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true }, cancellationToken), cancellationToken);
@@ -1097,7 +1160,6 @@ public partial class CalibrationPageViewModel
             double r = Channel(0, 1.06), g = Channel(1, 1.0), b = Channel(2, 0.9);
             double n = 1 + 0.002 * (_random.NextDouble() - 0.5);
             var xyz = new CieXyz((0.4124 * r + 0.3576 * g + 0.1805 * b) * n, (0.2126 * r + 0.7152 * g + 0.0722 * b) * n, (0.0193 * r + 0.1192 * g + 0.9505 * b) * n);
-            Dispatcher.UIThread.Post(() => owner.ShowLive(step.Label, xyz));
             return xyz;
         }
 

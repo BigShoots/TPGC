@@ -268,7 +268,7 @@ public sealed class WindowsHdrMhc2ParityTests : IDisposable
     }
 
     [Fact]
-    public void Validators_accept_and_reject_with_the_reference_messages()
+    public void Validators_match_reference_acceptance_and_report_the_measured_disagreement()
     {
         var reference = Reference(WindowsHdrMhc2ParityReferences.Pure);
         var raw = Rows(Display.Raw());
@@ -283,7 +283,24 @@ public sealed class WindowsHdrMhc2ParityTests : IDisposable
         Assert.Equal(reference.GetProperty("coverage").GetString(), Outcome(() => WindowsHdrMhc2.ValidateActiveShadowCoverage(active)));
         Assert.Equal(reference.GetProperty("coverage_missing").GetString(), Outcome(() => WindowsHdrMhc2.ValidateActiveShadowCoverage(active.Where(r => !lowGreys.Contains(r.Name)).ToList())));
         Assert.Equal(reference.GetProperty("coherence").GetString(), Outcome(() => WindowsHdrMhc2.ValidateActiveResponseCoherence(active)));
-        Assert.Equal(reference.GetProperty("coherence_broken").GetString(), Outcome(() => WindowsHdrMhc2.ValidateActiveResponseCoherence(incoherent)));
+        var error = Assert.Throws<IccProfileException>(() => WindowsHdrMhc2.ValidateActiveResponseCoherence(incoherent));
+        Assert.Contains("differed by 90.1% (limit 15%)", error.Message);
+        Assert.Contains("The grey ramp measured 1.0204 cd/m² and the shadow probes averaged 1.9401 cd/m².", error.Message);
+        Assert.EndsWith("The build stopped before saving a profile. Repeat the Windows HDR measurements.", error.Message);
+    }
+
+    [Fact]
+    public void Shadow_probe_spread_reports_the_readings_and_limit()
+    {
+        var rows = new[] { ('R', 0.0108), ('G', 0.0107), ('B', 0.0097) }
+            .SelectMany(pair => new[] { '-', '+' }.Select(sign =>
+                new Mhc2Row($"ICC MHC2 Shadow Jacobian 102 {pair.Item1}{sign}", [0.1, 0.1, 0.1], 1023, [0, pair.Item2, 0])))
+            .ToList();
+
+        var error = Assert.Throws<IccProfileException>(() => WindowsHdrMhc2.ValidateActiveResponseCoherence(rows));
+        Assert.Equal("Windows HDR shadow readings at neutral code 102 had a 10.6% spread (limit 10%). "
+            + "The red, green and blue probe pairs averaged 0.0108, 0.0107 and 0.0097 cd/m². "
+            + "The build stopped before saving a profile. Repeat the Windows HDR measurements.", error.Message);
     }
 
     [Fact]

@@ -6,7 +6,121 @@
              xmlns:v="using:Tpgc.App.Views"
              x:Class="Tpgc.App.Views.CalibrationPageView"
              x:DataType="vm:CalibrationPageViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="LiveReadingTemplate" x:DataType="vm:CalibrationPageViewModel">
+      <Border Classes="live" IsVisible="{Binding Live, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <c:PatchReadingLayout MinimumBarsWidth="{Binding Live.MinimumBarWidth}">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Classes="reading-title" Text="{Binding Live.Name}" VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Live.Name}" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding Live.HasDeltaE}">
+                  <TextBlock Classes="reading-caption" Text="{Binding Live.DeltaEName}" VerticalAlignment="Center" />
+                  <Border Background="{Binding Live.DeltaEBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                    <TextBlock Classes="reading-number" Text="{Binding Live.DeltaE}" FontWeight="SemiBold" Foreground="#121314"
+                               AutomationProperties.Name="Live delta E" />
+                  </Border>
+                </StackPanel>
+                <Button Content="Follow live" Command="{Binding FollowLiveReadingCommand}" IsVisible="{Binding InspectingReading}"
+                        FontSize="11" Padding="6,2" VerticalAlignment="Center" />
+              </StackPanel>
+            </Grid>
+            <Border Classes="reading-table">
+              <Grid Classes="live" ColumnDefinitions="Auto,1.16*,1.16*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
+                    ColumnSpacing="7" RowSpacing="4">
+                <Border Grid.RowSpan="6" Grid.Column="1" Background="{DynamicResource SoftLineBrush}"
+                        Opacity="0.25" CornerRadius="3" IsHitTestVisible="False" />
+                <TextBlock Classes="head key" Text="Metric" />
+                <TextBlock Grid.Column="1" Classes="head measured" Text="Measured" />
+                <TextBlock Grid.Column="2" Classes="head" Text="Target" />
+                <TextBlock Grid.Column="3" Classes="head" Text="Deviation" />
+                <Rectangle Grid.ColumnSpan="4" VerticalAlignment="Bottom" Fill="{DynamicResource LineBrush}"
+                           Height="1" IsHitTestVisible="False" />
+                <TextBlock Grid.Row="1" Classes="key" Text="Y (cd/m²)" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Classes="value" Text="{Binding Live.Luminance}" AutomationProperties.Name="Live luminance" />
+                <TextBlock Grid.Row="1" Grid.Column="2" Classes="target" Text="{Binding Live.TargetLuminance}" />
+                <TextBlock Grid.Row="1" Grid.Column="3" Classes="delta" Text="{Binding Live.DeltaLuminance}" />
+                <TextBlock Grid.Row="2" Classes="key" Text="x" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Classes="value" Text="{Binding Live.X}" />
+                <TextBlock Grid.Row="2" Grid.Column="2" Classes="target" Text="{Binding Live.TargetX}" />
+                <TextBlock Grid.Row="2" Grid.Column="3" Classes="delta" Text="{Binding Live.DeltaX}" />
+                <TextBlock Grid.Row="3" Classes="key" Text="y" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Classes="value" Text="{Binding Live.Y}" />
+                <TextBlock Grid.Row="3" Grid.Column="2" Classes="target" Text="{Binding Live.TargetY}" />
+                <TextBlock Grid.Row="3" Grid.Column="3" Classes="delta" Text="{Binding Live.DeltaY}" />
+                <TextBlock Grid.Row="4" Classes="key" Text="u′ v′" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Classes="value" Text="{Binding Live.Uv}" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="4" Grid.Column="2" Classes="target" Text="{Binding Live.TargetUv}" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="4" Grid.Column="3" Classes="delta" Text="{Binding Live.DeltaUv}" ToolTip.Tip="Distance in u′v′" />
+                <TextBlock Grid.Row="5" Classes="key" Text="CCT" />
+                <TextBlock Grid.Row="5" Grid.Column="1" Classes="value" Text="{Binding Live.Cct}" />
+                <TextBlock Grid.Row="5" Grid.Column="2" Classes="target" Text="{Binding Live.TargetCct}" />
+              </Grid>
+            </Border>
+            <TextBlock Classes="muted small" Text="{Binding Live.NoiseNote}" IsVisible="{Binding Live.HasNoiseNote}" TextWrapping="Wrap"
+                       AutomationProperties.Name="Live meter noise" />
+            <StackPanel Orientation="Horizontal" Spacing="7" IsVisible="{Binding Live.HasSwatches}">
+              <TextBlock Classes="reading-caption" Text="Target" VerticalAlignment="Center" />
+              <Border Width="48" Height="28" CornerRadius="3" BorderBrush="{DynamicResource StrongLineBrush}" BorderThickness="1"
+                      Background="{Binding Live.TargetSwatch}" AutomationProperties.Name="Target swatch" />
+              <Border Width="48" Height="28" CornerRadius="3" BorderBrush="{DynamicResource StrongLineBrush}" BorderThickness="1"
+                      Background="{Binding Live.MeasuredSwatch}" AutomationProperties.Name="Measured swatch" />
+              <TextBlock Classes="reading-caption" Text="Measured" VerticalAlignment="Center" />
+            </StackPanel>
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="9" RowSpacing="2">
+              <TextBlock Classes="reading-caption" Text="Wire RGB" IsVisible="{Binding Live.HasWireRgb}" />
+              <TextBlock Grid.Column="1" Classes="reading-number secondary" Text="{Binding Live.WireRgb}" TextWrapping="Wrap"
+                         IsVisible="{Binding Live.HasWireRgb}" ToolTip.Tip="The code values sent for this patch" AutomationProperties.Name="Live wire RGB" />
+              <TextBlock Grid.Row="1" Classes="reading-caption" Text="Measured RGB" IsVisible="{Binding Live.HasMeasuredRgb}" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Classes="reading-number secondary" Text="{Binding Live.MeasuredRgb}" TextWrapping="Wrap"
+                         IsVisible="{Binding Live.HasMeasuredRgb}" AutomationProperties.Name="Live measured RGB"
+                         ToolTip.Tip="The measured response on the code scale of the wire RGB values" />
+              <TextBlock Grid.Row="2" Classes="reading-caption" Text="ΔY"
+                         IsVisible="{Binding Live.DeltaLuminanceAbsolute, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <TextBlock Grid.Row="2" Grid.Column="1" Classes="reading-number secondary" Text="{Binding Live.DeltaLuminanceAbsolute}" TextWrapping="Wrap"
+                         IsVisible="{Binding Live.DeltaLuminanceAbsolute, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <TextBlock Grid.Row="3" Classes="reading-caption" Text="Measured XYZ" />
+              <TextBlock Grid.Row="3" Grid.Column="1" Classes="reading-number secondary" Text="{Binding Live.Xyz}" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="4" Classes="reading-caption" Text="Target XYZ"
+                         IsVisible="{Binding Live.TargetXyz, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <TextBlock Grid.Row="4" Grid.Column="1" Classes="reading-number secondary" Text="{Binding Live.TargetXyz}" TextWrapping="Wrap"
+                         IsVisible="{Binding Live.TargetXyz, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </Grid>
+          </StackPanel>
+          <Panel>
+            <DockPanel IsVisible="{Binding Live.IsGreyscale}">
+              <TextBlock DockPanel.Dock="Top" Classes="muted small" Text="RGB balance" HorizontalAlignment="Center" Margin="0,0,0,4" />
+              <c:BalanceBars MinHeight="240" ShowTracks="True" Red="{Binding Live.Red}" Green="{Binding Live.Green}" Blue="{Binding Live.Blue}"
+                             AutomationProperties.Name="Greyscale RGB balance"
+                             ToolTip.Tip="RGB balance: 100% is neutral at the target white" />
+            </DockPanel>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="7" IsVisible="{Binding Live.IsColor}">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Classes="muted small" Text="RGB" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                <c:BalanceBars MinHeight="240" ShowTracks="True" Bars="{Binding Live.RgbBars}" AutomationProperties.Name="Colour RGB bars"
+                               ToolTip.Tip="RGB balance of the patch against its target. 100% is on target." />
+              </DockPanel>
+              <DockPanel Grid.Column="1">
+                <TextBlock DockPanel.Dock="Top" Classes="muted small" Text="xyY" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                <c:BalanceBars MinHeight="240" ShowTracks="True" Bars="{Binding Live.XyyBars}" AutomationProperties.Name="Colour xyY bars"
+                               ToolTip.Tip="xyY deviation around 100%. The x and y bars show chromaticity error and Y shows luminance error." />
+              </DockPanel>
+            </Grid>
+          </Panel>
+        </c:PatchReadingLayout>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
   <UserControl.Styles>
+    <Style Selector="ScrollBar.patchscroll">
+      <Setter Property="Orientation" Value="Horizontal" />
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="AllowAutoHide" Value="False" />
+    </Style>
+    <Style Selector="c|LineChart">
+      <Setter Property="ShowUnselectedMeasurements" Value="False" />
+    </Style>
     <Style Selector="Border.overlay">
       <Setter Property="Background" Value="{DynamicResource OverlayBrush}" />
     </Style>
@@ -71,7 +185,6 @@
       <Setter Property="Padding" Value="6" />
     </Style>
     <Style Selector="Border.thumb">
-      <Setter Property="Width" Value="66" />
       <Setter Property="Height" Value="44" />
       <Setter Property="CornerRadius" Value="4" />
       <Setter Property="BorderThickness" Value="2" />
@@ -115,22 +228,55 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="10,8" />
-      <Setter Property="Margin" Value="0,4,0,0" />
     </Style>
-    <Style Selector="Grid.live > TextBlock">
+    <Style Selector="Border.reading-table">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="6,5" />
+    </Style>
+    <Style Selector="TextBlock.reading-title, TextBlock.reading-caption">
+      <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, Arial" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.reading-title">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="Foreground" Value="{DynamicResource BrightTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.reading-caption, TextBlock.reading-number.secondary">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="TextBlock.reading-caption">
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="TextBlock.reading-number, Grid.live > TextBlock">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
-      <Setter Property="HorizontalAlignment" Value="Right" />
     </Style>
-    <Style Selector="Grid.live > TextBlock.head">
-      <Setter Property="FontFamily" Value="Segoe UI" />
+    <Style Selector="TextBlock.reading-number.secondary">
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="Grid.live > TextBlock">
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="TextAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.live > TextBlock.head, Grid.live > TextBlock.key">
+      <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI, Arial" />
+      <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
       <Setter Property="FontSize" Value="11" />
     </Style>
+    <Style Selector="Grid.live > TextBlock.head">
+      <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+    <Style Selector="Grid.live > TextBlock.head.measured">
+      <Setter Property="Foreground" Value="{DynamicResource BrightTextBrush}" />
+    </Style>
     <Style Selector="Grid.live > TextBlock.key">
-      <Setter Property="FontFamily" Value="Segoe UI" />
-      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
       <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="TextAlignment" Value="Left" />
     </Style>
     <Style Selector="Grid.live > TextBlock.value">
       <Setter Property="Foreground" Value="{DynamicResource BrightTextBrush}" />
@@ -140,7 +286,7 @@
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
     <Style Selector="Grid.live > TextBlock.delta">
-      <Setter Property="Foreground" Value="#E2C08D" />
+      <Setter Property="Foreground" Value="{DynamicResource WarnTextBrush}" />
     </Style>
     <Style Selector="TextBlock.big">
       <Setter Property="FontSize" Value="18" />
@@ -148,11 +294,12 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid ColumnDefinitions="440,5,*">
+  <Grid ColumnDefinitions="400,5,*">
 
     <!-- Settings and actions -->
-    <ScrollViewer>
-      <StackPanel Spacing="8" Margin="8,8,4,8">
+    <ScrollViewer x:Name="CalibrationSettings" HorizontalScrollBarVisibility="Disabled">
+      <c:FitHeightLayout AvailableHeight="{Binding #CalibrationSettings.Bounds.Height}">
+        <StackPanel Spacing="8" Margin="8,8,4,8">
 
         <Border Classes="info" IsVisible="{Binding SessionPromptVisible}">
           <StackPanel Spacing="8">
@@ -166,13 +313,64 @@
           </StackPanel>
         </Border>
 
+        <Border Classes="live" IsVisible="{Binding LgRgbVisible}" AutomationProperties.Name="LG RGB" ToolTip.Tip="{Binding LgRgbTip}">
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <TextBlock Classes="label" Text="LG RGB" FontWeight="SemiBold" Foreground="{DynamicResource BrightTextBrush}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding LgRgbMeta}" Margin="8,0" VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" AutomationProperties.Name="LG RGB status" />
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                <Arc Classes="spinner" Width="12" Height="12" StrokeThickness="2" VerticalAlignment="Center" IsVisible="{Binding LgRgbBusy}" />
+                <Button Content="↻" Padding="6,1" Command="{Binding LgRgbRefreshCommand}" ToolTip.Tip="Read the TV's white balance again"
+                        AutomationProperties.Name="Refresh LG white balance" />
+              </StackPanel>
+            </Grid>
+            <TextBlock Classes="muted small" Text="{Binding LgRgbMessage}" IsVisible="{Binding LgRgbHasMessage}" TextWrapping="Wrap"
+                       AutomationProperties.Name="LG RGB message" />
+            <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8" IsVisible="{Binding LgRgbHasControls}">
+              <StackPanel Spacing="3">
+                <TextBlock Text="R" Foreground="#FF4444" FontWeight="Bold" HorizontalAlignment="Center" />
+                <Button Classes="lgstep" Content="▲" Command="{Binding LgRgbNudgeCommand}" CommandParameter="r:1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Red up 1" AutomationProperties.Name="Red up" />
+                <TextBox Classes="lgvalue" Text="{Binding LgRgbRed}" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Set the red value, then press Enter" AutomationProperties.Name="LG red value">
+                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding LgRgbApplyCommand}" CommandParameter="r" /></TextBox.KeyBindings>
+                </TextBox>
+                <Button Classes="lgstep" Content="▼" Command="{Binding LgRgbNudgeCommand}" CommandParameter="r:-1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Red down 1" AutomationProperties.Name="Red down" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="3">
+                <TextBlock Text="G" Foreground="#4CAF50" FontWeight="Bold" HorizontalAlignment="Center" />
+                <Button Classes="lgstep" Content="▲" Command="{Binding LgRgbNudgeCommand}" CommandParameter="g:1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Green up 1" AutomationProperties.Name="Green up" />
+                <TextBox Classes="lgvalue" Text="{Binding LgRgbGreen}" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Set the green value, then press Enter" AutomationProperties.Name="LG green value">
+                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding LgRgbApplyCommand}" CommandParameter="g" /></TextBox.KeyBindings>
+                </TextBox>
+                <Button Classes="lgstep" Content="▼" Command="{Binding LgRgbNudgeCommand}" CommandParameter="g:-1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Green down 1" AutomationProperties.Name="Green down" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Spacing="3">
+                <TextBlock Text="B" Foreground="#42A5F5" FontWeight="Bold" HorizontalAlignment="Center" />
+                <Button Classes="lgstep" Content="▲" Command="{Binding LgRgbNudgeCommand}" CommandParameter="b:1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Blue up 1" AutomationProperties.Name="Blue up" />
+                <TextBox Classes="lgvalue" Text="{Binding LgRgbBlue}" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Set the blue value, then press Enter" AutomationProperties.Name="LG blue value">
+                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding LgRgbApplyCommand}" CommandParameter="b" /></TextBox.KeyBindings>
+                </TextBox>
+                <Button Classes="lgstep" Content="▼" Command="{Binding LgRgbNudgeCommand}" CommandParameter="b:-1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Blue down 1" AutomationProperties.Name="Blue down" />
+              </StackPanel>
+              <StackPanel Grid.Column="3" Spacing="3" IsVisible="{Binding LgRgbHasBrightness}">
+                <TextBlock Text="Bright" Foreground="{DynamicResource TextBrush}" FontWeight="Bold" HorizontalAlignment="Center" />
+                <Button Classes="lgstep" Content="▲" Command="{Binding LgRgbNudgeCommand}" CommandParameter="lum:1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Brightness of this point up 1" AutomationProperties.Name="Brightness up" />
+                <TextBox Classes="lgvalue" Text="{Binding LgRgbBrightness}" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Set the per-point Brightness, then press Enter" AutomationProperties.Name="LG brightness value">
+                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding LgRgbApplyCommand}" CommandParameter="lum" /></TextBox.KeyBindings>
+                </TextBox>
+                <Button Classes="lgstep" Content="▼" Command="{Binding LgRgbNudgeCommand}" CommandParameter="lum:-1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Brightness of this point down 1" AutomationProperties.Name="Brightness down" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
         <Border Classes="card">
           <StackPanel Spacing="6">
             <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
               <TextBlock Classes="h2" Text="Meter" VerticalAlignment="Center" />
               <Border Grid.Column="1" Width="18" Height="18" CornerRadius="9" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}"
                       Background="{DynamicResource InputBrush}" VerticalAlignment="Center" AutomationProperties.Name="Meter help"
-                      ToolTip.Tip="Used for Read, Continuous and series measurements. Display type picks the meter correction (CCSS or CCMX) for the panel technology.">
+                      ToolTip.Tip="Used for single-patch, continuous and series measurements. Display type picks the meter correction (CCSS or CCMX) for the panel technology.">
                 <TextBlock Text="?" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <Button Grid.Column="3" Content="{Binding MeterToggleGlyph}" Command="{Binding ToggleMeterSettingsCommand}" Padding="8,0" MinHeight="22"
@@ -228,18 +426,22 @@
               </StackPanel>
             </Border>
             <TextBlock Classes="muted small" Text="{Binding MeterStatus}" TextWrapping="Wrap" />
-            <Grid ColumnDefinitions="88,*,Auto" ColumnSpacing="8">
-              <TextBlock Classes="label" Text="Patches" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{Binding PatchGeneratorText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                         Classes.error="{Binding PatchGeneratorMissing}" AutomationProperties.Name="Patch generator"
-                         ToolTip.Tip="The generator that shows calibration patches. Start one in the Pattern Generator window." />
-              <Button Grid.Column="2" Content="Change..." Command="{Binding ChangePatchGeneratorCommand}" Padding="8,0" MinHeight="22"
-                      ToolTip.Tip="Choose where calibration patches go: this computer's display, a PGenerator, madTPG or the TV's own generator"
-                      AutomationProperties.Name="Change patch generator" />
-            </Grid>
             <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
                        IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel Spacing="3">
+              <TextBlock Classes="h2" Text="Pattern generator" />
+              <TextBlock Text="{Binding PatchGeneratorText}" TextTrimming="CharacterEllipsis"
+                         Classes.error="{Binding PatchGeneratorMissing}" AutomationProperties.Name="Active pattern generator"
+                         ToolTip.Tip="{Binding PatchGeneratorText}" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="Change..." Command="{Binding ChangePatchGeneratorCommand}"
+                    Padding="8,0" MinHeight="22" VerticalAlignment="Center" AutomationProperties.Name="Change pattern generator" />
+          </Grid>
         </Border>
 
         <Border Classes="card" IsVisible="{Binding MeterSettingsExpanded}">
@@ -303,56 +505,147 @@
           </StackPanel>
         </Border>
 
-        <Border Classes="card">
+        <Border Classes="card" IsVisible="{Binding !IsAutoCalTab}">
           <StackPanel Spacing="6">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Classes="h2" Text="Measure" VerticalAlignment="Center" />
-              <Button Grid.Column="1" Content="Options..." Padding="8,2" FontSize="12"
+            <TextBlock Classes="h2" Text="Analysis" />
+            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                  ColumnSpacing="8" RowSpacing="6" IsVisible="{Binding IsGreyscaleTab}">
+              <TextBlock Classes="label" Text="Grey ref" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding GreyReferenceChoices}" SelectedItem="{Binding SelectedGreyReference}" AutomationProperties.Name="Grey ref" />
+              <TextBlock Grid.Row="1" Classes="label" Text="Grey World" />
+              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding GrayWorldChoices}" SelectedItem="{Binding SelectedGrayWorld}" AutomationProperties.Name="Grey World" />
+              <TextBlock Grid.Row="2" Classes="label" Text="Grey ΔE" />
+              <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding GreyFormulaChoices}" SelectedItem="{Binding SelectedGreyFormula}" AutomationProperties.Name="Grey delta E" />
+              <CheckBox Grid.Row="3" Grid.Column="1" Content="Separate luminance error (grey)" IsChecked="{Binding GreySeparateLuminance}"
+                        IsVisible="{Binding GreyRefIncludesGamma}" AutomationProperties.Name="Separate luminance error grey"
+                        ToolTip.Tip="Split each greyscale ΔE bar into the colour-only error and a luminance cap" />
+              <TextBlock Grid.Row="4" Classes="label" Text="RGB bal" />
+              <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding BalanceFormulaChoices}" SelectedItem="{Binding SelectedBalanceFormula}" AutomationProperties.Name="RGB balance formula"
+                        ToolTip.Tip="Absolute: L* difference per channel. Perceptual: the same, magnified up to 20 times near black and 1 times at 100 %. Chromaticity: linear RGB of the measured colour at unit luminance against the target white" />
+              <TextBlock Grid.Row="5" Classes="label" Text="Meter noise" />
+              <ComboBox Grid.Row="5" Grid.Column="1" ItemsSource="{Binding MeterNoiseChoices}" SelectedItem="{Binding SelectedMeterNoise}" AutomationProperties.Name="Meter noise"
+                        ToolTip.Tip="Whiskers on the RGB balance chart for the meter's repeatability (±2σ). Auto: the connected meter's model. Measured: the spread of 4 or more consecutive reads of a step where there are enough, never below the model. Off: none" />
+              <TextBlock Grid.Row="6" Grid.Column="1" Classes="muted small" Text="{Binding MeterNoiseStatus}" ToolTip.Tip="{Binding MeterNoiseStatusTip}"
+                         IsVisible="{Binding HasMeterNoiseStatus}" TextTrimming="CharacterEllipsis" AutomationProperties.Name="Meter noise status" />
+            </Grid>
+            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto"
+                  ColumnSpacing="8" RowSpacing="6" IsVisible="{Binding IsColorTab}">
+              <TextBlock Classes="label" Text="Color ΔE" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding ColorFormulaChoices}" SelectedItem="{Binding SelectedColorFormula}" AutomationProperties.Name="Color delta E" />
+              <CheckBox Grid.Row="1" Grid.Column="1" Content="Include luminance error (color)" IsChecked="{Binding ColorIncludeLuminance}" AutomationProperties.Name="Include luminance error color" />
+              <CheckBox Grid.Row="2" Grid.Column="1" Content="Separate luminance error (color)" IsChecked="{Binding ColorSeparateLuminance}"
+                        IsVisible="{Binding ColorIncludeLuminance}" AutomationProperties.Name="Separate luminance error color"
+                        ToolTip.Tip="Split each colour ΔE bar into the colour-only error and a luminance cap" />
+            </Grid>
+          </StackPanel>
+        </Border>
+        </StackPanel>
+      </c:FitHeightLayout>
+    </ScrollViewer>
+
+    <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                  AutomationProperties.Name="Resize calibration settings and charts" />
+
+    <!-- Measurement workspace -->
+    <Grid x:Name="MeasurementWorkspace" Grid.Column="2" ColumnDefinitions="*,*" RowDefinitions="Auto,3*,6,*,0"
+          Margin="2,8,8,8" SizeChanged="OnMeasurementWorkspaceSizeChanged">
+      <StackPanel Grid.ColumnSpan="2" Spacing="6" Margin="0,0,0,6">
+        <Border Classes="info" IsVisible="{Binding WizardLiveCharts}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="label" Text="{Binding WizardTitle}" />
+              <TextBlock Classes="muted small" Text="{Binding WizardStatus}" TextWrapping="Wrap" />
+              <ProgressBar Minimum="0" Maximum="100" Value="{Binding WizardProgress}" Height="4" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="Stop Auto Cal" Command="{Binding WizardStopCommand}" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+        <v:ShadowFixPanel IsVisible="{Binding WizardLiveCharts}" />
+        <Border Classes="thumbs">
+          <StackPanel Spacing="6">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Measurement options..." Padding="8,2" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"
                       Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenWindowCommand}" CommandParameter="Measurement Options"
                       ToolTip.Tip="Patch size, delays, meter, pattern insertion and stabilization" AutomationProperties.Name="Measurement options" />
-            </Grid>
-            <TabStrip SelectedIndex="{Binding SeriesTab}">
-              <TabStrip.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <StackPanel Orientation="Horizontal" />
-                </ItemsPanelTemplate>
-              </TabStrip.ItemsPanel>
-              <TabStrip.Styles>
-                <Style Selector="TabStripItem">
-                  <Setter Property="Padding" Value="9,4" />
-                  <Setter Property="MinWidth" Value="0" />
-                  <Setter Property="FontSize" Value="13" />
-                </Style>
-              </TabStrip.Styles>
-              <TabStripItem Content="Greyscale" />
-              <TabStripItem Content="Color" />
-              <TabStripItem Content="Auto Cal" AutomationProperties.Name="Auto Cal tab" />
-              <TabStripItem Content="3D LUT" AutomationProperties.Name="3D LUT tab" />
-              <TabStripItem Content="Profiler" AutomationProperties.Name="Display Profiler tab" ToolTip.Tip="Display Profiler" />
-            </TabStrip>
-            <StackPanel Spacing="8" IsVisible="{Binding IsLutTab}">
-              <TextBlock Classes="small" TextWrapping="Wrap"
-                         Text="Measure a lattice and solve a corrective 3D LUT in the 3D LUT workspace. Choose the profiling series, build, then load or download the LUT from LUT Tools." />
-              <WrapPanel Orientation="Horizontal">
-                <Button Content="Select series..." Command="{Binding OpenLutCommand}" CommandParameter="select" Margin="0,0,6,6"
-                        ToolTip.Tip="Choose the 3D LUT profiling series (lattice, skeleton or hybrid)" />
-                <Button Content="Custom Series..." Command="{Binding OpenLutCommand}" CommandParameter="custom" Margin="0,0,6,6"
-                        ToolTip.Tip="Create, edit and import lattices" />
-                <Button Classes="accent" Content="Build 3D LUT..." Command="{Binding OpenLutCommand}" CommandParameter="build" Margin="0,0,6,6"
-                        ToolTip.Tip="Measure the chosen series and solve a 3D LUT" />
-                <Button Content="LUT Tools" Command="{Binding OpenLutCommand}" CommandParameter="tools" Margin="0,0,6,6"
-                        ToolTip.Tip="View, import and download LUTs" />
-              </WrapPanel>
-            </StackPanel>
-            <StackPanel Spacing="8" IsVisible="{Binding IsProfilerTab}">
-              <TextBlock Classes="small" TextWrapping="Wrap"
-                         Text="Build and verify an ICC display profile for the computer driving the display (SDR, Windows HDR with MHC2) in the Display Profiling workspace." />
-              <Button Classes="accent" Content="Open Display Profiler" Command="{Binding OpenProfilerCommand}" HorizontalAlignment="Left" />
-            </StackPanel>
-            <ComboBox ItemsSource="{Binding GreyscaleChoices}" SelectedItem="{Binding SelectedGreyscale}" HorizontalAlignment="Stretch"
-                      IsVisible="{Binding IsGreyscaleTab}" />
-            <TextBlock Classes="muted small" Text="{Binding LoadedCustomGreyName, StringFormat='Loaded: {0}'}" IsVisible="{Binding ShowLoadedCustomGrey}"
-                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LoadedCustomGreyName}" AutomationProperties.Name="Loaded custom greyscale series" />
+              <TabStrip SelectedIndex="{Binding SeriesTab}" IsEnabled="{Binding !WizardLiveCharts}">
+                <TabStrip.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </TabStrip.ItemsPanel>
+                <TabStrip.Styles>
+                  <Style Selector="TabStripItem">
+                    <Setter Property="Padding" Value="9,4" />
+                    <Setter Property="MinWidth" Value="0" />
+                    <Setter Property="FontSize" Value="13" />
+                  </Style>
+                </TabStrip.Styles>
+                <TabStripItem Content="Greyscale" />
+                <TabStripItem Content="Color" />
+                <TabStripItem Content="Auto Cal" AutomationProperties.Name="Auto Cal tab" />
+              </TabStrip>
+            </DockPanel>
+            <WrapPanel ItemSpacing="6" LineSpacing="4" IsVisible="{Binding ShowManualMeasurementControls}">
+              <StackPanel Spacing="4" Width="228">
+                <ComboBox ItemsSource="{Binding GreyscaleChoices}" SelectedItem="{Binding SelectedGreyscale}" HorizontalAlignment="Stretch"
+                          IsVisible="{Binding IsGreyscaleTab}" />
+                <TextBlock Classes="muted small" Text="{Binding LoadedCustomGreyName, StringFormat='Loaded: {0}'}" IsVisible="{Binding ShowLoadedCustomGrey}"
+                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LoadedCustomGreyName}" AutomationProperties.Name="Loaded custom greyscale series" />
+                <ComboBox ItemsSource="{Binding ColorChoices}" SelectedItem="{Binding SelectedColor}" HorizontalAlignment="Stretch"
+                          IsVisible="{Binding IsColorTab}" />
+                <TextBlock Classes="muted small" Text="{Binding LoadedCustomColorName, StringFormat='Loaded: {0}'}" IsVisible="{Binding ShowLoadedCustomColor}"
+                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LoadedCustomColorName}" AutomationProperties.Name="Loaded custom color series" />
+              </StackPanel>
+              <Button Content="{Binding CustomGreyValuesLabel}" IsVisible="{Binding ShowCustomGreyscale}"
+                      AutomationProperties.Name="Custom greyscale values" ToolTip.Tip="Set the stimulus values for this greyscale series">
+                <Button.Flyout>
+                  <Flyout>
+                    <StackPanel Spacing="6" MinWidth="250">
+                      <CheckBox Content="Use custom greyscale values" IsChecked="{Binding UseCustomGreyscale}" />
+                      <TextBlock Classes="muted small" Text="{Binding GreyModeLabel}" />
+                      <WrapPanel ItemSpacing="6" LineSpacing="4">
+                        <Button Content="Edit values..." Command="{Binding EditGreyValuesCommand}" IsVisible="{Binding UseCustomGreyscale}" />
+                        <Button Content="Export..." Command="{Binding ExportGreyProfileCommand}"
+                                ToolTip.Tip="Save the greyscale profile (PGenerator+ format)" AutomationProperties.Name="Export greyscale profile" />
+                        <Button Content="Import..." Command="{Binding ImportGreyProfileCommand}"
+                                ToolTip.Tip="Load a greyscale profile (.json)" AutomationProperties.Name="Import greyscale profile" />
+                      </WrapPanel>
+                      <TextBlock Classes="muted small" Text="{Binding GreyProfileStatus}" TextWrapping="Wrap"
+                                 IsVisible="{Binding GreyProfileStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+              <Button Classes="accent" Content="Measure series" Command="{Binding MeasureGreyscaleCommand}" />
+              <Button Content="{Binding MeasurePatchLabel}" Command="{Binding MeasurePatchCommand}"
+                      ToolTip.Tip="Measure one patch, or measure the selection when multiple thumbnails are selected" />
+              <Button Content="Measure continuously" Command="{Binding ContinuousCommand}" ToolTip.Tip="Repeat the measurement until stopped" />
+              <Button Content="Stop" Command="{Binding StopRunCommand}" />
+              <Button Content="Clear selection" Command="{Binding ClearThumbSelectionCommand}" IsVisible="{Binding HasMultipleSelectedThumbs}" />
+              <Button Content="Clear readings" Command="{Binding ClearChartDataCommand}" ToolTip.Tip="Clear the readings and charts" />
+            </WrapPanel>
+            <Button Content="Stop measurement" Command="{Binding StopRunCommand}" HorizontalAlignment="Left">
+              <Button.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="IsAutoCalTab" />
+                  <Binding Path="IsRunningSeries" />
+                </MultiBinding>
+              </Button.IsVisible>
+            </Button>
+            <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="4" IsVisible="{Binding IsRunningSeries}" />
+            <Border Classes="info" IsVisible="{Binding IsStopping}" Padding="10,6" AutomationProperties.Name="Waiting for the meter to stop">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Arc Classes="spinner" Width="16" Height="16" StrokeThickness="2" VerticalAlignment="Center" />
+                <TextBlock Classes="small" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="300"
+                           Text="Waiting for the meter to stop. The reading in progress finishes first." />
+              </StackPanel>
+            </Border>
+            <TextBlock Classes="muted small" Text="{Binding ProgressText}" TextWrapping="Wrap"
+                       IsVisible="{Binding ProgressText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+        </Border>
+        <ScrollViewer MaxHeight="216" IsVisible="{Binding IsTwoPoint}">
+          <StackPanel Spacing="6" MaxWidth="720" HorizontalAlignment="Left">
             <Border Classes="sub" IsVisible="{Binding IsTwoPoint}">
               <StackPanel Spacing="6">
                 <Grid ColumnDefinitions="Auto,*,Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
@@ -392,319 +685,35 @@
                 <TextBlock Classes="muted small" Text="Each result shows RGB balance and Delta E." />
               </StackPanel>
             </Border>
-            <Border Classes="sub" IsVisible="{Binding ShowCustomGreyscale}">
-              <StackPanel Spacing="6">
-                <Grid ColumnDefinitions="*,Auto">
-                  <CheckBox Content="Use custom greyscale values" IsChecked="{Binding UseCustomGreyscale}"
-                            ToolTip.Tip="Send your own stimulus for each greyscale step, kept per signal mode" />
-                  <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding GreyModeLabel}" VerticalAlignment="Center" />
-                </Grid>
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Button Content="Edit values..." Command="{Binding EditGreyValuesCommand}" IsVisible="{Binding UseCustomGreyscale}" />
-                  <Button Content="Export..." Command="{Binding ExportGreyProfileCommand}" ToolTip.Tip="Save the greyscale profile (PGenerator+ format)" AutomationProperties.Name="Export greyscale profile" />
-                  <Button Content="Import..." Command="{Binding ImportGreyProfileCommand}" ToolTip.Tip="Load a greyscale profile (.json)" AutomationProperties.Name="Import greyscale profile" />
-                </StackPanel>
-                <TextBlock Classes="muted small" Text="{Binding GreyProfileStatus}" TextWrapping="Wrap"
-                           IsVisible="{Binding GreyProfileStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-              </StackPanel>
-            </Border>
-            <ComboBox ItemsSource="{Binding ColorChoices}" SelectedItem="{Binding SelectedColor}" HorizontalAlignment="Stretch"
-                      IsVisible="{Binding IsColorTab}" />
-            <TextBlock Classes="muted small" Text="{Binding LoadedCustomColorName, StringFormat='Loaded: {0}'}" IsVisible="{Binding ShowLoadedCustomColor}"
-                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LoadedCustomColorName}" AutomationProperties.Name="Loaded custom color series" />
-            <StackPanel Spacing="8" IsVisible="{Binding IsAutoCalTab}">
-              <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding !AutoCalSignalSupported}"
-                         Text="LG Auto Cal runs in SDR, HDR10 and Dolby Vision. Choose one of them as the signal." />
-              <WrapPanel Orientation="Horizontal" IsVisible="{Binding AutoCalSignalSupported}">
-                <WrapPanel.Styles>
-                  <Style Selector="Button">
-                    <Setter Property="Margin" Value="0,0,6,6" />
-                  </Style>
-                </WrapPanel.Styles>
-                <Button Content="Greyscale" Classes.accent="{Binding AutoCalIsGreyscale}" Command="{Binding SelectAutoCalChoiceCommand}" CommandParameter="greyscale"
-                        ToolTip.Tip="LG greyscale Auto Cal over the TV's white-balance points" />
-                <Button Content="3D LUT" Classes.accent="{Binding AutoCalIs3dLut}" Command="{Binding SelectAutoCalChoiceCommand}" CommandParameter="3d-lut"
-                        IsVisible="{Binding AutoCalShows3dLut}" ToolTip.Tip="Colour-only 3D LUT Auto Cal, after the greyscale" />
-                <Button Content="DV Config" Classes.accent="{Binding AutoCalIsDv}" Command="{Binding SelectAutoCalChoiceCommand}" CommandParameter="dv-profile"
-                        IsVisible="{Binding AutoCalShowsDv}" ToolTip.Tip="Measure the panel and upload the Dolby Vision configuration" />
-                <Button Content="Tone Map" Classes.accent="{Binding AutoCalIsToneMap}" Command="{Binding SelectAutoCalChoiceCommand}" CommandParameter="tone-map"
-                        IsVisible="{Binding AutoCalShowsToneMap}" ToolTip.Tip="Measure the 100 % white peak and upload the HDR tone map" />
-              </WrapPanel>
-              <StackPanel Spacing="6" IsVisible="{Binding AutoCalIsGreyscale}">
-                <TextBlock Classes="muted small" TextWrapping="Wrap"
-                           Text="Calibrates the TV's greyscale through its 1D LUT: SDR on the 26-point LG ladder, HDR10 and Dolby Vision on the 20-point HDR ladder. A wizard sets up the display type, output, gamma target, reset and luminance first." />
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Button Classes="accent" Content="▶ Auto Cal" Command="{Binding StartGreyAutoCalCommand}"
-                          ToolTip.Tip="Start the LG greyscale Auto Cal wizard" AutomationProperties.Name="Start greyscale Auto Cal" />
-                  <Button Content="▶ Full Auto Cal" Command="{Binding StartFullAutoCalCommand}"
-                          ToolTip.Tip="Greyscale, then the 3D LUT (SDR, HDR10) or the Dolby Vision profile, with optional before and after reports"
-                          AutomationProperties.Name="Start Full Auto Cal" />
-                </StackPanel>
-              </StackPanel>
-              <StackPanel Spacing="6" IsVisible="{Binding AutoCalIs3dLut}">
-                <Button Classes="accent" Content="▶ 3D LUT AutoCal" Command="{Binding Start3dLutAutoCalCommand}" HorizontalAlignment="Left"
-                        ToolTip.Tip="Opens the 3D LUT AutoCal dialog: pick the profiling series, then measure, solve and upload" />
-              </StackPanel>
-              <StackPanel Spacing="6" IsVisible="{Binding AutoCalIsDv}">
-                <TextBlock Classes="muted small" TextWrapping="Wrap"
-                           Text="Reads black, white, red, green and blue at the measurement patch size (never full field) and writes the Dolby Vision configuration (Tmax, Tmin, primaries) to the active Dolby Vision picture mode. Use the Relative Dolby Vision map mode on the Output page." />
-                <Button Classes="accent" Content="▶ Measure &amp; Upload DV Config" Command="{Binding MeasureUploadDvConfigCommand}" HorizontalAlignment="Left"
-                        ToolTip.Tip="Measure the panel profile (black, white, red, green, blue) and upload the Dolby Vision configuration" />
-              </StackPanel>
-              <Border Classes="sub" IsVisible="{Binding AutoCalIsToneMap}">
-                <StackPanel Spacing="6">
-                  <TextBlock Classes="muted small" TextWrapping="Wrap"
-                             Text="HDR tone-map upload uses a short 100% white flash for peak luminance (white is turned off before upload) so the panel does not heat-soak, then writes the tone map to the TV (same path as Full Auto Cal)." />
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Classes="muted small" Text="100% WHITE LUMINANCE" VerticalAlignment="Bottom" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                      <TextBlock Classes="big" Text="{Binding ToneMapLiveText}" AutomationProperties.Name="Tone map peak" />
-                      <TextBlock Classes="muted small" Text="cd/m²" VerticalAlignment="Bottom" Margin="0,0,0,3" />
-                    </StackPanel>
-                  </Grid>
-                  <ProgressBar Minimum="0" Maximum="100" Value="{Binding ToneMapFill}" Height="6" Foreground="{DynamicResource ProgressFillBrush}"
-                               ToolTip.Tip="Peak on a 0 to 2000 cd/m² scale" />
-                  <TextBlock Classes="muted small" TextWrapping="Wrap"
-                             Text="Shadow Fix reloads the last calibration of this picture mode, measures the 5 to 65% greys and trims the tone curve so the shadows and mid-tones land on the PQ target. Allow 20 to 30 minutes." />
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Button Classes="accent" Content="▶ Measure &amp; Upload" Command="{Binding MeasureUploadToneMapCommand}"
-                            ToolTip.Tip="Measure 100% white peak and upload the HDR tone map" />
-                    <Button Content="Shadow Fix" Command="{Binding ShadowFixCommand}" AutomationProperties.Name="Shadow Fix"
-                            ToolTip.Tip="Measure the 5 to 65% greys and trim the HDR tone curve of the last calibration" />
-                  </StackPanel>
-                </StackPanel>
-              </Border>
-              <TextBlock Classes="small" Text="{Binding AutoCalStatus}" TextWrapping="Wrap" Classes.error="{Binding AutoCalStatusIsError}"
-                         Classes.muted="{Binding !AutoCalStatusIsError}" AutomationProperties.Name="Auto Cal status"
-                         IsVisible="{Binding AutoCalStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-              <v:ShadowFixPanel IsVisible="{Binding !GreyWizardOpen}" />
-              <Border Classes="info" IsVisible="{Binding ShadowConfirmOpen}">
-                <StackPanel Spacing="6">
-                  <TextBlock FontWeight="SemiBold" Text="Tone Mapping Shadow Fix" Foreground="{DynamicResource BrightTextBrush}" />
-                  <TextBlock Classes="small" Text="{Binding ShadowConfirmText}" TextWrapping="Wrap" />
-                  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
-                    <Button Content="Cancel" Command="{Binding ShadowConfirmCancelCommand}" MinWidth="64" />
-                    <Button Classes="accent" Content="▶ Run Shadow Fix" Command="{Binding ShadowConfirmRunCommand}" />
-                  </StackPanel>
-                </StackPanel>
-              </Border>
-              <Border Classes="info" IsVisible="{Binding DvDoneOpen}">
-                <StackPanel Spacing="6">
-                  <TextBlock FontWeight="SemiBold" Text="{Binding DvDoneTitle}" Foreground="{DynamicResource BrightTextBrush}" />
-                  <TextBlock Classes="small" Text="{Binding DvDoneMessage}" TextWrapping="Wrap" />
-                  <Button Content="OK" Command="{Binding CloseDvDoneCommand}" HorizontalAlignment="Right" MinWidth="64" />
-                </StackPanel>
-              </Border>
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <Button Classes="accent" Content="Measure series" Command="{Binding MeasureGreyscaleCommand}" IsVisible="{Binding IsMeasureTab}" />
-              <Button Content="Read" Command="{Binding ReadCommand}" />
-              <Button Content="Continuous" Command="{Binding ContinuousCommand}" ToolTip.Tip="Read again and again until Stop" />
-              <Button Content="Stop" Command="{Binding StopRunCommand}" />
-              <Button Content="Clear" Command="{Binding ClearChartDataCommand}" ToolTip.Tip="Clear the readings and charts" AutomationProperties.Name="Clear chart data" />
-            </StackPanel>
-            <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Height="4" IsVisible="{Binding IsRunningSeries}" />
-            <Border Classes="info" IsVisible="{Binding IsStopping}" Padding="10,6" AutomationProperties.Name="Waiting for the meter to stop">
-              <StackPanel Orientation="Horizontal" Spacing="10">
-                <Arc Classes="spinner" Width="16" Height="16" StrokeThickness="2" VerticalAlignment="Center" />
-                <TextBlock Classes="small" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="300"
-                           Text="Waiting for the meter to stop. The reading in progress finishes first." />
-              </StackPanel>
-            </Border>
-            <TextBlock Classes="muted small" Text="{Binding ProgressText}" TextWrapping="Wrap"
-                       IsVisible="{Binding ProgressText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <Border Classes="live" IsVisible="{Binding Live, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <StackPanel Spacing="6">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Classes="label" Text="{Binding Live.Name}" FontWeight="SemiBold" Foreground="{DynamicResource BrightTextBrush}" />
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" IsVisible="{Binding Live.HasDeltaE}">
-                    <TextBlock Classes="label" Text="{Binding Live.DeltaEName}" VerticalAlignment="Center" />
-                    <Border Background="{Binding Live.DeltaEBrush}" CornerRadius="3" Padding="6,1">
-                      <TextBlock Text="{Binding Live.DeltaE}" FontWeight="SemiBold" Foreground="#121314" AutomationProperties.Name="Live delta E" />
-                    </Border>
-                  </StackPanel>
-                </Grid>
-                <StackPanel Spacing="8">
-                  <Grid Classes="live" ColumnDefinitions="Auto,1.25*,1.25*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="2">
-                    <TextBlock Grid.Column="1" Classes="head" Text="Measured" />
-                    <TextBlock Grid.Column="2" Classes="head" Text="Target" />
-                    <TextBlock Grid.Column="3" Classes="head" Text="Deviation" />
-                    <TextBlock Grid.Row="1" Classes="key" Text="Y cd/m²" />
-                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="value" Text="{Binding Live.Luminance}" AutomationProperties.Name="Live luminance" />
-                    <TextBlock Grid.Row="1" Grid.Column="2" Classes="target" Text="{Binding Live.TargetLuminance}" />
-                    <TextBlock Grid.Row="1" Grid.Column="3" Classes="delta" Text="{Binding Live.DeltaLuminance}" />
-                    <TextBlock Grid.Row="2" Classes="key" Text="x" />
-                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="value" Text="{Binding Live.X}" />
-                    <TextBlock Grid.Row="2" Grid.Column="2" Classes="target" Text="{Binding Live.TargetX}" />
-                    <TextBlock Grid.Row="2" Grid.Column="3" Classes="delta" Text="{Binding Live.DeltaX}" />
-                    <TextBlock Grid.Row="3" Classes="key" Text="y" />
-                    <TextBlock Grid.Row="3" Grid.Column="1" Classes="value" Text="{Binding Live.Y}" />
-                    <TextBlock Grid.Row="3" Grid.Column="2" Classes="target" Text="{Binding Live.TargetY}" />
-                    <TextBlock Grid.Row="3" Grid.Column="3" Classes="delta" Text="{Binding Live.DeltaY}" />
-                    <TextBlock Grid.Row="4" Classes="key" Text="u′ v′" />
-                    <TextBlock Grid.Row="4" Grid.Column="1" Classes="value" Text="{Binding Live.Uv}" />
-                    <TextBlock Grid.Row="4" Grid.Column="2" Classes="target" Text="{Binding Live.TargetUv}" />
-                    <TextBlock Grid.Row="4" Grid.Column="3" Classes="delta" Text="{Binding Live.DeltaUv}" ToolTip.Tip="Distance in u′v′" />
-                    <TextBlock Grid.Row="5" Classes="key" Text="CCT" />
-                    <TextBlock Grid.Row="5" Grid.Column="1" Classes="value" Text="{Binding Live.Cct}" />
-                    <TextBlock Grid.Row="5" Grid.Column="2" Classes="target" Text="{Binding Live.TargetCct}" />
-                  </Grid>
-                  <c:BalanceBars Height="96"
-                                 Red="{Binding Live.Red}" Green="{Binding Live.Green}" Blue="{Binding Live.Blue}"
-                                 IsVisible="{Binding Live.HasBalance}" ToolTip.Tip="RGB balance: 100 is neutral at the target white" />
-                  <TextBlock Classes="muted small" Text="{Binding Live.NoiseNote}" IsVisible="{Binding Live.HasNoiseNote}" TextWrapping="Wrap"
-                             AutomationProperties.Name="Live meter noise" />
-                  <Grid ColumnDefinitions="4*,3*" ColumnSpacing="6" IsVisible="{Binding Live.IsColor}">
-                    <c:BalanceBars Height="128" Bars="{Binding Live.RgbBars}" AutomationProperties.Name="Colour RGB bars"
-                                   ToolTip.Tip="RGB balance of the patch against its target, 100 on target (chroma only unless Include luminance is on), and the colour error" />
-                    <c:BalanceBars Grid.Column="1" Height="128" Bars="{Binding Live.XyyBars}" AutomationProperties.Name="Colour xyY bars"
-                                   ToolTip.Tip="xyY deviation shown around 100: Δx and Δy times 1000, and the luminance error in percent of the target luminance" />
-                  </Grid>
-                  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="2">
-                    <StackPanel Grid.RowSpan="3" Orientation="Horizontal" Spacing="6" IsVisible="{Binding Live.HasSwatches}" VerticalAlignment="Center">
-                      <StackPanel Spacing="1">
-                        <Border Width="40" Height="24" CornerRadius="3" BorderBrush="{DynamicResource StrongLineBrush}" BorderThickness="1" Background="{Binding Live.TargetSwatch}"
-                                AutomationProperties.Name="Target swatch" />
-                        <TextBlock Classes="muted small" Text="Target" HorizontalAlignment="Center" />
-                      </StackPanel>
-                      <StackPanel Spacing="1">
-                        <Border Width="40" Height="24" CornerRadius="3" BorderBrush="{DynamicResource StrongLineBrush}" BorderThickness="1" Background="{Binding Live.MeasuredSwatch}"
-                                AutomationProperties.Name="Measured swatch" />
-                        <TextBlock Classes="muted small" Text="Measured" HorizontalAlignment="Center" />
-                      </StackPanel>
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding Live.WireRgb, StringFormat='Wire RGB  {0}'}" IsVisible="{Binding Live.HasWireRgb}"
-                               ToolTip.Tip="The code values sent for this patch" AutomationProperties.Name="Live wire RGB" />
-                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="muted small" Text="{Binding Live.MeasuredRgb, StringFormat='Measured RGB  {0}'}" IsVisible="{Binding Live.HasMeasuredRgb}"
-                               ToolTip.Tip="The measured response as code values: each channel taken back through the target curve, on the scale of the wire codes"
-                               AutomationProperties.Name="Live measured RGB" />
-                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="muted small" Text="{Binding Live.DeltaLuminanceAbsolute, StringFormat='ΔY  {0}'}"
-                               IsVisible="{Binding Live.DeltaLuminanceAbsolute, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                  </Grid>
-                </StackPanel>
-                <TextBlock Classes="muted small" Text="{Binding Live.Xyz, StringFormat='Measured  {0}'}" />
-                <TextBlock Classes="muted small" Text="{Binding Live.TargetXyz, StringFormat='Target    {0}'}"
-                           IsVisible="{Binding Live.TargetXyz, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-              </StackPanel>
-            </Border>
-            <Border Classes="live" IsVisible="{Binding LgRgbVisible}" AutomationProperties.Name="LG RGB" ToolTip.Tip="{Binding LgRgbTip}">
-              <StackPanel Spacing="6">
-                <Grid ColumnDefinitions="Auto,*,Auto">
-                  <TextBlock Classes="label" Text="LG RGB" FontWeight="SemiBold" Foreground="{DynamicResource BrightTextBrush}" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding LgRgbMeta}" Margin="8,0" VerticalAlignment="Center"
-                             TextTrimming="CharacterEllipsis" AutomationProperties.Name="LG RGB status" />
-                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
-                    <Arc Classes="spinner" Width="12" Height="12" StrokeThickness="2" VerticalAlignment="Center" IsVisible="{Binding LgRgbBusy}" />
-                    <Button Content="↻" Padding="6,1" Command="{Binding LgRgbRefreshCommand}" ToolTip.Tip="Read the TV's white balance again"
-                            AutomationProperties.Name="Refresh LG white balance" />
-                  </StackPanel>
-                </Grid>
-                <TextBlock Classes="muted small" Text="{Binding LgRgbMessage}" IsVisible="{Binding LgRgbHasMessage}" TextWrapping="Wrap"
-                           AutomationProperties.Name="LG RGB message" />
-                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8" IsVisible="{Binding LgRgbHasControls}">
-                  <StackPanel Spacing="3">
-                    <TextBlock Text="R" Foreground="#FF4444" FontWeight="Bold" HorizontalAlignment="Center" />
-                    <Button Classes="lgstep" Content="▲" Command="{Binding LgRgbNudgeCommand}" CommandParameter="r:1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Red up 1" AutomationProperties.Name="Red up" />
-                    <TextBox Classes="lgvalue" Text="{Binding LgRgbRed}" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Set the red value, then press Enter" AutomationProperties.Name="LG red value">
-                      <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding LgRgbApplyCommand}" CommandParameter="r" /></TextBox.KeyBindings>
-                    </TextBox>
-                    <Button Classes="lgstep" Content="▼" Command="{Binding LgRgbNudgeCommand}" CommandParameter="r:-1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Red down 1" AutomationProperties.Name="Red down" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Spacing="3">
-                    <TextBlock Text="G" Foreground="#4CAF50" FontWeight="Bold" HorizontalAlignment="Center" />
-                    <Button Classes="lgstep" Content="▲" Command="{Binding LgRgbNudgeCommand}" CommandParameter="g:1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Green up 1" AutomationProperties.Name="Green up" />
-                    <TextBox Classes="lgvalue" Text="{Binding LgRgbGreen}" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Set the green value, then press Enter" AutomationProperties.Name="LG green value">
-                      <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding LgRgbApplyCommand}" CommandParameter="g" /></TextBox.KeyBindings>
-                    </TextBox>
-                    <Button Classes="lgstep" Content="▼" Command="{Binding LgRgbNudgeCommand}" CommandParameter="g:-1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Green down 1" AutomationProperties.Name="Green down" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="2" Spacing="3">
-                    <TextBlock Text="B" Foreground="#42A5F5" FontWeight="Bold" HorizontalAlignment="Center" />
-                    <Button Classes="lgstep" Content="▲" Command="{Binding LgRgbNudgeCommand}" CommandParameter="b:1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Blue up 1" AutomationProperties.Name="Blue up" />
-                    <TextBox Classes="lgvalue" Text="{Binding LgRgbBlue}" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Set the blue value, then press Enter" AutomationProperties.Name="LG blue value">
-                      <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding LgRgbApplyCommand}" CommandParameter="b" /></TextBox.KeyBindings>
-                    </TextBox>
-                    <Button Classes="lgstep" Content="▼" Command="{Binding LgRgbNudgeCommand}" CommandParameter="b:-1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Blue down 1" AutomationProperties.Name="Blue down" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="3" Spacing="3" IsVisible="{Binding LgRgbHasBrightness}">
-                    <TextBlock Text="Bright" Foreground="{DynamicResource TextBrush}" FontWeight="Bold" HorizontalAlignment="Center" />
-                    <Button Classes="lgstep" Content="▲" Command="{Binding LgRgbNudgeCommand}" CommandParameter="lum:1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Brightness of this point up 1" AutomationProperties.Name="Brightness up" />
-                    <TextBox Classes="lgvalue" Text="{Binding LgRgbBrightness}" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Set the per-point Brightness, then press Enter" AutomationProperties.Name="LG brightness value">
-                      <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding LgRgbApplyCommand}" CommandParameter="lum" /></TextBox.KeyBindings>
-                    </TextBox>
-                    <Button Classes="lgstep" Content="▼" Command="{Binding LgRgbNudgeCommand}" CommandParameter="lum:-1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Brightness of this point down 1" AutomationProperties.Name="Brightness down" />
-                  </StackPanel>
-                </Grid>
-              </StackPanel>
-            </Border>
           </StackPanel>
-        </Border>
-
-        <Border Classes="card">
-          <StackPanel Spacing="6">
-            <TextBlock Classes="h2" Text="Analysis" />
-            <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
-              <TextBlock Classes="label" Text="Grey ref" />
-              <ComboBox Grid.Column="1" ItemsSource="{Binding GreyReferenceChoices}" SelectedItem="{Binding SelectedGreyReference}" AutomationProperties.Name="Grey ref" />
-              <TextBlock Grid.Row="1" Classes="label" Text="Grey World" />
-              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding GrayWorldChoices}" SelectedItem="{Binding SelectedGrayWorld}" AutomationProperties.Name="Grey World" />
-              <TextBlock Grid.Row="7" Classes="label" Text="RGB bal" />
-              <ComboBox Grid.Row="7" Grid.Column="1" ItemsSource="{Binding BalanceFormulaChoices}" SelectedItem="{Binding SelectedBalanceFormula}" AutomationProperties.Name="RGB balance formula"
-                        ToolTip.Tip="Absolute: L* difference per channel. Perceptual: the same, magnified up to 20 times near black and 1 times at 100 %. Chromaticity: linear RGB of the measured colour at unit luminance against the target white" />
-              <TextBlock Grid.Row="8" Classes="label" Text="Meter noise" />
-              <ComboBox Grid.Row="8" Grid.Column="1" ItemsSource="{Binding MeterNoiseChoices}" SelectedItem="{Binding SelectedMeterNoise}" AutomationProperties.Name="Meter noise"
-                        ToolTip.Tip="Whiskers on the RGB balance chart for the meter's repeatability (±2σ). Auto: the connected meter's model. Measured: the spread of 4 or more consecutive reads of a step where there are enough, never below the model. Off: none" />
-              <TextBlock Grid.Row="9" Grid.Column="1" Classes="muted small" Text="{Binding MeterNoiseStatus}" ToolTip.Tip="{Binding MeterNoiseStatusTip}"
-                         IsVisible="{Binding HasMeterNoiseStatus}" TextTrimming="CharacterEllipsis" AutomationProperties.Name="Meter noise status" />
-              <TextBlock Grid.Row="2" Classes="label" Text="Grey ΔE" />
-              <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding GreyFormulaChoices}" SelectedItem="{Binding SelectedGreyFormula}" AutomationProperties.Name="Grey delta E" />
-              <CheckBox Grid.Row="3" Grid.Column="1" Content="Separate luminance error (grey)" IsChecked="{Binding GreySeparateLuminance}"
-                        IsVisible="{Binding GreyRefIncludesGamma}" AutomationProperties.Name="Separate luminance error grey"
-                        ToolTip.Tip="Split each greyscale ΔE bar into the colour-only error and a luminance cap" />
-              <TextBlock Grid.Row="4" Classes="label" Text="Color ΔE" />
-              <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding ColorFormulaChoices}" SelectedItem="{Binding SelectedColorFormula}" AutomationProperties.Name="Color delta E" />
-              <CheckBox Grid.Row="5" Grid.Column="1" Content="Include luminance error (color)" IsChecked="{Binding ColorIncludeLuminance}" AutomationProperties.Name="Include luminance error color" />
-              <CheckBox Grid.Row="6" Grid.Column="1" Content="Separate luminance error (color)" IsChecked="{Binding ColorSeparateLuminance}"
-                        IsVisible="{Binding ColorIncludeLuminance}" AutomationProperties.Name="Separate luminance error color"
-                        ToolTip.Tip="Split each colour ΔE bar into the colour-only error and a luminance cap" />
-            </Grid>
-          </StackPanel>
-        </Border>
-      </StackPanel>
-    </ScrollViewer>
-
-    <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
-
-    <!-- Results -->
-    <Grid Grid.Column="2" RowDefinitions="Auto,*,6,260" Margin="2,8,8,8">
-      <StackPanel Spacing="6" Margin="0,0,0,6">
-        <Border Classes="thumbs" IsVisible="{Binding HasThumbs}">
-          <DockPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0,0,0">
-              <Button Content="{Binding ReadSelectionLabel}" Command="{Binding ReadSelectionCommand}" AutomationProperties.Name="Read selection"
-                      ToolTip.Tip="Measure only the selected patches and update their readings" />
-              <Button Content="Clear selection" Command="{Binding ClearThumbSelectionCommand}" Padding="8,4" />
-            </StackPanel>
-            <ScrollViewer x:Name="ThumbScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-              <ItemsControl x:Name="ThumbStrip" ItemsSource="{Binding Thumbs}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <StackPanel Orientation="Horizontal" Spacing="4" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:PatchThumb">
-                    <Border Classes="thumb" Classes.selected="{Binding IsSelected}" Classes.reading="{Binding IsReading}" Classes.done="{Binding IsDone}"
-                            Background="{Binding Fill}" PointerPressed="OnThumbPressed" PointerMoved="OnThumbMoved" PointerReleased="OnThumbReleased" ToolTip.Tip="{Binding Label}"
-                            AutomationProperties.Name="{Binding Label, StringFormat='Patch {0}'}">
-                      <TextBlock Text="{Binding Label}" Foreground="{Binding LabelBrush}" FontSize="10" TextTrimming="CharacterEllipsis"
-                                 HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="2,0,2,2" />
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </ScrollViewer>
-          </DockPanel>
+        </ScrollViewer>
+        <Border Classes="thumbs">
+          <Border.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="!IsAutoCalTab" />
+              <Binding Path="HasThumbs" />
+            </MultiBinding>
+          </Border.IsVisible>
+          <ScrollViewer x:Name="ThumbScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                        AllowAutoHide="False" ScrollChanged="OnThumbScrollChanged">
+            <ItemsControl x:Name="ThumbStrip" ItemsSource="{Binding Thumbs}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <c:PatchThumbnailPanel ViewportWidth="{Binding $parent[ScrollViewer].Viewport.Width}" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PatchThumb">
+                  <Border Classes="thumb" Classes.selected="{Binding IsSelected}" Classes.reading="{Binding IsReading}" Classes.done="{Binding IsDone}"
+                          Background="{Binding Fill}" PointerPressed="OnThumbPressed" PointerMoved="OnThumbMoved" PointerReleased="OnThumbReleased" ToolTip.Tip="{Binding Label}"
+                          AutomationProperties.Name="{Binding Label, StringFormat='Patch {0}'}">
+                    <TextBlock Text="{Binding Label}" Foreground="{Binding LabelBrush}" FontSize="10" TextTrimming="CharacterEllipsis"
+                               HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="2,0,2,2" />
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
         </Border>
         <TextBlock Classes="muted" Margin="2,0,0,0" TextWrapping="Wrap"
                    Text="{Binding SummaryText}" IsVisible="{Binding IsGreyscaleTab}" />
@@ -712,73 +721,157 @@
                    Text="{Binding ColorSummaryText}" IsVisible="{Binding IsColorTab}" />
       </StackPanel>
 
+      <ScrollViewer Grid.Row="1" Grid.ColumnSpan="2" IsVisible="{Binding IsAutoCalTab}">
+        <Border Classes="card" MaxWidth="820" HorizontalAlignment="Left">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding !AutoCalSignalSupported}"
+                       Text="LG Auto Cal runs in SDR, HDR10 and Dolby Vision. Choose one of them as the signal." />
+            <StackPanel Spacing="10" IsVisible="{Binding AutoCalSignalSupported}">
+              <Button Classes="accent" Content="Full Auto Cal" Command="{Binding StartFullAutoCalCommand}"
+                      HorizontalAlignment="Left" Padding="16,8" AutomationProperties.Name="Start Full Auto Cal" />
+              <TextBlock Classes="muted small" TextWrapping="Wrap"
+                         Text="Guided calibration of greyscale followed by a 3D LUT or Dolby Vision profile, depending on the signal. Includes optional before and after reports." />
+              <TextBlock Classes="label" FontWeight="SemiBold" Text="Individual steps" Margin="0,4,0,0" />
+              <WrapPanel ItemSpacing="6" LineSpacing="4">
+                <Button Content="Greyscale only" Command="{Binding StartGreyAutoCalCommand}"
+                        ToolTip.Tip="Calibrate the LG white-balance points" AutomationProperties.Name="Start greyscale Auto Cal" />
+                <Button Content="3D LUT only" Command="{Binding Start3dLutAutoCalCommand}"
+                        IsVisible="{Binding AutoCalShows3dLut}" ToolTip.Tip="Measure, solve and upload a colour-only 3D LUT after greyscale calibration" />
+                <Button Content="DV Config" Command="{Binding SelectAutoCalChoiceCommand}" CommandParameter="dv-profile"
+                        IsVisible="{Binding AutoCalShowsDv}" ToolTip.Tip="Measure the panel and upload the Dolby Vision configuration" />
+                <Button Content="Tone Map" Command="{Binding SelectAutoCalChoiceCommand}" CommandParameter="tone-map"
+                        IsVisible="{Binding AutoCalShowsToneMap}" ToolTip.Tip="Measure the 100% white peak and upload the HDR tone map" />
+              </WrapPanel>
+            </StackPanel>
+            <StackPanel Spacing="6" IsVisible="{Binding AutoCalIsDv}">
+              <TextBlock Classes="muted small" TextWrapping="Wrap"
+                         Text="Reads black, white, red, green and blue at the measurement patch size (never full field) and writes the Dolby Vision configuration (Tmax, Tmin, primaries) to the active Dolby Vision picture mode. Use the Relative Dolby Vision map mode on the Output page." />
+              <Button Classes="accent" Content="▶ Measure &amp; Upload DV Config" Command="{Binding MeasureUploadDvConfigCommand}" HorizontalAlignment="Left"
+                      ToolTip.Tip="Measure the panel profile (black, white, red, green, blue) and upload the Dolby Vision configuration" />
+            </StackPanel>
+            <Border Classes="sub" IsVisible="{Binding AutoCalIsToneMap}">
+              <StackPanel Spacing="6">
+                <TextBlock Classes="muted small" TextWrapping="Wrap"
+                           Text="HDR tone-map upload uses a short 100% white flash for peak luminance (white is turned off before upload) so the panel does not heat-soak, then writes the tone map to the TV (same path as Full Auto Cal)." />
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="muted small" Text="100% WHITE LUMINANCE" VerticalAlignment="Bottom" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                    <TextBlock Classes="big" Text="{Binding ToneMapLiveText}" AutomationProperties.Name="Tone map peak" />
+                    <TextBlock Classes="muted small" Text="cd/m²" VerticalAlignment="Bottom" Margin="0,0,0,3" />
+                  </StackPanel>
+                </Grid>
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding ToneMapFill}" Height="6" Foreground="{DynamicResource ProgressFillBrush}"
+                             ToolTip.Tip="Peak on a 0 to 2000 cd/m² scale" />
+                <TextBlock Classes="muted small" TextWrapping="Wrap"
+                           Text="Shadow Fix reloads the last calibration of this picture mode, measures the 5 to 65% greys and trims the tone curve so the shadows and mid-tones land on the PQ target. Allow 20 to 30 minutes." />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Classes="accent" Content="▶ Measure &amp; Upload" Command="{Binding MeasureUploadToneMapCommand}"
+                          ToolTip.Tip="Measure 100% white peak and upload the HDR tone map" />
+                  <Button Content="Shadow Fix" Command="{Binding ShadowFixCommand}" AutomationProperties.Name="Shadow Fix"
+                          ToolTip.Tip="Measure the 5 to 65% greys and trim the HDR tone curve of the last calibration" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+            <TextBlock Classes="small" Text="{Binding AutoCalStatus}" TextWrapping="Wrap" Classes.error="{Binding AutoCalStatusIsError}"
+                       Classes.muted="{Binding !AutoCalStatusIsError}" AutomationProperties.Name="Auto Cal status"
+                       IsVisible="{Binding AutoCalStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <v:ShadowFixPanel IsVisible="{Binding !GreyWizardOpen}" />
+            <Border Classes="info" IsVisible="{Binding ShadowConfirmOpen}">
+              <StackPanel Spacing="6">
+                <TextBlock FontWeight="SemiBold" Text="Tone Mapping Shadow Fix" Foreground="{DynamicResource BrightTextBrush}" />
+                <TextBlock Classes="small" Text="{Binding ShadowConfirmText}" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                  <Button Content="Cancel" Command="{Binding ShadowConfirmCancelCommand}" MinWidth="64" />
+                  <Button Classes="accent" Content="▶ Run Shadow Fix" Command="{Binding ShadowConfirmRunCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+            <Border Classes="info" IsVisible="{Binding DvDoneOpen}">
+              <StackPanel Spacing="6">
+                <TextBlock FontWeight="SemiBold" Text="{Binding DvDoneTitle}" Foreground="{DynamicResource BrightTextBrush}" />
+                <TextBlock Classes="small" Text="{Binding DvDoneMessage}" TextWrapping="Wrap" />
+                <Button Content="OK" Command="{Binding CloseDvDoneCommand}" HorizontalAlignment="Right" MinWidth="64" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+
       <!-- Greyscale charts -->
-      <Grid Grid.Row="1" ColumnDefinitions="*,*" RowDefinitions="*,*" ColumnSpacing="6" RowSpacing="6" IsVisible="{Binding IsGreyscaleTab}">
-        <Border Classes="chart">
-          <DockPanel>
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
-              <TextBlock Classes="label" Text="Luminance" VerticalAlignment="Center" />
-              <CheckBox Grid.Column="1" Classes="mini" Content="Log scale" IsChecked="{Binding LuminanceLogScale}" AutomationProperties.Name="Luminance log scale" />
-            </Grid>
-            <ScrollViewer Classes="greysync" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" ScrollChanged="OnGreySyncScroll">
-              <c:LineChart Data="{Binding LuminanceChart}" MinWidth="{Binding GreyChartMinWidth}" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
-            </ScrollViewer>
-          </DockPanel>
-        </Border>
-        <Border Grid.Column="1" Classes="chart">
-          <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Classes="label" Text="RGB balance (%)" Margin="0,0,0,4" />
-            <ScrollViewer Classes="greysync" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" ScrollChanged="OnGreySyncScroll">
-              <c:LineChart Data="{Binding BalanceChart}" MinWidth="{Binding GreyChartMinWidth}" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
-            </ScrollViewer>
-          </DockPanel>
-        </Border>
-        <Border Grid.Row="1" Classes="chart">
-          <DockPanel>
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,4">
-              <TabStrip Classes="mini" SelectedIndex="{Binding GammaView}">
-                <TabStripItem Content="{Binding SecondChartLabel}" />
-                <TabStripItem Content="EOTF" />
-              </TabStrip>
-              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="{Binding ShowGammaChart}">
+      <ScrollViewer Grid.Row="1" Grid.ColumnSpan="2" IsVisible="{Binding IsGreyscaleTab}" SizeChanged="OnGreyChartAreaSizeChanged">
+        <Grid x:Name="GreyCharts" ColumnDefinitions="2*,6,3*" MinHeight="480">
+          <Border x:Name="GreyLuminanceCard" Grid.RowSpan="3" Classes="chart" Margin="0,0,0,3">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,4">
+                <TabStrip Classes="mini" SelectedIndex="{Binding LuminanceView}">
+                  <TabStripItem Content="Luminance" />
+                  <TabStripItem Content="EOTF" />
+                </TabStrip>
+                <CheckBox Classes="mini" Content="Log scale" IsChecked="{Binding LuminanceLogScale}"
+                          IsVisible="{Binding ShowLuminanceChart}" AutomationProperties.Name="Luminance log scale" />
+                <WrapPanel ItemSpacing="8" LineSpacing="2" IsVisible="{Binding ShowEotfChart}">
+                  <CheckBox Classes="mini" Content="Per-channel" IsChecked="{Binding EotfPerChannel}" AutomationProperties.Name="EOTF per-channel"
+                            ToolTip.Tip="Red, green and blue EOTF, each against the same channel of white" />
+                  <CheckBox Classes="mini" Content="Absolute" IsChecked="{Binding EotfAbsolute}" AutomationProperties.Name="EOTF absolute" />
+                  <CheckBox Classes="mini" Content="Log scale" IsChecked="{Binding EotfLogScale}" AutomationProperties.Name="EOTF log scale" />
+                </WrapPanel>
+              </StackPanel>
+              <DockPanel>
+                <ScrollBar DockPanel.Dock="Bottom" Classes="patchscroll" ValueChanged="OnPatchScrollValueChanged" />
+                <Panel>
+                  <c:LineChart x:Name="LuminanceChartControl" IsVisible="{Binding ShowLuminanceChart}"
+                               FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
+                  <c:LineChart x:Name="EotfChartControl" IsVisible="{Binding ShowEotfChart}"
+                               FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
+                </Panel>
+              </DockPanel>
+            </DockPanel>
+          </Border>
+          <Border x:Name="GreyErrorCard" Grid.Row="2" Grid.RowSpan="2" Grid.Column="1" Classes="chart" Margin="0,3,0,3">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding GreyDeltaELabel}" Margin="0,0,0,4" />
+              <DockPanel>
+                <ScrollBar DockPanel.Dock="Bottom" Classes="patchscroll" ValueChanged="OnPatchScrollValueChanged" />
+                <c:BarChart x:Name="ErrorChartControl" FocusLabel="{Binding FocusBar}" LiveLabel="{Binding LiveBar}" BarClicked="OnChartLabel" />
+              </DockPanel>
+            </DockPanel>
+          </Border>
+          <Border x:Name="GreyBalanceCard" Grid.RowSpan="2" Grid.Column="1" Classes="chart" Margin="0,0,0,3">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="label" Text="RGB balance (%)" Margin="0,0,0,4" />
+              <DockPanel>
+                <ScrollBar DockPanel.Dock="Bottom" Classes="patchscroll" ValueChanged="OnPatchScrollValueChanged" />
+                <c:LineChart x:Name="BalanceChartControl" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
+              </DockPanel>
+            </DockPanel>
+          </Border>
+          <Border x:Name="GreyGammaCard" Grid.Row="4" Grid.RowSpan="2" Grid.Column="1" Classes="chart" Margin="0,3,0,0">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding SecondChartLabel}" Margin="0,0,0,4" />
+              <WrapPanel DockPanel.Dock="Top" ItemSpacing="8" LineSpacing="2" Margin="0,0,0,4">
                 <CheckBox Classes="mini" Content="Show above peak" IsChecked="{Binding ShowAbovePeak}" AutomationProperties.Name="Show above peak"
                           IsVisible="{Binding HasPanelClip}"
                           ToolTip.Tip="Shown when the readings roll off into the panel's peak. Plots the steps from where the TV stops getting brighter; their gamma falls towards zero, so the average still leaves them out." />
                 <CheckBox Classes="mini" Content="Per-channel Y" IsChecked="{Binding PerChannelGamma}" AutomationProperties.Name="Per-channel gamma"
                           IsVisible="{Binding GammaIsExponent}" ToolTip.Tip="Red, green and blue gamma, each against the same channel of white" />
-              </StackPanel>
-              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" IsVisible="{Binding ShowEotfChart}" VerticalAlignment="Center">
-                <CheckBox Classes="mini" Content="Per-channel" IsChecked="{Binding EotfPerChannel}" AutomationProperties.Name="EOTF per-channel"
-                          ToolTip.Tip="Red, green and blue EOTF, each against the same channel of white" />
-                <CheckBox Classes="mini" Content="Absolute" IsChecked="{Binding EotfAbsolute}" AutomationProperties.Name="EOTF absolute" />
-                <CheckBox Classes="mini" Content="Log scale" IsChecked="{Binding EotfLogScale}" AutomationProperties.Name="EOTF log scale" />
-              </StackPanel>
-            </Grid>
-            <ScrollViewer Classes="greysync" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" ScrollChanged="OnGreySyncScroll">
-            <Panel MinWidth="{Binding GreyChartMinWidth}">
-              <c:LineChart Data="{Binding GammaChart}" IsVisible="{Binding ShowGammaChart}" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
-              <c:LineChart Data="{Binding EotfChart}" IsVisible="{Binding ShowEotfChart}" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
-            </Panel>
-            </ScrollViewer>
-          </DockPanel>
-        </Border>
-        <Border Grid.Row="1" Grid.Column="1" Classes="chart">
-          <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding GreyDeltaELabel}" Margin="0,0,0,4" />
-            <ScrollViewer Classes="greysync" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" ScrollChanged="OnGreySyncScroll">
-              <c:BarChart Data="{Binding ErrorChart}" MinWidth="{Binding GreyChartMinWidth}" FocusLabel="{Binding FocusBar}" LiveLabel="{Binding LiveBar}" BarClicked="OnChartLabel" />
-            </ScrollViewer>
-          </DockPanel>
-        </Border>
-      </Grid>
+              </WrapPanel>
+              <DockPanel>
+                <ScrollBar DockPanel.Dock="Bottom" Classes="patchscroll" ValueChanged="OnPatchScrollValueChanged" />
+                <c:LineChart x:Name="GammaChartControl"
+                             FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
+              </DockPanel>
+            </DockPanel>
+          </Border>
+        </Grid>
+      </ScrollViewer>
 
       <!-- Colour charts -->
-      <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="6" IsVisible="{Binding IsColorTab}">
-        <Border Classes="chart" Grid.ColumnSpan="{Binding CieColumnSpan}" IsVisible="{Binding ShowCieChart}">
+      <Grid x:Name="ColorCharts" Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,*" ColumnSpacing="6" IsVisible="{Binding IsColorTab}">
+        <Border x:Name="ColorCieCard" Classes="chart" IsVisible="{Binding ShowCieChart}">
           <DockPanel>
-            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+            <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,4">
               <TextBlock Classes="label" Text="{Binding CieChartLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+              <WrapPanel ItemSpacing="8" LineSpacing="2">
                 <CheckBox Classes="mini" Content="3D" IsChecked="{Binding Cie3D}" AutomationProperties.Name="CIE 3D view"
                           ToolTip.Tip="3D view: left-drag rotates, right-drag pans, wheel zooms, double-click resets the camera, click selects a patch" />
                 <CheckBox Classes="mini" Content="xyY axes" IsChecked="{Binding Cie3DXyY}" IsVisible="{Binding Cie3D}" AutomationProperties.Name="CIE 3D xyY axes"
@@ -788,7 +881,7 @@
                 <ComboBox Classes="mini" ItemsSource="{Binding CieDiagramChoices}" IsVisible="{Binding Cie2D}" SelectedItem="{Binding SelectedCieDiagram}" AutomationProperties.Name="CIE diagram"
                           ToolTip.Tip="Chromaticity diagram: CIE 1931 xy, the more perceptually even CIE 1976 u′v′, MacLeod-Boynton cone chromaticity (L/(L+M), S/(L+M)) or threshold-scaled cone-opponent axes" />
                 <CheckBox Classes="mini" Content="ΔY rings" IsChecked="{Binding CieShowRings}" AutomationProperties.Name="CIE luminance rings"
-                          ToolTip.Tip="Rings around measured dots sized by the luminance error: green under 1 %, orange under 3 %, red beyond; ▲ brighter, ▼ dimmer. Drawn when Include luminance error (color) is on" />
+                          ToolTip.Tip="Ring around the selected measurement, sized by its luminance error: green under 1 %, orange under 3 %, red beyond; ▲ brighter, ▼ dimmer. Drawn when Include luminance error (color) is on" />
                 <CheckBox Classes="mini" Content="Targets" IsChecked="{Binding CieShowTargets}" AutomationProperties.Name="CIE targets"
                           ToolTip.Tip="Target squares, also for patches not measured yet" />
                 <CheckBox Classes="mini" Content="Gamut" IsChecked="{Binding CieShowGamut}" AutomationProperties.Name="CIE gamut"
@@ -797,16 +890,17 @@
                           ToolTip.Tip="Spectral locus outline and colour fill" />
                 <Button Content="{Binding CieExpandGlyph}" Command="{Binding ToggleCieExpandCommand}" Padding="6,0" MinHeight="20"
                         ToolTip.Tip="{Binding CieExpandTip}" AutomationProperties.Name="Expand CIE chart" />
-              </StackPanel>
-            </Grid>
+              </WrapPanel>
+            </StackPanel>
             <TextBlock DockPanel.Dock="Top" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="2,0,0,4"
                        Text="{Binding CieConeNote}" IsVisible="{Binding CieConeNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <Panel>
-            <c:Scatter3DChart Data="{Binding Cie3DData}" FocusName="{Binding FocusPatch}" PointClicked="OnChartLabel" IsVisible="{Binding Cie3D}"
-                              AutomationProperties.Name="CIE 3D chart" />
-            <c:CieChart Data="{Binding CieData}" FocusName="{Binding FocusPatch}" PointClicked="OnChartLabel" IsVisible="{Binding Cie2D}"
-                        ShowTargets="{Binding CieShowTargets}" ShowGamut="{Binding CieShowGamut}" ShowLocus="{Binding CieShowLocus}"
-                        Diagram="{Binding CieDiagram}" LuminanceRings="{Binding CieRingsActive}" />
+              <c:Scatter3DChart x:Name="Cie3DChartControl" Data="{Binding Cie3DData}" FocusName="{Binding FocusPatch}"
+                                PointClicked="OnChartLabel" IsVisible="{Binding Cie3D}" AutomationProperties.Name="CIE 3D chart" />
+              <c:CieChart x:Name="ColorCieChartControl" Data="{Binding CieData}" FocusName="{Binding FocusPatch}" LiveName="{Binding LiveBar}"
+                          ShowAutomaticInset="True" PointClicked="OnChartLabel" IsVisible="{Binding Cie2D}"
+                          ShowTargets="{Binding CieShowTargets}" ShowGamut="{Binding CieShowGamut}" ShowLocus="{Binding CieShowLocus}"
+                          Diagram="{Binding CieDiagram}" LuminanceRings="{Binding CieRingsActive}" />
             </Panel>
           </DockPanel>
         </Border>
@@ -817,196 +911,204 @@
               <Button Grid.Column="1" Content="{Binding CubeExpandGlyph}" Command="{Binding ToggleCubeExpandCommand}" Padding="6,0" MinHeight="20"
                       ToolTip.Tip="Full width / collapse" AutomationProperties.Name="Expand RGB cube" />
             </Grid>
-            <c:Scatter3DChart Data="{Binding CubeData}" FocusName="{Binding FocusPatch}" PointClicked="OnChartLabel" AutomationProperties.Name="RGB cube chart" />
+            <ScrollBar DockPanel.Dock="Bottom" Classes="patchscroll" ValueChanged="OnPatchScrollValueChanged" />
+            <c:Scatter3DChart x:Name="CubeChartControl" FocusName="{Binding FocusPatch}" PointClicked="OnChartLabel" AutomationProperties.Name="RGB cube chart" />
           </DockPanel>
         </Border>
-        <Border Grid.Column="1" Classes="chart" IsVisible="{Binding ShowDeltaEBars}">
+        <GridSplitter x:Name="ColorCubeSplitter" Grid.Column="1" ZIndex="1" HorizontalAlignment="Left" Width="6" Margin="-6,0,0,0"
+                      ResizeDirection="Columns" ResizeBehavior="PreviousAndCurrent"
+                      AutomationProperties.Name="Resize CIE and RGB cube charts" />
+      </Grid>
+
+      <GridSplitter Grid.Row="2" Grid.ColumnSpan="2" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                    IsVisible="{Binding !IsGreyscaleTab}" AutomationProperties.Name="Resize colour charts and errors" />
+
+      <Border x:Name="ColorErrorsCard" Grid.Row="3" Grid.ColumnSpan="2" Classes="chart">
+        <Border.IsVisible>
+          <MultiBinding Converter="{x:Static BoolConverters.And}">
+            <Binding Path="IsColorTab" />
+            <Binding Path="ShowDeltaEBars" />
+          </MultiBinding>
+        </Border.IsVisible>
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding ColorDeltaELabel}" Margin="0,0,0,4" />
+            <ScrollBar DockPanel.Dock="Bottom" Classes="patchscroll" ValueChanged="OnPatchScrollValueChanged" />
+          <c:BarChart x:Name="DeltaEBarsControl" FocusLabel="{Binding FocusBar}" LiveLabel="{Binding LiveBar}" BarClicked="OnChartLabel" />
+        </DockPanel>
+      </Border>
+
+      <GridSplitter x:Name="ColorColumnSplitter" Grid.Row="1" Grid.Column="1" ZIndex="1"
+                    HorizontalAlignment="Left" Width="6" Margin="-3,0,0,0"
+                    ResizeDirection="Columns" ResizeBehavior="PreviousAndCurrent"
+                    AutomationProperties.Name="Resize colour charts and readings" />
+      <GridSplitter x:Name="ColorStackSplitter" Grid.Row="4" Grid.ColumnSpan="2" ZIndex="1"
+                    VerticalAlignment="Top" Height="6" ResizeDirection="Rows" ResizeBehavior="PreviousAndCurrent"
+                    AutomationProperties.Name="Resize colour errors and readings" />
+
+      <Grid x:Name="ResultDetails" Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,6,*" ColumnDefinitions="*,0"
+            SizeChanged="OnResultDetailsSizeChanged">
+        <ScrollViewer x:Name="ResultReading" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                      IsVisible="{Binding ShowResultReading}" AutomationProperties.Name="Patch measurement details">
+          <ContentControl Content="{Binding}" ContentTemplate="{StaticResource LiveReadingTemplate}" HorizontalContentAlignment="Stretch" />
+        </ScrollViewer>
+        <GridSplitter x:Name="ResultReadingSplitter" Grid.Row="1" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                      DragCompleted="OnResultReadingResizeCompleted" KeyUp="OnResultReadingResizeCompleted"
+                      AutomationProperties.Name="Resize patch details and results" />
+        <GridSplitter x:Name="ResultDetailsColumnSplitter" Grid.Column="1" ZIndex="1" HorizontalAlignment="Left" Width="6"
+                      ResizeDirection="Columns" ResizeBehavior="PreviousAndCurrent"
+                      AutomationProperties.Name="Resize patch details and results" />
+
+        <Border x:Name="ResultsCard" Grid.Row="2" Classes="chart">
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding ColorDeltaELabel}" Margin="0,0,0,4" />
-            <c:BarChart Data="{Binding DeltaEBars}" FocusLabel="{Binding FocusBar}" LiveLabel="{Binding LiveBar}" BarClicked="OnChartLabel" />
+            <WrapPanel DockPanel.Dock="Top" ItemSpacing="8" LineSpacing="4" Margin="0,0,0,4">
+              <TextBlock Classes="label" Text="Results" IsVisible="{Binding IsGreyscaleTab}" VerticalAlignment="Center" />
+              <TabStrip Classes="mini" SelectedIndex="{Binding TableTab}" IsVisible="{Binding IsColorTab}">
+                <TabStripItem Content="Results" />
+                <TabStripItem Content="Averages" ToolTip.Tip="Series averages" />
+              </TabStrip>
+              <Button Content="Generate report..." Command="{Binding GenerateReportCommand}" VerticalAlignment="Center"
+                        ToolTip.Tip="HTML or PDF report of the series measured this session" />
+              <Button Content="Export CSV..." Command="{Binding ExportCsvCommand}" VerticalAlignment="Center" />
+              <TextBlock Classes="muted small" Text="{Binding ReportStatus}" VerticalAlignment="Center" />
+              <TextBlock Classes="muted small" Text="{Binding ExportStatus}" VerticalAlignment="Center" />
+            </WrapPanel>
+
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" AllowAutoHide="False">
+              <Panel>
+                <!-- Greyscale results -->
+                <DockPanel MinWidth="830" IsVisible="{Binding ShowGreyTable}">
+                  <Grid DockPanel.Dock="Top" Classes="th" ColumnDefinitions="54,66,68,56,56,52,54,50,50,50,56,190,*" Margin="6,0,6,4">
+                    <TextBlock Text="Step %" />
+                    <TextBlock Grid.Column="1" Text="Y cd/m²" />
+                    <TextBlock Grid.Column="2" Text="Target Y" />
+                    <TextBlock Grid.Column="3" Text="x" />
+                    <TextBlock Grid.Column="4" Text="y" />
+                    <TextBlock Grid.Column="5" Text="CCT" />
+                    <TextBlock Grid.Column="6" Text="Gamma" />
+                    <TextBlock Grid.Column="7" Text="R %" Foreground="#F14C4C" />
+                    <TextBlock Grid.Column="8" Text="G %" Foreground="#4CAF50" />
+                    <TextBlock Grid.Column="9" Text="B %" Foreground="#42A5F5" />
+                    <TextBlock Grid.Column="10" Text="ΔE" />
+                    <TextBlock Grid.Column="11" Text="Measured XYZ" />
+                  </Grid>
+                  <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource LineBrush}" />
+                  <ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding GreyResults}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:GreyResultRow">
+                          <Border Classes="row" CornerRadius="3" Padding="6,2">
+                            <Grid Classes="td" ColumnDefinitions="54,66,68,56,56,52,54,50,50,50,56,190,*">
+                              <TextBlock Text="{Binding Step}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Step}" />
+                              <TextBlock Grid.Column="1" Text="{Binding Luminance}" />
+                              <TextBlock Grid.Column="2" Text="{Binding TargetLuminance}" Foreground="{DynamicResource MutedBrush}" />
+                              <TextBlock Grid.Column="3" Text="{Binding X}" />
+                              <TextBlock Grid.Column="4" Text="{Binding Y}" />
+                              <TextBlock Grid.Column="5" Text="{Binding Cct}" />
+                              <TextBlock Grid.Column="6" Text="{Binding Gamma}" />
+                              <TextBlock Grid.Column="7" Text="{Binding Red}" />
+                              <TextBlock Grid.Column="8" Text="{Binding Green}" />
+                              <TextBlock Grid.Column="9" Text="{Binding Blue}" />
+                              <TextBlock Grid.Column="10" Text="{Binding DeltaE}" Foreground="{Binding DeltaEBrush}" FontWeight="SemiBold" />
+                              <TextBlock Grid.Column="11" Text="{Binding Xyz}" Foreground="{DynamicResource MutedBrush}" />
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </DockPanel>
+
+                <!-- Colour results -->
+                <DockPanel MinWidth="1110" IsVisible="{Binding ShowColorTable}">
+                  <Grid DockPanel.Dock="Top" Classes="th" ColumnDefinitions="150,44,100,80,80,80,80,100,70,70,55,190,*" Margin="6,0,6,4">
+                    <TextBlock Text="Patch" />
+                    <TextBlock Grid.Column="1" Text="" />
+                    <TextBlock Grid.Column="2" Text="Y cd/m²" />
+                    <TextBlock Grid.Column="3" Text="x" />
+                    <TextBlock Grid.Column="4" Text="y" />
+                    <TextBlock Grid.Column="5" Text="Target x" />
+                    <TextBlock Grid.Column="6" Text="Target y" />
+                    <TextBlock Grid.Column="7" Text="Target Y" />
+                    <TextBlock Grid.Column="8" Text="Y err %" />
+                    <TextBlock Grid.Column="9" Text="ΔE" />
+                    <TextBlock Grid.Column="10" Text="CCT" />
+                    <TextBlock Grid.Column="11" Text="Measured XYZ" />
+                  </Grid>
+                  <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource LineBrush}" />
+                  <ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding ColorResults}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ColorResultRow">
+                          <Border Classes="row" CornerRadius="3" Padding="6,2">
+                            <Grid Classes="td" ColumnDefinitions="150,44,100,80,80,80,80,100,70,70,55,190,*">
+                              <TextBlock Text="{Binding Name}" FontFamily="Segoe UI" />
+                              <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Border Width="14" Height="12" Background="{Binding TargetSwatch}" ToolTip.Tip="Target" />
+                                <Border Width="14" Height="12" Background="{Binding ActualSwatch}" ToolTip.Tip="Measured" />
+                              </StackPanel>
+                              <TextBlock Grid.Column="2" Text="{Binding Luminance}" />
+                              <TextBlock Grid.Column="3" Text="{Binding X}" />
+                              <TextBlock Grid.Column="4" Text="{Binding Y}" />
+                              <TextBlock Grid.Column="5" Text="{Binding TargetX}" Foreground="{DynamicResource MutedBrush}" />
+                              <TextBlock Grid.Column="6" Text="{Binding TargetY}" Foreground="{DynamicResource MutedBrush}" />
+                              <TextBlock Grid.Column="7" Text="{Binding TargetLuminance}" Foreground="{DynamicResource MutedBrush}" />
+                              <TextBlock Grid.Column="8" Text="{Binding LuminanceError}" />
+                              <TextBlock Grid.Column="9" Text="{Binding DeltaE}" Foreground="{Binding DeltaEBrush}" FontWeight="SemiBold" />
+                              <TextBlock Grid.Column="10" Text="{Binding Cct}" />
+                              <TextBlock Grid.Column="11" Text="{Binding Xyz}" Foreground="{DynamicResource MutedBrush}" />
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </DockPanel>
+
+                <!-- Series averages -->
+                <DockPanel MinWidth="820" IsVisible="{Binding ShowAveragesTable}">
+                  <Grid DockPanel.Dock="Top" Classes="th" ColumnDefinitions="170,50,100,100,110,90,90,*" Margin="6,0,6,4">
+                    <TextBlock Text="Group" />
+                    <TextBlock Grid.Column="1" Text="n" />
+                    <TextBlock Grid.Column="2" Text="Avg Δx" />
+                    <TextBlock Grid.Column="3" Text="Avg Δy" />
+                    <TextBlock Grid.Column="4" Text="Avg Y cd/m²" />
+                    <TextBlock Grid.Column="5" Text="Avg ΔE" />
+                    <TextBlock Grid.Column="6" Text="Max ΔE" />
+                  </Grid>
+                  <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource LineBrush}" />
+                  <ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding ColorAverageRows}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ColorAverageDisplay">
+                          <Border Classes="row" CornerRadius="3" Padding="6,2">
+                            <Grid Classes="td" ColumnDefinitions="170,50,100,100,110,90,90,*" TextElement.FontWeight="{Binding Weight}">
+                              <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Border Width="10" Height="10" CornerRadius="2" Background="{Binding Swatch}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Group}" FontFamily="Segoe UI" FontWeight="{Binding Weight}" />
+                              </StackPanel>
+                              <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{DynamicResource MutedBrush}" />
+                              <TextBlock Grid.Column="2" Text="{Binding AverageDx}" />
+                              <TextBlock Grid.Column="3" Text="{Binding AverageDy}" />
+                              <TextBlock Grid.Column="4" Text="{Binding AverageLuminance}" />
+                              <TextBlock Grid.Column="5" Text="{Binding AverageDeltaE}" Foreground="{Binding AverageBrush}" FontWeight="SemiBold" />
+                              <TextBlock Grid.Column="6" Text="{Binding MaxDeltaE}" Foreground="{Binding MaxBrush}" FontWeight="SemiBold" />
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </DockPanel>
+
+              </Panel>
+            </ScrollViewer>
           </DockPanel>
         </Border>
       </Grid>
-
-      <GridSplitter Grid.Row="2" Background="Transparent" ResizeDirection="Rows" />
-
-      <!-- Results and readings -->
-      <Border Grid.Row="3" Classes="chart">
-        <DockPanel>
-          <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,4">
-            <TabStrip Classes="mini" SelectedIndex="{Binding TableTab}">
-              <TabStripItem Content="Results" />
-              <TabStripItem Content="Readings" />
-              <TabStripItem Content="Averages" IsVisible="{Binding IsColorTab}" ToolTip.Tip="Series averages" />
-            </TabStrip>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <TextBlock Classes="muted small" Text="{Binding ReportStatus}" />
-              <TextBlock Classes="muted small" Text="{Binding ExportStatus}" />
-            </StackPanel>
-            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
-              <Button Content="Generate report..." Command="{Binding GenerateReportCommand}" VerticalAlignment="Center"
-                      ToolTip.Tip="HTML or PDF report of the series measured this session" />
-              <Button Content="Export CSV..." Command="{Binding ExportCsvCommand}" VerticalAlignment="Center" />
-            </StackPanel>
-          </Grid>
-
-          <Panel>
-          <!-- Greyscale results -->
-          <DockPanel IsVisible="{Binding ShowGreyTable}">
-            <Grid DockPanel.Dock="Top" Classes="th" ColumnDefinitions="60,100,100,80,80,70,64,64,64,64,70,*" Margin="6,0,6,4">
-              <TextBlock Text="Step %" />
-              <TextBlock Grid.Column="1" Text="Y cd/m²" />
-              <TextBlock Grid.Column="2" Text="Target Y" />
-              <TextBlock Grid.Column="3" Text="x" />
-              <TextBlock Grid.Column="4" Text="y" />
-              <TextBlock Grid.Column="5" Text="CCT" />
-              <TextBlock Grid.Column="6" Text="Gamma" />
-              <TextBlock Grid.Column="7" Text="R %" Foreground="#F14C4C" />
-              <TextBlock Grid.Column="8" Text="G %" Foreground="#4CAF50" />
-              <TextBlock Grid.Column="9" Text="B %" Foreground="#42A5F5" />
-              <TextBlock Grid.Column="10" Text="ΔE" />
-            </Grid>
-            <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource LineBrush}" />
-            <ScrollViewer>
-              <ItemsControl ItemsSource="{Binding GreyRows}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:GreyResultRow">
-                    <Border Classes="row" CornerRadius="3" Padding="6,2">
-                      <Grid Classes="td" ColumnDefinitions="60,100,100,80,80,70,64,64,64,64,70,*">
-                        <TextBlock Text="{Binding Step}" />
-                        <TextBlock Grid.Column="1" Text="{Binding Luminance}" />
-                        <TextBlock Grid.Column="2" Text="{Binding TargetLuminance}" Foreground="{DynamicResource MutedBrush}" />
-                        <TextBlock Grid.Column="3" Text="{Binding X}" />
-                        <TextBlock Grid.Column="4" Text="{Binding Y}" />
-                        <TextBlock Grid.Column="5" Text="{Binding Cct}" />
-                        <TextBlock Grid.Column="6" Text="{Binding Gamma}" />
-                        <TextBlock Grid.Column="7" Text="{Binding Red}" />
-                        <TextBlock Grid.Column="8" Text="{Binding Green}" />
-                        <TextBlock Grid.Column="9" Text="{Binding Blue}" />
-                        <TextBlock Grid.Column="10" Text="{Binding DeltaE}" Foreground="{Binding DeltaEBrush}" FontWeight="SemiBold" />
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </ScrollViewer>
-          </DockPanel>
-
-          <!-- Colour results -->
-          <DockPanel IsVisible="{Binding ShowColorTable}">
-            <Grid DockPanel.Dock="Top" Classes="th" ColumnDefinitions="150,44,100,80,80,80,80,100,70,70,*" Margin="6,0,6,4">
-              <TextBlock Text="Patch" />
-              <TextBlock Grid.Column="1" Text="" />
-              <TextBlock Grid.Column="2" Text="Y cd/m²" />
-              <TextBlock Grid.Column="3" Text="x" />
-              <TextBlock Grid.Column="4" Text="y" />
-              <TextBlock Grid.Column="5" Text="Target x" />
-              <TextBlock Grid.Column="6" Text="Target y" />
-              <TextBlock Grid.Column="7" Text="Target Y" />
-              <TextBlock Grid.Column="8" Text="Y err %" />
-              <TextBlock Grid.Column="9" Text="ΔE" />
-            </Grid>
-            <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource LineBrush}" />
-            <ScrollViewer>
-              <ItemsControl ItemsSource="{Binding ColorRows}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:ColorResultRow">
-                    <Border Classes="row" CornerRadius="3" Padding="6,2">
-                      <Grid Classes="td" ColumnDefinitions="150,44,100,80,80,80,80,100,70,70,*">
-                        <TextBlock Text="{Binding Name}" FontFamily="Segoe UI" />
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                          <Border Width="14" Height="12" Background="{Binding TargetSwatch}" ToolTip.Tip="Target" />
-                          <Border Width="14" Height="12" Background="{Binding ActualSwatch}" ToolTip.Tip="Measured" />
-                        </StackPanel>
-                        <TextBlock Grid.Column="2" Text="{Binding Luminance}" />
-                        <TextBlock Grid.Column="3" Text="{Binding X}" />
-                        <TextBlock Grid.Column="4" Text="{Binding Y}" />
-                        <TextBlock Grid.Column="5" Text="{Binding TargetX}" Foreground="{DynamicResource MutedBrush}" />
-                        <TextBlock Grid.Column="6" Text="{Binding TargetY}" Foreground="{DynamicResource MutedBrush}" />
-                        <TextBlock Grid.Column="7" Text="{Binding TargetLuminance}" Foreground="{DynamicResource MutedBrush}" />
-                        <TextBlock Grid.Column="8" Text="{Binding LuminanceError}" />
-                        <TextBlock Grid.Column="9" Text="{Binding DeltaE}" Foreground="{Binding DeltaEBrush}" FontWeight="SemiBold" />
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </ScrollViewer>
-          </DockPanel>
-
-          <!-- Series averages -->
-          <DockPanel IsVisible="{Binding ShowAveragesTable}">
-            <Grid DockPanel.Dock="Top" Classes="th" ColumnDefinitions="170,50,100,100,110,90,90,*" Margin="6,0,6,4">
-              <TextBlock Text="Group" />
-              <TextBlock Grid.Column="1" Text="n" />
-              <TextBlock Grid.Column="2" Text="Avg Δx" />
-              <TextBlock Grid.Column="3" Text="Avg Δy" />
-              <TextBlock Grid.Column="4" Text="Avg Y cd/m²" />
-              <TextBlock Grid.Column="5" Text="Avg ΔE" />
-              <TextBlock Grid.Column="6" Text="Max ΔE" />
-            </Grid>
-            <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource LineBrush}" />
-            <ScrollViewer>
-              <ItemsControl ItemsSource="{Binding ColorAverageRows}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:ColorAverageDisplay">
-                    <Border Classes="row" CornerRadius="3" Padding="6,2">
-                      <Grid Classes="td" ColumnDefinitions="170,50,100,100,110,90,90,*" TextElement.FontWeight="{Binding Weight}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <Border Width="10" Height="10" CornerRadius="2" Background="{Binding Swatch}" VerticalAlignment="Center" />
-                          <TextBlock Text="{Binding Group}" FontFamily="Segoe UI" FontWeight="{Binding Weight}" />
-                        </StackPanel>
-                        <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{DynamicResource MutedBrush}" />
-                        <TextBlock Grid.Column="2" Text="{Binding AverageDx}" />
-                        <TextBlock Grid.Column="3" Text="{Binding AverageDy}" />
-                        <TextBlock Grid.Column="4" Text="{Binding AverageLuminance}" />
-                        <TextBlock Grid.Column="5" Text="{Binding AverageDeltaE}" Foreground="{Binding AverageBrush}" FontWeight="SemiBold" />
-                        <TextBlock Grid.Column="6" Text="{Binding MaxDeltaE}" Foreground="{Binding MaxBrush}" FontWeight="SemiBold" />
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </ScrollViewer>
-          </DockPanel>
-
-          <!-- Raw readings -->
-          <DockPanel IsVisible="{Binding ShowReadingsTable}">
-            <Grid DockPanel.Dock="Top" Classes="th" ColumnDefinitions="150,110,90,90,90,*" Margin="6,0,6,4">
-              <TextBlock Text="Patch" />
-              <TextBlock Grid.Column="1" Text="Y cd/m²" />
-              <TextBlock Grid.Column="2" Text="x" />
-              <TextBlock Grid.Column="3" Text="y" />
-              <TextBlock Grid.Column="4" Text="CCT" />
-              <TextBlock Grid.Column="5" Text="XYZ" />
-            </Grid>
-            <Rectangle DockPanel.Dock="Top" Height="1" Fill="{DynamicResource LineBrush}" />
-            <ScrollViewer>
-              <ItemsControl ItemsSource="{Binding Readings}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:ReadingRow">
-                    <Border Classes="row" CornerRadius="3" Padding="6,2">
-                      <Grid Classes="td" ColumnDefinitions="150,110,90,90,90,*">
-                        <TextBlock Text="{Binding Name}" FontFamily="Segoe UI" />
-                        <TextBlock Grid.Column="1" Text="{Binding Luminance}" />
-                        <TextBlock Grid.Column="2" Text="{Binding X}" />
-                        <TextBlock Grid.Column="3" Text="{Binding Y}" />
-                        <TextBlock Grid.Column="4" Text="{Binding Cct}" />
-                        <TextBlock Grid.Column="5" Text="{Binding Xyz}" Foreground="{DynamicResource MutedBrush}" />
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </ScrollViewer>
-          </DockPanel>
-          </Panel>
-        </DockPanel>
-      </Border>
     </Grid>
 
     <!-- LG greyscale Auto Cal wizard -->
-    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding GreyWizardOpen}">
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding WizardOverlayVisible}">
       <Border Classes="card" Width="620" MaxHeight="760">
         <DockPanel>
           <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,8">
@@ -1037,6 +1139,8 @@
             <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardLuminanceContinueCommand}" IsVisible="{Binding WizardIsLuminance}" />
             <Button Classes="accent" Content="▶ Start" Command="{Binding WizardStartCommand}" IsVisible="{Binding WizardIsConfirm}" AutomationProperties.Name="Start Auto Cal" />
             <Button Classes="accent" Content="Upload Tone Map" Command="{Binding WizardToneMapCommand}" IsVisible="{Binding WizardToneMapOffered}" />
+            <Button Classes="accent" Content="Retry" Command="{Binding WizardRetryCommand}" IsVisible="{Binding WizardRetryOffered}"
+                    ToolTip.Tip="Restart the calibration stage with the current settings" />
             <Button Content="Close" Command="{Binding WizardStopCommand}" IsVisible="{Binding WizardIsResults}" />
             <Button Content="■ Stop" Command="{Binding WizardStopCommand}" IsVisible="{Binding !WizardIsResults}" AutomationProperties.Name="Stop Auto Cal" />
           </StackPanel>

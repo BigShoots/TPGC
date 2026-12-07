@@ -126,7 +126,7 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
     private bool _connected;
     private bool _enabled;
     private int _boxes;
-    private bool _switchAsText = true;
+    private bool? _switchAsText;
     private bool _disposed;
 
     /// <summary>Uses an open connection to the TV.</summary>
@@ -149,6 +149,7 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
     public Task ConnectAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_connected) _switchAsText = null;
         _connected = true;
         return Task.CompletedTask;
     }
@@ -182,33 +183,48 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
         var red = LgPatternCommands.ToTenBit(patch.R, patch.InputMax, patch.Range);
         var green = LgPatternCommands.ToTenBit(patch.G, patch.InputMax, patch.Range);
         var blue = LgPatternCommands.ToTenBit(patch.B, patch.InputMax, patch.Range);
-        const int black = 0;
         var whole = new LgPatternBox(0, 0, _options.PanelWidth, _options.PanelHeight);
+        var fullField = patch.WindowPercent >= 100;
+        var box = fullField ? whole : LgPatternCommands.CenteredBox(patch.WindowPercent, _options.PanelWidth, _options.PanelHeight);
+        int boxes = fullField ? 1 : 2;
+
+        async Task ProgramBoxesAsync()
+        {
+            if (!fullField)
+                await SendAsync("ptn_bg", LgPatternCommands.WindowBox(0, 0, 0, 0, whole), "set the background", cancellationToken).ConfigureAwait(false);
+            await SendAsync("ptn_box", LgPatternCommands.WindowBox(boxes - 1, red, green, blue, box), "set the patch", cancellationToken).ConfigureAwait(false);
+        }
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            int boxes;
-            if (patch.WindowPercent >= 100)
+            await ProgramBoxesAsync().ConfigureAwait(false);
+            var wasEnabled = _enabled;
+            // A rejected switch can leave an earlier pattern visible. Keep Clear available.
+            _enabled = true;
+            try
             {
-                await SendAsync("ptn_box", LgPatternCommands.WindowBox(0, red, green, blue, whole), "set the patch", cancellationToken).ConfigureAwait(false);
-                boxes = 1;
-            }
-            else
-            {
-                var box = LgPatternCommands.CenteredBox(patch.WindowPercent, _options.PanelWidth, _options.PanelHeight);
-                await SendAsync("ptn_bg", LgPatternCommands.WindowBox(0, black, black, black, whole), "set the background", cancellationToken).ConfigureAwait(false);
-                await SendAsync("ptn_box", LgPatternCommands.WindowBox(1, red, green, blue, box), "set the patch", cancellationToken).ConfigureAwait(false);
-                boxes = 2;
-            }
-
-            // The TV applies new box colours only when the switch is sent again, so it is
-            // sent after every patch (checked on a 2022 C2).
-            {
+                // Changed box colours are only applied after this switch (checked on a 2022 C2).
                 await SwitchAsync(true, boxes, cancellationToken).ConfigureAwait(false);
-                _enabled = true;
-                _boxes = boxes;
             }
+            catch (PatternGeneratorException first) when (wasEnabled &&
+                first.Message.Contains("Driver error while executing the command", StringComparison.OrdinalIgnoreCase))
+            {
+                // Restart just the pattern generator. Require an accepted switch before measuring.
+                try
+                {
+                    await SwitchAsync(false, 0, cancellationToken).ConfigureAwait(false);
+                    _enabled = false;
+                    await ProgramBoxesAsync().ConfigureAwait(false);
+                    _enabled = true;
+                    await SwitchAsync(true, boxes, cancellationToken).ConfigureAwait(false);
+                }
+                catch (PatternGeneratorException recovery)
+                {
+                    throw new PatternGeneratorException($"{first.Message}. Pattern restart failed: {recovery.Message}", recovery);
+                }
+            }
+            _boxes = boxes;
         }
         finally
         {
@@ -279,19 +295,52 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
 
     private async Task SwitchAsync(bool enable, int boxes, CancellationToken cancellationToken)
     {
-        try
+        const string action = "switch the pattern";
+        Task<LgFailure> SwitchWithAsync(bool text) =>
+            RequestAsync("ptn_ctrl", LgPatternCommands.Control(enable, boxes, text), action, cancellationToken);
+
+        bool asText = _switchAsText ?? true;
+        var failure = await SwitchWithAsync(asText).ConfigureAwait(false);
+        if (!failure.Failed)
         {
-            await SendAsync("ptn_ctrl", LgPatternCommands.Control(enable, boxes, _switchAsText), "switch the pattern", cancellationToken).ConfigureAwait(false);
+            _switchAsText = asText;
+            return;
         }
-        catch (PatternGeneratorException) when (_switchAsText)
+
+        // Only negotiate on an input-type rejection before the TV has accepted either form.
+        if (_switchAsText is null && (failure.Message.Contains("boolean", StringComparison.OrdinalIgnoreCase)
+            || failure.Message.Contains("invalid parameter", StringComparison.OrdinalIgnoreCase)))
         {
-            // Older firmware wants a JSON boolean. Remember which form the TV took.
-            await SendAsync("ptn_ctrl", LgPatternCommands.Control(enable, boxes, false), "switch the pattern", cancellationToken).ConfigureAwait(false);
-            _switchAsText = false;
+            LgFailure alternate;
+            try
+            {
+                alternate = await SwitchWithAsync(false).ConfigureAwait(false);
+            }
+            catch (PatternGeneratorException error)
+            {
+                throw new PatternGeneratorException(
+                    $"The TV refused the request to {action}: {failure.Message}. Boolean fallback: {error.Message}", error);
+            }
+            if (!alternate.Failed)
+            {
+                _switchAsText = false;
+                return;
+            }
+            throw Rejected(action, $"{failure.Message}. Boolean fallback: {alternate.Message}");
         }
+        throw Rejected(action, failure.Message);
     }
 
     private async Task SendAsync(string id, JsonObject request, string doing, CancellationToken cancellationToken)
+    {
+        var failure = await RequestAsync(id, request, doing, cancellationToken).ConfigureAwait(false);
+        if (failure.Failed) throw Rejected(doing, failure.Message);
+    }
+
+    private static PatternGeneratorException Rejected(string doing, string reason) =>
+        new($"The TV refused the request to {doing}: {reason}");
+
+    private async Task<LgFailure> RequestAsync(string id, JsonObject request, string doing, CancellationToken cancellationToken)
     {
         LgMessage? reply;
         try
@@ -303,9 +352,7 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
             throw new PatternGeneratorException($"The TV could not be reached to {doing}: {error.Message}", error);
         }
         if (reply is null) throw new PatternGeneratorException($"The TV did not answer the request to {doing}.");
-        var failure = LgResponses.Failure(reply);
-        if (failure.Failed)
-            throw new PatternGeneratorException($"The TV refused the request to {doing}: {failure.Message}. Its internal pattern generator may not be available on this model or firmware.");
+        return LgResponses.Failure(reply);
     }
 
     /// <summary>Disconnects.</summary>

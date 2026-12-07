@@ -9,6 +9,12 @@ namespace Tpgc.Calibration.Analysis;
 /// <param name="SignalPercent">The level its target and gamma are judged at, when not the stimulus (see SeriesStep.SignalPercent).</param>
 public readonly record struct GreyscaleInput(double StimulusPercent, CieXyz Measured, double? SignalPercent = null);
 
+/// <summary>A chart position and its corresponding signal level, both in percent.</summary>
+public readonly record struct GreyscaleLevel(double Stimulus, double Signal);
+
+/// <summary>The target luminance and equivalent gamma at a chart position.</summary>
+public readonly record struct GreyscaleCurvePoint(double Stimulus, double Luminance, double? Gamma);
+
 /// <summary>The curve a greyscale is judged against.</summary>
 public enum GreyscaleCurve
 {
@@ -169,6 +175,11 @@ public sealed record BalanceNoiseBasis(bool Percent, double Y, double WhiteY, do
 public sealed record GreyscaleReport
 {
     public IReadOnlyList<GreyscalePoint> Points { get; init; } = [];
+    /// <summary>Target samples requested for the chart, independent of the measured points.</summary>
+    public IReadOnlyList<GreyscaleCurvePoint> TargetCurve { get; init; } = [];
+
+    /// <summary>Luminance of the target curve at 100% signal.</summary>
+    public double TargetWhiteLuminance { get; init; }
     public double WhiteLuminance { get; init; }
     public double BlackLuminance { get; init; }
 
@@ -176,6 +187,7 @@ public sealed record GreyscaleReport
     public double? Contrast { get; init; }
 
     public double? AverageGamma { get; init; }
+    public double? MinDeltaE { get; init; }
     public double? AverageDeltaE { get; init; }
     public double? MaxDeltaE { get; init; }
 
@@ -219,7 +231,8 @@ public static class GreyscaleAnalysis
         Chromaticity? whitePoint = null) =>
         Analyze(readings, new GreyscaleTarget { Curve = GreyscaleCurve.Power, Gamma = targetGamma, Gamut = gamut, WhitePoint = whitePoint });
 
-    public static GreyscaleReport Analyze(IEnumerable<GreyscaleInput> readings, GreyscaleTarget target)
+    public static GreyscaleReport Analyze(IEnumerable<GreyscaleInput> readings, GreyscaleTarget target,
+        IReadOnlyList<GreyscaleLevel>? chartLevels = null)
     {
         ArgumentNullException.ThrowIfNull(readings);
         ArgumentNullException.ThrowIfNull(target);
@@ -227,11 +240,14 @@ public static class GreyscaleAnalysis
         var white = target.WhitePoint ?? gamut.White;
         var pq = target.IsPq;
         var ordered = readings.OrderBy(r => r.StimulusPercent).ToList();
-        if (ordered.Count == 0) return new GreyscaleReport { Target = target };
+        if (ordered.Count == 0 && chartLevels is null) return new GreyscaleReport { Target = target };
 
-        var whiteXyz = ordered[^1].Measured;
+        var whiteStepIndex = chartLevels is null ? -1
+            : ordered.FindLastIndex(r => Math.Abs(r.StimulusPercent - 100) < 1e-6);
+        var whiteXyz = whiteStepIndex >= 0 ? ordered[whiteStepIndex].Measured : ordered.LastOrDefault().Measured;
         var whiteY = whiteXyz.Y;
-        var blackY = ordered[0].StimulusPercent <= 0 ? Math.Max(0, ordered[0].Measured.Y) : 0;
+        var first = ordered.FirstOrDefault();
+        var blackY = first.StimulusPercent <= 0 ? Math.Max(0, first.Measured.Y) : 0;
         CalibrationTargetContext? eotf = null;
         if (target.Curve == GreyscaleCurve.Eotf)
         {
@@ -245,8 +261,13 @@ public static class GreyscaleAnalysis
             }) ?? throw new ArgumentException("The target curve does not fit the signal mode.", nameof(target));
         }
         // In PQ the brightest reading is the display's peak, which the roll-off aims at.
-        var peakY = ordered.Max(r => r.Measured.Y);
-        var targetWhite = target.WhiteNits is > 0 ? target.WhiteNits.Value : pq ? peakY : whiteY;
+        var peakY = ordered.Select(r => r.Measured.Y).DefaultIfEmpty().Max();
+        var measuredTargetWhite = pq ? peakY : whiteY;
+        // Use the signal's reference white until the meter reads the white endpoint.
+        bool hasWhite = whiteStepIndex >= 0 && whiteY > 0;
+        if (chartLevels is not null && !hasWhite)
+            measuredTargetWhite = eotf?.SignalPeakNits ?? (pq ? 1000 : 100);
+        var targetWhite = target.WhiteNits is > 0 ? target.WhiteNits.Value : measuredTargetWhite;
         var targetBlack = target.BlackNits is >= 0 ? target.BlackNits.Value : blackY;
         // L*a*b* is taken against the measured white, scaled by the Grey World weight.
         var gw = target.GrayWorld is > 0 and <= 1 ? target.GrayWorld : 1;
@@ -256,7 +277,9 @@ public static class GreyscaleAnalysis
 
         double TargetAt(double level) => eotf is not null
             ? eotf.ChartTargetLuminance(level, targetWhite, targetBlack, pq && target.RollOff ? target.MasteringPeakNits : null) ?? 0
-            : pq ? PqTarget(level, target, targetWhite) : blackY + (whiteY - blackY) * Math.Pow(level, target.Gamma);
+            : pq ? PqTarget(level, target, targetWhite)
+            : chartLevels is null ? blackY + (whiteY - blackY) * Math.Pow(level, target.Gamma)
+            : targetBlack + (targetWhite - targetBlack) * Math.Pow(level, target.Gamma);
         // HDR views (PQ, HLG, Dolby Vision) can roll off into the panel's peak; the gamma there is no gamma.
         var hdrView = pq || (target.Curve == GreyscaleCurve.Eotf && target.Mode != SignalMode.Sdr);
         double? clipOnset = null;
@@ -269,9 +292,19 @@ public static class GreyscaleAnalysis
         var targetTop = TargetAt(1);
         // The SDR target-gamma line is the exponent of the target curve drawn to the measured white,
         // the same reference as the measured gamma; a manual Target White moves only the luminance targets.
-        bool gammaOnMeasured = !hdrView && eotf is not null && whiteY > 0 && Math.Abs(targetWhite - whiteY) > 1e-9;
+        bool gammaOnMeasured = !hdrView && eotf is not null && whiteY > 0
+            && (chartLevels is null || hasWhite) && Math.Abs(targetWhite - whiteY) > 1e-9;
         double GammaTargetAt(double level) => gammaOnMeasured ? eotf!.ChartTargetLuminance(level, whiteY, targetBlack, null) ?? 0 : TargetAt(level);
         var gammaTop = gammaOnMeasured ? GammaTargetAt(1) : targetTop;
+        double? TargetGammaAt(double level)
+        {
+            if (level is <= 0 or >= 1) return null;
+            if (target.Curve == GreyscaleCurve.Power || (chartLevels is null && !hdrView && targetBlack <= 0.001))
+                return target.Gamma;
+            var gammaY = GammaTargetAt(level);
+            var gamma = gammaY > 0 && gammaTop > 0 ? Math.Log(gammaY / gammaTop) / Math.Log(level) : double.NaN;
+            return double.IsFinite(gamma) ? gamma : null;
+        }
 
         var points = new List<GreyscalePoint>(ordered.Count);
         foreach (var reading in ordered)
@@ -281,7 +314,7 @@ public static class GreyscaleAnalysis
             var measured = reading.Measured;
             var lit = measured.Y > 0 && measured.X + measured.Y + measured.Z > 0;
 
-            double? gamma = null, targetGamma = null;
+            double? gamma = null;
             if (level is > 0 and < 1 && whiteY > 0)
             {
                 if (target.Curve == GreyscaleCurve.Power)
@@ -289,18 +322,13 @@ public static class GreyscaleAnalysis
                     // The plain power curve: gamma of the light above black.
                     var relative = whiteY > blackY ? (measured.Y - blackY) / (whiteY - blackY) : 0;
                     if (relative > 0) gamma = Math.Log(relative) / Math.Log(level);
-                    targetGamma = target.Gamma;
                 }
                 else
                 {
-                    // The log-ratio exponent ln(Y/Yw)/ln(V) against the measured white, in SDR and HDR
-                    // alike; the target line is the same exponent of the target curve, so the gap is the error.
+                    // The log-ratio exponent ln(Y/Yw)/ln(V) against the measured white, in SDR and HDR.
                     if (measured.Y > 0) gamma = Math.Log(measured.Y / whiteY) / Math.Log(level);
-                    if (!hdrView && !(targetBlack > 0.001)) targetGamma = target.Gamma;
-                    else if (GammaTargetAt(level) is var gammaY && gammaY > 0 && gammaTop > 0) targetGamma = Math.Log(gammaY / gammaTop) / Math.Log(level);
                 }
                 if (gamma is { } g && !double.IsFinite(g)) gamma = null;
-                if (targetGamma is { } tg && !double.IsFinite(tg)) targetGamma = null;
             }
             var atClip = clipOnset is { } onset && reading.StimulusPercent >= onset && reading.StimulusPercent < 100;
 
@@ -313,6 +341,12 @@ public static class GreyscaleAnalysis
                 if (ColorTemperature.McCamy(measured.ToChromaticity()) is { } kelvin && kelvin is > 1000 and < 25000) cct = kelvin;
             }
 
+            // When a patch produces no light, any difference from a lit target is luminance error.
+            double? chromaError = null;
+            if (target.Reference == GreyReference.AbsoluteWithGamma)
+                chromaError = measured.Y <= 0 ? 0
+                    : GreyDeltaE(measured, targetY, white, labWhite, target with { Reference = GreyReference.AbsoluteWithoutGamma });
+
             points.Add(new GreyscalePoint
             {
                 StimulusPercent = reading.StimulusPercent,
@@ -320,7 +354,7 @@ public static class GreyscaleAnalysis
                 TargetLuminance = targetY,
                 LuminanceErrorPercent = targetY > 0 ? (measured.Y - targetY) / targetY * 100 : null,
                 Gamma = gamma,
-                TargetGamma = targetGamma,
+                TargetGamma = whiteY > 0 || chartLevels is not null ? TargetGammaAt(level) : null,
                 AtClip = atClip,
                 Red = red,
                 Green = green,
@@ -329,9 +363,7 @@ public static class GreyscaleAnalysis
                 BalanceNoise = basis,
                 DeltaE = deltaE,
                 DeltaE2000 = target.Formula == DeltaEFormula.De2000 ? deltaE : GreyDeltaE(measured, targetY, white, referenceLabWhite, target with { Formula = DeltaEFormula.De2000 }),
-                DeltaEChroma = target.Reference == GreyReference.AbsoluteWithGamma
-                    ? GreyDeltaE(measured, targetY, white, labWhite, target with { Reference = GreyReference.AbsoluteWithoutGamma })
-                    : null,
+                DeltaEChroma = chromaError,
             });
         }
 
@@ -340,10 +372,17 @@ public static class GreyscaleAnalysis
         return new GreyscaleReport
         {
             Points = points,
+            TargetCurve = chartLevels?.Select(p =>
+            {
+                var level = Math.Clamp(p.Signal / 100, 0, 1);
+                return new GreyscaleCurvePoint(p.Stimulus, TargetAt(level), TargetGammaAt(level));
+            }).ToList() ?? [],
+            TargetWhiteLuminance = targetTop,
             WhiteLuminance = whiteY,
             BlackLuminance = blackY,
             Contrast = blackY > 0 ? whiteY / blackY : null,
             AverageGamma = gammas.Count > 0 ? gammas.Average() : null,
+            MinDeltaE = errors.Count > 0 ? errors.Min() : null,
             AverageDeltaE = errors.Count > 0 ? errors.Average() : null,
             MaxDeltaE = errors.Count > 0 ? errors.Max() : null,
             Target = target,

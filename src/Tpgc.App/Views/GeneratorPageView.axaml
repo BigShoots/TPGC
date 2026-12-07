@@ -8,11 +8,9 @@
 
       <Border Classes="card">
         <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="Pattern source" />
-          <TextBlock Classes="muted" TextWrapping="Wrap"
-                     Text="Every measurement and calibration shows its patches through the generator chosen here." />
-          <ListBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}" IsEnabled="{Binding IsStopped}"
-                   Background="Transparent">
+          <TextBlock Classes="h2" Text="Generator settings" />
+          <ListBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}" IsEnabled="{Binding !IsBusy}"
+                   AutomationProperties.Name="Generator settings source" Background="Transparent">
             <ListBox.ItemsPanel>
               <ItemsPanelTemplate>
                 <UniformGrid Columns="4" />
@@ -34,14 +32,18 @@
 
       <Border Classes="card" IsVisible="{Binding IsBuiltIn}">
         <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="Built-in generator" />
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Save settings" Command="{Binding SaveGeneratorSettingsCommand}" />
+            <TextBlock Classes="h2" Text="TPGC Pattern Generator" VerticalAlignment="Center" />
+          </DockPanel>
           <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
             <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Display" VerticalAlignment="Center" />
             <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding Displays}" SelectedItem="{Binding SelectedDisplay}"
-                      IsEnabled="{Binding IsStopped}" HorizontalAlignment="Stretch" />
-            <Button Grid.Row="0" Grid.Column="2" Content="Refresh" Command="{Binding RefreshDisplaysCommand}" />
+                      IsEnabled="{Binding CanEditGeneratorSettings}" HorizontalAlignment="Stretch" />
+            <Button Grid.Row="0" Grid.Column="2" Content="Refresh" Command="{Binding RefreshDisplaysCommand}"
+                    IsEnabled="{Binding CanEditGeneratorSettings}" />
             <CheckBox Grid.Row="1" Grid.Column="1" Content="Cover the whole display" IsChecked="{Binding Fullscreen}"
-                      IsEnabled="{Binding IsStopped}" />
+                      IsEnabled="{Binding CanEditGeneratorSettings}" />
           </Grid>
           <TextBlock Classes="muted small" Text="{Binding BuiltInModeNote}" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" />
         </StackPanel>
@@ -49,15 +51,22 @@
 
       <Border Classes="card" IsVisible="{Binding IsPGenerator}">
         <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="PGenerator on the network" />
+          <DockPanel>
+            <WrapPanel DockPanel.Dock="Right" ItemSpacing="6" LineSpacing="4">
+              <Button Content="Save settings" Command="{Binding SaveGeneratorSettingsCommand}" />
+              <Button Content="Output signal settings..." Command="{Binding ShowPGeneratorOutputSettingsCommand}" />
+            </WrapPanel>
+            <TextBlock Classes="h2" Text="PGenerator on the network" VerticalAlignment="Center" />
+          </DockPanel>
           <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
             <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Address" VerticalAlignment="Center" />
-            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding PGeneratorAddress}" IsEnabled="{Binding IsStopped}"
+            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding PGeneratorAddress}" IsEnabled="{Binding CanEditGeneratorSettings}"
                      PlaceholderText="IP address or host name" />
-            <Button Grid.Row="0" Grid.Column="2" Content="Find" Command="{Binding FindPGeneratorsCommand}" />
+            <Button Grid.Row="0" Grid.Column="2" Content="Find" Command="{Binding FindPGeneratorsCommand}"
+                    IsEnabled="{Binding CanEditGeneratorSettings}" />
             <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="Found" VerticalAlignment="Center" />
             <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding FoundDevices}" SelectedItem="{Binding SelectedFound}"
-                      IsEnabled="{Binding IsStopped}" HorizontalAlignment="Stretch" />
+                      IsEnabled="{Binding CanEditGeneratorSettings}" HorizontalAlignment="Stretch" />
             <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted small" Text="{Binding SearchText}" VerticalAlignment="Center" />
           </Grid>
         </StackPanel>
@@ -65,9 +74,12 @@
 
       <Border Classes="card" IsVisible="{Binding IsLg}">
         <StackPanel Spacing="10">
-          <TextBlock Classes="h2" Text="LG TV internal generator" />
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="LG TV settings..." Command="{Binding ShowLgSettingsCommand}" />
+            <TextBlock Classes="h2" Text="LG TV internal generator" VerticalAlignment="Center" />
+          </DockPanel>
           <TextBlock Classes="muted" TextWrapping="Wrap"
-                     Text="The TV draws the patches itself, so no video cable from this computer is needed. Connect to the TV in Devices, LG TV first. Available on 2019 and later models." />
+                     Text="Connect to the TV in LG TV settings. The TV draws the patches itself. Available on 2019 and later models." />
           <TextBlock Classes="muted" TextWrapping="Wrap"
                      Text="The TV stays in the mode of whatever it is playing. To calibrate SDR, HDR10 or Dolby Vision, play a video of that kind on repeat from a USB stick plugged into the TV before you start." />
         </StackPanel>
@@ -75,12 +87,15 @@
 
       <Border Classes="card" IsVisible="{Binding IsMadTpg}">
         <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="madTPG" />
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Save settings" Command="{Binding SaveGeneratorSettingsCommand}" />
+            <TextBlock Classes="h2" Text="madTPG" VerticalAlignment="Center" />
+          </DockPanel>
           <TextBlock Classes="muted" TextWrapping="Wrap"
                      Text="Start madTPG on the computer connected to the display, then enter that computer's address. Use 127.0.0.1 when madTPG runs on this computer." />
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
             <TextBlock Classes="label" Text="Address" VerticalAlignment="Center" />
-            <TextBox Grid.Column="1" Text="{Binding MadTpgAddress}" IsEnabled="{Binding IsStopped}"
+            <TextBox Grid.Column="1" Text="{Binding MadTpgAddress}" IsEnabled="{Binding CanEditGeneratorSettings}"
                      PlaceholderText="IP address or host name" />
           </Grid>
           <StackPanel Orientation="Horizontal" Spacing="6">

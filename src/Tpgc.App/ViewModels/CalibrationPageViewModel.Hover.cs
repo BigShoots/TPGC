@@ -30,7 +30,8 @@ public partial class CalibrationPageViewModel
                 var c = p.Measured.ToChromaticity();
                 lines.Add((p.Cct is { } cct ? $"CCT {Fmt(cct, "0")} K    " : "") + $"x {Fmt(c.X, "0.0000")}   y {Fmt(c.Y, "0.0000")}");
             }
-            if (p.StimulusPercent > 0)
+            if (p.Measured.Y == 0) lines.Add("RGB balance and gamma need a nonzero light reading.");
+            else if (p.StimulusPercent > 0)
             {
                 lines.Add(p.Red is { } r && p.Green is { } g && p.Blue is { } b
                     ? $"R {Fmt(r, "0.000")}   G {Fmt(g, "0.000")}   B {Fmt(b, "0.000")}"
@@ -41,7 +42,7 @@ public partial class CalibrationPageViewModel
             }
             if (p.AtClip) lines.Add("Gamma: at panel clip (excluded)");
             else if (p.Gamma is { } gamma) lines.Add($"Gamma {Fmt(gamma, "0.00")}" + (p.TargetGamma is { } tg ? $"   (target {Fmt(tg, "0.00")})" : ""));
-            if (p.StimulusPercent > 0 && p.DeltaE is { } de)
+            if (p.DeltaE is { } de)
             {
                 var text = $"{report.DeltaEName} {Fmt(de, "0.00")}";
                 if (split && p.DeltaEChroma is { } chroma)

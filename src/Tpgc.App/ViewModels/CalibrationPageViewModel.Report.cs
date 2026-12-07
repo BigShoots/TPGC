@@ -104,9 +104,9 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial string ReportStatus { get; set; } = "";
 
-    private string CurrentSeriesKey() => SeriesTab == 1
-        ? $"{SignalKey(Signal)}-color-{SelectedColor?.Key}"
-        : $"{SignalKey(Signal)}-grey-{SelectedGreyscale?.Key}";
+    private string ColorSeriesKey => $"{SignalKey(Signal)}-color-{SelectedColor?.Key}";
+
+    private string CurrentSeriesKey() => IsColorTab ? ColorSeriesKey : $"{SignalKey(Signal)}-grey-{SelectedGreyscale?.Key}";
 
     private ReportSnapshot Snapshot(bool color)
     {

@@ -156,9 +156,9 @@ public sealed partial class MeterDetector
     }
 
     /// <summary>
-    /// Finds the list number to use for an instrument: the entry with the wanted USB id if
-    /// there is one, else the wanted number if it is still in the list, else the first entry.
-    /// List numbers follow the order devices were plugged in, so the USB id is the reliable key.
+    /// Finds the list number to use for an instrument. The USB id describes the model,
+    /// so use the requested number when several connected instruments share that id.
+    /// A model match can recover a shifted port if there is exactly one match.
     /// </summary>
     /// <returns>The list number, or null when the list is empty.</returns>
     public static int? ChoosePort(IReadOnlyList<DetectedInstrument> instruments, int? requestedPort, string? requestedUsbId)
@@ -166,12 +166,12 @@ public sealed partial class MeterDetector
         ArgumentNullException.ThrowIfNull(instruments);
         if (!string.IsNullOrEmpty(requestedUsbId))
         {
-            foreach (DetectedInstrument instrument in instruments)
+            var matching = instruments.Where(instrument =>
+                string.Equals(instrument.UsbId, requestedUsbId, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (matching.Length > 0)
             {
-                if (string.Equals(instrument.UsbId, requestedUsbId, StringComparison.OrdinalIgnoreCase))
-                {
-                    return instrument.Port;
-                }
+                var selected = matching.FirstOrDefault(instrument => instrument.Port == requestedPort);
+                return selected?.Port ?? (matching.Length == 1 ? matching[0].Port : null);
             }
         }
 

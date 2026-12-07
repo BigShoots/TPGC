@@ -97,7 +97,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
 
     public GeneratorInfo Info { get; } = new(
         "builtin",
-        "Built-in patch generator",
+        "TPGC Pattern Generator",
         GeneratorCapabilities.WindowSize | GeneratorCapabilities.ConstantApl | GeneratorCapabilities.Hdr10 |
         GeneratorCapabilities.TenBit | GeneratorCapabilities.HdrMetadata);
 
@@ -275,8 +275,10 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         double max = patch.InputMax;
         var (r, g, b) = (FullRangeCode(patch, patch.R), FullRangeCode(patch, patch.G), FullRangeCode(patch, patch.B));
         var mode = patch.Signal == SignalMode.Hdr10 ? "hdr10" : "sdr";
+        var preserve = patch.Signal == SignalMode.Hdr10 && patch.PreserveHdrCalibration
+            ? ",\"preserve_hdr_calibration\":1" : "";
         return sequence => string.Create(CultureInfo.InvariantCulture,
-            $"{{\"status\":\"patch\",\"sequence\":{sequence},\"r\":{r:R},\"g\":{g:R},\"b\":{b:R},\"size\":{size},\"input_max\":{patch.InputMax},\"code_min\":0,\"code_max\":{max:R},\"signal_mode\":\"{mode}\",\"max_luma\":{patch.MaxLuminance:R},\"min_luma\":{patch.MinLuminance:R},\"max_cll\":{patch.MaxCll},\"max_fall\":{patch.MaxFall}");
+            $"{{\"status\":\"patch\",\"sequence\":{sequence},\"r\":{r:R},\"g\":{g:R},\"b\":{b:R},\"size\":{size},\"input_max\":{patch.InputMax},\"code_min\":0,\"code_max\":{max:R},\"signal_mode\":\"{mode}\",\"max_luma\":{patch.MaxLuminance:R},\"min_luma\":{patch.MinLuminance:R},\"max_cll\":{patch.MaxCll},\"max_fall\":{patch.MaxFall}{preserve}");
     }
 
     /// <summary>A code of <paramref name="patch"/> in full range of the same bit depth.</summary>
@@ -428,7 +430,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         var ok = values.TryGetValue("ok", out var flag) && flag == "1";
         var message = values.TryGetValue("message_hex", out var hex) ? FromHex(hex) : "";
         if (ok) job.Completion.TrySetResult(message.Length > 0 ? message : "Installed and applied to the display.");
-        else job.Completion.TrySetException(new PatternGeneratorException(message.Length > 0 ? message : "The profile loader could not install and apply the profile."));
+        else job.Completion.TrySetException(new PatternGeneratorException(message.Length > 0 ? message : "TPGC ICC Profile Loader could not install and apply the profile."));
         return "{\"status\":\"ok\"}";
     }
 

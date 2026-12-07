@@ -101,7 +101,7 @@ public static partial class SeriesBuilder
         return null;
     }
 
-    private static List<Draft> BuildGreyscale(BuildContext c, out string title)
+    private static List<Draft> BuildGreyscale(BuildContext c, out string title, out SignalCodePolicy? insertionCodes)
     {
         var o = c.Options;
         var mode = c.Mode;
@@ -132,6 +132,7 @@ public static partial class SeriesBuilder
             DvInterface = o.DvInterface == DvInterface.None ? DvInterface.Standard : o.DvInterface,
         }) ?? throw new ArgumentException("The signal settings do not give a greyscale code range.");
         int inputMax = policy.InputMax;
+        insertionCodes = lgSdr || lgHdr || dv ? policy : null;
 
         // Stimulus sent for each slot, overall and per channel.
         int n = slots.Length;

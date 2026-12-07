@@ -40,28 +40,11 @@ public partial class CalibrationPageViewModel
     [RelayCommand]
     private void ChangePatchGenerator() => OpenGeneratorWindow?.Invoke();
 
-    // ---- The 3D LUT and Display Profiler tabs of the Measure card: shortcuts into those workspaces. ----
-
-    /// <summary>Opens the 3D LUT workspace and one of its tools: select, custom, build or tools (set by the main view model).</summary>
-    public Action<string>? OpenLutWorkspace { get; set; }
-
-    /// <summary>Opens the Display Profiling workspace (set by the main view model).</summary>
-    public Action? OpenDisplayProfiler { get; set; }
+    /// <summary>Opens the 3D LUT lattice editor from the custom series manager.</summary>
+    public Action? OpenLatticeEditor { get; set; }
 
     /// <summary>Opens the Meter Profiling workspace, the CCSS/CCMX editor (set by the main view model).</summary>
     public Action? OpenMeterProfiler { get; set; }
-
-    public bool IsLutTab => SeriesTab == 3;
-    public bool IsProfilerTab => SeriesTab == 4;
-
-    /// <summary>The greyscale and colour tabs, which measure a series here.</summary>
-    public bool IsMeasureTab => SeriesTab is 0 or 1;
-
-    [RelayCommand]
-    private void OpenLut(string what) => OpenLutWorkspace?.Invoke(what);
-
-    [RelayCommand]
-    private void OpenProfiler() => OpenDisplayProfiler?.Invoke();
 
     [RelayCommand]
     private void OpenMeterProfiles() => OpenMeterProfiler?.Invoke();

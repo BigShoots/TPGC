@@ -155,6 +155,75 @@ public class PatternGeneratorTests
     }
 
     [Fact]
+    public async Task A_switch_failure_after_text_was_accepted_preserves_the_original_error()
+    {
+        int textSwitches = 0;
+        var (tv, session, generator) = await OpenAsync(t => t.Handlers[Route] = message =>
+        {
+            var payload = (JsonObject)message["payload"]!;
+            if ((string?)payload["command"] != "PTN_CTRL") return FakeTv.Ok();
+            if (payload["enable"]!.GetValueKind() != System.Text.Json.JsonValueKind.String)
+                return FakeTv.Error("500 Application error: not a string");
+            return ++textSwitches == 1 ? FakeTv.Ok() : FakeTv.Error("500 Application error: invalid parameter");
+        });
+        await using var _ = session;
+        await using var __ = tv;
+
+        var white = new PatchRequest { R = 940, G = 940, B = 940, InputMax = 1023, Range = SignalRange.Limited, Signal = SignalMode.Hdr10 };
+        await generator.ShowPatchAsync(white);
+        var error = await Assert.ThrowsAsync<PatternGeneratorException>(() =>
+            generator.ShowPatchAsync(white with { R = 64, G = 64, B = 64 }));
+
+        Assert.Contains("500 Application error: invalid parameter", error.Message);
+        var switches = Pattern(tv).Where(p => (string?)p["command"] == "PTN_CTRL").ToList();
+        Assert.Equal(2, switches.Count);
+        Assert.All(switches, command => Assert.Equal("true", (string?)command["enable"]));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_driver_error_while_a_pattern_is_active_gets_one_restart(bool recovers)
+    {
+        int enables = 0;
+        var (tv, session, generator) = await OpenAsync(t => t.Handlers[Route] = message =>
+        {
+            var payload = (JsonObject)message["payload"]!;
+            if ((string?)payload["command"] != "PTN_CTRL" || (string?)payload["enable"] != "true")
+                return FakeTv.Ok();
+            return ++enables == 2 || (enables == 3 && !recovers)
+                ? FakeTv.Error("500 Application error: Driver error while executing the command")
+                : FakeTv.Ok();
+        });
+        await using var _ = session;
+        await using var __ = tv;
+
+        var black = new PatchRequest { R = 64, G = 64, B = 64, Range = SignalRange.Limited, InputMax = 1023, Signal = SignalMode.Hdr10 };
+        var white = black with { R = 940, G = 940, B = 940 };
+        await generator.ShowPatchAsync(black);
+        if (recovers)
+        {
+            await generator.ShowPatchAsync(white);
+        }
+        else
+        {
+            var failure = await Assert.ThrowsAsync<PatternGeneratorException>(() => generator.ShowPatchAsync(white));
+            Assert.Contains("Driver error while executing the command", failure.Message);
+            Assert.Contains("Pattern restart failed", failure.Message);
+        }
+
+        var requests = Pattern(tv);
+        Assert.Equal(["true", "true", "false", "true"],
+            requests.Where(p => (string?)p["command"] == "PTN_CTRL").Select(p => (string?)p["enable"]));
+        Assert.Equal([0, 1023, 1023],
+            requests.Where(p => (string?)p["command"] == "PTN_SINGLE_WINBOX_ATTR" && (int?)p["winId"] == 1)
+                .Select(p => (int)p["fillR"]!));
+
+        await generator.ClearAsync();
+        Assert.Equal("false", (string?)Pattern(tv)[^1]["enable"]);
+    }
+
+    [Fact]
     public async Task A_tv_that_refuses_the_pattern_gives_a_clear_error()
     {
         var (tv, session, generator) = await OpenAsync(t => t.Handlers[Route] = _ => FakeTv.Rejected(-1000, "unknown command"));

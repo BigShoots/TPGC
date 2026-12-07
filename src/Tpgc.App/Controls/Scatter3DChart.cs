@@ -12,7 +12,7 @@ namespace Tpgc.App.Controls;
 public sealed record Scatter3DPoint(double X, double Y, double Z, Color Color, bool Filled, string Name, string Tip = "");
 
 /// <summary>A line in a 3D chart.</summary>
-public sealed record Scatter3DLine(double X1, double Y1, double Z1, double X2, double Y2, double Z2, Color Color, double Width = 1, bool Dashed = false);
+public sealed record Scatter3DLine(double X1, double Y1, double Z1, double X2, double Y2, double Z2, Color Color, double Width = 1, bool Dashed = false, string? MeasurementName = null, string? TargetName = null);
 
 /// <summary>Text anchored at a 3D position.</summary>
 public sealed record Scatter3DLabel(double X, double Y, double Z, string Text, Color? Color = null);
@@ -37,13 +37,22 @@ public sealed record Scatter3DData
 /// </summary>
 public sealed class Scatter3DChart : Control
 {
+    public static readonly StyledProperty<bool> ShowUnselectedMeasurementsProperty =
+        AvaloniaProperty.Register<Scatter3DChart, bool>(nameof(ShowUnselectedMeasurements), true);
+
+    public bool ShowUnselectedMeasurements
+    {
+        get => GetValue(ShowUnselectedMeasurementsProperty);
+        set => SetValue(ShowUnselectedMeasurementsProperty, value);
+    }
+
     public static readonly StyledProperty<Scatter3DData?> DataProperty =
         AvaloniaProperty.Register<Scatter3DChart, Scatter3DData?>(nameof(Data));
 
     public static readonly StyledProperty<string?> FocusNameProperty =
         AvaloniaProperty.Register<Scatter3DChart, string?>(nameof(FocusName));
 
-    static Scatter3DChart() => AffectsRender<Scatter3DChart>(DataProperty, FocusNameProperty);
+    static Scatter3DChart() => AffectsRender<Scatter3DChart>(DataProperty, FocusNameProperty, ShowUnselectedMeasurementsProperty);
 
     public Scatter3DData? Data
     {
@@ -204,6 +213,7 @@ public sealed class Scatter3DChart : Control
         {
             foreach (var line in data.Lines)
             {
+                if (!ShowUnselectedMeasurements && line.MeasurementName is { } measurement && measurement != FocusName) continue;
                 var a = Project(line.X1, line.Y1, line.Z1).At;
                 var b = Project(line.X2, line.Y2, line.Z2).At;
                 var pen = line.Dashed
@@ -213,7 +223,8 @@ public sealed class Scatter3DChart : Control
             }
 
             // Far marks first so near ones sit on top.
-            var marks = data.Points.Select(p => (Point: p, Projection: Project(p.X, p.Y, p.Z)))
+            var marks = data.Points.Where(p => !p.Filled || ShowUnselectedMeasurements || p.Name == FocusName)
+                .Select(p => (Point: p, Projection: Project(p.X, p.Y, p.Z)))
                 .OrderByDescending(m => m.Projection.Depth).ToList();
             var outline = new Pen(Brushes.Black, 1);
             foreach (var (point, projection) in marks)

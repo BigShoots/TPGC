@@ -11,6 +11,8 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.Calibration.Reports;
+using Tpgc.Calibration.Runner;
+using Tpgc.Calibration.Series;
 using Tpgc.Core.Patterns;
 using Tpgc.Lg;
 using Tpgc.Lg.Calibration.Greyscale;
@@ -69,8 +71,8 @@ public partial class CalibrationPageViewModel
     public bool WizardIsPreCal => WizardPhase == "precal";
     public bool WizardShowsGreyResults => WizardIsResults && WizardRows.Count > 0;
 
-    /// <summary>Runs the 3D LUT stage on the 3D LUT page: method key, lattice key, status callback, cancel.</summary>
-    public Func<string, string?, Action<string>?, CancellationToken, Task<LutWorkflowResult>>? RunFull3dLut { get; set; }
+    /// <summary>Runs the 3D LUT stage with status and live measurements sent back to Calibration.</summary>
+    public Func<string, string?, Action<string>?, Action<MeasurementSeries, SeriesProgress?>?, CancellationToken, Task<LutWorkflowResult>>? RunFull3dLut { get; set; }
 
     /// <summary>Uploads a solved payload again from the 3D LUT page.</summary>
     public Func<ushort[], Task<LutWorkflowResult>>? RetryFull3dUpload { get; set; }
@@ -568,7 +570,7 @@ public partial class CalibrationPageViewModel
             }
             else
             {
-                (ok, stageText) = await DvConfigCoreAsync(m => SetWizardStatus(m), ct);
+                (ok, stageText) = await DvConfigCoreAsync(m => SetWizardStatus(m), ct, OnAutoCalProfileProgress);
             }
             if (ok && !demo) ArchiveCalibration("full", grey.Dpg, grey.WhiteReference, null, "Full Auto Cal (Dolby Vision)");
             stageText = ok ? "Full Auto Cal complete: greyscale and Dolby Vision profile finished. " + stageText : "The Dolby Vision profile stage failed: " + stageText;
@@ -588,13 +590,13 @@ public partial class CalibrationPageViewModel
             }
             else
             {
-                lut = await RunFull3dLut(method, FullLattice?.Key, m => SetWizardStatus(m), ct);
+                lut = await RunFull3dLut(method, FullLattice?.Key, m => SetWizardStatus(m), OnAutoCalProfileProgress, ct);
                 if (!lut.Ok && !lut.WasCancelled && !lut.UploadFailed && !ct.IsCancellationRequested)
                 {
                     // One retry after a short wait, as the WebUI does when the stage cannot start.
                     SetWizardStatus("3D LUT AutoCal did not start; retrying once...");
                     await Task.Delay(4000, CancellationToken.None);
-                    lut = await RunFull3dLut(method, FullLattice?.Key, m => SetWizardStatus(m), ct);
+                    lut = await RunFull3dLut(method, FullLattice?.Key, m => SetWizardStatus(m), OnAutoCalProfileProgress, ct);
                 }
             }
             if (lut.UploadFailed && lut.Payload is { } payload)

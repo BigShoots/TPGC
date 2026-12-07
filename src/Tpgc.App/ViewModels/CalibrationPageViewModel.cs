@@ -35,14 +35,17 @@ public sealed record CorrectionChoice(string Label, string Key, bool Enabled = t
 
 /// <summary>One greyscale step in the results table.</summary>
 public sealed record GreyResultRow(string Step, string Luminance, string TargetLuminance, string X, string Y, string Cct,
-    string Gamma, string Red, string Green, string Blue, string DeltaE, IBrush DeltaEBrush);
+    string Gamma, string Red, string Green, string Blue, string DeltaE, IBrush DeltaEBrush, string Xyz = "");
 
 /// <summary>One colour patch in the results table.</summary>
 public sealed record ColorResultRow(string Name, IBrush TargetSwatch, IBrush? ActualSwatch, string Luminance, string X, string Y,
     string TargetX, string TargetY, string TargetLuminance, string LuminanceError, string DeltaE, IBrush DeltaEBrush,
-    string Dx = "", string Dy = "");
+    string Dx = "", string Dy = "", string Cct = "", string Xyz = "");
 
-public sealed record ReadingRow(string Name, string Luminance, string X, string Y, string Cct, string Xyz);
+public sealed record ReadingRow(string Name, string Luminance, string X, string Y, string Cct, string Xyz)
+{
+    internal double? SeriesOrder { get; init; }
+}
 
 public partial class CalibrationPageViewModel : PageViewModel
 {
@@ -64,10 +67,12 @@ public partial class CalibrationPageViewModel : PageViewModel
         _sessionSaved = sessionSaved;
         _store = store;
         SettleMilliseconds = settings.SettleMilliseconds;
+        WatchResultRows();
         LoadTargets();
         LoadDisplayTypes();
         LoadCorrectionLuts(settings.CorrectionLut);
         HookGenerator();
+        RebuildThumbs();
         OfferLastSession();
         CorrectionCatalog.Shared.Changed += () => Dispatcher.UIThread.Post(() => LoadCorrectionChoices(SelectedCorrection?.Key ?? ""));
         DetectCommand.Execute(null);
@@ -77,7 +82,6 @@ public partial class CalibrationPageViewModel : PageViewModel
     public override string Icon => Icons.Target;
 
     public ObservableCollection<MeterChoice> Meters { get; } = [];
-    public ObservableCollection<ReadingRow> Readings { get; } = [];
 
     /// <summary>The analysed greyscale steps, one row each.</summary>
     public ObservableCollection<GreyResultRow> GreyRows { get; } = [];
@@ -190,57 +194,116 @@ public partial class CalibrationPageViewModel : PageViewModel
     /// The measured red, green and blue at full drive (patches whose target is a corner of the
     /// target gamut), or nothing when the series lacks one of them.
     /// </summary>
-    private IReadOnlyList<Avalonia.Point> MeasuredPrimaries(ColorReport report)
+    private static IReadOnlyList<Point> MeasuredPrimaries(IReadOnlyList<CiePoint> points, RgbColorSpace gamut)
     {
-        var corners = new[] { TargetSpace.Red, TargetSpace.Green, TargetSpace.Blue };
+        var corners = new[] { gamut.Red, gamut.Green, gamut.Blue };
         var found = new List<Avalonia.Point>();
         foreach (var corner in corners)
         {
-            var hit = report.Points.LastOrDefault(p => p.MeasuredChromaticity is not null
-                && Math.Abs(p.Target.X - corner.X) < 0.002 && Math.Abs(p.Target.Y - corner.Y) < 0.002);
-            if (hit?.MeasuredChromaticity is not { } m) return [];
-            found.Add(new Avalonia.Point(m.X, m.Y));
+            var hit = points.LastOrDefault(p => p.MeasuredX is not null
+                && Math.Abs(p.TargetX - corner.X) < 0.002 && Math.Abs(p.TargetY - corner.Y) < 0.002);
+            if (hit?.MeasuredX is not { } mx || hit.MeasuredY is not { } my) return [];
+            found.Add(new Point(mx, my));
         }
         return found;
     }
 
-    /// <summary>Rebuilds the chromaticity and colour error charts from the patches measured so far.</summary>
+    internal bool IsColorCheckerSeries => SelectedColor?.Key is "classic" or "classic24" or "hcfr" or "hcfr24" or "sg96" or "sgskin";
+
+    /// <summary>Plots the selected series targets and overlays any matching measurements.</summary>
+    private void UpdateColorCie(ColorReport? report)
+    {
+        var points = new List<CiePoint>();
+        if (IsColorTab && _savedColorSeries != ColorSeriesKey)
+        {
+            var measured = report?.Points.ToDictionary(p => p.Name, StringComparer.Ordinal);
+            var readings = _colorReadings.ToDictionary(p => p.Step.Name, StringComparer.Ordinal);
+            var white = report?.White?.Y ?? (TargetWhiteFollowsMeasured ? null : TargetWhiteNits)
+                ?? (Signal == SignalMode.Sdr ? 100 : 1000);
+            foreach (var step in _thumbSeriesSteps)
+            {
+                if (step.IsBlackReference) continue;
+                bool includeWhite = step.IsWhiteReference && (_wizardChartSeries is not null || IsColorCheckerSeries);
+                if (!includeWhite && (!ColorAnalysis.IsColor(step) || step.IsWhiteReference)) continue;
+                var target = step.TargetChromaticity ?? (includeWhite ? TargetWhitePoint : (Chromaticity?)null);
+                if (target is not { } xyTarget) continue;
+                double? targetY = step.TargetLuminance * DiffuseScale ?? step.TargetRelativeLuminance * white;
+                var mark = CieMark(step.Name, xyTarget, targetY);
+                if (readings.TryGetValue(step.Name, out var reading) && SamePatch(step.Patch, reading.Step.Patch)
+                    && step.Patch.Range == reading.Step.Patch.Range)
+                {
+                    if (includeWhite && reading.Measured is { Y: > 0, Sum: > 0 } xyz)
+                    {
+                        var xy = xyz.ToChromaticity();
+                        mark = mark with { MeasuredX = xy.X, MeasuredY = xy.Y, MeasuredLuminance = xyz.Y };
+                    }
+                    else if (measured?.GetValueOrDefault(step.Name) is { } point)
+                        mark = CieMark(step.Name, xyTarget, targetY, point);
+                }
+                points.Add(mark);
+            }
+        }
+        else if (report is not null)
+        {
+            points.AddRange(report.Points.Select(p => CieMark(p.Name, p.Target, p.TargetLuminance, p)));
+        }
+
+        var gamut = IsColorTab && _wizardChartSeries?.Signal == SignalMode.Hdr10 ? RgbColorSpace.Bt2020 : TargetSpace;
+        var measuredNames = points.Where(p => p.MeasuredX is not null).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        var latest = _colorReadings.LastOrDefault(r => measuredNames.Contains(r.Step.Name));
+        CieData = new CieChartData
+        {
+            LastMeasuredName = latest.Step?.Name,
+            Gamut = [Pt(gamut.Red), Pt(gamut.Green), Pt(gamut.Blue)],
+            GamutName = gamut.Label,
+            WhitePoint = Pt(TargetWhitePoint),
+            Points = points,
+            MeasuredGamut = MeasuredPrimaries(points, gamut),
+        };
+        BuildCie3D();
+
+        static Point Pt(Chromaticity c) => new(c.X, c.Y);
+    }
+
+    private static CiePoint CieMark(string name, Chromaticity target, double? targetY, ColorPoint? reading = null) =>
+        new(name, target.X, target.Y, reading?.MeasuredChromaticity?.X, reading?.MeasuredChromaticity?.Y,
+            Swatch(target), targetY, reading?.MeasuredChromaticity is not null ? reading.Measured.Y : null);
+
+    /// <summary>Rebuilds the colour results from the patches measured so far.</summary>
     private void UpdateColorCharts()
     {
         var hdr = _runSignal != SignalMode.Sdr;
         var report = ColorAnalysis.Analyze(_colorReadings, hdr, options: ColorOptions());
         _colorReport = report;
-        var colorSplit = ColorSeparateLuminance && ColorIncludeLuminance;
+        var colorSplit = report.Options.IncludeLuminance && (ColorSeparateLuminance || IsAutoCalColorProfile);
         ColorDeltaELabel = colorSplit ? report.DeltaELabel.Replace("+ Luminance)", "+ Luminance, separated)") : report.DeltaELabel;
         HasColors = report.Points.Count > 0;
-        if (!HasColors) return;
-        CieData = new CieChartData
-        {
-            Gamut = [Pt(TargetSpace.Red), Pt(TargetSpace.Green), Pt(TargetSpace.Blue)],
-            GamutName = TargetSpace.Label,
-            WhitePoint = Pt(TargetWhitePoint),
-            Points = report.Points.Select(p => new CiePoint(p.Name, p.Target.X, p.Target.Y,
-                p.MeasuredChromaticity?.X, p.MeasuredChromaticity?.Y, Swatch(p.Target),
-                p.TargetLuminance, p.MeasuredChromaticity is null ? null : p.Measured.Y)).ToList(),
-            MeasuredGamut = MeasuredPrimaries(report),
-        };
-        BuildCie3D();
+        UpdateColorCie(report);
         BuildCube();
-        DeltaEBars = new BarChartData
+        ColorRows.Clear();
+        ColorAverageRows.Clear();
+        var bars = report.Points.Select(p => new ChartBar(p.Name, p.DeltaE, p.DeltaE is { } e ? ChartTheme.ErrorColor(e) : ChartTheme.Axis,
+            Swatch(p.Target), p.MeasuredChromaticity is { } m ? Swatch(m) : null,
+            colorSplit ? p.DeltaEChroma : null, colorSplit && p.DeltaEChroma is { } ce ? ChartTheme.ErrorColor(ce) : null)).ToList();
+        // Black references stay out of the colour statistics, but a measured zero belongs on the chart.
+        bars.AddRange(_colorReadings.Where(r => r.Step.IsBlackReference && r.Measured == default)
+            .Select(r => new ChartBar(r.Step.Name, 0, ChartTheme.ErrorColor(0), Colors.Black)));
+        DeltaEBars = bars.Count == 0 ? null : new BarChartData
         {
-            Bars = report.Points
-                .Select(p => new ChartBar(p.Name, p.DeltaE, p.DeltaE is { } e ? ChartTheme.ErrorColor(e) : ChartTheme.Axis,
-                    Swatch(p.Target), p.MeasuredChromaticity is { } m ? Swatch(m) : null,
-                    colorSplit ? p.DeltaEChroma : null, colorSplit && p.DeltaEChroma is { } ce ? ChartTheme.ErrorColor(ce) : null)).ToList(),
+            Bars = bars,
             Guides = BarChartData.ErrorGuides,
             Annotation = report.AverageDeltaE is { } avg
                 ? FormattableString.Invariant($"Average {avg:0.00}   Max {report.MaxDeltaE:0.00}")
                 : "",
         };
-        ColorRows.Clear();
-        ColorAverageRows.Clear();
+        if (!HasColors)
+        {
+            ColorSummaryText = "";
+            return;
+        }
         foreach (var p in report.Points)
         {
+            var reading = Row(p.Name, new Measurement(p.Measured.X, p.Measured.Y, p.Measured.Z));
             ColorRows.Add(new ColorResultRow(p.Name, new SolidColorBrush(Swatch(p.Target)),
                 p.MeasuredChromaticity is { } mc ? new SolidColorBrush(Swatch(mc)) : null,
                 F(p.Measured.Y, "0.000"), F(p.MeasuredChromaticity?.X, "0.0000"), F(p.MeasuredChromaticity?.Y, "0.0000"),
@@ -248,7 +311,8 @@ public partial class CalibrationPageViewModel : PageViewModel
                 F(p.LuminanceErrorPercent, "+0.0;-0.0;0.0"), F(p.DeltaE, "0.00"),
                 p.DeltaE is { } de ? new SolidColorBrush(ChartTheme.ErrorColor(de)) : Brushes.Transparent,
                 F(p.MeasuredChromaticity is { } dxc ? dxc.X - p.Target.X : null, "+0.0000;-0.0000;0.0000"),
-                F(p.MeasuredChromaticity is { } dyc ? dyc.Y - p.Target.Y : null, "+0.0000;-0.0000;0.0000")));
+                F(p.MeasuredChromaticity is { } dyc ? dyc.Y - p.Target.Y : null, "+0.0000;-0.0000;0.0000"),
+                reading.Cct, reading.Xyz));
         }
         foreach (var a in ColorAverages.Compute(report))
         {
@@ -263,8 +327,6 @@ public partial class CalibrationPageViewModel : PageViewModel
             ? FormattableString.Invariant($"{report.Points.Count} patches, {report.DeltaEName} average {average:0.00}, highest {report.MaxDeltaE:0.00}.")
             : $"{report.Points.Count} patches. Colour errors need a white reading first.";
         CaptureColorSnapshot(report);
-
-        static Point Pt(Chromaticity c) => new(c.X, c.Y);
     }
 
     /// <summary>A colour to draw a patch with: the target chromaticity shown as bright as sRGB allows.</summary>
@@ -279,63 +341,90 @@ public partial class CalibrationPageViewModel : PageViewModel
     }
 
     private readonly List<GreyscaleInput> _greys = [];
-    private readonly List<double> _rowKeys = [];
     private SignalMode _runSignal = SignalMode.Sdr;
 
     [ObservableProperty]
     public partial string SecondChartLabel { get; set; } = "Gamma";
 
-    /// <summary>
-    /// Minimum width of each greyscale chart. Dense ladders (for example 101 steps) widen the
-    /// charts so every step keeps a readable slot; the four charts then scroll together.
-    /// Zero lets the charts fit their cells.
-    /// </summary>
-    [ObservableProperty]
-    public partial double GreyChartMinWidth { get; set; }
+    private IReadOnlyList<GreyscaleLevel> ChartLevels(SignalMode signal)
+    {
+        var anchors = new SortedDictionary<double, double> { [0] = 0 };
+        foreach (var thumb in Thumbs)
+        {
+            var step = thumb.Step;
+            if (step.Patch.Signal == signal && step.Kind == SeriesStepKind.Greyscale && step.StimulusPercent is { } x)
+                anchors[x] = step.SignalPercent ?? x;
+        }
+        foreach (var reading in _greys)
+            anchors[reading.StimulusPercent] = reading.SignalPercent ?? reading.StimulusPercent;
+        if (anchors.Last().Key <= 100) anchors.TryAdd(100, 100);
 
-    /// <summary>Steps above this count widen the greyscale charts.</summary>
-    public const int DenseChartSteps = 33;
+        // Sample between patch levels without losing their actual signal codes.
+        var levels = new List<GreyscaleLevel>();
+        var previous = anchors.First();
+        levels.Add(new(previous.Key, previous.Value));
+        foreach (var next in anchors.Skip(1))
+        {
+            int segments = (int)Math.Ceiling(next.Key - previous.Key);
+            for (int i = 1; i < segments; i++)
+            {
+                double part = (double)i / segments;
+                levels.Add(new(previous.Key + part * (next.Key - previous.Key),
+                    previous.Value + part * (next.Value - previous.Value)));
+            }
+            levels.Add(new(next.Key, next.Value));
+            previous = next;
+        }
+        return levels;
+    }
 
-    /// <summary>The chart width that gives each of <paramref name="steps"/> a 14 px slot, or 0 when they fit.</summary>
-    public static double DenseChartWidth(int steps) => steps > DenseChartSteps ? steps * 14 + 70 : 0;
-
-    /// <summary>Rebuilds the greyscale charts from the levels measured so far.</summary>
+    /// <summary>Rebuilds the greyscale targets and overlays any readings taken so far.</summary>
     private void UpdateCharts()
     {
-        var target = GreyOptions(AnalysisTarget() with { Mode = _runSignal });
-        var report = GreyscaleAnalysis.Analyze(_greys, target);
-        _greyReport = report;
-        UpdateTwoPointResults(report);
-        var greySplit = GreySeparateLuminance && GreyRefIncludesGamma;
+        var signal = _greys.Count > 0 ? _runSignal : Signal;
+        var autoCalTarget = AutoCalGreyChartTarget(signal);
+        var target = autoCalTarget ?? GreyOptions(AnalysisTarget() with { Mode = signal });
+        var report = GreyscaleAnalysis.Analyze(_greys, target, ChartLevels(signal));
+        _greyReport = report.Points.Count > 0 ? report : null;
+        UpdateTwoPointResults(_greyReport);
+        var greySplit = autoCalTarget is not null || (GreySeparateLuminance && GreyRefIncludesGamma);
         _greyHover = GreyHoverDetails(report, greySplit);
         GreyDeltaELabel = greySplit ? report.DeltaELabel.Replace(")", " + luminance split)") : report.DeltaELabel;
         var pq = target.IsPq;
         HasCharts = report.Points.Count > 1;
-        SecondChartLabel = _runSignal == SignalMode.Hlg ? "Gamma (HLG-equivalent)" : pq || _runSignal != SignalMode.Sdr ? "Gamma (PQ-equivalent)" : "Gamma";
+        SecondChartLabel = autoCalTarget is not null && signal != SignalMode.Sdr ? "Gamma (calibration mode)"
+            : signal == SignalMode.Hlg ? "Gamma (HLG-equivalent)" : signal != SignalMode.Sdr ? "Gamma (PQ-equivalent)" : "Gamma";
         GammaIsExponent = true;
-        if (!HasCharts) return;
 
         static IReadOnlyList<Point> Line(GreyscaleReport report, Func<GreyscalePoint, double?> value) =>
             report.Points.Where(p => value(p) is not null).Select(p => new Point(p.StimulusPercent, value(p)!.Value)).ToList();
 
-        var peak = Math.Max(report.WhiteLuminance, 1);
-        var top = NiceCeiling(peak);
+        var luminanceTarget = report.TargetCurve.Select(p => new Point(p.Stimulus, p.Luminance)).ToList();
+        var luminanceMeasured = Line(report, p => p.Measured.Y);
+        var zeroLuminanceSteps = luminanceMeasured.Where(p => p.Y == 0).Select(p => p.X).ToArray();
+        var peak = Math.Max(luminanceTarget.Max(p => p.Y), luminanceMeasured.Select(p => p.Y).DefaultIfEmpty(0).Max());
+        var top = NiceCeiling(Math.Max(1, peak));
         // Every grey step of the series is laid out from the start, so the charts do not reflow
         // as each reading lands; steps not measured yet are empty.
         var steps = report.Points.Select(p => p.StimulusPercent)
             .Concat(Thumbs.Where(t => t.Step.Kind == SeriesStepKind.Greyscale && t.Step.StimulusPercent is not null).Select(t => t.Step.StimulusPercent!.Value))
             .Distinct().OrderBy(v => v).ToList();
-        GreyChartMinWidth = DenseChartWidth(steps.Count);
+        var xMax = Math.Max(100, steps.DefaultIfEmpty(100).Max());
+        var patchSlots = steps.ToArray();
         LuminanceChart = new ChartData
         {
             HoverNotes = _greyHover,
+            ZeroLuminanceSteps = zeroLuminanceSteps,
             YMax = top,
             YStep = top / 5,
+            XMax = xMax,
             XTicks = steps,
+            InteractionSteps = steps,
             Lines =
             [
-                new ChartLine(TargetLabel(target), ChartTheme.Target, Line(report, p => p.TargetLuminance), Dashed: true, Markers: false),
-                new ChartLine("Measured", ChartTheme.Measured, Line(report, p => p.Measured.Y)),
+                new ChartLine(autoCalTarget is null ? TargetLabel(target) : AutoCalTargetLabel(autoCalTarget.Eotf),
+                    ChartTheme.Target, luminanceTarget, Dashed: true, Markers: false),
+                new ChartLine("Measured", ChartTheme.Measured, luminanceMeasured),
             ],
         };
         // Centred on 100 percent, at least 5 either side, wide enough for every step but black.
@@ -359,12 +448,14 @@ public partial class CalibrationPageViewModel : PageViewModel
         {
             ErrorBars = noise.Bars,
             HoverNotes = _greyHover,
+            ZeroLuminanceSteps = zeroLuminanceSteps,
             ErrorBarLegend = noise.Legend,
             YMin = 100 - halfRange,
             YMax = 100 + halfRange,
             YStep = halfRange <= 5 ? 2.5 : halfRange / 2,
             YFormat = halfRange <= 5 ? "0.0" : "0",
-            XTicks = steps,
+            XMax = xMax,
+            PatchSlots = patchSlots,
             Reference = 100,
             Lines =
             [
@@ -376,12 +467,13 @@ public partial class CalibrationPageViewModel : PageViewModel
         {
             // Gamma as the log-ratio exponent against the measured white, in HDR the PQ- or
             // HLG-equivalent; the dashed line is the same exponent of the target curve per step.
-            // Steps at the panel clip are hidden unless Show above peak is on, and never averaged.
+            // Measured steps at the panel clip are hidden unless Show above peak is on, and never averaged.
             var clip = report.ClipOnsetPercent;
             HasPanelClip = clip is not null;
             bool Hidden(double stimulus) => !ShowAbovePeak && clip is { } c && stimulus >= c && stimulus < 100;
             var measuredLine = Line(report, p => Hidden(p.StimulusPercent) ? null : p.Gamma);
-            var targetLine = Line(report, p => Hidden(p.StimulusPercent) ? null : p.TargetGamma);
+            var targetLine = report.TargetCurve.Where(p => p.Gamma is not null)
+                .Select(p => new Point(p.Stimulus, p.Gamma!.Value)).ToList();
             var channelGamma = ChannelGammaLines(report)
                 .Select(l => l with { Points = l.Points.Where(q => !Hidden(q.X)).ToList() }).ToList();
             var measured = measuredLine.Select(q => q.Y).ToList();
@@ -389,7 +481,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             // Keep a stray channel near black from stretching the axis beyond a readable range.
             var all = measured.Concat(targets).Concat(channelGamma.SelectMany(l => l.Points).Select(q => q.Y).Where(y => y > 1 && y < 4)).ToList();
             double gLow, gHigh;
-            if (pq || _runSignal != SignalMode.Sdr)
+            if (pq || signal != SignalMode.Sdr)
             {
                 // HDR gamma spans far more than SDR (0.3 to 4 and beyond): fit the axis to the data.
                 gLow = Math.Max(0, Math.Floor((all.DefaultIfEmpty(0.8).Min() - 0.2) * 10) / 10);
@@ -417,11 +509,13 @@ public partial class CalibrationPageViewModel : PageViewModel
             GammaChart = new ChartData
             {
                 HoverNotes = _greyHover,
+                ZeroLuminanceSteps = zeroLuminanceSteps,
                 YMin = gLow,
                 YMax = gHigh,
                 YStep = gStep,
                 YFormat = "0.00",
-                XTicks = steps,
+                XMax = xMax,
+                PatchSlots = patchSlots,
                 Annotation = annotation,
                 Lines =
                 [
@@ -444,14 +538,17 @@ public partial class CalibrationPageViewModel : PageViewModel
         {
             Bars = steps.Select(level => report.Points.FirstOrDefault(p => Math.Abs(p.StimulusPercent - level) < 1e-9) is { } p
                 ? new ChartBar(p.StimulusPercent.ToString("0.#", CultureInfo.InvariantCulture),
-                    p.StimulusPercent > 0 ? p.DeltaE : null,
+                    p.DeltaE,
                     p.DeltaE is { } e ? ChartTheme.ErrorColor(e) : ChartTheme.Axis,
-                    Base: greySplit && p.StimulusPercent > 0 ? p.DeltaEChroma : null,
+                    Base: greySplit ? p.DeltaEChroma : null,
                     BaseColor: greySplit && p.DeltaEChroma is { } ce ? ChartTheme.ErrorColor(ce) : null,
                     Detail: ErrorBarDetail(p))
                 : new ChartBar(level.ToString("0.#", CultureInfo.InvariantCulture), null, ChartTheme.Axis)).ToList(),
             Guides = BarChartData.ErrorGuides,
             Annotation = whiteText,
+            RightAnnotation = report.MinDeltaE is { } minimumError && report.AverageDeltaE is { } averageError && report.MaxDeltaE is { } maximumError
+                ? FormattableString.Invariant($"Min: {minimumError:0.00}  Avg: {averageError:0.00}  Max: {maximumError:0.00}  excl. 0%")
+                : "",
         };
         GreyRows.Clear();
         foreach (var p in report.Points)
@@ -461,12 +558,24 @@ public partial class CalibrationPageViewModel : PageViewModel
                 F(p.Measured.Y, p.Measured.Y < 1 ? "0.0000" : "0.000"), F(p.TargetLuminance, p.TargetLuminance < 1 ? "0.0000" : "0.000"),
                 F(c?.X, "0.0000"), F(c?.Y, "0.0000"), F(p.Cct, "0"), p.AtClip ? "clip" : F(p.Gamma, "0.00"),
                 F(p.Red, "0.0"), F(p.Green, "0.0"), F(p.Blue, "0.0"),
-                // The 0% error is shown, as in the reference; only the average leaves it out.
+                // The 0% reading has its own bar and row and is excluded from the summary.
                 F(p.DeltaE, "0.00"),
-                p.DeltaE is { } de ? new SolidColorBrush(ChartTheme.ErrorColor(de)) : Brushes.Transparent));
+                p.DeltaE is { } de ? new SolidColorBrush(ChartTheme.ErrorColor(de)) : Brushes.Transparent, FormatResultXyz(p.Measured)));
         }
 
-        UpdateEotf(report, steps);
+        UpdateEotf(report, steps, xMax, zeroLuminanceSteps);
+
+        if (report.Points.Count == 0)
+        {
+            SummaryText = "";
+            return;
+        }
+        if (!HasCharts)
+        {
+            var point = report.Points[0];
+            SummaryText = FormattableString.Invariant($"Measured {point.StimulusPercent:0.##}% at {point.Measured.Y:0.0000} cd/m².");
+            return;
+        }
 
         var parts = new List<string> { $"White {report.WhiteLuminance:F1} cd/m²", $"black {report.BlackLuminance:F4} cd/m²" };
         if (report.Contrast is { } contrast) parts.Add($"contrast {contrast:F0}:1");
@@ -507,6 +616,13 @@ public partial class CalibrationPageViewModel : PageViewModel
             return null;
         }
     }
+
+    private static string AutoCalTargetLabel(TargetGamma gamma) => gamma switch
+    {
+        TargetGamma.Gamma22 => "Target (Gamma 2.2)",
+        TargetGamma.Srgb => "Target (sRGB)",
+        _ => "Target (BT.1886)",
+    };
 
     private string TargetLabel(GreyscaleTarget target)
     {
@@ -554,11 +670,18 @@ public partial class CalibrationPageViewModel : PageViewModel
         MeterStatus = IsConnected ? MeterStatus : "Looking for meters…";
         try
         {
-            var keep = SelectedMeter?.Label;
+            var previous = SelectedMeter;
             var (choices, problem) = await _meters.DetectAsync();
+            var selection = previous?.Instrument is { } instrument
+                ? choices.FirstOrDefault(choice => choice.Instrument is { } candidate
+                    && candidate.Model == instrument.Model
+                    && string.Equals(candidate.DevicePath, instrument.DevicePath, StringComparison.OrdinalIgnoreCase))
+                : choices.FirstOrDefault(choice => choice.IsSimulated && previous?.IsSimulated == true);
             Meters.Clear();
             foreach (var choice in choices) Meters.Add(choice);
-            SelectedMeter = Meters.FirstOrDefault(m => m.Label == keep) ?? Meters.FirstOrDefault();
+            // A missing instrument may have been unplugged. Require a new selection
+            // before starting a read, even if another meter of that model is present.
+            SelectedMeter = previous?.Instrument is not null ? selection : selection ?? Meters.FirstOrDefault();
             if (!IsConnected)
             {
                 var found = choices.Count(c => !c.IsSimulated);
@@ -677,11 +800,14 @@ public partial class CalibrationPageViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(CanUseMeter))]
     private async Task ReadAsync()
     {
+        FollowLiveReading();
         ErrorText = "";
         IsBusy = true;
         ProgressText = "Reading…";
         var showForRead = false;
         PatchRequest? shownFor = null;
+        var readings = Readings;
+        var session = BeginManualSession();
         try
         {
             var step = _generators.Current is null ? null : SingleSelectedThumb()?.Step;
@@ -690,20 +816,22 @@ public partial class CalibrationPageViewModel : PageViewModel
             {
                 ProgressText = $"No white has been measured yet: reading {white.Name} first…";
                 shownFor = white.Patch;
-                await ReadStepOnceAsync(white, showForRead, CancellationToken.None);
+                await ReadStepOnceAsync(white, showForRead, readings, session, CancellationToken.None);
                 ProgressText = $"Reading {step.Name}…";
             }
             if (step is not null)
             {
                 shownFor = step.Patch;
-                await ReadStepOnceAsync(step, showForRead, CancellationToken.None);
+                await ReadStepOnceAsync(step, showForRead, readings, session, CancellationToken.None);
             }
             else
             {
                 await SettleBeforeManualReadAsync(null, CancellationToken.None);
                 var measurement = await _meters.ReadAsync();
                 Show(measurement);
-                Readings.Insert(0, Row(_generators.LastPatch?.Name ?? "Reading", measurement));
+                var name = _generators.LastPatch?.Name ?? "Reading";
+                session.AddUnassigned(name, _generators.LastPatch, measurement);
+                readings.Insert(0, Row(name, measurement));
             }
             ProgressText = "";
         }
@@ -714,6 +842,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         }
         finally
         {
+            session.Save(this);
             if (showForRead && shownFor is not null) await ShowStabilizationAsync(shownFor);
             IsBusy = false;
         }
@@ -739,13 +868,16 @@ public partial class CalibrationPageViewModel : PageViewModel
             return;
         }
 
+        ClearAutoCalChartSeries();
+        ResetLiveReading();
         IsBusy = true;
         IsRunningSeries = true;
         UpdateFocus();
+        var readings = Readings;
         if (only is null)
         {
-            Readings.Clear();
-            _rowKeys.Clear();
+            ClearSavedPatches();
+            readings.Clear();
             _greys.Clear();
             GreyRows.Clear();
             ColorRows.Clear();
@@ -757,6 +889,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             HasColors = false;
             SummaryText = "";
         }
+        _savedColorSeries = null;
         _lastSeriesCompleted = false;
         _run = new CancellationTokenSource();
         var (seriesOptions, seriesLabel) = CurrentSeries();
@@ -782,6 +915,12 @@ public partial class CalibrationPageViewModel : PageViewModel
         var order = new Dictionary<string, int>();
         for (var i = 0; i < series.Steps.Count; i++) order.TryAdd(series.Steps[i].Name, i);
         if (only is not null) series = series with { Steps = SelectionSteps(series, only) };
+        if (IsGreyscaleTab && _greys.Count == 0) UpdateCharts();
+        if (IsColorTab)
+        {
+            if (_colorReadings.Count == 0) UpdateColorCharts();
+            else UpdateColorCie(_colorReport);
+        }
         ResetThumbStates();
         var progress = new Progress<SeriesProgress>(update =>
         {
@@ -790,10 +929,11 @@ public partial class CalibrationPageViewModel : PageViewModel
             {
                 SeriesPhase.StepDone => $"{update.Step.Name} measured ({update.Index + 1} of {update.Count})",
                 SeriesPhase.Reading => $"Reading {update.Step.Name} ({update.Index + 1} of {update.Count})",
-                SeriesPhase.Inserting => $"Inserted grey before {update.Step.Name} ({update.Index + 1} of {update.Count})",
+                SeriesPhase.Inserting => $"Showing pattern insertion before {update.Step.Name} ({update.Index + 1} of {update.Count})",
                 SeriesPhase.Restarting => $"Restarting the meter for {update.Step.Name} ({update.Index + 1} of {update.Count})",
                 _ => $"Showing {update.Step.Name} ({update.Index + 1} of {update.Count})",
             };
+            if (update.Phase == SeriesPhase.ShowingPatch && IsColorTab) LiveBar = update.Step.Name;
             if (update.Phase == SeriesPhase.Reading)
             {
                 SetThumbState(update.Step.Name, ThumbState.Reading);
@@ -815,7 +955,7 @@ public partial class CalibrationPageViewModel : PageViewModel
                 var key = reading.Step.Kind == SeriesStepKind.Greyscale && reading.Step.StimulusPercent is { } level
                     ? level
                     : 1000.0 + (order.TryGetValue(reading.Step.Name, out var position) ? position : update.Index);
-                MergeReading(reading.Step, reading.Measurement, key);
+                MergeReading(readings, reading.Step, reading.Measurement, key);
             }
         });
         try
@@ -902,6 +1042,8 @@ public partial class CalibrationPageViewModel : PageViewModel
             sum > 0 ? x.ToString("F4") : "",
             sum > 0 ? y.ToString("F4") : "",
             cct is { } kelvin && kelvin is > 1000 and < 25000 ? kelvin.ToString("F0") : "",
-            $"X {xyz.X:F3}   Y {xyz.Y:F3}   Z {xyz.Z:F3}");
+            FormatResultXyz(xyz));
     }
+
+    private static string FormatResultXyz(CieXyz xyz) => $"X {xyz.X:F3}   Y {xyz.Y:F3}   Z {xyz.Z:F3}";
 }

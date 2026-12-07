@@ -42,6 +42,21 @@ public sealed class ProfileReportTests : IDisposable
     }
 
     [Fact]
+    public void Live_charts_can_use_white_and_grey_before_all_anchors_are_measured()
+    {
+        var white = new ProfileReading { RCode = 1023, GCode = 1023, BCode = 1023, InputMax = 1023, X = 100, Y = 120, Z = 130 };
+        var grey = white with { RCode = 512, GCode = 512, BCode = 512, X = 40, Y = 50, Z = 60 };
+        var rows = new[] { white, grey, grey with { Y = 54 } }.Select(r => ProfileData.ToRow(r)!).ToList();
+
+        Assert.Equal(120, ProfileData.ExactAnchor(rows, 1, 1, 1)!.Y);
+        Assert.Null(ProfileData.ExactAnchor(rows, 1, 0, 0));
+        var neutral = IccProfileReport.MeasuredNeutral(rows).ToArray();
+        Assert.Equal(0.500489, neutral[0].Signal, 6);
+        Assert.Equal(52, neutral[0].Nits);
+        Assert.Equal((1.0, 120.0), neutral[1]);
+    }
+
+    [Fact]
     public void Hdr_target_is_absolute_pq_capped_at_the_measured_white()
     {
         var display = new SimulatedDisplay { Pq = true, BlackNits = 0.01 };

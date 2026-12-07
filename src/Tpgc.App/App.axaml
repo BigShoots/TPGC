@@ -193,8 +193,12 @@
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <Style Selector="Button.status > StackPanel > TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
     <Style Selector="Ellipse.dot">
       <Setter Property="Fill" Value="#6E6E6E" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Ellipse.dot.ok">
       <Setter Property="Fill" Value="#4CAF50" />
@@ -285,7 +289,41 @@
       <Setter Property="Opacity" Value="0.8" />
     </Style>
     <Style Selector="GridSplitter">
-      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Focusable" Value="True" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="Transparent">
+            <Border Classes="splitter-grip" IsHitTestVisible="False"
+                    Background="{DynamicResource AccentHoverBrush}" CornerRadius="2">
+              <StackPanel Classes="splitter-dots" HorizontalAlignment="Center"
+                          VerticalAlignment="Center" Spacing="3">
+                <Ellipse Width="2" Height="2" Fill="#E4F5FF" />
+                <Ellipse Width="2" Height="2" Fill="#E4F5FF" />
+                <Ellipse Width="2" Height="2" Fill="#E4F5FF" />
+              </StackPanel>
+            </Border>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="GridSplitter /template/ Border.splitter-grip">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="GridSplitter[ResizeDirection=Columns] /template/ Border.splitter-grip">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Width" Value="4" />
+      <Setter Property="Margin" Value="0,2" />
+    </Style>
+    <Style Selector="GridSplitter[ResizeDirection=Rows] /template/ Border.splitter-grip">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Height" Value="4" />
+      <Setter Property="Margin" Value="2,0" />
+    </Style>
+    <Style Selector="GridSplitter[ResizeDirection=Rows] /template/ StackPanel.splitter-dots">
+      <Setter Property="Orientation" Value="Horizontal" />
+    </Style>
+    <Style Selector="GridSplitter:pointerover /template/ Border.splitter-grip, GridSplitter:focus-visible /template/ Border.splitter-grip">
+      <Setter Property="IsVisible" Value="True" />
     </Style>
     <Style Selector="Button.swatch">
       <Setter Property="Width" Value="34" />

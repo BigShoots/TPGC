@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.App.Services;
 using Tpgc.Calibration.Runner;
+using Tpgc.Calibration.Series;
 using Tpgc.Core.Color;
 using Tpgc.Core.Patterns;
 using Tpgc.Generators.PGenerator;
@@ -14,19 +16,16 @@ using Tpgc.Lg.Calibration;
 
 namespace Tpgc.App.ViewModels;
 
-// The Auto Cal tab of the Measure card (PGenerator+ meterSetSeriesTab('autocal')): the LG Auto Cal
-// passes. Greyscale and 3D LUT, plus DV Config in Dolby Vision and Tone Map in HDR10.
+// LG Auto Cal also offers individual passes, including DV Config in Dolby Vision and Tone Map in HDR10.
 public partial class CalibrationPageViewModel
 {
     public bool IsAutoCalTab => SeriesTab == 2;
 
-    /// <summary>The selected Auto Cal pass: greyscale, 3d-lut, dv-profile or tone-map.</summary>
+    /// <summary>The individual Auto Cal pass with settings open, if any.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AutoCalIsGreyscale), nameof(AutoCalIs3dLut), nameof(AutoCalIsDv), nameof(AutoCalIsToneMap))]
-    public partial string AutoCalChoice { get; set; } = "greyscale";
+    [NotifyPropertyChangedFor(nameof(AutoCalIsDv), nameof(AutoCalIsToneMap))]
+    public partial string AutoCalChoice { get; set; } = "";
 
-    public bool AutoCalIsGreyscale => AutoCalChoice == "greyscale";
-    public bool AutoCalIs3dLut => AutoCalChoice == "3d-lut";
     public bool AutoCalIsDv => AutoCalChoice == "dv-profile";
     public bool AutoCalIsToneMap => AutoCalChoice == "tone-map";
 
@@ -67,24 +66,25 @@ public partial class CalibrationPageViewModel
     public partial string DvDoneMessage { get; set; } = "";
 
     /// <summary>Opens the 3D LUT AutoCal start dialog of the 3D LUT page.</summary>
-    public Action? Open3dLutAutoCal { get; set; }
+    public Func<Task>? Open3dLutAutoCal { get; set; }
+
+    public Func<Task<bool>>? ConfirmFirstAutoCalAsync { get; set; }
 
     private const string SimulatedAutoCal = "AutoCal is not available with the Simulated Meter. Connect a real meter to calibrate a display.";
 
     [RelayCommand]
     private void SelectAutoCalChoice(string? choice)
     {
-        choice ??= "greyscale";
-        // Coerce choices the signal mode does not offer back to greyscale.
-        if (choice == "tone-map" && Signal != SignalMode.Hdr10) choice = "greyscale";
-        if (choice == "dv-profile" && Signal != SignalMode.DolbyVision) choice = "greyscale";
-        if (choice == "3d-lut" && Signal == SignalMode.DolbyVision) choice = "greyscale";
-        AutoCalChoice = choice;
-        SetAutoCalStatus(choice switch
+        AutoCalChoice = choice switch
+        {
+            "tone-map" when AutoCalShowsToneMap => choice,
+            "dv-profile" when AutoCalShowsDv => choice,
+            _ => "",
+        };
+        SetAutoCalStatus(AutoCalChoice switch
         {
             "tone-map" => "Idle — press Measure & Upload for a short white flash + peak read, then tone-map upload.",
             "dv-profile" => "Measures black, white, red, green and blue, then uploads the Dolby Vision configuration to the TV.",
-            "3d-lut" => "Profiles the display and uploads a colour-only 3D LUT. Calibrate the greyscale first.",
             _ => "",
         });
     }
@@ -154,6 +154,7 @@ public partial class CalibrationPageViewModel
             SetAutoCalStatus(blocked, true);
             return;
         }
+        if (ConfirmFirstAutoCalAsync is { } confirm && !await confirm()) return;
         IsBusy = true;
         ErrorText = "";
         bool ok;
@@ -177,7 +178,8 @@ public partial class CalibrationPageViewModel
     private const int DvZeroReReads = 2;
 
     /// <summary>Measures the five DV profile patches and uploads the Dolby Vision configuration.</summary>
-    private async Task<(bool Ok, string Message)> DvConfigCoreAsync(Action<string> status, CancellationToken ct)
+    private async Task<(bool Ok, string Message)> DvConfigCoreAsync(Action<string> status, CancellationToken ct,
+        Action<MeasurementSeries, SeriesProgress?>? live = null)
     {
         var meter = _meters.Current ?? throw new InvalidOperationException("No meter detected");
         var readings = new Dictionary<string, LgAutoCalReading>();
@@ -197,6 +199,19 @@ public partial class CalibrationPageViewModel
         try
         {
             int index = 0;
+            var profile = new MeasurementSeries
+            {
+                Title = "Dolby Vision profile", Type = "colors", Signal = SignalMode.DolbyVision,
+                Steps = LgAutoCalPatches.DvProfile.Select(p => new SeriesStep
+                {
+                    Name = p.Name,
+                    Kind = SeriesStepKind.Custom,
+                    Patch = AutoCalPatch(p, SignalMode.DolbyVision),
+                    IsBlackReference = p.Kind == "black",
+                    IsWhiteReference = p.Kind == "white",
+                }).ToList(),
+            };
+            live?.Invoke(profile, null);
             // Pattern insertion before each read, as the reference's DV profile worker does.
             var run = MeasurementRunOptions.From(_settings, hdr: true);
             var insertion = new ReadInsertion(run.TimeInsertion, run.PatchInsertion);
@@ -204,9 +219,16 @@ public partial class CalibrationPageViewModel
             {
                 index++;
                 status($"Measuring Dolby Vision profile: {patch.Name} ({index} of {LgAutoCalPatches.DvProfile.Count})");
-                var request = AutoCalPatch(patch, SignalMode.DolbyVision);
-                await insertion.RunAsync(_generators.ShowPatchAsync, request, ct);
+                var step = profile.Steps[index - 1];
+                var request = step.Patch;
+                var inserted = await insertion.RunAsync((frame, token) =>
+                {
+                    live?.Invoke(profile, new SeriesProgress(SeriesPhase.Inserting, index - 1, profile.Steps.Count, step));
+                    return _generators.ShowPatchAsync(frame, token);
+                }, request, ct, settleBeforePatch: false);
                 await _generators.ShowPatchAsync(request, ct);
+                if (inserted) await Task.Delay(SeriesRunner.AfterInsertion, ct);
+                live?.Invoke(profile, new SeriesProgress(SeriesPhase.Reading, index - 1, profile.Steps.Count, step));
                 var delay = patch.Kind == "white" ? LgAutoCalPatches.DvWhiteDelayMilliseconds(SettleMilliseconds) : Math.Max(0, SettleMilliseconds);
                 await Task.Delay(delay, ct);
                 var reading = await meter.ReadAsync(ct);
@@ -222,6 +244,8 @@ public partial class CalibrationPageViewModel
                 if (patch.Kind != "black" && !(sum > 0))
                     throw new InvalidOperationException($"Meter returned an unusable all-zero reading for the {patch.Kind} patch that survived {DvZeroReReads} re-measures; check the meter is aimed at the patch, awake, and still connected.");
                 readings[patch.Kind] = new LgAutoCalReading(sum > 0 ? reading.X / sum : 0, sum > 0 ? reading.Y / sum : 0, reading.Y);
+                live?.Invoke(profile, new SeriesProgress(SeriesPhase.StepDone, index - 1, profile.Steps.Count, step,
+                    new SeriesReading(index - 1, step, reading, 1)));
             }
             await _generators.ClearAsync();
             var model = "";
@@ -328,6 +352,7 @@ public partial class CalibrationPageViewModel
             SetAutoCalStatus(blocked == "No meter detected" ? "No meter detected." : blocked, true);
             return;
         }
+        if (ConfirmFirstAutoCalAsync is { } confirm && !await confirm()) return;
         IsBusy = true;
         ErrorText = "";
         try
@@ -368,18 +393,18 @@ public partial class CalibrationPageViewModel
     }
 
     [RelayCommand]
-    private void Start3dLutAutoCal()
+    private async Task Start3dLutAutoCalAsync()
     {
         if (Signal == SignalMode.DolbyVision)
         {
             SetAutoCalStatus("DV uses the dedicated Dolby Vision profile phase, not the 3D LUT AutoCal", true);
             return;
         }
-        if (Open3dLutAutoCal is null)
+        if (Open3dLutAutoCal is not { } open)
         {
             SetAutoCalStatus("The 3D LUT page is not available.", true);
             return;
         }
-        Open3dLutAutoCal();
+        await open();
     }
 }

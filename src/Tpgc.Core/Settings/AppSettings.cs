@@ -6,6 +6,9 @@ namespace Tpgc.Core.Settings;
 /// <summary>What the user last chose. Saved as JSON in the per-user data folder.</summary>
 public sealed class AppSettings
 {
+    /// <summary>Whether the user has seen the message shown before their first AutoCal.</summary>
+    public bool HasSeenAutoCalWelcome { get; set; }
+
     /// <summary>Id of the selected pattern generator: builtin, pgenerator, madtpg or lg.</summary>
     public string Generator { get; set; } = "builtin";
 

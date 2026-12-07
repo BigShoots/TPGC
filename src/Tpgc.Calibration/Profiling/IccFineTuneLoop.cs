@@ -83,7 +83,7 @@ public sealed record FineTuneLoopOptions
     /// <summary>Colour tolerance in ΔE2000.</summary>
     public double TargetColorDe { get; init; } = 2.0;
 
-    /// <summary>The profile is an HDR10 profile: the ladder is read at a 1000 cd/m² master and the 66% canary is checked.</summary>
+    /// <summary>The profile is HDR10. The grey ladder starts with checks against its measured peak and PQ roll-off.</summary>
     public bool Hdr { get; init; } = true;
 
     /// <summary>Colour patches are read and corrected as well as the grey ladder.</summary>
@@ -128,7 +128,7 @@ public sealed record FineTuneLoopResult
 
 /// <summary>
 /// A fine-tune session, after the PGenerator+ WebUI: each pass applies the current profile on
-/// the target computer, reads the grey ladder (HDR: the 66% pipeline canary first) and the colour
+/// the target computer, reads the grey ladder (HDR: peak and two PQ probes first) and the colour
 /// chart through it, writes a corrected copy, and checks convergence. A session ends when a pass
 /// converges, stops improving, or the pass budget runs out; the best measured pass is then kept
 /// and applied again. A failure or cancel after a measured pass still restores the best checkpoint.
@@ -139,8 +139,8 @@ public sealed class IccFineTuneLoop
     public static IReadOnlyList<int> LadderPercents { get; } =
         [66, 0, 5, 10, 15, 20, 25, 30, 40, 50, 55, 58, 60, 62, 64, 68, 70, 72, 74, 75, 76, 78, 80, 85, 90, 95, 100];
 
-    /// <summary>The expected luminance of the 66% canary on an untone-mapped 1000 cd/m² PQ path.</summary>
-    public const double CanaryNits = 429;
+    private const double DefaultMasteringNits = 1000;
+    private static readonly double[] HdrProbeLevels = [100, 50, 66];
 
     private readonly IFineTuneHost _host;
     private readonly IFineTuneObserver _observer;
@@ -186,23 +186,39 @@ public sealed class IccFineTuneLoop
     /// <summary>A new session id: 32 hex digits.</summary>
     public static string NewSessionId() => Guid.NewGuid().ToString("N");
 
-    /// <summary>
-    /// The problem with a 66% canary reading, or null. Pass 1 must read within 12% of 429 cd/m²
-    /// (otherwise the presentation path is tone-mapping); later passes must not fall below 90% of pass 1.
-    /// </summary>
-    public static string? CanaryProblem(double nits, int pass, double sessionNits)
+    private static void CheckHdrProbes(IReadOnlyList<FineTunePatch> patches, IReadOnlyList<FineTuneReading> readings,
+        IDictionary<double, double> baseline)
     {
-        if (!(nits > 0)) return "The 66% pipeline canary did not return a usable luminance reading";
-        if (pass == 1)
+        if (readings.Count != patches.Count)
+            throw new FineTuneStopException("The HDR grey checks did not finish.");
+
+        double peak = readings[0].Y;
+        double mastering = readings[0].MaxLuma is > 0 and <= 10000 ? readings[0].MaxLuma!.Value : DefaultMasteringNits;
+        bool firstPass = baseline.Count == 0;
+        for (int i = 0; i < patches.Count; i++)
         {
-            if (Math.Abs(nits / CanaryNits - 1) > 0.12)
-                return FormattableString.Invariant($"The display pipeline is tone-mapping (66% grey read {nits:0} cd/m², expected ~429). The presentation path is not suitable for fine-tuning.");
+            var patch = patches[i];
+            double nits = readings[i].Y;
+            if (readings[i].Error || !double.IsFinite(nits) || nits <= 0)
+                throw new FineTuneStopException($"The {patch.Name} HDR grey check did not return a usable luminance reading.");
+
+            if (firstPass)
+            {
+                if (i > 0)
+                {
+                    double expected = IccFineTune.HdrGreyTarget(patch.Code / (double)patch.InputMax, mastering, peak);
+                    if (Math.Abs(nits / expected - 1) > 0.12)
+                        throw new FineTuneStopException(FormattableString.Invariant(
+                            $"The {patch.Name} grey check read {nits:0} cd/m². The PQ roll-off target is {expected:0} cd/m² with the measured {peak:0} cd/m² peak and {mastering:0} cd/m² mastering level."));
+                }
+                baseline[patch.Percent] = nits;
+            }
+            else if (nits < baseline[patch.Percent] * 0.90)
+            {
+                throw new FineTuneStopException(FormattableString.Invariant(
+                    $"The display pipeline degraded between passes ({patch.Name} grey fell from {baseline[patch.Percent]:0} to {nits:0} cd/m²). Keeping the best measured pass."));
+            }
         }
-        else if (sessionNits > 0 && nits < sessionNits * 0.90)
-        {
-            return FormattableString.Invariant($"The display pipeline degraded between passes (66% grey fell from {sessionNits:0} to {nits:0} cd/m²). Keeping the best measured pass.");
-        }
-        return null;
     }
 
     /// <summary>
@@ -244,8 +260,10 @@ public sealed class IccFineTuneLoop
         var passes = new List<FineTunePass>();
         var currentPath = parentPath;
         bool sessionStarted = false, finalized = false;
-        double sessionCanary = 0;
+        var baseline = new Dictionary<double, double>();
         var ladder = Ladder();
+        var probes = options.Hdr ? HdrProbeLevels.Select(level => ladder.Single(p => p.Percent == level)).ToArray() : [];
+        var remaining = options.Hdr ? ladder.Except(probes).ToArray() : [];
         try
         {
             for (int pass = 1; pass <= options.MaxPasses; pass++)
@@ -266,22 +284,20 @@ public sealed class IccFineTuneLoop
                     $"Reading level {Math.Min(ladder.Count, offset + n)}/{ladder.Count}"));
                 if (options.Hdr)
                 {
-                    // The canary is read alone first so a tone-mapped path is rejected after one read.
-                    var canary = await _host.ReadGreyAsync(ladder.Take(1).ToList(), greyProgress, cancellationToken).ConfigureAwait(false);
-                    double nits = canary.Count > 0 && !canary[0].Error ? canary[0].Y : 0;
-                    if (CanaryProblem(nits, pass, sessionCanary) is { } problem) throw new FineTuneStopException(problem);
-                    if (pass == 1) sessionCanary = nits;
-                    _observer.Note(FormattableString.Invariant($"Pass {pass}: 66% pipeline canary {nits:0.0} cd/m²"));
-                    readings.AddRange(canary);
-                    offset = 1;
-                    readings.AddRange(await _host.ReadGreyAsync(ladder.Skip(1).ToList(), greyProgress, cancellationToken).ConfigureAwait(false));
+                    var check = await _host.ReadGreyAsync(probes, greyProgress, cancellationToken).ConfigureAwait(false);
+                    CheckHdrProbes(probes, check, baseline);
+                    _observer.Note(FormattableString.Invariant(
+                        $"Pass {pass} HDR grey checks. White {check[0].Y:0.0}, 50% {check[1].Y:0.0}, 66% {check[2].Y:0.0} cd/m²."));
+                    readings.AddRange(check);
+                    offset = probes.Length;
+                    readings.AddRange(await _host.ReadGreyAsync(remaining, greyProgress, cancellationToken).ConfigureAwait(false));
                 }
                 else
                 {
                     readings.AddRange(await _host.ReadGreyAsync(ladder, greyProgress, cancellationToken).ConfigureAwait(false));
                 }
                 if (readings.Count == 0) throw new FineTuneStopException("Fine-tune reads did not complete");
-                if (options.Hdr) readings = readings.Select(r => r with { MaxLuma = r.MaxLuma ?? 1000 }).ToList();
+                if (options.Hdr) readings = readings.Select(r => r with { MaxLuma = r.MaxLuma ?? DefaultMasteringNits }).ToList();
                 _observer.Step(FineTuneSteps.Grey, FineTuneStepState.Done, $"Measured {readings.Count} grey levels");
 
                 IReadOnlyList<FineTuneColorReading> colours = [];

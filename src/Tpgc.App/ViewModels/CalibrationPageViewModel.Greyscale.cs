@@ -48,7 +48,10 @@ public partial class CalibrationPageViewModel
     public partial int TwoPointHighCode { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CustomGreyValuesLabel))]
     public partial bool UseCustomGreyscale { get; set; }
+
+    public string CustomGreyValuesLabel => UseCustomGreyscale ? "Custom values (on)" : "Custom values...";
 
     [ObservableProperty]
     public partial string GreyProfileStatus { get; set; } = "";

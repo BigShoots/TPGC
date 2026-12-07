@@ -190,7 +190,8 @@
       </StackPanel>
     </ScrollViewer>
 
-    <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+    <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                  AutomationProperties.Name="Resize meter profiling settings" />
 
     <!-- Profiles and details -->
     <!-- The list gets the larger share: it holds 200+ profiles, the inspector one. -->
@@ -246,7 +247,8 @@
         </DockPanel>
       </Border>
 
-      <GridSplitter Grid.Row="1" Background="Transparent" ResizeDirection="Rows" />
+      <GridSplitter Grid.Row="1" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                    AutomationProperties.Name="Resize meter profile list and details" />
 
       <Border Grid.Row="2" Classes="chart">
         <DockPanel>

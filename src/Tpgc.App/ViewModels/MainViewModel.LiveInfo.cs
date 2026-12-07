@@ -153,7 +153,6 @@ public partial class MainViewModel
 
         rows.Add(new("Display control", ""));
         Add("TV", DisplayStatus);
-        Add("Calibration software", CalConnected ? "Resolve" : GeneratorPage.ResolveConnecting ? "Connecting" : "Not connected");
         return rows;
     }
 

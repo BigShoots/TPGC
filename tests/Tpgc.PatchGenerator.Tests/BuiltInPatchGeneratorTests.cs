@@ -187,6 +187,32 @@ public class BuiltInPatchGeneratorTests
     }
 
     [Fact]
+    public async Task Hdr_insertion_and_its_black_preserve_the_fullscreen_presentation()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var ownedGenerator = generator;
+        await using var __ = program;
+        var measurement = new PatchRequest { R = 512, G = 512, B = 512, InputMax = 1023, Signal = SignalMode.Hdr10, WindowPercent = 10 };
+        var insertion = measurement with { R = 256, G = 256, B = 256, WindowPercent = 100, PreserveHdrCalibration = true };
+        await generator.ShowPatchAsync(measurement);
+        await generator.ShowPatchAsync(insertion);
+        await generator.ShowPatchAsync(insertion with { R = 0, G = 0, B = 0 });
+        await generator.ShowPatchAsync(measurement);
+
+        Assert.Equal(new[] { 10, 100, 100, 10 }, program.Received.Select(p => p.GetProperty("size").GetInt32()));
+        Assert.All(program.Received, p =>
+        {
+            Assert.Equal("fullscreen", p.GetProperty("window_mode").GetString());
+            Assert.Equal("hdr10", p.GetProperty("signal_mode").GetString());
+            Assert.Equal(program.Received[0].GetProperty("settings_revision").GetInt64(), p.GetProperty("settings_revision").GetInt64());
+        });
+        Assert.False(program.Received[0].TryGetProperty("preserve_hdr_calibration", out _));
+        Assert.Equal(1, program.Received[1].GetProperty("preserve_hdr_calibration").GetInt32());
+        Assert.Equal(1, program.Received[2].GetProperty("preserve_hdr_calibration").GetInt32());
+        Assert.False(program.Received[3].TryGetProperty("preserve_hdr_calibration", out _));
+    }
+
+    [Fact]
     public async Task A_zero_apl_patch_is_a_10_percent_window_on_black()
     {
         var (generator, program) = await ConnectedAsync();

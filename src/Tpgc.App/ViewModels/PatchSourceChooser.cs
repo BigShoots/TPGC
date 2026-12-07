@@ -45,7 +45,7 @@ public sealed partial class PatchSourceChooser : ObservableObject
     /// <summary>The heading: what is running now.</summary>
     public string Heading => "Patches from (now: " + (_generators.Current?.Info.DisplayName ?? "no generator") + ")";
 
-    public string BuiltInLabel => "Built-in patch generator on this computer";
+    public string BuiltInLabel => "TPGC Pattern Generator";
 
     public string PGeneratorLabel => PGeneratorConfigured
         ? $"PGenerator at {_settings.PGeneratorAddress}"

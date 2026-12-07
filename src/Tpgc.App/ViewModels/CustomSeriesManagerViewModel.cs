@@ -21,38 +21,42 @@ public sealed record CustomSeriesRow(CustomPatchSeries Series)
 }
 
 /// <summary>
-/// The Custom Series manager of the PGenerator+ meter card, for one category (greyscale or colour):
-/// lists the series for the current signal mode and range (or all of them), and loads, edits,
-/// exports, deletes, creates and imports series.
+/// The custom series library for greyscale and colour, with optional filters for category
+/// and the current signal mode and range.
 /// </summary>
 public sealed partial class CustomSeriesManagerViewModel : ObservableObject
 {
     private readonly CustomSeriesLibrary _library;
     private readonly Action _saved;
 
-    public CustomSeriesManagerViewModel(CustomSeriesLibrary library, CustomSeriesCategory category, string modeKey, string rangeKey, Action saved)
+    public CustomSeriesManagerViewModel(CustomSeriesLibrary library, string modeKey, string rangeKey, Action saved)
     {
         _library = library;
         _saved = saved;
-        Category = category;
         ModeKey = modeKey;
         RangeKey = rangeKey;
         Refresh();
     }
 
-    public CustomSeriesCategory Category { get; }
     public string ModeKey { get; }
     public string RangeKey { get; }
 
-    public string Title => (Category == CustomSeriesCategory.Color ? "Color" : "Greyscale") + " Custom Series";
-    public bool IsGreyscale => Category == CustomSeriesCategory.Greyscale;
-    public bool IsColor => Category == CustomSeriesCategory.Color;
-
     public ObservableCollection<CustomSeriesRow> Rows { get; } = [];
 
-    /// <summary>Off: only series for the current signal mode and output range. On: every series of the category.</summary>
+    /// <summary>The category tabs: All series, Greyscale, Color.</summary>
     [ObservableProperty]
-    public partial bool ShowAll { get; set; }
+    public partial int CategoryTab { get; set; }
+
+    private CustomSeriesCategory? CategoryFilter => CategoryTab switch
+    {
+        1 => CustomSeriesCategory.Greyscale,
+        2 => CustomSeriesCategory.Color,
+        _ => null,
+    };
+
+    /// <summary>Shows series for any signal mode and output range.</summary>
+    [ObservableProperty]
+    public partial bool ShowAll { get; set; } = true;
 
     [ObservableProperty]
     public partial string ScopeText { get; set; } = "";
@@ -110,23 +114,19 @@ public sealed partial class CustomSeriesManagerViewModel : ObservableObject
 
     partial void OnShowAllChanged(bool value) => Refresh();
 
-    private string Label => Category == CustomSeriesCategory.Color ? "Color" : "Greyscale";
+    partial void OnCategoryTabChanged(int value) => Refresh();
 
-    /// <summary>Fills the table and the scope text from the store.</summary>
+    /// <summary>Fills the table and counts from the store.</summary>
     public void Refresh()
     {
-        var scoped = _library.Series.Where(s => s.Category == Category).ToList();
-        var listed = ShowAll ? scoped : scoped.Where(s => s.Matches(ModeKey, RangeKey)).ToList();
-        var rangeLabel = RangeKey == "full" ? "Full" : "Limited";
-        var hidden = scoped.Count - listed.Count;
-        ScopeText = ShowAll
-            ? $"Showing all {scoped.Count} {Label} series (every mode and range)."
-            : $"Showing {ModeKey.ToUpperInvariant()} · {rangeLabel} {Label} series for your current output"
-              + (hidden > 0 ? $" — {hidden} other-mode/range series hidden (tick \"Show all\")." : ".");
-        var hint = Category == CustomSeriesCategory.Color ? "Use New Color or Import to create one." : "Use New Greyscale or Import to create one.";
-        EmptyText = ShowAll
-            ? $"No {Label} custom series yet. {hint}"
-            : $"No {Label} custom series match your current output ({ModeKey.ToUpperInvariant()} · {rangeLabel}). Tick \"Show all modes & ranges\" to see series for other displays, or create one.";
+        var category = CategoryFilter;
+        var listed = _library.Series.Where(s => (category is null || s.Category == category)
+            && (ShowAll || s.Matches(ModeKey, RangeKey))).ToList();
+        var output = $"{ModeKey.ToUpperInvariant()} · {CustomSeriesKeys.RangeLabel(RangeKey)}";
+        var count = _library.Series.Count;
+        ScopeText = listed.Count == count ? $"{count} custom series." : $"Showing {listed.Count} of {count} custom series.";
+        if (!ShowAll) ScopeText += $" Current output: {output}.";
+        EmptyText = count == 0 ? "Create or import a custom series." : "No series match the current filters.";
         Rows.Clear();
         foreach (var s in listed) Rows.Add(new CustomSeriesRow(s));
         HasRows = Rows.Count > 0;
@@ -150,17 +150,21 @@ public sealed partial class CustomSeriesManagerViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private Task NewSeriesAsync() => OpenEditorAsync(null);
+    private Task NewGreyscaleAsync() => OpenEditorAsync(null, CustomSeriesCategory.Greyscale);
 
     [RelayCommand]
-    private Task EditAsync(CustomSeriesRow row) => OpenEditorAsync(_library.ById(row.Id));
+    private Task NewColorAsync() => OpenEditorAsync(null, CustomSeriesCategory.Color);
 
-    private async Task OpenEditorAsync(CustomPatchSeries? existing)
+    [RelayCommand]
+    private Task EditAsync(CustomSeriesRow row) => _library.ById(row.Id) is { } existing
+        ? OpenEditorAsync(existing, existing.Category) : Task.CompletedTask;
+
+    private async Task OpenEditorAsync(CustomPatchSeries? existing, CustomSeriesCategory category)
     {
         if (ShowEditor is null) return;
         ErrorText = "";
         InfoText = "";
-        var editor = new CustomSeriesEditorViewModel(_library, existing, Category, ModeKey, RangeKey)
+        var editor = new CustomSeriesEditorViewModel(_library, existing, category, ModeKey, RangeKey)
         {
             PickSaveFile = PickSaveFile,
         };
@@ -255,6 +259,9 @@ public sealed partial class CustomSeriesManagerViewModel : ObservableObject
         var wizard = new CustomSeriesImportViewModel(_library) { PickOpenFile = PickOpenFile };
         if (!await ShowImport(wizard)) return;
         _saved();
+        // The reviewed import can span both categories and any output mode.
+        CategoryTab = 0;
+        ShowAll = true;
         Refresh();
         InfoText = wizard.ResultText;
     }

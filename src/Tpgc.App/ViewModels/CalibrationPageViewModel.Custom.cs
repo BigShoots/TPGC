@@ -47,9 +47,6 @@ public partial class CalibrationPageViewModel
     {
         OnPropertyChanged(nameof(ShowLoadedCustomGrey));
         OnPropertyChanged(nameof(ShowLoadedCustomColor));
-        OnPropertyChanged(nameof(IsLutTab));
-        OnPropertyChanged(nameof(IsProfilerTab));
-        OnPropertyChanged(nameof(IsMeasureTab));
         OnPropertyChanged(nameof(IsAutoCalTab));
     }
 
@@ -92,7 +89,7 @@ public partial class CalibrationPageViewModel
 
     /// <summary>
     /// A drop-down was set to "Custom Series...": puts the previous series back and opens the
-    /// manager for that drop-down's category. True when the change was taken over this way.
+    /// manager. True when the change was taken over this way.
     /// </summary>
     private bool InterceptCustomManager(KeyChoice? value, bool color)
     {
@@ -104,16 +101,16 @@ public partial class CalibrationPageViewModel
             var back = list.FirstOrDefault(c => c.Key == previous) ?? list.First(c => c.Key == (color ? "classic" : "21"));
             if (color) SelectedColor = back;
             else SelectedGreyscale = back;
-            await OpenCustomSeriesManagerAsync(color ? CustomSeriesCategory.Color : CustomSeriesCategory.Greyscale);
+            await OpenCustomSeriesManagerAsync();
         });
         return true;
     }
 
-    /// <summary>Opens the manager for a category and follows what was changed in it.</summary>
-    public async Task OpenCustomSeriesManagerAsync(CustomSeriesCategory category)
+    /// <summary>Opens the series library and follows what was changed in it.</summary>
+    public async Task OpenCustomSeriesManagerAsync()
     {
         if (ShowCustomSeriesManager is null) return;
-        var manager = new CustomSeriesManagerViewModel(CustomLibrary, category, CustomModeKey, CustomRangeKey, SaveCustomSeries)
+        var manager = new CustomSeriesManagerViewModel(CustomLibrary, CustomModeKey, CustomRangeKey, SaveCustomSeries)
         {
             PickSaveFile = PickSaveFile,
             PickOpenFile = PickOpenFile,
@@ -123,7 +120,7 @@ public partial class CalibrationPageViewModel
         // Series may have been renamed, edited or deleted.
         RefreshSeriesChoices();
         RebuildThumbs();
-        if (manager.LatticeRequested) OpenLutWorkspace?.Invoke("lattice");
+        if (manager.LatticeRequested) OpenLatticeEditor?.Invoke();
     }
 
     private void SaveCustomSeries()

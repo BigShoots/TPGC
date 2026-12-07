@@ -167,6 +167,16 @@ public class MeterDetectorTests
     }
 
     [Fact]
+    public void Same_model_meters_keep_the_selected_port()
+    {
+        var first = new DetectedInstrument { Port = 1, Model = "SpyderX", DevicePath = "usb:/bus0/dev1/", UsbId = "085c:0a00" };
+        var second = first with { Port = 2, DevicePath = "usb:/bus0/dev2/" };
+        Assert.Equal(2, MeterDetector.ChoosePort([first, second], 2, first.UsbId));
+        Assert.Null(MeterDetector.ChoosePort([first, second], 3, first.UsbId));
+        Assert.Equal(2, MeterDetector.ChoosePort([second], 3, first.UsbId));
+    }
+
+    [Fact]
     public void Loader_failure_is_recognised()
     {
         Assert.Equal(

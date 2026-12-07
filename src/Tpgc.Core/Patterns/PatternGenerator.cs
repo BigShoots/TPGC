@@ -41,6 +41,9 @@ public sealed record PatchRequest
     public SignalMode Signal { get; init; } = SignalMode.Sdr;
     public SignalRange Range { get; init; } = SignalRange.Full;
 
+    /// <summary>Keep the existing HDR presentation path for this patch when the generator supports it.</summary>
+    public bool PreserveHdrCalibration { get; init; }
+
     /// <summary>HDR static metadata, in cd/m². Ignored in SDR.</summary>
     public double MaxLuminance { get; init; } = 1000;
     public double MinLuminance { get; init; } = 0.005;

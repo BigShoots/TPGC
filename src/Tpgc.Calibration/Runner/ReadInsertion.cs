@@ -1,3 +1,4 @@
+using Tpgc.Core.Color;
 using Tpgc.Core.Patterns;
 
 namespace Tpgc.Calibration.Runner;
@@ -14,14 +15,17 @@ public sealed class ReadInsertion
     private readonly PatchInsertion? _byTime;
     private readonly PatchInsertion? _byPatch;
     private readonly Func<DateTime> _clock;
+    private readonly CodeStrategy _strategy;
     private DateTime? _lastTime;
     private int _reads;
 
-    public ReadInsertion(PatchInsertion? byTime, PatchInsertion? byPatch, Func<DateTime>? clock = null)
+    public ReadInsertion(PatchInsertion? byTime, PatchInsertion? byPatch, Func<DateTime>? clock = null,
+        CodeStrategy strategy = CodeStrategy.Standard)
     {
         _byTime = byTime;
         _byPatch = byPatch;
         _clock = clock ?? (() => DateTime.UtcNow);
+        _strategy = strategy;
     }
 
     /// <summary>The insertions due before the next read, in the order they are shown. Advances the schedule.</summary>
@@ -44,22 +48,43 @@ public sealed class ReadInsertion
 
     /// <summary>Shows the insertions due before a read of <paramref name="like"/>. Returns true when any were shown.</summary>
     public async Task<bool> RunAsync(Func<PatchRequest, CancellationToken, Task> show, PatchRequest like, CancellationToken cancellationToken,
-        Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<TimeSpan, CancellationToken, Task>? delay = null, bool settleBeforePatch = true)
     {
         ArgumentNullException.ThrowIfNull(show);
         ArgumentNullException.ThrowIfNull(like);
         delay ??= Task.Delay;
         var due = Due();
         if (due.Count == 0) return false;
-        var field = like with { WindowPercent = 100, AplPercent = null };
+        var field = like with { WindowPercent = 100, AplPercent = null, PreserveHdrCalibration = true };
+        var policy = _strategy != CodeStrategy.Standard ? LadderPolicy(field, _strategy) : null;
         foreach (var insert in due)
         {
-            await show(SeriesRunner.Grey(field, insert.LevelPercent) with { Name = "Insert" }, cancellationToken).ConfigureAwait(false);
+            await show(InsertionPatch(field, insert.LevelPercent, policy), cancellationToken).ConfigureAwait(false);
             if (insert.Duration > TimeSpan.Zero) await delay(insert.Duration, cancellationToken).ConfigureAwait(false);
             await show(SeriesRunner.InsertionBlackPatch(field), cancellationToken).ConfigureAwait(false);
             await delay(SeriesRunner.InsertionBlack, cancellationToken).ConfigureAwait(false);
         }
-        await delay(SeriesRunner.AfterInsertion, cancellationToken).ConfigureAwait(false);
+        if (settleBeforePatch) await delay(SeriesRunner.AfterInsertion, cancellationToken).ConfigureAwait(false);
         return true;
+    }
+
+    private static SignalCodePolicy? LadderPolicy(PatchRequest field, CodeStrategy strategy) =>
+        SignalCodePolicy.Create(new SignalCodeRequest
+        {
+            Mode = field.Signal,
+            PatternRange = field.Range,
+            MaxBpc = field.InputMax == 255 ? 8 : 10,
+            Strategy = strategy,
+            Hdr20UseLimited = strategy == CodeStrategy.Hdr20Codes,
+            Hdr20Full = strategy == CodeStrategy.Hdr20Codes && field.Range == SignalRange.Full,
+        });
+
+    internal static PatchRequest InsertionPatch(PatchRequest field, double percent, SignalCodePolicy? policy = null)
+    {
+        // The configured flash uses the active ladder's signal codes. Other patches use the
+        // nominal range of the request, including the native 12-bit domain of Dolby Vision.
+        if (policy is not null && policy.InputMax == field.InputMax && policy.PercentToCode(percent) is { } code)
+            return field with { R = code, G = code, B = code, Name = "Insert" };
+        return SeriesRunner.Grey(field, percent) with { Name = "Insert" };
     }
 }

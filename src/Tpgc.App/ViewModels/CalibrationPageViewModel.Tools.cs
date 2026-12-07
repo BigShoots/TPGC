@@ -14,14 +14,14 @@ namespace Tpgc.App.ViewModels;
 // Chart views and actions around the measured data: the EOTF view and log scales, clearing the charts and exporting the readings as CSV.
 public partial class CalibrationPageViewModel
 {
-    /// <summary>The lower left greyscale chart: 0 shows gamma, 1 the EOTF.</summary>
+    /// <summary>The selected tab in the luminance chart.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowGammaChart), nameof(ShowEotfChart))]
-    public partial int GammaView { get; set; }
+    [NotifyPropertyChangedFor(nameof(ShowLuminanceChart), nameof(ShowEotfChart))]
+    public partial int LuminanceView { get; set; }
 
-    public bool ShowGammaChart => GammaView == 0;
+    public bool ShowLuminanceChart => !ShowEotfChart;
 
-    public bool ShowEotfChart => GammaView == 1;
+    public bool ShowEotfChart => LuminanceView == 1;
 
     [ObservableProperty]
     public partial ChartData? EotfChart { get; set; }
@@ -51,40 +51,44 @@ public partial class CalibrationPageViewModel
     /// The EOTF view: measured output against the target curve, as percent of white or in cd/m²,
     /// on a linear or logarithmic axis. Also puts the luminance chart on a log axis when asked.
     /// </summary>
-    private void UpdateEotf(GreyscaleReport report, System.Collections.Generic.IReadOnlyList<double> steps)
+    private void UpdateEotf(GreyscaleReport report, System.Collections.Generic.IReadOnlyList<double> steps, double xMax,
+        System.Collections.Generic.IReadOnlyList<double> zeroLuminanceSteps)
     {
         var measuredWhite = Math.Max(report.WhiteLuminance, 1e-6);
-        var targetWhite = report.Points.Where(p => p.StimulusPercent >= 100).Select(p => p.TargetLuminance).DefaultIfEmpty(measuredWhite).Max();
-        if (!(targetWhite > 0)) targetWhite = measuredWhite;
-        double Measured(GreyscalePoint p) => EotfAbsolute ? p.Measured.Y : 100 * p.Measured.Y / measuredWhite;
-        double Target(GreyscalePoint p) => EotfAbsolute ? p.TargetLuminance : 100 * p.TargetLuminance / targetWhite;
-
-        var top = EotfAbsolute ? NiceCeiling(Math.Max(measuredWhite, targetWhite)) : 100;
+        var targetWhite = report.TargetWhiteLuminance > 0 ? report.TargetWhiteLuminance : measuredWhite;
+        var measured = report.Points.Select(p => new Point(p.StimulusPercent,
+            EotfAbsolute ? p.Measured.Y : 100 * p.Measured.Y / measuredWhite)).ToList();
+        var target = report.TargetCurve.Select(p => new Point(p.Stimulus,
+            EotfAbsolute ? p.Luminance : 100 * p.Luminance / targetWhite)).ToList();
         var channels = ChannelEotfLines(report, EotfAbsolute);
-        var positives = report.Points.SelectMany(p => new[] { Measured(p), Target(p) })
-            .Concat(channels.SelectMany(l => l.Points).Select(p => p.Y)).Where(v => v > 0).ToList();
+        var values = target.Concat(measured).Concat(channels.SelectMany(line => line.Points)).Select(p => p.Y).ToList();
+        var top = EotfAbsolute ? NiceCeiling(Math.Max(1, values.Max())) : 100;
+        var positives = values.Where(v => v > 0).ToList();
         var floor = positives.Count == 0 ? top / 1000 : Math.Pow(10, Math.Floor(Math.Log10(positives.Min())));
         EotfChart = new ChartData
         {
             HoverNotes = _greyHover,
+            ZeroLuminanceSteps = zeroLuminanceSteps,
             YMin = EotfLogScale ? floor : 0,
             YMax = top,
             YStep = top / 5,
             LogY = EotfLogScale,
+            XMax = xMax,
             XTicks = steps,
+            InteractionSteps = steps,
             ValueFormat = EotfAbsolute ? "0.####" : "0.###",
             Annotation = EotfAbsolute ? "cd/m²" : "% of white",
             Lines =
             [
-                new ChartLine("Target", ChartTheme.Target, report.Points.Select(p => new Point(p.StimulusPercent, Target(p))).ToList(), Dashed: true, Markers: false),
-                new ChartLine("Measured", ChartTheme.Measured, report.Points.Select(p => new Point(p.StimulusPercent, Measured(p))).ToList()),
+                new ChartLine("Target", ChartTheme.Target, target, Dashed: true, Markers: false),
+                new ChartLine("Measured", ChartTheme.Measured, measured),
                 .. channels,
             ],
         };
 
         if (LuminanceLogScale && LuminanceChart is { } luminance)
         {
-            var lows = report.Points.SelectMany(p => new[] { p.Measured.Y, p.TargetLuminance }).Where(v => v > 0).ToList();
+            var lows = luminance.Lines.SelectMany(line => line.Points).Select(p => p.Y).Where(v => v > 0).ToList();
             var low = lows.Count == 0 ? luminance.YMax / 1000 : Math.Pow(10, Math.Floor(Math.Log10(lows.Min())));
             LuminanceChart = luminance with { LogY = true, YMin = low };
         }
@@ -94,25 +98,21 @@ public partial class CalibrationPageViewModel
     [RelayCommand(CanExecute = nameof(CanClear))]
     private void ClearChartData()
     {
-        Readings.Clear();
-        _rowKeys.Clear();
+        ClearAutoCalChartSeries();
+        ClearReadingRows();
+        ClearSavedPatches();
         ResetThumbStates();
+        ResetLiveReading();
         _greys.Clear();
         _colorReadings.Clear();
+        _savedColorSeries = null;
         GreyRows.Clear();
         ColorRows.Clear();
         ColorAverageRows.Clear();
         HasCharts = false;
         HasColors = false;
-        LuminanceChart = BalanceChart = GammaChart = EotfChart = null;
-        GreyChartMinWidth = 0;
-        ErrorChart = null;
-        CieData = null;
-        DeltaEBars = null;
-        _greyReport = null;
-        UpdateTwoPointResults(null);
-        SummaryText = "";
-        ColorSummaryText = "";
+        UpdateCharts();
+        UpdateColorCharts();
         ProgressText = "";
         ExportStatus = "";
     }

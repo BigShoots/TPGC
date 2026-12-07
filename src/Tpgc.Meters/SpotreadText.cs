@@ -264,6 +264,11 @@ public static partial class SpotreadResultParser
         }
 
         double luminance = Finite(match.Groups[4].Value, "luminance");
+        // Chromaticity is undefined at zero light. Some instruments print NaN for x and y
+        // alongside valid zero XYZ and luminance. Use the same result as a zero XYZ-only line.
+        if (X == 0 && Y == 0 && Z == 0 && luminance == 0)
+            return new SpotreadResult(X, Y, Z, luminance, 0, 0, 0);
+
         double x = Finite(match.Groups[5].Value, "x");
         double y = Finite(match.Groups[6].Value, "y");
         return new SpotreadResult(X, Y, Z, luminance, x, y, MeterAveraging.CctFromXy(x, y));

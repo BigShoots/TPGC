@@ -615,7 +615,8 @@ public partial class LutPageViewModel : PageViewModel
     /// anchors (start, every 180 s or 40 patches, end) and the readings are drift corrected,
     /// as the PGenerator+ 3D LUT AutoCal worker does.
     /// </summary>
-    private async Task<List<LutReading>?> MeasureAsync(ProfilingSeries profile, bool driftAnchors = false)
+    private async Task<List<LutReading>?> MeasureAsync(ProfilingSeries profile, bool driftAnchors = false,
+        Action<MeasurementSeries, SeriesProgress?>? live = null, CancellationToken cancellationToken = default, bool autoCal = false)
     {
         _lastDrift = null;
         if (_meters.Current is not { } meter || _generators.Current is null)
@@ -641,12 +642,16 @@ public partial class LutPageViewModel : PageViewModel
         var space = RgbColorSpace.FromKey(LutSolveRequest.SanitizeTargetGamut(_settings.TargetGamut, SignalKey)) ?? RgbColorSpace.Bt709;
         var points = new List<CiePoint>();
         MeasureCie = CieFor(space, points);
-        _run = new CancellationTokenSource();
+        _run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        live?.Invoke(series, null);
         var progress = new Progress<SeriesProgress>(update =>
         {
             int current = update.Index + (update.Phase == SeriesPhase.StepDone ? 1 : 0);
             MeasurePercent = 100.0 * current / update.Count;
-            MeasureCounter = $"{update.Step.Name} · patch {Math.Max(1, current)} of {update.Count}";
+            MeasureCounter = update.Phase == SeriesPhase.Inserting
+                ? $"Pattern insertion before {update.Step.Name}"
+                : $"{update.Step.Name} · patch {Math.Max(1, current)} of {update.Count}";
+            live?.Invoke(series, update);
             if (update.Reading is { } reading)
             {
                 var m = reading.Measurement;
@@ -665,8 +670,16 @@ public partial class LutPageViewModel : PageViewModel
             var runner = new SeriesRunner(_generators.Selected, meter);
             var schedule = driftAnchors && VolumeDrift.AppliesTo(profile.Method) ? AnchorSchedule() : null;
             // The Measurement Options apply here too: pattern delay, insertion rests, low-light averaging.
-            var options = MeasurementRunOptions.From(_settings, Signal != SignalMode.Sdr, _meters.CurrentSettings?.CorrectionFile) with { Anchors = schedule };
+            var options = MeasurementRunOptions.From(_settings, Signal != SignalMode.Sdr, _meters.CurrentSettings?.CorrectionFile);
+            var minimumSettle = TimeSpan.FromMilliseconds(Signal == SignalMode.Hdr10 ? 1000 : 1800);
+            options = options with
+            {
+                Anchors = schedule,
+                InsertionBeforeFirstRead = autoCal,
+                SettleDelay = autoCal && options.SettleDelay < minimumSettle ? minimumSettle : options.SettleDelay,
+            };
             var result = await Task.Run(() => runner.RunAsync(series, options, progress, _run.Token));
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             if (!result.Completed)
             {
                 ErrorText = result.Error ?? (result.Cancelled ? $"Stopped after {result.Readings.Count} of {series.Steps.Count} patches." : "The measurement did not complete.");

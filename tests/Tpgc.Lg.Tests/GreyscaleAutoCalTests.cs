@@ -1,4 +1,5 @@
 using Tpgc.Core.Color;
+using Tpgc.Core.Patterns;
 using Tpgc.Lg.Calibration.Greyscale;
 using Xunit;
 
@@ -17,10 +18,12 @@ public class GreyscaleAutoCalTests
         public int Uploads;
         public int Reads;
         public int FailUploadsFrom = int.MaxValue;
+        public int RejectPatchOnRead = int.MaxValue;
 
         public Task<CieXyz> ReadAsync(LgGreyscaleStep step, CancellationToken cancellationToken)
         {
-            Reads++;
+            if (++Reads == RejectPatchOnRead)
+                throw new PatternGeneratorException("500 Application error: Driver error while executing the command");
             if (step.IsBlack) return Task.FromResult(new CieXyz(0, 0, 0));
             double Channel(int c, double tint) => tint * peak * Math.Pow(Math.Clamp(_dpg[c * 1024 + step.DpgIndex] / 32736.0, 0, 2), gamma);
             double lr = Channel(0, r), lg = Channel(1, g), lb = Channel(2, b);
@@ -39,6 +42,25 @@ public class GreyscaleAutoCalTests
             _dpg = dpg.ToArray();
             return Task.CompletedTask;
         }
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task A_white_patch_switch_error_is_reported_as_a_pattern_failure(int rejectOnRead)
+    {
+        var panel = new FakePanel(700, 2.4, 1, 1, 1) { RejectPatchOnRead = rejectOnRead };
+        var run = new LgGreyscaleAutoCal(new LgGreyscaleOptions { Signal = LgGreyscaleSignal.Hdr10 }, panel)
+        {
+            RetryDelayUnit = TimeSpan.Zero,
+        };
+
+        var result = await run.RunAsync();
+
+        Assert.Equal("pattern_failed", result.ExitReason);
+        Assert.StartsWith("Could not show the 100% patch.", result.Message);
+        Assert.Contains("Driver error while executing the command", result.Message);
+        Assert.Equal(rejectOnRead, panel.Reads);
     }
 
     [Fact]

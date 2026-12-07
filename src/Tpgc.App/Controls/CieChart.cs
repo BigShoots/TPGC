@@ -26,6 +26,9 @@ public sealed record CieChartData
 
     public string GamutName { get; init; } = "";
     public Point? WhitePoint { get; init; }
+
+    /// <summary>Name of the most recent reading with chromaticity in this chart.</summary>
+    public string? LastMeasuredName { get; init; }
     public IReadOnlyList<CiePoint> Points { get; init; } = [];
 
     /// <summary>The measured red, green and blue primaries, when the series has them, for the measured gamut outline.</summary>
@@ -39,6 +42,15 @@ public sealed record CieChartData
 /// </summary>
 public sealed class CieChart : Control
 {
+    public static readonly StyledProperty<bool> ShowUnselectedMeasurementsProperty =
+        AvaloniaProperty.Register<CieChart, bool>(nameof(ShowUnselectedMeasurements), true);
+
+    public bool ShowUnselectedMeasurements
+    {
+        get => GetValue(ShowUnselectedMeasurementsProperty);
+        set => SetValue(ShowUnselectedMeasurementsProperty, value);
+    }
+
     public static readonly StyledProperty<CieChartData?> DataProperty =
         AvaloniaProperty.Register<CieChart, CieChartData?>(nameof(Data));
 
@@ -64,11 +76,19 @@ public sealed class CieChart : Control
     private static IPen WhitePen => new Pen(new SolidColorBrush(ChartTheme.Gamut), 1);
 
     private WriteableBitmap? _fill;
-    private (Size Size, string Key) _fillKey;
+    private (Size Size, string Key, double Dpi) _fillKey;
 
     /// <summary>The name of the patch in focus, ringed in the accent colour. Null for none.</summary>
     public static readonly StyledProperty<string?> FocusNameProperty =
         AvaloniaProperty.Register<CieChart, string?>(nameof(FocusName));
+
+    /// <summary>The active measurement takes priority in the zoom inset.</summary>
+    public static readonly StyledProperty<string?> LiveNameProperty =
+        AvaloniaProperty.Register<CieChart, string?>(nameof(LiveName));
+
+    /// <summary>Follow the most recent measurement when no patch has focus.</summary>
+    public static readonly StyledProperty<bool> ShowAutomaticInsetProperty =
+        AvaloniaProperty.Register<CieChart, bool>(nameof(ShowAutomaticInset));
 
     /// <summary>Draw the target squares, also for patches not measured yet.</summary>
     public static readonly StyledProperty<bool> ShowTargetsProperty =
@@ -92,7 +112,8 @@ public sealed class CieChart : Control
 
     static CieChart()
     {
-        AffectsRender<CieChart>(DataProperty, FocusNameProperty, ShowTargetsProperty, ShowGamutProperty, ShowLocusProperty, DiagramProperty, LuminanceRingsProperty);
+        AffectsRender<CieChart>(DataProperty, FocusNameProperty, LiveNameProperty, ShowAutomaticInsetProperty,
+            ShowUnselectedMeasurementsProperty, ShowTargetsProperty, ShowGamutProperty, ShowLocusProperty, DiagramProperty, LuminanceRingsProperty);
         DiagramProperty.Changed.AddClassHandler<CieChart>((chart, _) => chart.ResetView());
     }
 
@@ -106,6 +127,18 @@ public sealed class CieChart : Control
     {
         get => GetValue(FocusNameProperty);
         set => SetValue(FocusNameProperty, value);
+    }
+
+    public string? LiveName
+    {
+        get => GetValue(LiveNameProperty);
+        set => SetValue(LiveNameProperty, value);
+    }
+
+    public bool ShowAutomaticInset
+    {
+        get => GetValue(ShowAutomaticInsetProperty);
+        set => SetValue(ShowAutomaticInsetProperty, value);
     }
 
     public bool ShowTargets
@@ -375,8 +408,8 @@ public sealed class CieChart : Control
         foreach (var point in data.Points)
         {
             var candidates = new List<Point>();
-            if (point.MeasuredX is { } mx && point.MeasuredY is { } my) candidates.Add(map(mx, my));
-            if (ShowTargets || candidates.Count == 0) candidates.Add(map(point.TargetX, point.TargetY));
+            if (ShowsMeasurement(point) && point.MeasuredX is { } mx && point.MeasuredY is { } my) candidates.Add(map(mx, my));
+            if (ShowTargets || (ShowUnselectedMeasurements && candidates.Count == 0)) candidates.Add(map(point.TargetX, point.TargetY));
             foreach (var c in candidates)
             {
                 var d = Math.Sqrt((c.X - pointer.X) * (c.X - pointer.X) + (c.Y - pointer.Y) * (c.Y - pointer.Y));
@@ -458,28 +491,27 @@ public sealed class CieChart : Control
             }
         }
 
+        void DrawLocus(Func<double, double, Point> mapDiagram)
+        {
+            if (!ShowLocus) return;
+            // The cone diagrams fill a margin around the frame too, so panning keeps colour.
+            var marginA = IsCone ? frameWidth * 0.5 : 0;
+            var marginB = IsCone ? frameHeight * 0.5 : 0;
+            var region = (MinA: frame.MinA - marginA, MinB: Math.Max(IsOpponent ? double.NegativeInfinity : 0, frame.MinB - marginB), MaxA: frame.MaxA + marginA, MaxB: frame.MaxB + marginB);
+            var extentRect = new Rect(mapDiagram(region.MinA, region.MaxB), mapDiagram(region.MaxA, region.MinB));
+            var locus = SmoothLocus(DiagramLocus, mapDiagram);
+            var fill = Fill(region, baseA, baseB);
+            if (fill is not null)
+            {
+                using (context.PushGeometryClip(locus))
+                    context.DrawImage(fill, new Rect(fill.Size), extentRect);
+            }
+            context.DrawGeometry(null, LocusPen, locus);
+        }
+
         using (context.PushClip(plot))
         {
-            // The horseshoe filled with the colours it stands for, dimmed so the marks stay readable.
-            if (ShowLocus)
-            {
-                // The cone diagrams fill a margin around the frame too, so panning keeps colour.
-                var marginA = IsCone ? frameWidth * 0.5 : 0;
-                var marginB = IsCone ? frameHeight * 0.5 : 0;
-                var region = (MinA: frame.MinA - marginA, MinB: Math.Max(IsOpponent ? double.NegativeInfinity : 0, frame.MinB - marginB), MaxA: frame.MaxA + marginA, MaxB: frame.MaxB + marginB);
-                var extentRect = new Rect(MapDiagram(region.MinA, region.MaxB), MapDiagram(region.MaxA, region.MinB));
-                var fill = Fill(region, baseA, baseB);
-                if (fill is not null) context.DrawImage(fill, new Rect(fill.Size), extentRect);
-                var diagramLocus = DiagramLocus;
-                var locus = new StreamGeometry();
-                using (var g = locus.Open())
-                {
-                    g.BeginFigure(MapDiagram(diagramLocus[0].A, diagramLocus[0].B), true);
-                    for (var i = 1; i < diagramLocus.Count; i++) g.LineTo(MapDiagram(diagramLocus[i].A, diagramLocus[i].B));
-                    g.EndFigure(true);
-                }
-                context.DrawGeometry(null, LocusPen, locus);
-            }
+            DrawLocus(MapDiagram);
 
             if (ShowGamut && data.Gamut.Count >= 3)
             {
@@ -530,9 +562,9 @@ public sealed class CieChart : Control
         var cornerText = ChartTheme.Format(corner2, 10, ChartTheme.LabelBrush);
         context.DrawText(cornerText, new Point(plot.Left + 6, plot.Bottom - cornerText.Height - 4));
 
-        DrawInset(context, data, plot);
+        var inset = DrawInset(context, data, plot, DrawLocus);
 
-        if (_pointer is { } pointer && _panFrom is null && Hit(pointer) is { } hover)
+        if (_pointer is { } pointer && _panFrom is null && !(inset?.Contains(pointer) ?? false) && Hit(pointer) is { } hover)
             DrawTooltip(context, hover, pointer, plot, IsCone ? (IsMb ? "lMB/sMB" : "L−M/S") : null, ToDiagram);
     }
 
@@ -540,19 +572,24 @@ public sealed class CieChart : Control
     private void DrawMarks(DrawingContext context, CieChartData data, Func<double, double, Point> map, double size)
     {
         var outline = new Pen(Brushes.Black, 1);
+        if (ShowTargets)
+        {
+            var targetOutline = new Pen(Brushes.Black, 3);
+            var half = 4.5 * size;
+            foreach (var point in data.Points)
+            {
+                var target = map(point.TargetX, point.TargetY);
+                var box = new Rect(target.X - half, target.Y - half, half * 2, half * 2);
+                context.DrawRectangle(null, targetOutline, box);
+                context.DrawRectangle(null, new Pen(new SolidColorBrush(point.Color), 1.5), box);
+            }
+        }
         foreach (var point in data.Points)
         {
-            var target = map(point.TargetX, point.TargetY);
-            var brush = new SolidColorBrush(point.Color);
-            var half = 4.5 * size;
-            if (ShowTargets)
-            {
-                context.DrawRectangle(null, new Pen(Brushes.Black, 3), new Rect(target.X - half, target.Y - half, half * 2, half * 2));
-                context.DrawRectangle(null, new Pen(brush, 1.5), new Rect(target.X - half, target.Y - half, half * 2, half * 2));
-            }
-            if (point.MeasuredX is not { } mx || point.MeasuredY is not { } my) continue;
+            if (!ShowsMeasurement(point) || point.MeasuredX is not { } mx || point.MeasuredY is not { } my) continue;
             var measured = map(mx, my);
-            if (ShowTargets) context.DrawLine(new Pen(Brushes.White, 1, new DashStyle([3, 2], 0)), target, measured);
+            var brush = new SolidColorBrush(point.Color);
+            if (ShowTargets) context.DrawLine(new Pen(Brushes.White, 1, new DashStyle([3, 2], 0)), map(point.TargetX, point.TargetY), measured);
             if (LuminanceRings && point.TargetLuminance is { } t && t > 0 && point.MeasuredLuminance is { } m)
             {
                 var percent = (m - t) / t * 100;
@@ -570,43 +607,107 @@ public sealed class CieChart : Control
         }
     }
 
-    /// <summary>A magnified view of the focused patch: its target, its reading and the miss between them.</summary>
-    private void DrawInset(DrawingContext context, CieChartData data, Rect plot)
+    private bool ShowsMeasurement(CiePoint point) =>
+        ShowUnselectedMeasurements || point.Name == FocusName || point.Name == LiveName;
+
+    private CiePoint? InsetPatch(CieChartData data)
     {
-        if (FocusName is not { } name || data.Points.FirstOrDefault(p => p.Name == name) is not { } focus) return;
-        if (focus.MeasuredX is not { } mx || focus.MeasuredY is not { } my) return;
-        var side = Math.Min(150, Math.Min(plot.Width, plot.Height) * 0.32);
-        if (side < 80) return;
-        var box = new Rect(plot.Right - side - 8, plot.Top + 26, side, side);
+        CiePoint? Find(string? name) => name is null ? null : data.Points.FirstOrDefault(p => p.Name == name);
+        return Find(LiveName) ?? Find(FocusName) ?? (ShowAutomaticInset ? Find(data.LastMeasuredName) : null);
+    }
+
+    /// <summary>A target-centred view of the active, selected or most recently measured patch.</summary>
+    private Rect? DrawInset(DrawingContext context, CieChartData data, Rect plot, Action<Func<double, double, Point>> drawLocus)
+    {
+        if (InsetPatch(data) is not { } focus) return null;
+        bool measured = focus.MeasuredX is not null && focus.MeasuredY is not null;
+        if (!measured && !ShowTargets) return null;
+        var side = Math.Min(130, Math.Min(plot.Width, plot.Height) * 0.40);
+        if (side < 72) return null;
         var (ta, tb) = ToDiagram(focus.TargetX, focus.TargetY);
-        var (ma, mb) = ToDiagram(mx, my);
-        if (!double.IsFinite(ta + tb + ma + mb)) return;
-        // Height of one A unit in B units: 1 on isotropic diagrams, the frame's aspect otherwise.
+        var (ma, mb) = measured ? ToDiagram(focus.MeasuredX!.Value, focus.MeasuredY!.Value) : (ta, tb);
+        if (!double.IsFinite(ta + tb + ma + mb)) return null;
+
         var frame = Frame;
-        var ratio = Isotropic ? 1 : (frame.MaxB - frame.MinB) / Math.Max(1e-9, frame.MaxA - frame.MinA);
-        var minimum = IsCone ? (frame.MaxA - frame.MinA) * 0.01 : 0.004;
-        var span = Math.Max(minimum, Math.Max(Math.Abs(ma - ta), Math.Abs(mb - tb) / ratio) * 2.6);
-        var ca = (ta + ma) / 2;
-        var cb = (tb + mb) / 2;
-        var s = side / span;
-        var sB = side / (span * ratio);
-        Point MapInset(double x, double y)
+        var frameWidth = frame.MaxA - frame.MinA;
+        var ratio = Isotropic ? 1 : (frame.MaxB - frame.MinB) / Math.Max(1e-9, frameWidth);
+        var minimum = IsCone ? frameWidth * 0.005 : 0.004;
+        var maximum = IsCone ? frameWidth * 0.05 : 0.05;
+        var distance = Math.Max(Math.Abs(ma - ta), Math.Abs(mb - tb) / ratio);
+        var half = measured ? Math.Clamp(distance * 1.6, minimum, maximum) : maximum;
+        var range = half.ToString(half >= 10 ? "0" : half >= 1 ? "0.0" : "0.000", CultureInfo.InvariantCulture);
+        var caption = $"{focus.Name}  ±{range}";
+        if (LuminanceRings && focus.TargetLuminance is > 0 && focus.MeasuredLuminance is { } y)
+            caption += FormattableString.Invariant($"  ΔY {(y / focus.TargetLuminance.Value - 1) * 100:+0.0;-0.0;0.0}%");
+        var label = ChartTheme.Format(caption, 10, ChartTheme.TextBrush);
+        label.MaxTextWidth = Math.Max(1, plot.Width - 22);
+        label.MaxLineCount = 1;
+        label.Trimming = TextTrimming.CharacterEllipsis;
+        var right = plot.Right - 8;
+        var heading = new Rect(right - label.Width - 12, plot.Top + 26, label.Width + 12, label.Height + 6);
+        var box = new Rect(right - side, heading.Bottom + 2, side, side);
+        if (box.Bottom > plot.Bottom) return null;
+        var graph = box.Deflate(6);
+        var scale = graph.Width / (2 * half);
+        Point MapDiagram(double a, double b) => new(graph.Center.X + (a - ta) * scale, graph.Center.Y - (b - tb) * scale / ratio);
+        Point Map(double x, double y)
         {
             var (a, b) = ToDiagram(x, y);
-            return new Point(box.Center.X + (a - ca) * s, box.Center.Y - (b - cb) * sB);
+            return MapDiagram(a, b);
         }
-        context.DrawRectangle(ChartTheme.TooltipBrush, new Pen(ChartTheme.AxisBrush, 1), box, 4, 4);
-        using (context.PushClip(box))
+        Point MapFocus(double x, double y)
         {
-            var only = data with { Points = [focus] };
-            DrawMarks(context, only, MapInset, 1.4);
+            var p = Map(x, y);
+            return new Point(Math.Clamp(p.X, graph.Left, graph.Right), Math.Clamp(p.Y, graph.Top, graph.Bottom));
         }
-        var half = span / 2;
-        var label = ChartTheme.Format($"{focus.Name}  ±{half.ToString(half >= 10 ? "0" : half >= 1 ? "0.0" : "0.000", CultureInfo.InvariantCulture)}", 10, ChartTheme.LabelBrush);
-        context.DrawText(label, new Point(box.Left + 5, box.Bottom - label.Height - 3));
+
+        var border = new Pen(ChartTheme.AxisBrush, 1);
+        context.DrawRectangle(ChartTheme.TooltipBrush, border, heading, 3, 3);
+        context.DrawText(label, new Point(heading.Left + 6, heading.Top + 3));
+        context.DrawRectangle(ChartTheme.TooltipBrush, border, box, 3, 3);
+        using (context.PushClip(graph))
+        {
+            drawLocus(MapDiagram);
+            foreach (var point in data.Points)
+            {
+                if (point == focus || !ShowsMeasurement(point) || point.MeasuredX is not { } nx || point.MeasuredY is not { } ny) continue;
+                var dot = Map(nx, ny);
+                if (graph.Contains(dot))
+                    context.DrawEllipse(new SolidColorBrush(point.Color, 0.65), null, dot, 3, 3);
+            }
+        }
+        using (context.PushClip(box))
+            DrawMarks(context, data with { Points = [focus] }, MapFocus, 1.1);
+        return heading.Union(box);
     }
 
     private static IPen MeasuredGamutPen => new Pen(new SolidColorBrush(ChartTheme.MeasuredGamut), 1.2);
+
+    private static StreamGeometry SmoothLocus(IReadOnlyList<(double A, double B)> samples, Func<double, double, Point> map)
+    {
+        // Use monotone tangents on each axis so the curve passes through the samples without overshooting.
+        static double Tangent(double before, double after) =>
+            before * after > 0 ? 2 * before * after / (before + after) : 0;
+
+        Point Control((double A, double B) a, (double A, double B) b, (double A, double B) c, double sign) =>
+            map(b.A + sign * Tangent(b.A - a.A, c.A - b.A) / 3,
+                b.B + sign * Tangent(b.B - a.B, c.B - b.B) / 3);
+
+        var locus = new StreamGeometry();
+        using var path = locus.Open();
+        path.BeginFigure(map(samples[0].A, samples[0].B), isFilled: true);
+        for (var i = 0; i < samples.Count - 1; i++)
+        {
+            var a = samples[i];
+            var b = samples[i + 1];
+            var previous = i > 0 ? samples[i - 1] : (2 * a.A - b.A, 2 * a.B - b.B);
+            var next = i + 2 < samples.Count ? samples[i + 2] : (2 * b.A - a.A, 2 * b.B - a.B);
+            path.CubicBezierTo(Control(previous, a, b, 1), Control(a, b, next, -1), map(b.A, b.B));
+        }
+        // The straight closure is the line of purples on the xy and u′v′ diagrams.
+        path.EndFigure(isClosed: true);
+        return locus;
+    }
 
     private static StreamGeometry Polygon(IReadOnlyList<Point> corners, Func<double, double, Point> map)
     {
@@ -676,15 +777,14 @@ public sealed class CieChart : Control
     {
         var size = new Size((region.MaxA - region.MinA) * scaleA, (region.MaxB - region.MinB) * scaleB);
         if (size.Width < 4 || size.Height < 4 || size.Width > 8000 || size.Height > 8000) return null;
-        var key = (size, Diagram + "|" + region.ToString());
-        if (_fill is not null && _fillKey == key) return _fill;
         var dpi = (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1) * 2;
+        var key = (size, Diagram + "|" + region.ToString(), dpi);
+        if (_fill is not null && _fillKey == key) return _fill;
         var w = (int)Math.Ceiling(size.Width * dpi);
         var h = (int)Math.Ceiling(size.Height * dpi);
         var pixels = new int[w * h];
         var sA = scaleA * dpi;
         var sB = scaleB * dpi;
-        var locus = DiagramLocus;
         var cone = IsCone;
         var diagram = Diagram;
         // Most of a cone diagram's frame is high-S violet, so it is dimmed further to keep marks readable.
@@ -696,7 +796,6 @@ public sealed class CieChart : Control
             for (var col = 0; col < w; col++)
             {
                 var a = region.MinA + (col + 0.5) / sA;
-                if (!InsidePolygon(locus, a, b)) continue;
                 var (x, y) = FromDiagram(diagram, a, b);
                 if (y <= 0.001) continue;
                 var rgb = RgbColorSpace.Bt709.FromXyz(new Chromaticity(x, y).ToXyz(1));
@@ -720,15 +819,4 @@ public sealed class CieChart : Control
         return _fill;
     }
 
-    private static bool InsidePolygon(IReadOnlyList<(double A, double B)> polygon, double x, double y)
-    {
-        var inside = false;
-        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
-        {
-            var (ax, ay) = polygon[i];
-            var (bx, by) = polygon[j];
-            if ((ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) inside = !inside;
-        }
-        return inside;
-    }
 }

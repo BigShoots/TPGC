@@ -75,7 +75,13 @@ public sealed class MeterService : IAsyncDisposable
         {
             var result = await new MeterDetector(new ArgyllLocator(folder)).DetectAsync(cancellationToken);
             problem = result.Error;
-            choices.AddRange(result.Instruments.Select(instrument => new MeterChoice(instrument.Model, instrument)));
+            var repeatedModels = result.Instruments.GroupBy(instrument => instrument.Model)
+                .Where(group => group.Count() > 1)
+                .Select(group => group.Key)
+                .ToHashSet();
+            choices.AddRange(result.Instruments.Select(instrument => new MeterChoice(
+                repeatedModels.Contains(instrument.Model) ? $"{instrument.Model} (port {instrument.Port})" : instrument.Model,
+                instrument)));
         }
         choices.Add(new MeterChoice("Simulated meter (no hardware)", null));
         return (choices, problem);

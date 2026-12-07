@@ -77,6 +77,7 @@ public sealed record MeasurementSeries
     public required IReadOnlyList<SeriesStep> Steps { get; init; }
 
     public SignalMode Signal { get; init; } = SignalMode.Sdr;
+    internal SignalCodePolicy? InsertionCodes { get; init; }
 
     public string Title { get; init; } = "";
 

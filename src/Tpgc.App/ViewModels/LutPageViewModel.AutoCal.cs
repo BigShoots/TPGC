@@ -8,6 +8,8 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.Calibration.Lut;
+using Tpgc.Calibration.Runner;
+using Tpgc.Calibration.Series;
 using Tpgc.Core.Patterns;
 using Tpgc.Lg.Calibration;
 
@@ -75,12 +77,15 @@ public partial class LutPageViewModel
         : _lg.Session!.Capabilities.LutGrid is 17 or 33 ? $"TV 3D LUT grid: {_lg.Session.Capabilities.LutGrid}³" + (_lg.CalibrationModeActive ? ", calibration mode is on" : "")
         : "This TV model has no reviewed 3D LUT profile, so nothing can be uploaded.";
 
+    public Func<Task<bool>>? ConfirmFirstAutoCalAsync { get; set; }
+
     private bool CanOpenAutoCal() => !IsBusy && _lg is not null;
 
     /// <summary>Opens the 3D LUT AutoCal start modal.</summary>
     [RelayCommand(CanExecute = nameof(CanOpenAutoCal))]
-    private void OpenAutoCal()
+    private async Task OpenAutoCalAsync()
     {
+        if (ConfirmFirstAutoCalAsync is { } confirm && !await confirm()) return;
         ErrorText = "";
         AutoCalMethods.Clear();
         foreach (var m in AllMethods.Where(m => !HdrMatrixOnly || m.Key == "matrix")) AutoCalMethods.Add(m);
@@ -157,7 +162,7 @@ public partial class LutPageViewModel
         }
         // The display must be measured without a LUT of its own in the way.
         if (!await ResetTvLutAsync()) return;
-        var readings = await MeasureAsync(profile, driftAnchors: true);
+        var readings = await MeasureAsync(profile, driftAnchors: true, autoCal: true);
         if (readings is null) return;
         var request = RequestFor(readings, profile, _prefs.AutoCalCubeSize, includeGreyscale: false, solveOnly: false);
         var result = await RunSolveAsync(request, readings.Count);
@@ -184,7 +189,8 @@ public partial class LutPageViewModel
     /// series, solves a colour-only LUT, saves it to the library and uploads it, without the
     /// start modal. HDR10 always uses the matrix method.
     /// </summary>
-    public async Task<LutWorkflowResult> RunWorkflowAutoCalAsync(string methodKey, string? latticeKey, Action<string>? status, CancellationToken ct)
+    public async Task<LutWorkflowResult> RunWorkflowAutoCalAsync(string methodKey, string? latticeKey, Action<string>? status,
+        Action<MeasurementSeries, SeriesProgress?>? live, CancellationToken ct)
     {
         if (_lg is null || _lg.Session is not { } session) return LutWorkflowResult.Fail("Connect the LG TV first.");
         int grid = session.Capabilities.LutGrid;
@@ -193,7 +199,6 @@ public partial class LutPageViewModel
         if (HdrMatrixOnly) methodKey = "matrix";
         if (SeriesForKey(methodKey, latticeKey) is not { } profile) return LutWorkflowResult.Fail("Unknown 3D LUT profiling method " + methodKey + ".");
         ErrorText = "";
-        using var link = ct.Register(() => _run?.Cancel());
         // Inside Full Auto Cal's held session the greyscale stage already loaded and verified the unity 3D LUT,
         // so the reference leaves it alone; a standalone run resets it first.
         if (_lg?.CalibrationModeActive != true)
@@ -203,7 +208,7 @@ public partial class LutPageViewModel
         }
         if (ct.IsCancellationRequested) return LutWorkflowResult.Cancelled();
         status?.Invoke($"Measuring {profile.Name} ({profile.PatchCount.ToString("N0", CultureInfo.InvariantCulture)} patches)...");
-        var readings = await MeasureAsync(profile, driftAnchors: true);
+        var readings = await MeasureAsync(profile, driftAnchors: true, live: live, cancellationToken: ct, autoCal: true);
         if (ct.IsCancellationRequested) return LutWorkflowResult.Cancelled();
         if (readings is null) return LutWorkflowResult.Fail(ErrorText.Length > 0 ? ErrorText : "The 3D LUT measurement did not complete.");
         status?.Invoke("Solving the 3D LUT...");

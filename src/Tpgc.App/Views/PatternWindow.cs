@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.Threading;
 using Tpgc.Core.Patterns;
 
 namespace Tpgc.App.Views;
@@ -26,9 +27,11 @@ public sealed class PatternWindow : Window
         Topmost = true;
         ShowInTaskbar = false;
         CanResize = false;
+        SizeToContent = SizeToContent.Manual;
         Title = "TPGC pattern";
         Content = _image;
         RenderOptions.SetBitmapInterpolationMode(_image, BitmapInterpolationMode.None);
+        ScalingChanged += (_, _) => QueueCover();
         // Escape or a click closes the pattern.
         KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Escape) Close(); };
         PointerPressed += (_, _) => Close();
@@ -52,18 +55,38 @@ public sealed class PatternWindow : Window
     {
         if (FindScreen(display) is not { } screen) return;
         _screen = screen;
-        Position = screen.Bounds.Position;
-        Width = screen.Bounds.Width / screen.Scaling;
-        Height = screen.Bounds.Height / screen.Scaling;
-        if (IsVisible) Cover(screen);
+        if (IsVisible)
+        {
+            Cover(screen);
+            QueueCover();
+        }
+        else
+        {
+            Position = screen.Bounds.Position;
+            Width = screen.Bounds.Width / screen.Scaling;
+            Height = screen.Bounds.Height / screen.Scaling;
+        }
     }
 
     private Screen? _screen;
+    private bool _coverQueued;
 
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        if (_screen is { } screen) Cover(screen);
+        QueueCover();
+    }
+
+    private void QueueCover()
+    {
+        if (_coverQueued) return;
+        _coverQueued = true;
+        // The display change can deliver a new DPI and a suggested rectangle after the window opens.
+        Dispatcher.UIThread.Post(() =>
+        {
+            _coverQueued = false;
+            if (IsVisible && _screen is { } screen) Cover(screen);
+        }, DispatcherPriority.Loaded);
     }
 
     /// <summary>
@@ -74,11 +97,10 @@ public sealed class PatternWindow : Window
     private void Cover(Screen screen)
     {
         var bounds = screen.Bounds;
-        if (OperatingSystem.IsWindows() && TryGetPlatformHandle()?.Handle is { } handle && handle != IntPtr.Zero)
+        if (OperatingSystem.IsWindows() && TryGetPlatformHandle() is { HandleDescriptor: "HWND", Handle: var handle } && handle != IntPtr.Zero)
         {
-            const uint showWindow = 0x0040, noActivate = 0x0010;
-            SetWindowPos(handle, new IntPtr(-1), bounds.X, bounds.Y, bounds.Width, bounds.Height, showWindow | noActivate);
-            return;
+            const uint noActivate = 0x0010;
+            if (SetWindowPos(handle, new IntPtr(-1), bounds.X, bounds.Y, bounds.Width, bounds.Height, noActivate)) return;
         }
         Position = bounds.Position;
         Width = bounds.Width / DesktopScaling;

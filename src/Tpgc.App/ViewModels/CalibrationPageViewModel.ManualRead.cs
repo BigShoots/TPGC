@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,6 +8,7 @@ using CommunityToolkit.Mvvm.Input;
 using Tpgc.Calibration.Analysis;
 using Tpgc.Calibration.Runner;
 using Tpgc.Calibration.Series;
+using Tpgc.Calibration.Sessions;
 using Tpgc.Core.Color;
 using Tpgc.Core.Meters;
 using Tpgc.Core.Patterns;
@@ -49,8 +51,61 @@ public partial class CalibrationPageViewModel
         if (showForRead || _generators.LastPatch != step.Patch) await _generators.Selected.ShowPatchAsync(step.Patch, token);
     }
 
+    private sealed class SessionRunBuffer(SessionRecord run)
+    {
+        private readonly List<SessionReading> _patches = [];
+        private readonly Queue<SessionReading> _unassigned = new();
+
+        public void Add(SeriesStep step, Measurement measurement)
+        {
+            var reading = SessionReading.FromReading(new SeriesReading(0, step, measurement, 1));
+            var index = _patches.FindIndex(r => r.Name == reading.Name);
+            if (index >= 0) _patches[index] = reading;
+            else _patches.Add(reading);
+        }
+
+        public void AddUnassigned(string name, PatchRequest? patch, Measurement measurement)
+        {
+            var step = new SeriesStep
+            {
+                Name = name,
+                Kind = SeriesStepKind.Reference,
+                Patch = patch ?? new PatchRequest { Signal = run.Signal, R = 0, G = 0, B = 0 },
+            };
+            _unassigned.Enqueue(SessionReading.FromReading(new SeriesReading(0, step, measurement, 1)));
+            if (_unassigned.Count > 500) _unassigned.Dequeue();
+        }
+
+        public void Save(CalibrationPageViewModel owner, bool merge = true)
+        {
+            if (_patches.Count > 0) owner.SaveSessionRecord(run with { Readings = _patches.ToArray() }, merge);
+            if (_unassigned.Count > 0) owner.SaveSessionRecord(run with
+            {
+                Title = $"{SignalName(run.Signal)} Manual meter readings",
+                SeriesKey = null,
+                Readings = _unassigned.ToArray(),
+            }, merge: false);
+        }
+    }
+
+    private SessionRunBuffer BeginManualSession()
+    {
+        var (options, label) = CurrentSeries();
+        return new SessionRunBuffer(new SessionRecord
+        {
+            Title = label,
+            SeriesKey = SeriesBuilder.KeyOf(options) is { Length: > 0 } key ? key : null,
+            Type = options.Type == SeriesType.Saturations ? "saturations" : IsColorTab ? "colors" : "greyscale",
+            Signal = options.Signal,
+            Started = DateTimeOffset.Now,
+            Completed = true,
+            Generator = _generators.Current?.Info.DisplayName ?? "",
+            Meter = _meters.CurrentChoice?.Label ?? "",
+        });
+    }
+
     /// <summary>Shows, settles, reads and merges one step (Read Once).</summary>
-    private async Task ReadStepOnceAsync(SeriesStep step, bool showForRead, CancellationToken token)
+    private async Task ReadStepOnceAsync(SeriesStep step, bool showForRead, ObservableCollection<ReadingRow> readings, SessionRunBuffer session, CancellationToken token)
     {
         await ShowStepForReadAsync(step, showForRead, token);
         await SettleBeforeManualReadAsync(step, token);
@@ -66,14 +121,15 @@ public partial class CalibrationPageViewModel
             SetThumbState(step.Name, before);
             throw;
         }
+        session.Add(step, measurement);
         Show(measurement);
-        MergeManualReading(step, measurement);
+        MergeManualReading(readings, step, measurement);
     }
 
     private ThumbState ThumbStateOf(string name) => Thumbs.FirstOrDefault(t => t.Step.Name == name)?.State ?? ThumbState.Idle;
 
     /// <summary>A reading made by hand, stored at its step like a series reading.</summary>
-    private void MergeManualReading(SeriesStep step, Measurement measurement)
+    private void MergeManualReading(ObservableCollection<ReadingRow> readings, SeriesStep step, Measurement measurement)
     {
         if (_runKey is null)
         {
@@ -85,7 +141,8 @@ public partial class CalibrationPageViewModel
             _runMeter = _meters.CurrentChoice?.Label ?? "";
         }
         _runSignal = step.Patch.Signal;
-        MergeReading(step, measurement, ManualRead.RowKey(step, _thumbSeriesSteps));
+        if (IsColorTab) _savedColorSeries = null;
+        MergeReading(readings, step, measurement, ManualRead.RowKey(step, _thumbSeriesSteps));
         SetThumbState(step.Name, ThumbState.Done);
         GenerateReportCommand.NotifyCanExecuteChanged();
         ExportCsvCommand.NotifyCanExecuteChanged();
@@ -96,22 +153,10 @@ public partial class CalibrationPageViewModel
     /// <paramref name="key"/>, its grey level or colour patch (replacing an earlier reading of the
     /// same step), the charts redrawn and the live panel scored against the step's target.
     /// </summary>
-    private void MergeReading(SeriesStep step, Measurement measurement, double key)
+    private void MergeReading(ObservableCollection<ReadingRow> readings, SeriesStep step, Measurement measurement, double key)
     {
         var xyz = new CieXyz(measurement.X, measurement.Y, measurement.Z);
-        var row = Row(step.Name, measurement);
-        var existing = _rowKeys.FindIndex(k => Math.Abs(k - key) < 1e-9);
-        if (existing >= 0)
-        {
-            Readings[existing] = row;
-        }
-        else
-        {
-            var at = _rowKeys.FindIndex(k => k > key);
-            if (at < 0) at = _rowKeys.Count;
-            _rowKeys.Insert(at, key);
-            Readings.Insert(at, row);
-        }
+        StoreSeriesReading(readings, Row(step.Name, measurement), key);
         if (step.Kind == SeriesStepKind.Greyscale && step.StimulusPercent is { } stimulus)
         {
             _greys.RemoveAll(g => Math.Abs(g.StimulusPercent - stimulus) < 1e-9);
@@ -120,7 +165,7 @@ public partial class CalibrationPageViewModel
         }
         _colorReadings.RemoveAll(r => r.Step.Name == step.Name);
         _colorReadings.Add(new ColorInput(step, xyz));
-        if (ColorAnalysis.IsColor(step)) UpdateColorCharts();
+        if (ColorAnalysis.IsColor(step) || (IsColorTab && (step.IsWhiteReference || step.IsBlackReference))) UpdateColorCharts();
         ShowLive(step, xyz);
     }
 
@@ -133,6 +178,7 @@ public partial class CalibrationPageViewModel
     [RelayCommand(CanExecute = nameof(CanUseMeter))]
     private async Task ContinuousAsync()
     {
+        FollowLiveReading();
         ErrorText = "";
         IsBusy = true;
         IsRunningSeries = true;
@@ -141,6 +187,8 @@ public partial class CalibrationPageViewModel
         var token = _run.Token;
         var count = 0;
         var dropped = 0;
+        ProgressText = "Starting continuous measurement…";
+        var session = BeginManualSession();
         PatchRequest? shownFor = null;
         var showForRead = false;
         try
@@ -148,6 +196,7 @@ public partial class CalibrationPageViewModel
             while (!token.IsCancellationRequested)
             {
                 var version = _selectionVersion;
+                var readings = Readings;
                 var step = _generators.Current is null ? null : SingleSelectedThumb()?.Step;
                 showForRead = MeasurementPatchOnlyWhileRead && step is not null;
                 if (step is not null)
@@ -159,37 +208,45 @@ public partial class CalibrationPageViewModel
                 if (version != _selectionVersion) continue;
                 var before = step is null ? ThumbState.Idle : ThumbStateOf(step.Name);
                 if (step is not null) SetThumbState(step.Name, ThumbState.Reading);
-                Measurement measurement;
                 try
                 {
-                    measurement = await _meters.ReadAsync(token);
+                    var measurement = await _meters.ReadAsync(token);
+                    token.ThrowIfCancellationRequested();
+                    var current = _generators.Current is null ? null : SingleSelectedThumb()?.Step;
+                    if (!ManualRead.StillCurrent(step, current, version, _selectionVersion))
+                    {
+                        // The meter saw part of another patch; the next pass reads the one selected now.
+                        dropped++;
+                        continue;
+                    }
+
+                    count++;
+                    Show(measurement);
+                    if (step is not null)
+                    {
+                        session.Add(step, measurement);
+                        MergeManualReading(readings, step, measurement);
+                    }
+                    else
+                    {
+                        var name = $"{_generators.LastPatch?.Name ?? "Reading"} #{count}";
+                        session.AddUnassigned(name, _generators.LastPatch, measurement);
+                        readings.Insert(0, Row(name, measurement));
+                        while (readings.Count > 500) readings.RemoveAt(readings.Count - 1);
+                    }
+                    ProgressText = step is not null
+                        ? $"Continuous: {count} readings, now {step.Name}. Pick another patch to follow it; Stop ends it."
+                        : $"Continuous: {count} readings. Stop ends it.";
                 }
                 finally
                 {
                     if (step is not null && ThumbStateOf(step.Name) == ThumbState.Reading) SetThumbState(step.Name, before);
-                    if (showForRead && shownFor is not null && !token.IsCancellationRequested) await ShowStabilizationAsync(shownFor);
+                    if (showForRead && shownFor is not null && !token.IsCancellationRequested)
+                    {
+                        await ShowStabilizationAsync(shownFor);
+                        showForRead = false;
+                    }
                 }
-                var current = _generators.Current is null ? null : SingleSelectedThumb()?.Step;
-                if (!ManualRead.StillCurrent(step, current, version, _selectionVersion))
-                {
-                    // The meter saw part of another patch; the next pass reads the one selected now.
-                    dropped++;
-                    continue;
-                }
-                count++;
-                Show(measurement);
-                if (step is not null)
-                {
-                    MergeManualReading(step, measurement);
-                }
-                else
-                {
-                    Readings.Insert(0, Row($"{_generators.LastPatch?.Name ?? "Reading"} #{count}", measurement));
-                    while (Readings.Count > 500) Readings.RemoveAt(Readings.Count - 1);
-                }
-                ProgressText = step is not null
-                    ? $"Continuous: {count} readings, now {step.Name}. Pick another patch to follow it; Stop ends it."
-                    : $"Continuous: {count} readings. Stop ends it.";
             }
         }
         catch (OperationCanceledException)
@@ -201,6 +258,7 @@ public partial class CalibrationPageViewModel
         }
         finally
         {
+            session.Save(this);
             if (showForRead && shownFor is not null) await ShowStabilizationAsync(shownFor);
             ProgressText = count > 0
                 ? $"Continuous reading stopped after {count} readings{(dropped > 0 ? $" ({dropped} dropped as the patch changed mid-read)" : "")}."

@@ -52,6 +52,38 @@ public sealed record SessionReading
     public bool IsWhiteReference { get; init; }
     public bool IsBlackReference { get; init; }
     public DateTimeOffset Time { get; init; }
+
+    /// <summary>Preserves the authored patch and the meter sample in the session format.</summary>
+    public static SessionReading FromReading(SeriesReading reading) => new()
+    {
+        Name = reading.Step.Name,
+        Kind = reading.Step.Kind,
+        StimulusPercent = reading.Step.StimulusPercent,
+        SaturationPercent = reading.Step.SaturationPercent,
+        SignalPercent = reading.Step.SignalPercent,
+        NominalPercent = reading.Step.NominalPercent,
+        Range = reading.Step.Patch.Range == SignalRange.Limited ? SignalRange.Limited : null,
+        MaxLuminance = reading.Step.Patch.Signal == SignalMode.Sdr ? null : reading.Step.Patch.MaxLuminance,
+        R = reading.Step.Patch.R,
+        G = reading.Step.Patch.G,
+        B = reading.Step.Patch.B,
+        InputMax = reading.Step.Patch.InputMax,
+        WindowPercent = reading.Step.Patch.WindowPercent,
+        X = reading.Measurement.X,
+        Y = reading.Measurement.Y,
+        Z = reading.Measurement.Z,
+        MeasuredZero = reading.MeasuredZero ? true : null,
+        RawX = reading.RawMeasurement?.X,
+        RawY = reading.RawMeasurement?.Y,
+        RawZ = reading.RawMeasurement?.Z,
+        TargetX = reading.Step.TargetChromaticity?.X,
+        TargetY = reading.Step.TargetChromaticity?.Y,
+        TargetRelativeLuminance = reading.Step.TargetRelativeLuminance,
+        TargetLuminance = reading.Step.TargetLuminance,
+        IsWhiteReference = reading.Step.IsWhiteReference,
+        IsBlackReference = reading.Step.IsBlackReference,
+        Time = reading.Measurement.Time,
+    };
 }
 
 /// <summary>A measurement run as it is kept on disk.</summary>
@@ -131,36 +163,7 @@ public sealed record SessionRecord
         Completed = result.Completed,
         Generator = generator,
         Meter = meter,
-        Readings = result.Readings.Select(reading => new SessionReading
-        {
-            Name = reading.Step.Name,
-            Kind = reading.Step.Kind,
-            StimulusPercent = reading.Step.StimulusPercent,
-            SaturationPercent = reading.Step.SaturationPercent,
-            SignalPercent = reading.Step.SignalPercent,
-            NominalPercent = reading.Step.NominalPercent,
-            Range = reading.Step.Patch.Range == SignalRange.Limited ? SignalRange.Limited : null,
-            MaxLuminance = reading.Step.Patch.Signal == SignalMode.Sdr ? null : reading.Step.Patch.MaxLuminance,
-            R = reading.Step.Patch.R,
-            G = reading.Step.Patch.G,
-            B = reading.Step.Patch.B,
-            InputMax = reading.Step.Patch.InputMax,
-            WindowPercent = reading.Step.Patch.WindowPercent,
-            X = reading.Measurement.X,
-            Y = reading.Measurement.Y,
-            Z = reading.Measurement.Z,
-            MeasuredZero = reading.MeasuredZero ? true : null,
-            RawX = reading.RawMeasurement?.X,
-            RawY = reading.RawMeasurement?.Y,
-            RawZ = reading.RawMeasurement?.Z,
-            TargetX = reading.Step.TargetChromaticity?.X,
-            TargetY = reading.Step.TargetChromaticity?.Y,
-            TargetRelativeLuminance = reading.Step.TargetRelativeLuminance,
-            TargetLuminance = reading.Step.TargetLuminance,
-            IsWhiteReference = reading.Step.IsWhiteReference,
-            IsBlackReference = reading.Step.IsBlackReference,
-            Time = reading.Measurement.Time,
-        }).ToList(),
+        Readings = result.Readings.Select(SessionReading.FromReading).ToList(),
     };
 }
 
