@@ -86,6 +86,7 @@ public partial class MainViewModel : ViewModelBase
         MeasurementOptionsPage = new MeasurementOptionsViewModel(store, Settings);
         Calibration = new CalibrationPageViewModel(generators, Meters, Settings, Sessions, SessionsPage.Refresh, store, Lg);
         Calibration.SessionOpened = SessionsPage.MarkCurrent;
+        Calibration.LgConnection = LgPage;
         Calibration.ConfirmFirstAutoCalAsync = ContinueToAutoCalAsync;
         SessionsPage.NewSessionInCalibration = () =>
         {

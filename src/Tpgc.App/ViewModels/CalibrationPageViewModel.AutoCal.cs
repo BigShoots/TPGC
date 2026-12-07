@@ -21,6 +21,8 @@ public partial class CalibrationPageViewModel
 {
     public bool IsAutoCalTab => SeriesTab == 2;
 
+    public LgPageViewModel? LgConnection { get; set; }
+
     /// <summary>The individual Auto Cal pass with settings open, if any.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AutoCalIsDv), nameof(AutoCalIsToneMap))]
@@ -105,12 +107,14 @@ public partial class CalibrationPageViewModel
     }
 
     /// <summary>Why an Auto Cal pass cannot start now, or null.</summary>
+    private const string AutoCalTvConnectionHint = "Connect your TV in the LG TV connection panel on the left.";
+
     private string? AutoCalBlocker()
     {
         if (IsBusy) return "Meter operation already in progress";
         if (_meters.CurrentChoice?.IsSimulated == true) return SimulatedAutoCal;
         if (_meters.Current is null) return "No meter detected";
-        if (_lg is null || !_lg.IsConnected) return "Connect an LG TV first (LG Display page).";
+        if (_lg is null || !_lg.IsConnected) return AutoCalTvConnectionHint;
         if (_generators.Current is null) return "Start a pattern generator in Devices, Pattern Generator first.";
         return null;
     }

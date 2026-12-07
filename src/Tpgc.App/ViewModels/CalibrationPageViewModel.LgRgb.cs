@@ -93,6 +93,7 @@ public partial class CalibrationPageViewModel
         if (_lg is null) return;
         _lg.Changed += () => Dispatcher.UIThread.Post(() =>
         {
+            if (_lg.IsConnected && AutoCalStatus == AutoCalTvConnectionHint) SetAutoCalStatus("");
             _lgRgbPicture = null;
             _lgRgbLayout = null;
             _lgRgbScope = null;

@@ -1,0 +1,85 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             x:Class="Tpgc.App.Views.LgConnectionPane"
+             x:DataType="vm:LgPageViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.connection-badge">
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="10,2" />
+      <Setter Property="Background" Value="#3A4168" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.connection-badge.good">
+      <Setter Property="Background" Value="#1F7A4A" />
+    </Style>
+    <Style Selector="Border.connection-badge.warn">
+      <Setter Property="Background" Value="#A8641B" />
+    </Style>
+    <Style Selector="Border.connection-badge > TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Border.connection-pin">
+      <Setter Property="Background" Value="{DynamicResource CellBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource StrongLineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="12,10" />
+    </Style>
+    <Style Selector="TextBlock.notice">
+      <Setter Property="Foreground" Value="{DynamicResource OkTextBrush}" />
+    </Style>
+    <Style Selector="Button.danger">
+      <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+  </UserControl.Styles>
+
+  <Border Classes="card">
+    <StackPanel Spacing="8">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="h2" Text="LG TV connection" VerticalAlignment="Center" />
+        <Border Grid.Column="1" Classes="connection-badge" Classes.good="{Binding BadgeGood}" Classes.warn="{Binding BadgeWarn}">
+          <TextBlock Text="{Binding BadgeText}" />
+        </Border>
+      </Grid>
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Put the TV and computer on the same network. Enter the TV's IP address or select Find. Then select Connect and approve the prompt on the TV, or use Pair With PIN." />
+      <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+        <TextBlock Classes="label" Text="Address" VerticalAlignment="Center" />
+        <TextBox Grid.Column="1" Text="{Binding Address}" IsEnabled="{Binding IsDisconnected}" PlaceholderText="IP address of the TV" AutomationProperties.Name="LG TV IP address" />
+        <Button Grid.Column="2" Content="Find" Command="{Binding FindCommand}" AutomationProperties.Name="Find LG TVs" />
+        <TextBlock Grid.Row="1" Classes="label" Text="Found" VerticalAlignment="Center" />
+        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding FoundTvs}" SelectedItem="{Binding SelectedFound}"
+                  IsEnabled="{Binding IsDisconnected}" HorizontalAlignment="Stretch" />
+      </Grid>
+      <TextBlock Classes="muted small" Text="{Binding SearchText}" TextWrapping="Wrap"
+                 IsVisible="{Binding SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <WrapPanel Orientation="Horizontal">
+        <Button Classes="accent" Content="Connect" Command="{Binding ConnectCommand}" AutomationProperties.Name="Connect LG TV" Margin="0,0,10,6" />
+        <Button Content="Pair With PIN" Command="{Binding PairWithPinCommand}" Margin="0,0,10,6" />
+        <Button Content="Disconnect" Command="{Binding DisconnectCommand}" Margin="0,0,10,6" />
+        <Button Classes="danger" Content="Forget Pairing" Command="{Binding ForgetPairingCommand}" Margin="0,0,10,6" />
+      </WrapPanel>
+      <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+      <Border Classes="connection-pin" IsVisible="{Binding IsPinVisible}">
+        <StackPanel Spacing="10">
+          <TextBlock FontWeight="SemiBold" Text="PIN shown on the TV" />
+          <WrapPanel ItemSpacing="8" LineSpacing="6">
+            <TextBox Text="{Binding PinText}" Width="160" MaxLength="8" PlaceholderText="4 to 8 digits" />
+            <Button Classes="accent" Content="Submit" Command="{Binding SubmitPinCommand}" IsDefault="True" />
+            <Button Content="Cancel" Command="{Binding CancelPinCommand}" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+      <TextBlock Classes="muted small" Text="{Binding StatusMeta}" TextWrapping="Wrap" IsVisible="{Binding HasStatusMeta}"
+                 AutomationProperties.Name="LG status details" />
+      <TextBlock Classes="muted small" Text="{Binding WorkflowHint}" TextWrapping="Wrap" />
+      <TextBlock Classes="notice" Text="{Binding NoticeText}" TextWrapping="Wrap"
+                 IsVisible="{Binding NoticeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
+                 IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel>
+  </Border>
+</UserControl>

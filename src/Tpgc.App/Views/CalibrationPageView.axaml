@@ -301,6 +301,10 @@
       <c:FitHeightLayout AvailableHeight="{Binding #CalibrationSettings.Bounds.Height}">
         <StackPanel Spacing="8" Margin="8,8,4,8">
 
+        <Border IsVisible="{Binding IsAutoCalTab}" IsEnabled="{Binding !IsBusy}">
+          <v:LgConnectionPane DataContext="{Binding LgConnection}" />
+        </Border>
+
         <Border Classes="info" IsVisible="{Binding SessionPromptVisible}">
           <StackPanel Spacing="8">
             <TextBlock Classes="h2" Text="Calibration session" />
