@@ -1,58 +1,76 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
-using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Tpgc.App.Controls;
-using Tpgc.Calibration.Reports;
 
 namespace Tpgc.App.ViewModels;
 
-// The before and after ΔE charts beside the Auto Cal card: once a Full Auto Cal has its Post-Cal
-// measurements, the greyscale steps and the colour patches the report measures, Pre-Cal against
-// Post-Cal, scored as the report scored them. They stay until the next Full Auto Cal or session.
+// The Full Auto Cal result charts beside the Auto Cal card: once a run has its Post-Cal measurements,
+// four ΔE charts (greyscale and colour, before and after), coloured by severity like the series charts.
+// Before and after of a kind share one value axis so their bars compare directly. Include and Separate
+// luminance error rescore what is shown; nothing is measured again. They stay until the next Full Auto
+// Cal or session.
 public partial class CalibrationPageViewModel
 {
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFullComparison))]
-    public partial BarChartData? FullGreyComparison { get; set; }
+    private IReadOnlyList<ReportSnapshot> _resultsPre = [];
+    private IReadOnlyList<ReportSnapshot> _resultsPost = [];
 
     [ObservableProperty]
-    public partial BarChartData? FullColorComparison { get; set; }
-
-    public bool HasFullComparison => FullGreyComparison is not null || FullColorComparison is not null;
+    public partial BarChartData? FullGreyBefore { get; set; }
 
     [ObservableProperty]
-    public partial string FullGreyComparisonTitle { get; set; } = "";
+    public partial BarChartData? FullGreyAfter { get; set; }
 
     [ObservableProperty]
-    public partial string FullColorComparisonTitle { get; set; } = "";
-
-    /// <summary>Average and highest ΔE, before → after.</summary>
-    [ObservableProperty]
-    public partial string FullGreyComparisonSummary { get; set; } = "";
+    public partial BarChartData? FullColorBefore { get; set; }
 
     [ObservableProperty]
-    public partial string FullColorComparisonSummary { get; set; } = "";
-
-    /// <summary>What the charts were scored with (the report's ΔE label), and when they were measured.</summary>
-    [ObservableProperty]
-    public partial string FullGreyComparisonDetail { get; set; } = "";
+    public partial BarChartData? FullColorAfter { get; set; }
 
     [ObservableProperty]
-    public partial string FullColorComparisonDetail { get; set; } = "";
+    public partial string FullGreyBeforeTitle { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string FullGreyAfterTitle { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string FullColorBeforeTitle { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string FullColorAfterTitle { get; set; } = "";
+
+    /// <summary>True once a run has results to chart.</summary>
+    [ObservableProperty]
+    public partial bool HasFullComparison { get; set; }
 
     /// <summary>A note above the charts, for example that no Pre-Cal was measured.</summary>
     [ObservableProperty]
     public partial string FullComparisonNote { get; set; } = "";
 
+    /// <summary>Score the result charts with each patch's luminance error included.</summary>
+    [ObservableProperty]
+    public partial bool ResultsIncludeLuminance { get; set; } = true;
+
+    /// <summary>Split each bar into its colour part and its luminance part (with Include luminance only).</summary>
+    [ObservableProperty]
+    public partial bool ResultsSeparateLuminance { get; set; }
+
+    partial void OnResultsIncludeLuminanceChanged(bool value) => RenderFullComparison();
+
+    partial void OnResultsSeparateLuminanceChanged(bool value) => RenderFullComparison();
+
     private void ClearFullComparison()
     {
-        FullGreyComparison = null;
-        FullColorComparison = null;
+        _resultsPre = [];
+        _resultsPost = [];
+        FullGreyBefore = FullGreyAfter = FullColorBefore = FullColorAfter = null;
         FullComparisonNote = "";
+        HasFullComparison = false;
     }
 
-    /// <summary>Builds the before and after charts from the Pre-Cal and Post-Cal snapshots of this run.</summary>
+    /// <summary>Builds the result charts from the Pre-Cal and Post-Cal snapshots of this run.</summary>
     private void BuildFullComparison() =>
         ShowFullComparison(_fullPreSnapshots, _fullPostSnapshots, _fullPreRestoredFrom is { } restored
             ? "Before: the Pre-Cal saved " + restored.ToLocalTime().ToString("yyyy-MM-dd HH:mm") + ", restored after a restart."
@@ -60,81 +78,102 @@ public partial class CalibrationPageViewModel
 
     private void ShowFullComparison(IReadOnlyList<ReportSnapshot> pre, IReadOnlyList<ReportSnapshot> post, string? preNote)
     {
-        var hasBefore = pre.Count > 0;
-        FullComparisonNote = hasBefore ? preNote ?? "" : "No Pre-Cal was measured for this run, so only the after ΔE is shown.";
-
-        var greyAfter = post.FirstOrDefault(s => !s.IsColor);
-        var greyBefore = pre.FirstOrDefault(s => !s.IsColor);
-        if (greyAfter?.GreyError is { } greyBars)
-        {
-            var pairs = BeforeAfterComparison.Pair(GreyItems(greyBefore), GreyItems(greyAfter)!);
-            FullGreyComparison = PairedChart(pairs, hasBefore, []);
-            FullGreyComparisonTitle = "Greyscale " + greyAfter.GreyDeltaEName;
-            FullGreyComparisonSummary = BeforeAfterComparison.Summarize(pairs).Text(hasBefore) + "   excl. 0%";
-            FullGreyComparisonDetail = Scored(greyBefore?.GreyErrorTitle, greyAfter.GreyErrorTitle);
-        }
-        else
-        {
-            FullGreyComparison = null;
-        }
-
-        var colorAfter = post.Where(s => s.IsColor && s.ColorError is not null).ToList();
-        var colorBefore = pre.Where(s => s.IsColor).ToList();
-        if (colorAfter.Count > 0)
-        {
-            var pairs = BeforeAfterComparison.Pair(colorBefore.SelectMany(ColorItems), colorAfter.SelectMany(ColorItems));
-            // A boundary and name where each series starts, so ColorChecker and the sweep read apart.
-            var breaks = pairs.Select((p, i) => (p, i)).Where(x => x.i == 0 || pairs[x.i - 1].Series != x.p.Series)
-                .Select(x => (x.i, x.p.Series)).ToList();
-            FullColorComparison = PairedChart(pairs, hasBefore, breaks);
-            var name = colorAfter[0].ColorDeltaEName;
-            FullColorComparisonTitle = "Colour " + name + " · " + string.Join(" + ", colorAfter.Select(SeriesName));
-            var perSeries = colorAfter.Select(SeriesName).Distinct()
-                .Select(series => series + ": " + BeforeAfterComparison.Summarize(pairs.Where(p => p.Series == series)).Text(hasBefore));
-            FullColorComparisonSummary = BeforeAfterComparison.Summarize(pairs).Text(hasBefore) + "      " + string.Join("      ", perSeries);
-            FullColorComparisonDetail = Scored(colorBefore.FirstOrDefault()?.ColorErrorTitle, colorAfter[0].ColorErrorTitle);
-        }
-        else
-        {
-            FullColorComparison = null;
-        }
-        OnPropertyChanged(nameof(HasFullComparison));
-
-        static string Scored(string? before, string after) =>
-            before is null || before == after ? after : $"Before: {before}   After: {after}";
+        _resultsPre = pre.ToList();
+        _resultsPost = post.ToList();
+        FullComparisonNote = pre.Count > 0 ? preNote ?? "" : "No Pre-Cal was measured for this run, so only the after ΔE is shown.";
+        RenderFullComparison();
     }
 
-    /// <summary>"Pre-Cal ColorChecker" and "Post-Cal ColorChecker" pair as "ColorChecker".</summary>
+    private void RenderFullComparison()
+    {
+        var include = ResultsIncludeLuminance;
+        var separate = include && ResultsSeparateLuminance;
+        var scoring = !include ? "colour only" : separate ? "luminance separated" : "with luminance";
+
+        var greyBefore = _resultsPre.FirstOrDefault(s => !s.IsColor && s.GreyParts.Count > 0);
+        var greyAfter = _resultsPost.FirstOrDefault(s => !s.IsColor && s.GreyParts.Count > 0);
+        var greyTop = SharedTop(Values(greyBefore?.GreyParts, include).Concat(Values(greyAfter?.GreyParts, include)));
+        FullGreyBefore = greyBefore is null ? null : Chart(greyBefore.GreyParts, include, separate, greyTop, [], "%", "excl. 0%");
+        FullGreyAfter = greyAfter is null ? null : Chart(greyAfter.GreyParts, include, separate, greyTop, [], "%", "excl. 0%");
+        FullGreyBeforeTitle = greyBefore is null ? "" : $"Before · Greyscale {greyBefore.GreyDeltaEName} ({scoring})";
+        FullGreyAfterTitle = greyAfter is null ? "" : $"After · Greyscale {greyAfter.GreyDeltaEName} ({scoring})";
+
+        var colorBefore = _resultsPre.Where(s => s.IsColor && s.ColorParts.Count > 0).ToList();
+        var colorAfter = _resultsPost.Where(s => s.IsColor && s.ColorParts.Count > 0).ToList();
+        var colorTop = SharedTop(colorBefore.Concat(colorAfter).SelectMany(s => Values(s.ColorParts, include)));
+        FullColorBefore = ColorChart(colorBefore, include, separate, colorTop);
+        FullColorAfter = ColorChart(colorAfter, include, separate, colorTop);
+        FullColorBeforeTitle = colorBefore.Count == 0 ? "" : ColorTitle("Before", colorBefore, scoring);
+        FullColorAfterTitle = colorAfter.Count == 0 ? "" : ColorTitle("After", colorAfter, scoring);
+
+        HasFullComparison = FullGreyAfter is not null || FullColorAfter is not null;
+    }
+
+    private static string ColorTitle(string when, IReadOnlyList<ReportSnapshot> series, string scoring) =>
+        $"{when} · Colour {series[0].ColorDeltaEName} · {string.Join(" + ", series.Select(SeriesName))} ({scoring})";
+
+    private static BarChartData? ColorChart(IReadOnlyList<ReportSnapshot> series, bool include, bool separate, double top)
+    {
+        if (series.Count == 0) return null;
+        // A boundary and name where each series starts, so ColorChecker and the sweep read apart.
+        var breaks = new List<(int, string)>();
+        var parts = new List<ErrorPart>();
+        foreach (var s in series)
+        {
+            breaks.Add((parts.Count, SeriesName(s)));
+            parts.AddRange(s.ColorParts);
+        }
+        return Chart(parts, include, separate, top, series.Count > 1 ? breaks : [], "", "");
+    }
+
+    private static IEnumerable<double> Values(IEnumerable<ErrorPart>? parts, bool include) =>
+        parts?.Select(p => include ? p.WithLuminance : p.ColourOnly).OfType<double>() ?? [];
+
+    /// <summary>One value-axis top for before and after, so equal errors draw at equal heights.</summary>
+    private static double SharedTop(IEnumerable<double> values)
+    {
+        var max = values.DefaultIfEmpty(0).Max();
+        return Math.Max(2, Math.Ceiling(max * 1.2 * 2) / 2);
+    }
+
+    private static BarChartData Chart(IReadOnlyList<ErrorPart> parts, bool include, bool separate, double top,
+        IReadOnlyList<(int, string)> breaks, string labelSuffix, string summaryNote)
+    {
+        var bars = parts.Select(p =>
+        {
+            var value = include ? p.WithLuminance : p.ColourOnly;
+            return new ChartBar(p.Label + labelSuffix, value, value is { } e ? ChartTheme.ErrorColor(e) : ChartTheme.Axis,
+                Target: p.Swatch,
+                Base: separate ? p.ColourOnly : null,
+                BaseColor: separate && p.ColourOnly is { } c ? ChartTheme.ErrorColor(c) : null,
+                // A split bar's hover already lists both parts.
+                Detail: separate ? null : Detail(p));
+        }).ToList();
+        var scored = parts.Where(p => p.InSummary).Select(p => include ? p.WithLuminance : p.ColourOnly).OfType<double>().ToList();
+        return new BarChartData
+        {
+            Bars = bars,
+            Guides = BarChartData.ErrorGuides,
+            MinimumTop = top,
+            Breaks = breaks,
+            RightAnnotation = scored.Count == 0 ? ""
+                : (FormattableString.Invariant($"Avg {scored.Average():0.00}  Max {scored.Max():0.00}") + (summaryNote.Length > 0 ? "  " + summaryNote : "")),
+        };
+    }
+
+    private static string Detail(ErrorPart p) =>
+        string.Join("\n", new[]
+        {
+            p.WithLuminance is { } w ? "With luminance " + w.ToString("0.00", CultureInfo.InvariantCulture) : null,
+            p.ColourOnly is { } c ? "Colour only " + c.ToString("0.00", CultureInfo.InvariantCulture) : null,
+        }.Where(t => t is not null));
+
+    /// <summary>"Pre-Cal ColorChecker" and "Post-Cal ColorChecker" are both "ColorChecker".</summary>
     private static string SeriesName(ReportSnapshot s)
     {
         var label = s.Label;
         foreach (var prefix in new[] { "Pre-Cal ", "Post-Cal " })
-            if (label.StartsWith(prefix, System.StringComparison.Ordinal)) return label[prefix.Length..];
+            if (label.StartsWith(prefix, StringComparison.Ordinal)) return label[prefix.Length..];
         return label;
     }
-
-    private static IEnumerable<ComparisonItem>? GreyItems(ReportSnapshot? s) =>
-        s?.GreyError?.Bars.Select(b => new ComparisonItem("Greyscale", b.Label, b.Value, !BeforeAfterComparison.IsBlackStep(b.Label)));
-
-    /// <summary>The colour bars of a snapshot; black references (bars with no table row) stay out of the summary, as in the report.</summary>
-    private static IEnumerable<ComparisonItem> ColorItems(ReportSnapshot s)
-    {
-        if (s.ColorError is not { } chart) return [];
-        var scored = s.ColorRows.Select(r => r.Name).ToHashSet(System.StringComparer.Ordinal);
-        var series = SeriesName(s);
-        return chart.Bars.Select(b => new ComparisonItem(series, b.Label, b.Value, scored.Contains(b.Label),
-            b.Target is { } t ? $"#{t.R:X2}{t.G:X2}{t.B:X2}" : null));
-    }
-
-    private static BarChartData PairedChart(IReadOnlyList<ComparisonPair> pairs, bool hasBefore, IReadOnlyList<(int, string)> breaks) => new()
-    {
-        Paired = true,
-        Before = hasBefore ? pairs.Select(p => p.Before).ToList() : null,
-        Bars = pairs.Select(p => new ChartBar(p.Label, p.After, ChartTheme.Accent,
-            Target: p.Swatch is { } hex && Color.TryParse(hex, out var c) ? c : null)).ToList(),
-        Guides = BarChartData.ErrorGuides,
-        Breaks = breaks,
-        BeforeLabel = "Before",
-        AfterLabel = "After",
-    };
 }

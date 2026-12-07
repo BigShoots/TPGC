@@ -594,6 +594,8 @@ public partial class CalibrationPageViewModel
         ColorErrorTitle = s.ColorErrorTitle,
         ColorRows = s.ColorRows.ToList(),
         Averages = s.Averages.ToList(),
+        GreyParts = s.GreyParts,
+        ColorParts = s.ColorParts,
     };
 
     /// <summary>
