@@ -100,6 +100,12 @@ public sealed record SessionRecord
     /// <summary>The calibration session the run belongs to (runs between two "new session" choices); empty in older files.</summary>
     public string Session { get; init; } = "";
 
+    /// <summary>
+    /// The name of that calibration session ("2026-12-07 HDR10 OLED65C2"), kept on every run of it so
+    /// a copied run file keeps its session's name; null in older files.
+    /// </summary>
+    public string? SessionName { get; init; }
+
     /// <summary>Series type: greyscale, colors, saturations, colorchecker or custom.</summary>
     public string Type { get; init; } = "";
 
@@ -154,6 +160,20 @@ public sealed record SessionRecord
         return this with { Readings = merged };
     }
 
+    /// <summary>
+    /// True when a partial re-read of the same series can be merged into this run. A run with a
+    /// series key matches that key; an older run without one matches on series type and signal and,
+    /// when the full point count of the re-read series is known, a run that held that many points
+    /// (or fewer, when it was stopped early). The title is not used, as the user can rename a run.
+    /// </summary>
+    public bool AcceptsReread(SessionRecord reread, int? seriesPoints = null)
+    {
+        ArgumentNullException.ThrowIfNull(reread);
+        if (Type != reread.Type || Signal != reread.Signal) return false;
+        if (SeriesKey is not null) return SeriesKey == reread.SeriesKey;
+        return seriesPoints is not { } points || Readings.Count == points || (!Completed && Readings.Count < points);
+    }
+
     /// <summary>Builds a record from a finished or stopped run.</summary>
     public static SessionRecord FromResult(SeriesResult result, string generator, string meter) => new()
     {
@@ -171,11 +191,27 @@ public sealed record SessionRecord
 }
 
 /// <summary>What the session list shows without loading every reading.</summary>
-public sealed record SessionSummary(string Id, string Title, string Type, SignalMode Signal, DateTimeOffset Started, int ReadingCount, bool Completed, string Meter, string Generator, string Session = "");
+public sealed record SessionSummary(string Id, string Title, string Type, SignalMode Signal, DateTimeOffset Started, int ReadingCount, bool Completed, string Meter, string Generator, string Session = "",
+    string? SessionName = null, string? SeriesKey = null)
+{
+    public static SessionSummary Of(SessionRecord record) => new(record.Id, record.Title, record.Type, record.Signal, record.Started,
+        record.Readings.Count, record.Completed, record.Meter, record.Generator, record.Session, record.SessionName, record.SeriesKey);
+}
 
-/// <summary>Keeps measurement runs as one JSON file each in a folder of the user's data.</summary>
+/// <summary>
+/// Keeps measurement runs as one JSON file each in a folder of the user's data, with an index of
+/// their headers (<see cref="IndexFileName"/>) so the list does not read every reading. The index is
+/// a cache: each entry carries the size and write time of its run file, and an entry that no longer
+/// matches its file, a run file the index lacks, or a missing or damaged index is read again from
+/// the run files.
+/// </summary>
 public sealed class SessionStore
 {
+    /// <summary>The index of run headers in the store folder (not a *.json file, so it is never taken for a run).</summary>
+    public const string IndexFileName = "runs.index";
+
+    private const int IndexVersion = 1;
+
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
@@ -185,6 +221,7 @@ public sealed class SessionStore
     };
 
     private readonly string _folder;
+    private readonly object _gate = new();
 
     public SessionStore(string folder)
     {
@@ -200,28 +237,71 @@ public sealed class SessionStore
     /// </summary>
     public SessionRecord Save(SessionRecord record)
     {
-        var id = record.Id.Length > 0 ? CheckId(record.Id) : NewId(record);
-        var saved = record with { Id = id };
-        var path = PathOf(id);
-        var temporary = path + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(saved, Options));
-        File.Move(temporary, path, overwrite: true);
-        return saved;
+        lock (_gate)
+        {
+            var id = record.Id.Length > 0 ? CheckId(record.Id) : NewId(record);
+            var saved = record with { Id = id };
+            var path = PathOf(id);
+            var temporary = path + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(saved, Options));
+            File.Move(temporary, path, overwrite: true);
+            var index = ReadIndex() ?? [];
+            index[id] = Entry(new FileInfo(path), SessionSummary.Of(saved));
+            WriteIndex(index);
+            return saved;
+        }
     }
 
-    /// <summary>Lists the saved runs, newest first. Files that cannot be read are skipped.</summary>
+    /// <summary>
+    /// Lists the saved runs, newest first, from the index; only run files the index does not match
+    /// are read. Files that cannot be read are skipped.
+    /// </summary>
     public IReadOnlyList<SessionSummary> List()
     {
-        var found = new List<SessionSummary>();
-        foreach (var file in Directory.EnumerateFiles(_folder, "*.json"))
+        lock (_gate)
         {
-            if (TryRead(file) is { } record)
+            var stored = ReadIndex();
+            var dirty = stored is null;
+            var index = stored ?? [];
+            var current = new Dictionary<string, IndexEntry>(StringComparer.Ordinal);
+            foreach (var file in new DirectoryInfo(_folder).EnumerateFiles("*.json"))
             {
-                found.Add(new SessionSummary(record.Id, record.Title, record.Type, record.Signal, record.Started,
-                    record.Readings.Count, record.Completed, record.Meter, record.Generator, record.Session));
+                var id = Path.GetFileNameWithoutExtension(file.Name);
+                if (index.TryGetValue(id, out var entry) && entry.Length == file.Length && entry.Written == file.LastWriteTimeUtc.Ticks)
+                {
+                    current[id] = entry;
+                    continue;
+                }
+                // New, changed or unindexed: read it once. An unreadable file is remembered as such until it changes.
+                current[id] = Entry(file, TryRead(file.FullName) is { } record ? SessionSummary.Of(record) : null);
+                dirty = true;
             }
+            if (current.Count != index.Count) dirty = true;
+            if (dirty) WriteIndex(current);
+            return current.Values.Where(e => e.Run is not null).Select(e => e.Run!)
+                .OrderByDescending(s => s.Started).ThenByDescending(s => s.Id, StringComparer.Ordinal).ToList();
         }
-        return found.OrderByDescending(s => s.Started).ThenByDescending(s => s.Id, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>The name of a calibration session: the newest name its runs carry, or null when none has one.</summary>
+    public string? SessionName(string session)
+    {
+        if (string.IsNullOrEmpty(session)) return null;
+        return List().Where(s => s.Session == session && !string.IsNullOrWhiteSpace(s.SessionName)).Select(s => s.SessionName).FirstOrDefault();
+    }
+
+    /// <summary>Gives every run of a calibration session a new session name. Returns how many runs were renamed.</summary>
+    public int RenameSession(string session, string name)
+    {
+        if (string.IsNullOrEmpty(session)) return 0;
+        var renamed = 0;
+        foreach (var record in LoadSession(session))
+        {
+            if (record.SessionName == name) continue;
+            Save(record with { SessionName = name });
+            renamed++;
+        }
+        return renamed;
     }
 
     /// <summary>Loads one run, or null when there is none with that id or it cannot be read.</summary>
@@ -239,9 +319,9 @@ public sealed class SessionStore
     {
         if (string.IsNullOrEmpty(session)) return [];
         var runs = new List<SessionRecord>();
-        foreach (var file in Directory.EnumerateFiles(_folder, "*.json"))
+        foreach (var summary in List().Where(s => s.Session == session))
         {
-            if (TryRead(file) is { } record && record.Session == session) runs.Add(record);
+            if (Load(summary.Id) is { } record && record.Session == session) runs.Add(record);
         }
         return runs.OrderBy(r => r.Started).ThenBy(r => r.Id, StringComparer.Ordinal).ToList();
     }
@@ -249,10 +329,57 @@ public sealed class SessionStore
     /// <summary>Removes one run. Returns false when there was none with that id.</summary>
     public bool Delete(string id)
     {
-        var path = PathOf(CheckId(id));
-        if (!File.Exists(path)) return false;
-        File.Delete(path);
-        return true;
+        lock (_gate)
+        {
+            var path = PathOf(CheckId(id));
+            if (!File.Exists(path)) return false;
+            File.Delete(path);
+            if (ReadIndex() is { } index && index.Remove(id)) WriteIndex(index);
+            return true;
+        }
+    }
+
+    /// <summary>One run in the index: its header, or null when the file could not be read, and the file it was read from.</summary>
+    private sealed record IndexEntry(SessionSummary? Run, long Length, long Written);
+
+    private sealed record IndexFile(int Version, Dictionary<string, IndexEntry> Runs);
+
+    private static IndexEntry Entry(FileInfo file, SessionSummary? run)
+    {
+        file.Refresh();
+        return new IndexEntry(run, file.Length, file.LastWriteTimeUtc.Ticks);
+    }
+
+    private string IndexPath => Path.Combine(_folder, IndexFileName);
+
+    /// <summary>The stored index, or null when it is missing, damaged or of another version.</summary>
+    private Dictionary<string, IndexEntry>? ReadIndex()
+    {
+        try
+        {
+            if (!File.Exists(IndexPath)) return null;
+            var file = JsonSerializer.Deserialize<IndexFile>(File.ReadAllText(IndexPath), Options);
+            if (file?.Version != IndexVersion || file.Runs is null) return null;
+            return new Dictionary<string, IndexEntry>(file.Runs.Where(r => r.Value is not null), StringComparer.Ordinal);
+        }
+        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    // The index is only a cache of the run files; when it can't be written the next list reads the files again.
+    private void WriteIndex(Dictionary<string, IndexEntry> runs)
+    {
+        try
+        {
+            var temporary = IndexPath + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(new IndexFile(IndexVersion, runs), Options));
+            File.Move(temporary, IndexPath, overwrite: true);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private SessionRecord? TryRead(string path)
