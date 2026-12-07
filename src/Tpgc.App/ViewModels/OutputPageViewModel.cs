@@ -421,6 +421,9 @@ public partial class OutputPageViewModel : PageViewModel
 
     private bool CanApply() => CanAct() && Changed;
 
+    /// <summary>Raised after new settings were applied to the device.</summary>
+    public event Action? Applied;
+
     /// <summary>The inline question shown when Apply is pressed while a page is measuring.</summary>
     [ObservableProperty]
     public partial bool IsStopConfirmOpen { get; set; }
@@ -502,6 +505,7 @@ public partial class OutputPageViewModel : PageViewModel
             _form = _saved.Clone();
             Status = "Applied.";
             Sync();
+            Applied?.Invoke();
             ApplyDone = true;
             await Task.Delay(900);
         }

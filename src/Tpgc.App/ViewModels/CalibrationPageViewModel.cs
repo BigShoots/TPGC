@@ -72,6 +72,12 @@ public partial class CalibrationPageViewModel : PageViewModel
         LoadDisplayTypes();
         LoadCorrectionLuts(settings.CorrectionLut);
         HookGenerator();
+        // Measurement Options changed during a run restart the meter once nothing measures.
+        MeasurementActivity.Shared.Changed += () =>
+        {
+            if (_meterReopenPending && !MeasurementActivity.Shared.IsMeasuring)
+                Dispatcher.UIThread.Post(() => _ = ReopenMeterIfOptionsChangedAsync());
+        };
         RebuildThumbs();
         OfferLastSession();
         CorrectionCatalog.Shared.Changed += () => Dispatcher.UIThread.Post(() => LoadCorrectionChoices(SelectedCorrection?.Key ?? ""));
@@ -724,17 +730,75 @@ public partial class CalibrationPageViewModel : PageViewModel
     private async Task ConnectAsync()
     {
         if (SelectedMeter is not { } choice) return;
+        await OpenMeterAsync(choice, reopening: false);
+    }
+
+    /// <summary>The Measurement Options a meter session was started with: a change to any restarts it.</summary>
+    private sealed record MeterSessionOptions(double? RefreshHz, string Observer, bool DisableAio);
+
+    private MeterSessionOptions? _meterSessionOptions;
+    private bool _meterReopenPending;
+
+    /// <summary>
+    /// The refresh rate handed to the meter: Match Display (the default) uses the running PGenerator's
+    /// active mode and falls back to the meter's own detection when that is not known.
+    /// </summary>
+    private async Task<MeterSessionOptions> WantedMeterSessionOptionsAsync()
+    {
+        double? displayHz = null;
+        if (string.IsNullOrWhiteSpace(_settings.MeterRefreshRate) && _generators.Current is Tpgc.Generators.PGenerator.PGeneratorRemoteGenerator { IsConnected: true } device)
+        {
+            try
+            {
+                displayHz = await device.GetActiveRefreshAsync();
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                // Not known: the meter detects the rate itself.
+            }
+        }
+        return new MeterSessionOptions(MeterRefreshSetting.Resolve(_settings.MeterRefreshRate, displayHz), _settings.MeterObserver, _settings.MeterDisableAio);
+    }
+
+    /// <summary>
+    /// Restarts the connected meter when the refresh rate, observer or AIO option it was started with has
+    /// changed (the refresh can change with the PGenerator's mode under Match Display). Never during a
+    /// measurement: then it waits until the page is idle.
+    /// </summary>
+    public async Task ReopenMeterIfOptionsChangedAsync()
+    {
+        if (!IsConnected || _meters.CurrentChoice is null || _meterSessionOptions is null) return;
+        if (IsBusy || MeasurementActivity.Shared.IsMeasuring)
+        {
+            _meterReopenPending = true;
+            return;
+        }
+        _meterReopenPending = false;
+        var wanted = await WantedMeterSessionOptionsAsync();
+        if (wanted == _meterSessionOptions) return;
+        // A run may have started while the rate was read.
+        if (IsBusy || MeasurementActivity.Shared.IsMeasuring)
+        {
+            _meterReopenPending = true;
+            return;
+        }
+        if (_meters.CurrentChoice is { } choice && IsConnected) await OpenMeterAsync(choice, reopening: true);
+    }
+
+    private async Task OpenMeterAsync(MeterChoice choice, bool reopening)
+    {
         ErrorText = "";
         IsBusy = true;
-        MeterStatus = "Connecting…";
+        MeterStatus = reopening ? "Restarting the meter with the new Measurement Options…" : "Connecting…";
         try
         {
             var typeKey = SelectedDisplayType?.Key ?? DefaultDisplayType;
             var profile = SelectedCorrection?.Key ?? "";
-            var selection = CorrectionCatalog.Shared.Library.Select(typeKey, profile, choice.Instrument?.Kind, choice.Instrument?.UsbId, _settings.MeterObserver,
-                double.TryParse(_settings.MeterRefreshRate, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var hz) && hz > 0 ? hz : null);
+            var options = await WantedMeterSessionOptionsAsync();
+            var selection = CorrectionCatalog.Shared.Library.Select(typeKey, profile, choice.Instrument?.Kind, choice.Instrument?.UsbId, options.Observer, options.RefreshHz);
             var correction = selection.CorrectionFile;
-            await _meters.OpenAsync(choice, selection.ToMeterSettings(), disableAio: _settings.MeterDisableAio);
+            await _meters.OpenAsync(choice, selection.ToMeterSettings(), disableAio: options.DisableAio);
+            _meterSessionOptions = options;
             _settings.MeterDisplayType = typeKey;
             _settings.MeterCorrection = profile.Length > 0 ? profile : null;
             try
@@ -749,12 +813,15 @@ public partial class CalibrationPageViewModel : PageViewModel
             MeterCanCalibrate = _meters.CanCalibrate;
             if (correction is not null) MeterStatus = $"Connected: {choice.Label}, correction {System.IO.Path.GetFileNameWithoutExtension(correction)}";
             else MeterStatus = $"Connected: {choice.Label}";
+            if (reopening) Toasts.Show("The meter restarted with the new Measurement Options.");
 
         }
         catch (Exception error)
         {
             ErrorText = error.Message;
             MeterStatus = "Not connected";
+            // A failed restart leaves no meter open.
+            if (reopening) IsConnected = _meters.Current is not null;
         }
         finally
         {

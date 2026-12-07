@@ -580,6 +580,18 @@ public sealed class PGeneratorRemoteGeneratorTests
     }
 
     [Fact]
+    public async Task The_active_refresh_comes_from_the_mode_in_use()
+    {
+        await using var fake = new FakePGenerator();
+        fake.Config["mode_idx"] = "5";
+        await using var generator = await ConnectAsync(fake);
+
+        Assert.Equal(23.98, await generator.GetActiveRefreshAsync());
+        Assert.Null(PGeneratorRemoteGenerator.ActiveMode(await generator.GetModesAsync(), null));
+        Assert.Null(PGeneratorRemoteGenerator.ActiveMode(await generator.GetModesAsync(), 9));
+    }
+
+    [Fact]
     public async Task A_silent_device_gives_a_timeout_the_user_can_act_on()
     {
         await using var fake = new FakePGenerator();
