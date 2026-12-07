@@ -1,6 +1,6 @@
 # TPGC plan
 
-TPGC (Test Pattern Generator and Calibrator) is a new desktop application for Windows and macOS that does what PGenerator+ does on a Raspberry Pi, with no Pi. It is written from the ground up. One installer carries the application, the patch generator (ICC Tools) and the custom ArgyllCMS build. With an LG TV's internal pattern generator selected, the only hardware the user needs is a colorimeter.
+TPGC (Test Pattern Generator and Calibration) is a new desktop application for Windows and macOS that does what PGenerator+ does on a Raspberry Pi, with no Pi. It is written from the ground up. One installer carries the application, the patch generator (ICC Tools) and the custom ArgyllCMS build. With an LG TV's internal pattern generator selected, the only hardware the user needs is a colorimeter.
 
 PGenerator+ is the specification: every calculation, protocol and workflow in TPGC is checked against it. None of its code runs inside TPGC.
 

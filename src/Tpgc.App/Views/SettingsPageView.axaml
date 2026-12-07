@@ -45,7 +45,7 @@
       <Border Classes="card">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="About" />
-          <TextBlock Text="{Binding Version, StringFormat=TPGC {0}: Test Pattern Generator and Calibrator}" />
+          <TextBlock Text="{Binding Version, StringFormat=TPGC {0}: Test Pattern Generator and Calibration}" />
           <TextBlock Classes="muted small" TextWrapping="Wrap"
                      Text="Meter access uses ArgyllCMS (AGPL version 3). The patch generator uses SDL3 (zlib licence)." />
         </StackPanel>

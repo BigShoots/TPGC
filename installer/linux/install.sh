@@ -27,7 +27,7 @@ cat > "$data/applications/tpgc.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=TPGC
-Comment=Test Pattern Generator and Calibrator
+Comment=Test Pattern Generator and Calibration
 Exec=$dest/Tpgc.App
 Icon=tpgc
 Terminal=false
