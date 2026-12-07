@@ -38,6 +38,15 @@ public sealed record PatchRequest
     /// </summary>
     public int? AplPercent { get; init; }
 
+    /// <summary>
+    /// The colour around the window, in the same code scale (0..<see cref="InputMax"/>) and
+    /// <see cref="Range"/> as R, G and B. Null keeps the default surround: the constant-APL grey
+    /// when <see cref="AplPercent"/> is set, otherwise black. When set it wins over
+    /// <see cref="AplPercent"/> (the patch stays a 10% window). Generators that can only draw a
+    /// grey surround approximate it; see <see cref="PatchBackground"/>.
+    /// </summary>
+    public PatchColor? Background { get; init; }
+
     public SignalMode Signal { get; init; } = SignalMode.Sdr;
     public SignalRange Range { get; init; } = SignalRange.Full;
 
@@ -52,6 +61,60 @@ public sealed record PatchRequest
 
     /// <summary>A short label for logs and for generators that can show one.</summary>
     public string? Name { get; init; }
+}
+
+/// <summary>A colour in the code scale of the <see cref="PatchRequest"/> that carries it.</summary>
+public readonly record struct PatchColor(double R, double G, double B);
+
+/// <summary>
+/// Helpers for <see cref="PatchRequest.Background"/>, shared by the generators. A background whose
+/// codes are all at or below the range's black is black, so it draws exactly like no background.
+/// Generators that take only a grey surround level use the luma-weighted (BT.709) grey of the colour.
+/// </summary>
+public static class PatchBackground
+{
+    /// <summary>The window size of a patch drawn on a background or constant-APL surround.</summary>
+    public const int SurroundWindowPercent = 10;
+
+    /// <summary>The background to draw, or null when there is none or it is black.</summary>
+    public static PatchColor? Visible(PatchRequest patch)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
+        if (patch.Background is not { } bg) return null;
+        var (lo, _) = Levels(patch);
+        return Above(bg.R, lo) || Above(bg.G, lo) || Above(bg.B, lo) ? bg : null;
+
+        static bool Above(double code, double black) => !double.IsNaN(code) && code > black;
+    }
+
+    /// <summary>The luma-weighted signal level of a colour of the patch, 0 (black) to 1 (white) in the patch's range.</summary>
+    public static double SignalLevel(PatchRequest patch, PatchColor color)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
+        var (lo, hi) = Levels(patch);
+        double Level(double code) => double.IsNaN(code) ? 0 : Math.Clamp((code - lo) / (hi - lo), 0, 1);
+        return 0.2126 * Level(color.R) + 0.7152 * Level(color.G) + 0.0722 * Level(color.B);
+    }
+
+    /// <summary>
+    /// The average picture level, in percent, of a 10% window of the patch on <paramref name="background"/>
+    /// (luma-weighted signal levels). A generator that draws a constant-APL surround from this value
+    /// computes a grey background equal to the background's luma-weighted grey.
+    /// </summary>
+    public static double SurroundAplPercent(PatchRequest patch, PatchColor background)
+    {
+        double window = SurroundWindowPercent / 100.0;
+        double patchLevel = SignalLevel(patch, new PatchColor(patch.R, patch.G, patch.B));
+        return 100 * (window * patchLevel + (1 - window) * SignalLevel(patch, background));
+    }
+
+    private static (double Lo, double Hi) Levels(PatchRequest patch)
+    {
+        double max = patch.InputMax > 0 ? patch.InputMax : 255;
+        return patch.Range == SignalRange.Limited
+            ? (16 * (max + 1) / 256.0, 235 * (max + 1) / 256.0)
+            : (0, max);
+    }
 }
 
 /// <summary>What a generator can do. The interface hides what the selected generator cannot.</summary>

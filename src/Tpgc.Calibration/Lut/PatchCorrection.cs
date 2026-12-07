@@ -8,6 +8,7 @@ namespace Tpgc.Calibration.Lut;
 /// the display. The cube works on the patch's own signal range: Limited codes are mapped to
 /// 0..1 between video black and white (then through the cube's DOMAIN), and back. Corrected codes
 /// are written at 10-bit or more so an 8-bit series keeps the LUT's precision on a deeper link.
+/// A set <see cref="PatchRequest.Background"/> is corrected the same way, into the same code scale.
 /// </summary>
 public static class PatchCorrection
 {
@@ -38,14 +39,21 @@ public static class PatchCorrection
             double width = cube.DomainMax[c] - cube.DomainMin[c];
             return width > 0 ? Math.Clamp((f - cube.DomainMin[c]) / width, 0, 1) : f;
         }
-        var o = CubeFile.Sample(cube, F(patch.R, 0), F(patch.G, 1), F(patch.B, 2));
         double Code(double f, int c)
         {
             double v = Math.Clamp((outLo + f * (outHi - outLo)) / outMax, 0, 1);
             if (cube.Calibration is { } cal) v = ApplyCalibration(cal, c, v);
             return (int)(v * outMax + 0.5);
         }
-        return patch with { R = Code(o[0], 0), G = Code(o[1], 1), B = Code(o[2], 2), InputMax = outMax };
+        PatchColor Correct(double r, double g, double b)
+        {
+            var o = CubeFile.Sample(cube, F(r, 0), F(g, 1), F(b, 2));
+            return new PatchColor(Code(o[0], 0), Code(o[1], 1), Code(o[2], 2));
+        }
+        // The background goes through the same cube so the surround stays consistent with the patch.
+        var shown = Correct(patch.R, patch.G, patch.B);
+        PatchColor? background = patch.Background is { } bg ? Correct(bg.R, bg.G, bg.B) : null;
+        return patch with { R = shown.R, G = shown.G, B = shown.B, InputMax = outMax, Background = background };
     }
 
     private static (double Lo, double Hi) Span(int max, SignalRange range)
