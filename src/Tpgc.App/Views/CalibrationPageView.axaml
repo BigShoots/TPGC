@@ -309,6 +309,9 @@
           <StackPanel Spacing="8">
             <TextBlock Classes="h2" Text="Calibration session" />
             <TextBlock Text="{Binding SessionPromptText}" TextWrapping="Wrap" FontSize="12" />
+            <TextBox Text="{Binding NewSessionName}" PlaceholderText="{Binding NewSessionNameHint}" MaxLength="80"
+                     AutomationProperties.Name="New session name"
+                     ToolTip.Tip="Name for a new session; leave empty for the date, signal mode and display" />
             <StackPanel Orientation="Horizontal" Spacing="6">
               <Button Classes="accent" Content="Continue this session" Command="{Binding SessionPromptContinueCommand}" />
               <Button Content="Start new session" Command="{Binding SessionPromptNewCommand}" />

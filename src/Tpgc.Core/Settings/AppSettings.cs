@@ -178,6 +178,9 @@ public sealed class AppSettings
     /// <summary>The calibration session new runs are saved under; a new one starts with "Start new session".</summary>
     public string CurrentSession { get; set; } = "";
 
+    /// <summary>The name of <see cref="CurrentSession"/>; each run saved under it carries the name too.</summary>
+    public string CurrentSessionName { get; set; } = "";
+
     /// <summary>Insert neutral patches between measurement patches.</summary>
     public bool PatternInsertion { get; set; } = true;
 

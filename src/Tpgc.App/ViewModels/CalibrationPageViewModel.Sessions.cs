@@ -32,6 +32,14 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial string SessionPromptText { get; set; } = "";
 
+    /// <summary>The name typed for a new session in the prompt; empty uses <see cref="NewSessionNameHint"/>.</summary>
+    [ObservableProperty]
+    public partial string NewSessionName { get; set; } = "";
+
+    /// <summary>The default name a new session started now would get, shown in the empty name box.</summary>
+    [ObservableProperty]
+    public partial string NewSessionNameHint { get; set; } = "";
+
     /// <summary>
     /// Offers the saved current session (the one new runs go to), or when it has no runs yet, the
     /// session of the newest run. A run from before sessions is offered alone.
@@ -41,6 +49,8 @@ public partial class CalibrationPageViewModel
         if (_sessions is null) return;
         _promptSessionId = null;
         _promptRunId = null;
+        NewSessionName = "";
+        NewSessionNameHint = DefaultSessionName();
         var runs = _sessions.LoadSession(_settings.CurrentSession);
         if (runs.Count == 0)
         {
@@ -58,18 +68,20 @@ public partial class CalibrationPageViewModel
         var last = runs[^1];
         _promptSessionId = last.Session;
         var count = runs.Count == 1 ? "1 run" : $"{runs.Count} runs";
+        var name = SessionNameOf(runs);
         SessionPromptText = string.Create(CultureInfo.CurrentCulture,
-            $"Last session: {count}, newest {last.Title} ({last.Started.ToLocalTime():yyyy-MM-dd HH:mm}, {last.Readings.Count} readings, {SignalName(last.Signal)}). Continue with it, or start a new session with empty charts?");
+            $"Last session{(name.Length > 0 ? $" \"{name}\"" : "")}: {count}, newest {last.Title} ({last.Started.ToLocalTime():yyyy-MM-dd HH:mm}, {last.Readings.Count} readings, {SignalName(last.Signal)}). Continue with it, or start a new session with empty charts?");
         SessionPromptVisible = true;
     }
 
-    private static string SignalName(SignalMode signal) => signal switch
-    {
-        SignalMode.Hdr10 => "HDR10",
-        SignalMode.Hlg => "HLG",
-        SignalMode.DolbyVision => "Dolby Vision",
-        _ => "SDR",
-    };
+    private static string SignalName(SignalMode signal) => SessionNames.ModeLabel(signal);
+
+    /// <summary>The newest session name the runs of a session carry, or empty.</summary>
+    private static string SessionNameOf(IEnumerable<SessionRecord> runs) =>
+        runs.Select(r => r.SessionName).LastOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? "";
+
+    /// <summary>"2026-12-07 HDR10 OLED65C2": today, the signal mode on the Calibration page and the connected LG TV's model, when known.</summary>
+    public string DefaultSessionName() => SessionNames.Default(DateTime.Now, Signal, _lg?.Session?.ModelName);
 
     /// <summary>The saved run on the charts, which a partial re-read is merged into.</summary>
     private string? _currentRunId;
@@ -86,16 +98,45 @@ public partial class CalibrationPageViewModel
     /// <summary>The calibration session new runs are saved under, started on first use.</summary>
     private string CurrentSession()
     {
-        if (_settings.CurrentSession.Length == 0) SetCurrentSession(NewSessionId());
+        if (_settings.CurrentSession.Length == 0) SetCurrentSession(NewSessionId(), DefaultSessionName());
         return _settings.CurrentSession;
+    }
+
+    /// <summary>The id of the session new runs go to (empty before the first run or session).</summary>
+    internal string CurrentSessionId => _settings.CurrentSession;
+
+    /// <summary>
+    /// The name of the current session. A session from before names takes the name its runs carry,
+    /// else a default from the day it started.
+    /// </summary>
+    private string CurrentSessionName()
+    {
+        var id = CurrentSession();
+        if (_settings.CurrentSessionName.Length > 0) return _settings.CurrentSessionName;
+        var name = _sessions?.SessionName(id) ?? "";
+        if (name.Length == 0)
+        {
+            var started = DateTime.TryParseExact(id.Length >= 15 ? id[..15] : id, "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var utc) ? utc.ToLocalTime() : DateTime.Now;
+            name = SessionNames.Default(started, Signal, _lg?.Session?.ModelName);
+        }
+        SetCurrentSession(id, name);
+        return name;
+    }
+
+    /// <summary>Takes a session rename from the Sessions window: the current session's runs to come get the new name too.</summary>
+    internal void SessionRenamed(string session, string name)
+    {
+        if (session.Length > 0 && session == _settings.CurrentSession) SetCurrentSession(session, name);
     }
 
     private static string NewSessionId() => DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
 
-    private void SetCurrentSession(string id)
+    private void SetCurrentSession(string id, string name)
     {
-        if (_settings.CurrentSession == id) return;
+        if (_settings.CurrentSession == id && _settings.CurrentSessionName == name) return;
         _settings.CurrentSession = id;
+        _settings.CurrentSessionName = name;
         try
         {
             _store?.Save(_settings);
@@ -106,16 +147,18 @@ public partial class CalibrationPageViewModel
         }
     }
 
-    private readonly Queue<(SessionRecord Record, string? MergeId)> _pendingSessionRuns = new();
+    private readonly Queue<(SessionRecord Record, string? MergeId, int? SeriesPoints)> _pendingSessionRuns = new();
 
     /// <summary>Saves a finished or stopped run. A selection can also be the first run of a session.</summary>
-    private void SaveRun(SeriesResult result, bool partial) =>
-        SaveSessionRecord(SessionRecord.FromResult(result, _generators.Current?.Info.DisplayName ?? "", _meters.CurrentChoice?.Label ?? ""), partial);
+    /// <param name="seriesPoints">How many points the whole series has (a selection reads fewer); null when unknown.</param>
+    private void SaveRun(SeriesResult result, bool partial, int? seriesPoints = null) =>
+        SaveSessionRecord(SessionRecord.FromResult(result, _generators.Current?.Info.DisplayName ?? "", _meters.CurrentChoice?.Label ?? ""), partial, seriesPoints);
 
-    private void SaveSessionRecord(SessionRecord record, bool merge)
+    private void SaveSessionRecord(SessionRecord record, bool merge, int? seriesPoints = null)
     {
         if (_sessions is null || record.Readings.Count == 0) return;
-        _pendingSessionRuns.Enqueue((record with { Session = CurrentSession() }, merge ? _currentRunId : null));
+        var session = CurrentSession();
+        _pendingSessionRuns.Enqueue((record with { Session = session, SessionName = CurrentSessionName() }, merge ? _currentRunId : null, seriesPoints));
         if (SavePendingSessionRuns() is { } problem) ErrorText = problem;
     }
 
@@ -129,9 +172,7 @@ public partial class CalibrationPageViewModel
             try
             {
                 var record = pending.Record;
-                if (pending.MergeId is { } id && _sessions.Load(id) is { } current
-                    && current.Type == record.Type && current.Signal == record.Signal
-                    && (current.SeriesKey is not null ? current.SeriesKey == record.SeriesKey : current.Title == record.Title))
+                if (pending.MergeId is { } id && _sessions.Load(id) is { } current && current.AcceptsReread(record, pending.SeriesPoints))
                 {
                     record = current.Merge(record.Readings);
                 }
@@ -207,7 +248,7 @@ public partial class CalibrationPageViewModel
             if (!OpenSession(run, keepOtherReadings: true)) return false;
         }
         _snapshots.Sort((a, b) => a.Measured.CompareTo(b.Measured));
-        if (shown.Session.Length > 0) SetCurrentSession(shown.Session);
+        if (shown.Session.Length > 0) SetCurrentSession(shown.Session, SessionNameOf(runs.Where(r => r.Session == shown.Session)));
         SessionOpened?.Invoke(shown);
         if (runs.Count > 1)
             ProgressText = string.Create(CultureInfo.CurrentCulture, $"{verb} the session: {runs.Count} runs restored, \"{shown.Title}\" on the charts; every run is in the report.");
@@ -218,21 +259,26 @@ public partial class CalibrationPageViewModel
     private void SessionPromptNew()
     {
         SessionPromptVisible = false;
-        StartNewSession();
+        StartNewSession(NewSessionName);
     }
 
     [RelayCommand]
     private void SessionPromptLater() => SessionPromptVisible = false;
 
-    /// <summary>Empties the charts for a new session; every run stays saved. False while measuring.</summary>
-    public bool StartNewSession()
+    /// <summary>
+    /// Empties the charts for a new session; every run stays saved. The session takes the name given,
+    /// or when that is empty, <see cref="DefaultSessionName"/>. False while measuring.
+    /// </summary>
+    public bool StartNewSession(string? name = null)
     {
         if (IsBusy || IsRunningSeries) return false;
         if (ClearChartDataCommand.CanExecute(null)) ClearChartDataCommand.Execute(null);
         ClearReportSnapshots();
-        SetCurrentSession(NewSessionId());
+        var named = SessionNames.Clean(name);
+        if (named.Length == 0) named = DefaultSessionName();
+        SetCurrentSession(NewSessionId(), named);
         _currentRunId = null;
-        ProgressText = "New session: the charts are empty. Every run is saved to the Sessions list as it finishes.";
+        ProgressText = $"New session \"{named}\": the charts are empty. Every run is saved to the Sessions list as it finishes.";
         SessionOpened?.Invoke(null);
         return true;
     }

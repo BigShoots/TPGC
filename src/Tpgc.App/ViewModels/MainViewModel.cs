@@ -92,12 +92,16 @@ public partial class MainViewModel : ViewModelBase
         SessionsPage.RunDeleted = Calibration.ForgetDeletedRun;
         Calibration.LgConnection = LgPage;
         Calibration.ConfirmFirstAutoCalAsync = ContinueToAutoCalAsync;
-        SessionsPage.NewSessionInCalibration = () =>
+        SessionsPage.NewSessionInCalibration = name =>
         {
-            if (!Calibration.StartNewSession()) return false;
+            if (!Calibration.StartNewSession(name)) return false;
             SelectedSection = Calibration;
             return true;
         };
+        SessionsPage.CurrentSessionInCalibration = () => Calibration.CurrentSessionId;
+        SessionsPage.DefaultSessionName = Calibration.DefaultSessionName;
+        SessionsPage.SessionRenamed = Calibration.SessionRenamed;
+        SessionsPage.Refresh();
         Patterns = new PatternsPageViewModel(generators, Settings, Lg);
 
         var lutPage = new LutPageViewModel(generators, Meters, Settings, Lg, AppPaths.DataDirectory);

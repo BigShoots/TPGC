@@ -11,8 +11,14 @@ using Tpgc.Core.Patterns;
 
 namespace Tpgc.App.ViewModels;
 
-/// <summary>One saved run in the list.</summary>
-public sealed record SessionRow(string Id, string Title, string When, string Detail);
+/// <summary>
+/// One saved run in the list. The first run of each calibration session carries the session's
+/// header (its name, run count and whether new runs go to it); the others an empty one.
+/// </summary>
+public sealed record SessionRow(string Id, string Title, string When, string Detail, string Session = "", string GroupHeader = "")
+{
+    public bool HasGroupHeader => GroupHeader.Length > 0;
+}
 
 public partial class SessionPageViewModel : PageViewModel
 {
@@ -31,7 +37,7 @@ public partial class SessionPageViewModel : PageViewModel
     public ObservableCollection<ReadingRow> Readings { get; } = [];
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(DeleteCommand), nameof(OpenCommand), nameof(StartRenameCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteCommand), nameof(OpenCommand), nameof(StartRenameCommand), nameof(StartRenameSessionCommand))]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
     public partial SessionRow? Selected { get; set; }
 
@@ -87,6 +93,34 @@ public partial class SessionPageViewModel : PageViewModel
     [ObservableProperty]
     public partial string EmptyText { get; set; } = "";
 
+    /// <summary>The calibration session of the selected run, and its name ("" for a run from before sessions).</summary>
+    private string _selectedSession = "";
+
+    [ObservableProperty]
+    public partial string SelectedSessionName { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool IsRenamingSession { get; set; }
+
+    [ObservableProperty]
+    public partial string SessionRenameText { get; set; } = "";
+
+    /// <summary>The name typed for the next new session; empty uses <see cref="NewSessionNameHint"/>.</summary>
+    [ObservableProperty]
+    public partial string NewSessionName { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string NewSessionNameHint { get; set; } = "";
+
+    /// <summary>The session Calibration saves new runs to (set by the main view model).</summary>
+    public Func<string>? CurrentSessionInCalibration { get; set; }
+
+    /// <summary>The default name of a session started now (set by the main view model).</summary>
+    public Func<string>? DefaultSessionName { get; set; }
+
+    /// <summary>Told after a session is renamed (id, new name), so Calibration names its next runs the same.</summary>
+    public Action<string, string>? SessionRenamed { get; set; }
+
     public bool HasSelection => Selected is not null;
 
     /// <summary>Reads the list of saved runs again, keeping the selection when it still exists.</summary>
@@ -95,14 +129,27 @@ public partial class SessionPageViewModel : PageViewModel
     {
         var keep = Selected?.Id;
         Sessions.Clear();
-        foreach (var session in _store.List())
+        var currentSession = CurrentSessionInCalibration?.Invoke() ?? "";
+        NewSessionNameHint = DefaultSessionName?.Invoke() ?? "";
+        // Runs are listed newest first, so the session with the newest run comes first.
+        foreach (var group in _store.List().GroupBy(s => s.Session))
         {
-            var state = session.Completed ? "" : ", stopped early";
-            Sessions.Add(new SessionRow(
-                session.Id,
-                session.Id == _currentId ? session.Title + "  (current)" : session.Title,
-                session.Started.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
-                $"{session.ReadingCount} readings{state}. {session.Meter}, {session.Generator}"));
+            var runs = group.ToList();
+            var count = runs.Count == 1 ? "1 run" : $"{runs.Count} runs";
+            var header = group.Key.Length == 0
+                ? $"Runs from before sessions · {count}"
+                : $"{GroupName(runs)} · {count}{(group.Key == currentSession ? " · current session" : "")}";
+            foreach (var session in runs)
+            {
+                var state = session.Completed ? "" : ", stopped early";
+                Sessions.Add(new SessionRow(
+                    session.Id,
+                    session.Id == _currentId ? session.Title + "  (current)" : session.Title,
+                    session.Started.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+                    $"{session.ReadingCount} readings{state}. {session.Meter}, {session.Generator}",
+                    session.Session,
+                    session == runs[0] ? header : ""));
+            }
         }
         EmptyText = Sessions.Count == 0 ? "No measurement runs are saved yet. Runs from the Calibration section appear here." : "";
         Selected = Sessions.FirstOrDefault(s => s.Id == keep) ?? Sessions.FirstOrDefault();
@@ -110,14 +157,28 @@ public partial class SessionPageViewModel : PageViewModel
         DeleteCommand.NotifyCanExecuteChanged();
     }
 
+    /// <summary>
+    /// The name a session's runs carry (newest first), or for a session from before names, a default
+    /// from the day and signal mode of its first run.
+    /// </summary>
+    private static string GroupName(IReadOnlyList<SessionSummary> runs) =>
+        runs.Select(r => r.SessionName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))
+        ?? SessionNames.Default(runs[^1].Started.LocalDateTime, runs[^1].Signal, null);
+
     partial void OnSelectedChanged(SessionRow? value)
     {
         IsRenaming = false;
+        IsRenamingSession = false;
         CancelDelete();
         Readings.Clear();
         SelectedTitle = "";
         SelectedDetail = "";
+        SelectedSessionName = "";
+        _selectedSession = "";
         if (value is null || _store.Load(value.Id) is not { } record) return;
+        _selectedSession = record.Session;
+        SelectedSessionName = record.Session.Length == 0 ? "" : !string.IsNullOrWhiteSpace(record.SessionName) ? record.SessionName
+            : GroupName(_store.List().Where(s => s.Session == record.Session).ToList());
         SelectedTitle = record.Title;
         SelectedDetail = $"{value.When}. {value.Detail}. Took {record.DurationSeconds:F0} s.";
         foreach (var reading in record.Readings)
@@ -145,13 +206,18 @@ public partial class SessionPageViewModel : PageViewModel
         DeleteCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>Starts a new session in Calibration (set by the main view model).</summary>
-    public Func<bool>? NewSessionInCalibration { get; set; }
+    /// <summary>Starts a new session in Calibration with the name given (empty for the default; set by the main view model).</summary>
+    public Func<string?, bool>? NewSessionInCalibration { get; set; }
 
     [RelayCommand]
     private void NewSession()
     {
-        if (NewSessionInCalibration?.Invoke() == false) FormatNote = "A new session can't be started while a measurement is running.";
+        if (NewSessionInCalibration?.Invoke(NewSessionName) == false)
+        {
+            FormatNote = "A new session can't be started while a measurement is running.";
+            return;
+        }
+        NewSessionName = "";
     }
 
     private bool CanOpen() => Selected is not null && Selected.Id != _currentId;
@@ -191,6 +257,41 @@ public partial class SessionPageViewModel : PageViewModel
         Refresh();
     }
 
+    private bool CanRenameSession() => Selected is not null && Selected.Session.Length > 0;
+
+    [RelayCommand(CanExecute = nameof(CanRenameSession))]
+    private void StartRenameSession()
+    {
+        if (_selectedSession.Length == 0) return;
+        SessionRenameText = SelectedSessionName;
+        IsRenamingSession = true;
+    }
+
+    [RelayCommand]
+    private void CancelRenameSession() => IsRenamingSession = false;
+
+    /// <summary>Gives every run of the selected run's session the typed session name.</summary>
+    [RelayCommand]
+    private void SaveRenameSession()
+    {
+        var session = _selectedSession;
+        var name = SessionNames.Clean(SessionRenameText);
+        if (session.Length == 0 || name.Length == 0) return;
+        try
+        {
+            _store.RenameSession(session, name);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            FormatNote = "The session could not be renamed. " + error.Message;
+            return;
+        }
+        SessionRenamed?.Invoke(session, name);
+        IsRenamingSession = false;
+        Refresh();
+        SelectedSessionName = name;
+    }
+
     /// <summary>
     /// Writes the greyscale, saturation and colour runs of the selected run's calibration session (or
     /// HCFR import) in its signal mode to an HCFR .chc file (SDR full range, HDR limited, as TPGC
@@ -208,8 +309,8 @@ public partial class SessionPageViewModel : PageViewModel
         var signal = selected.Signal;
         try
         {
-            var records = selected.Session.Length == 0 ? []
-                : _store.List().Where(s => s.Signal == signal).Select(s => _store.Load(s.Id)).Where(r => r is not null).Select(r => r!).ToList();
+            // Only the runs of the selected run's session are read; SessionRuns keeps those of its signal mode.
+            var records = selected.Session.Length == 0 ? [] : _store.LoadSession(selected.Session);
             var export = HcfrSessionMap.Export(HcfrSessionMap.SessionRuns(records, selected), signal, signal == SignalMode.Sdr ? "full" : "limited", DateTimeOffset.Now);
             var path = await PickSaveFile($"tpgc_{signal.ToString().ToLowerInvariant()}_{DateTime.Now:yyyyMMdd-HHmm}.chc", ".chc");
             if (path is null) return;
