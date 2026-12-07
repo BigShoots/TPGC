@@ -39,6 +39,7 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
     private readonly HttpClient _http;
     private readonly string _where;
     private PGeneratorConfig? _config;
+    private IReadOnlyList<PGeneratorDisplayMode> _modes = [];
     private bool _disposed;
 
     /// <summary>Creates a generator for the device named in <paramref name="options"/>.</summary>
@@ -401,7 +402,27 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
             _ = int.TryParse(Text(item, "clock"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var clock);
             modes.Add(new PGeneratorDisplayMode(index, Text(item, "resolution"), refresh, clock, Text(item, "flags")));
         }
+        _modes = modes;
         return modes;
+    }
+
+    /// <summary>
+    /// The refresh rate of the output mode in use, in Hz, or null when the device does not say which mode
+    /// that is. Uses the settings and mode list last read, reading them first when there are none.
+    /// </summary>
+    public async Task<double?> GetActiveRefreshAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureConnected();
+        var config = _config ?? await GetConfigAsync(cancellationToken).ConfigureAwait(false);
+        var modes = _modes.Count > 0 ? _modes : await GetModesAsync(cancellationToken).ConfigureAwait(false);
+        return ActiveMode(modes, config.ModeIndex)?.RefreshHz is > 0 and var hz ? hz : null;
+    }
+
+    /// <summary>The mode numbered <paramref name="modeIndex"/> in <paramref name="modes"/>, or null.</summary>
+    public static PGeneratorDisplayMode? ActiveMode(IReadOnlyList<PGeneratorDisplayMode> modes, int? modeIndex)
+    {
+        ArgumentNullException.ThrowIfNull(modes);
+        return modeIndex is { } index ? modes.FirstOrDefault(m => m.Index == index) : null;
     }
 
     /// <inheritdoc />

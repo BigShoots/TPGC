@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Tpgc.Core.Meters;
 using Tpgc.Core.Settings;
 
 namespace Tpgc.App.ViewModels;
@@ -11,7 +12,8 @@ namespace Tpgc.App.ViewModels;
 /// <summary>
 /// How patches are shown and read during a series: patch size, delays, the meter's refresh rate,
 /// observer and AIO mode, the low-light integration, pattern insertion, the stabilization patch and
-/// the finish beep. Every change is saved at once and used by the next run.
+/// the finish beep. Every change is saved at once and used by the next run; a connected meter restarts
+/// for a new refresh rate, observer or AIO option.
 /// </summary>
 public partial class MeasurementOptionsViewModel : PageViewModel
 {
@@ -28,7 +30,9 @@ public partial class MeasurementOptionsViewModel : PageViewModel
             ?? PatchSizeChoices.FirstOrDefault(c => c.Value == settings.PatchWindowPercent) ?? PatchSizeChoices[2];
         MeterDelaySeconds = settings.SettleMilliseconds / 1000.0;
         PatternDelaySeconds = settings.PatternDelayMilliseconds / 1000.0;
-        RefreshRate = RefreshChoices.FirstOrDefault(c => c.Key == settings.MeterRefreshRate) ?? RefreshChoices[0];
+        // Stored as the PGenerator web page stores it: "" is Match Display (the default), "auto" the meter's own detection.
+        RefreshRate = RefreshChoices.FirstOrDefault(c => c.Key == (settings.MeterRefreshRate ?? "").Trim())
+            ?? RefreshChoices.First(c => c.Key == MeterRefreshSetting.MatchDisplay);
         Observer = ObserverChoices.FirstOrDefault(c => c.Key == settings.MeterObserver) ?? ObserverChoices[0];
         LowLightEnabled = settings.LowLightEnabled;
         LowLightSamples = SampleChoices.FirstOrDefault(c => c.Value == settings.LowLightSamples) ?? SampleChoices[1];
@@ -78,7 +82,7 @@ public partial class MeasurementOptionsViewModel : PageViewModel
 
     public IReadOnlyList<KeyChoice> RefreshChoices { get; } =
     [
-        new("Meter default (detects)", ""), new("23.976 Hz", "23.976"), new("24 Hz", "24"), new("25 Hz", "25"),
+        new("Auto (meter detects)", MeterRefreshSetting.Auto), new("Match display setting (default)", MeterRefreshSetting.MatchDisplay), new("23.976 Hz", "23.976"), new("24 Hz", "24"), new("25 Hz", "25"),
         new("29.97 Hz", "29.97"), new("30 Hz", "30"), new("50 Hz", "50"), new("59.94 Hz", "59.94"),
         new("60 Hz", "60"), new("100 Hz", "100"), new("120 Hz", "120"),
     ];
@@ -127,8 +131,12 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         Save();
     }
 
+    /// <summary>Raised when the refresh rate, observer or AIO option changes: the meter session depends on them.</summary>
+    public event Action? MeterSessionOptionsChanged;
+
     private void Save()
     {
+        var session = (_settings.MeterRefreshRate, _settings.MeterObserver, _settings.MeterDisableAio);
         var size = PatchWindowPercent?.Value ?? 10;
         _settings.PatchAplPreset = size > AplCode ? size - AplCode : 0;
         // 5 % and 10 % APL are that window on black; the grey-surround presets use a 10 % window.
@@ -166,5 +174,6 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         {
             SavedText = $"The settings could not be saved: {error.Message}";
         }
+        if (session != (_settings.MeterRefreshRate, _settings.MeterObserver, _settings.MeterDisableAio)) MeterSessionOptionsChanged?.Invoke();
     }
 }

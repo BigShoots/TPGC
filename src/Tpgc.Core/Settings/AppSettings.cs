@@ -139,7 +139,11 @@ public sealed class AppSettings
     /// <summary>Wait after a new patch appears, before the meter delay starts.</summary>
     public int PatternDelayMilliseconds { get; set; }
 
-    /// <summary>Refresh rate handed to the meter in Hz; empty or "auto" lets the meter work it out.</summary>
+    /// <summary>
+    /// Refresh rate handed to the meter, stored as the PGenerator web page stores it: empty is Match Display
+    /// Setting (the default: the PGenerator's active mode, else the meter detects), "auto" lets the meter work
+    /// it out, else a rate in Hz. See <see cref="Tpgc.Core.Meters.MeterRefreshSetting"/>.
+    /// </summary>
     public string MeterRefreshRate { get; set; } = "";
 
     /// <summary>ArgyllCMS observer for spectrometer readings (1931_2 is the standard observer).</summary>

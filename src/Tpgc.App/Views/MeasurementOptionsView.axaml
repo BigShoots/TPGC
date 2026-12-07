@@ -44,13 +44,13 @@
           <Grid Classes="form" ColumnDefinitions="170,210,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="6">
             <TextBlock Classes="label" Text="Refresh rate" />
             <ComboBox Grid.Column="1" ItemsSource="{Binding RefreshChoices}" SelectedItem="{Binding RefreshRate}" HorizontalAlignment="Stretch" AutomationProperties.Name="Refresh rate" />
-            <TextBlock Grid.Column="2" Classes="muted" Text="Refresh-sync rate for refresh-type displays. Applies at the next Connect." />
+            <TextBlock Grid.Column="2" Classes="muted" Text="Refresh-sync rate for refresh-type displays. Match display uses the PGenerator's active mode, else the meter detects it. A connected meter restarts with it when nothing is measuring." />
             <TextBlock Grid.Row="1" Classes="label" Text="Observer" />
             <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ObserverChoices}" SelectedItem="{Binding Observer}" HorizontalAlignment="Stretch" AutomationProperties.Name="Observer" />
-            <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" Text="Spectrometers only; colorimeters use the standard observer." />
+            <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" Text="Spectrometers only; colorimeters use the standard observer. A connected meter restarts with it when nothing is measuring." />
             <CheckBox Grid.Row="2" Grid.ColumnSpan="2" Content="Disable i1 Display AIO mode" IsChecked="{Binding DisableAio}" AutomationProperties.Name="Disable i1 Display AIO mode"
                       ToolTip.Tip="Starts an i1 Display 3 family meter with its AIO mode switched off (I1D3_DISABLE_AIO). Other meters ignore it" />
-            <TextBlock Grid.Row="2" Grid.Column="2" Classes="muted" Text="i1 Display 3 meters only. Applies at the next Connect." />
+            <TextBlock Grid.Row="2" Grid.Column="2" Classes="muted" Text="i1 Display 3 meters only. A connected meter restarts with it when nothing is measuring." />
           </Grid>
           <CheckBox Content="Low light handler: longer meter integration for dark patches" IsChecked="{Binding LowLightEnabled}" />
           <Grid Classes="form" ColumnDefinitions="170,210,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="6" IsEnabled="{Binding LowLightEnabled}">
