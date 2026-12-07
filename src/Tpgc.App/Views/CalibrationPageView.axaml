@@ -986,7 +986,7 @@
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" AllowAutoHide="False">
               <Panel>
                 <!-- Greyscale results -->
-                <DockPanel MinWidth="830" IsVisible="{Binding ShowGreyTable}">
+                <DockPanel MinWidth="814" IsVisible="{Binding ShowGreyTable}">
                   <Grid DockPanel.Dock="Top" Classes="th" ColumnDefinitions="54,66,68,56,56,52,54,50,50,50,56,190,*" Margin="6,0,6,4">
                     <TextBlock Text="Step %" />
                     <TextBlock Grid.Column="1" Text="Y cd/m²" />
