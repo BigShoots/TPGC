@@ -83,7 +83,7 @@ public partial class MeasurementOptionsViewModel : PageViewModel
 
     public IReadOnlyList<KeyChoice> RefreshChoices { get; } =
     [
-        new("Auto (meter detects)", MeterRefreshSetting.Auto), new("Match display setting (default)", MeterRefreshSetting.MatchDisplay), new("23.976 Hz", "23.976"), new("24 Hz", "24"), new("25 Hz", "25"),
+        new("Auto (meter detects)", MeterRefreshSetting.Auto), new("Match display (default)", MeterRefreshSetting.MatchDisplay), new("23.976 Hz", "23.976"), new("24 Hz", "24"), new("25 Hz", "25"),
         new("29.97 Hz", "29.97"), new("30 Hz", "30"), new("50 Hz", "50"), new("59.94 Hz", "59.94"),
         new("60 Hz", "60"), new("100 Hz", "100"), new("120 Hz", "120"),
     ];
