@@ -35,6 +35,9 @@ public sealed class AppSettings
     /// <summary>Patch area forced on Resolve patches, in percent. Null follows the software.</summary>
     public int? ResolvePatchSize { get; set; }
 
+    /// <summary>True when the Pattern Generator window's "Patches come from" choice is calibration software (Resolve).</summary>
+    public bool PatchesFromResolve { get; set; }
+
     /// <summary>Address of the LG TV last connected to.</summary>
     public string? LgAddress { get; set; }
 

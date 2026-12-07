@@ -26,6 +26,29 @@ public partial class GeneratorPageViewModel
     public IReadOnlyList<ResolveSizeChoice> ResolveSizes { get; } =
         [new(null, "Auto (follow the software)"), .. ResolveProtocol.PatchSizes.Select(s => new ResolveSizeChoice(s, s == 100 ? "100% (full field)" : $"{s}% window"))];
 
+    /// <summary>Where patches come from: calibration software over Resolve (true) or TPGC itself.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PatchesFromTpgc))]
+    public partial bool PatchesFromResolve { get; set; }
+
+    /// <summary>The TPGC side of the "Patches come from" choice, for its radio button.</summary>
+    public bool PatchesFromTpgc
+    {
+        get => !PatchesFromResolve;
+        set => PatchesFromResolve = !value;
+    }
+
+    partial void OnPatchesFromResolveChanged(bool value)
+    {
+        if (_settings.PatchesFromResolve != value)
+        {
+            _settings.PatchesFromResolve = value;
+            SaveResolveSettings();
+        }
+        // Handing control back to TPGC ends the software's session.
+        if (!value && !ResolveIdle) _ = ResolveDisconnectAsync();
+    }
+
     [ObservableProperty]
     public partial string ResolveAddress { get; set; } = "";
 
@@ -63,6 +86,7 @@ public partial class GeneratorPageViewModel
         ResolveAddress = _settings.ResolveAddress ?? "";
         ResolvePortText = (_settings.ResolvePort is >= 1 and <= 65535 ? _settings.ResolvePort : ResolveProtocol.DefaultPort).ToString(System.Globalization.CultureInfo.InvariantCulture);
         ResolveSize = ResolveSizes.FirstOrDefault(c => c.Size == _settings.ResolvePatchSize) ?? ResolveSizes[0];
+        PatchesFromResolve = _settings.PatchesFromResolve;
     }
 
     partial void OnResolveSizeChanged(ResolveSizeChoice? value)
