@@ -253,7 +253,7 @@ public partial class CalibrationPageViewModel
     {
         if (!DemoAutoCal && (_lg is null || !_lg.IsConnected))
         {
-            SetAutoCalStatus("Connect an LG TV before starting Full Auto Cal", true);
+            SetAutoCalStatus(AutoCalTvConnectionHint, true);
             return Task.CompletedTask;
         }
         return BeginWizardAsync(true);
