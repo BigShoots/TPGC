@@ -431,9 +431,22 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
     /// 101 to 998 is a 10% window on a background that gives an average picture level of
     /// the value minus 100.
     /// </summary>
+    /// <remarks>
+    /// The device's pattern API carries no background colour: its only surround is the grey of the
+    /// constant-APL code. A <see cref="PatchRequest.Background"/> on a 10% window (or a constant-APL
+    /// patch) is therefore sent as the APL that makes the device draw the background's luma-weighted
+    /// grey (in whole APL percent, so about 1% of the range). Any colour tint is lost, and on other
+    /// window sizes the background is not drawn (the window sits on black).
+    /// </remarks>
     public static int PatchSize(PatchRequest patch)
     {
         ArgumentNullException.ThrowIfNull(patch);
+        if (PatchBackground.Visible(patch) is { } background
+            && (patch.AplPercent is not null || patch.WindowPercent == PatchBackground.SurroundWindowPercent))
+        {
+            var surround = (int)Math.Round(PatchBackground.SurroundAplPercent(patch, background), MidpointRounding.AwayFromZero);
+            return surround <= 0 ? PatchBackground.SurroundWindowPercent : 100 + Math.Min(surround, 100);
+        }
         if (patch.AplPercent is { } apl)
         {
             // An average picture level of zero is a 10% window on black.
