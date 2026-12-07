@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Tpgc.App.ViewModels"
+             xmlns:v="using:Tpgc.App.Views"
              x:Class="Tpgc.App.Views.LgConnectionPane"
              x:DataType="vm:LgPageViewModel">
   <UserControl.Styles>
@@ -38,11 +39,13 @@
 
   <Border Classes="card">
     <StackPanel Spacing="8">
-      <Grid ColumnDefinitions="*,Auto">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
         <TextBlock Classes="h2" Text="LG TV connection" VerticalAlignment="Center" />
         <Border Grid.Column="1" Classes="connection-badge" Classes.good="{Binding BadgeGood}" Classes.warn="{Binding BadgeWarn}">
           <TextBlock Text="{Binding BadgeText}" />
         </Border>
+        <Button Grid.Column="2" Content="LG TV settings..." Command="{Binding $parent[v:LgConnectionPane].SettingsCommand}"
+                IsVisible="{Binding $parent[v:LgConnectionPane].SettingsCommand, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </Grid>
       <TextBlock Classes="muted" TextWrapping="Wrap"
                  Text="Put the TV and computer on the same network. Enter the TV's IP address or select Find. Then select Connect and approve the prompt on the TV, or use Pair With PIN." />
