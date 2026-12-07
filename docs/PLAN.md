@@ -28,8 +28,6 @@ Sources live on a network share, so build output is redirected to a local folder
 | `Tpgc.Calibration` | Measurement series runner, Auto Cal (greyscale, 3D LUT, tone map, DV profile), LUT solver, reports. |
 | `Tpgc.Server` | Optional network pattern-target mode, so Calman, HCFR, DisplayCAL, LightSpace and Resolve can drive TPGC as they drive a Pi. |
 | `Tpgc.App` | The Avalonia application. |
-| `tools/Tpgc.DevCli` | Developer command line for exercising parts without the interface. |
-| `tests/*` | One test project per library. |
 | `native/` | Build scripts for the patch generator and ArgyllCMS on each platform. |
 | `installer/` | Windows installer and macOS bundle. |
 

@@ -1,0 +1,43 @@
+name: Enhancement request
+description: Suggest an improvement to TPGC
+title: "[Enhancement]: "
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Related area
+      options:
+        - Calibration or Automatic Calibration
+        - Pattern generation
+        - Meter profiling or corrections
+        - Display profiling or ICC Profile Loader
+        - 3D LUTs
+        - Installer or drivers
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Tell us what you are trying to do and where the current workflow gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How should it work?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds or alternatives
+      description: Describe anything you have tried or another approach that might help.
+  - type: textarea
+    id: context
+    attributes:
+      label: Examples or screenshots
+      description: Include any examples, screenshots, or references to similar features.

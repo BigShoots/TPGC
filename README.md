@@ -21,7 +21,6 @@ Install the .NET 10 SDK, then run these commands from the repository root.
 
 ```sh
 dotnet build TPGC.sln
-dotnet test TPGC.sln
 ```
 
 Physical meter support needs the ArgyllCMS tools. The built-in Windows generator and ICC Profile Loader are separate native executables. See the [native Windows build script](native/patchgen/build-windows.sh) and the [Windows installer build script](installer/build-windows.ps1) for their inputs. The [project plan](docs/PLAN.md) describes the architecture and planned work.
