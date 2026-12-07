@@ -392,7 +392,7 @@
                         AutomationProperties.Name="Display type" MaxDropDownHeight="420"
                         ToolTip.Tip="The measurement mode or panel technology. Changing it returns the meter profile to Auto and sets the patch size the technology measures best at (QD-OLED 2 %, OLED 10 %, LCD and projectors full field)." />
               <TextBlock Grid.Row="2" Classes="label" Text="Meter profile" />
-              <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding CorrectionChoices}" SelectedItem="{Binding SelectedCorrection}" AutomationProperties.Name="Meter profile"
+              <c:SearchComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding CorrectionChoices}" SelectedItem="{Binding SelectedCorrection}" AutomationProperties.Name="Meter profile"
                         MaxDropDownHeight="420" ToolTip.Tip="The CCSS or CCMX correction applied to readings. Auto uses the display type's own correction.">
                 <ComboBox.IsEnabled>
                   <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -405,7 +405,7 @@
                     <Setter Property="IsEnabled" Value="{Binding Enabled}" />
                   </ControlTheme>
                 </ComboBox.ItemContainerTheme>
-              </ComboBox>
+              </c:SearchComboBox>
             </Grid>
             <TextBlock Classes="muted small" Text="{Binding MeterProfileNote}" TextWrapping="Wrap" IsVisible="{Binding MeterProfileNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding MeterSettingsExpanded}">
@@ -1223,14 +1223,14 @@
                 </Grid>
                 <Grid ColumnDefinitions="140,*" ColumnSpacing="8">
                   <TextBlock Classes="label" Text="Meter profile" VerticalAlignment="Center" />
-                  <ComboBox Grid.Column="1" ItemsSource="{Binding CorrectionChoices}" SelectedItem="{Binding SelectedCorrection}" HorizontalAlignment="Stretch"
+                  <c:SearchComboBox Grid.Column="1" ItemsSource="{Binding CorrectionChoices}" SelectedItem="{Binding SelectedCorrection}" HorizontalAlignment="Stretch"
                             AutomationProperties.Name="Auto Cal meter profile" MaxDropDownHeight="420" IsEnabled="{Binding MeterProfileSelectable}">
                     <ComboBox.ItemContainerTheme>
                       <ControlTheme TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}" x:DataType="vm:CorrectionChoice">
                         <Setter Property="IsEnabled" Value="{Binding Enabled}" />
                       </ControlTheme>
                     </ComboBox.ItemContainerTheme>
-                  </ComboBox>
+                  </c:SearchComboBox>
                 </Grid>
                 <Border Classes="sub">
                   <TextBlock Classes="small" Text="{Binding WizardDisplayTypeSummary}" TextWrapping="Wrap" />
