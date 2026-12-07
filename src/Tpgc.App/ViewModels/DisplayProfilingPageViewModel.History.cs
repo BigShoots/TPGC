@@ -424,7 +424,7 @@ public partial class DisplayProfilingPageViewModel
 
     public ObservableCollection<FitErrorRow> FitErrors { get; } = [];
 
-    public string FitErrorsEmptyText => Report is null ? "" : FitErrors.Count == 0 ? "No per-patch error details were returned." : "";
+    public string FitErrorsEmptyText => Report is null ? "No profile yet. Build or open one to list its fit errors." : FitErrors.Count == 0 ? "No per-patch error details were returned." : "";
 
     [ObservableProperty]
     public partial BarChartData? WorstChart { get; set; }
