@@ -136,8 +136,27 @@ public partial class GeneratorPageViewModel : PageViewModel
     [ObservableProperty]
     public partial int GreyLevel { get; set; } = 50;
 
+    /// <summary>
+    /// Send the quick-test patches as HDR. With a PGenerator this shows the mode its output is in
+    /// (kept in step every half second) and cannot be changed here: the signal mode is set in Output Signal.
+    /// </summary>
     [ObservableProperty]
     public partial bool Hdr { get; set; }
+
+    /// <summary>True while a PGenerator runs: the patches follow its output's signal mode.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HdrEditable), nameof(HdrLabel))]
+    public partial bool HdrFollowsOutput { get; set; }
+
+    public bool HdrEditable => !HdrFollowsOutput;
+
+    /// <summary>
+    /// The signal mode quick-test and Resolve patches are drawn in. A PGenerator draws in the mode its output
+    /// is in, as the device's own Resolve service does, so its patches never switch the output; other
+    /// generators follow the HDR check box.
+    /// </summary>
+    private SignalMode PatchSignal() =>
+        Tpgc.Generators.Resolve.ResolveProtocol.PatchSignal((_generators.Current as PGeneratorRemoteGenerator)?.CurrentConfig, Hdr);
 
     public bool IsBuiltIn => SelectedKind.Id == "builtin";
     public bool IsPGenerator => SelectedKind.Id == "pgenerator";
@@ -159,9 +178,11 @@ public partial class GeneratorPageViewModel : PageViewModel
     public bool KindUnavailable => !SelectedKind.Available;
     public bool CanEditGeneratorSettings => !IsBusy && ActiveKind != SelectedKind;
 
-    public string HdrLabel => (ActiveKind ?? SelectedKind).Id switch
+    public string HdrLabel => HdrFollowsOutput
+        ? "HDR (follows the PGenerator's output; change the signal mode in Output Signal)"
+        : (ActiveKind ?? SelectedKind).Id switch
     {
-        "pgenerator" => "Send as HDR10 (the PGenerator switches its output when needed)",
+        "pgenerator" => "Send as HDR (follows the PGenerator's output once it runs)",
         "madtpg" => "Send as HDR10 (madVR switches the display)",
         "lg" => "Send 10-bit codes (the TV must already be playing HDR10 or Dolby Vision video)",
         _ => "Send as HDR10 (HDR must already be on for the display)",
@@ -314,24 +335,18 @@ public partial class GeneratorPageViewModel : PageViewModel
     {
         ErrorText = "";
         // The quick-test swatches are 8-bit values; in HDR they are sent as the same
-        // fraction of the 10-bit PQ code range.
-        var scale = Hdr ? 1023.0 / 255.0 : 1.0;
-        var signal = Hdr ? SignalMode.Hdr10 : SignalMode.Sdr;
+        // fraction of the 10-bit code range. A PGenerator's patches use its output's mode.
+        var signal = PatchSignal();
+        var hdr = signal != SignalMode.Sdr;
+        var scale = hdr ? 1023.0 / 255.0 : 1.0;
         try
         {
-            // A PGenerator shows a patch in the mode its output is in, so the output is
-            // switched first when the patch asks for the other mode.
-            if (_generators.Current is PGeneratorRemoteGenerator device && device.CurrentConfig?.Signal != signal)
-            {
-                StatusText = "Switching the signal mode…";
-                await device.SetSignalModeAsync(signal);
-            }
             await _generators.ShowPatchAsync(new PatchRequest
             {
                 R = Math.Round(r * scale),
                 G = Math.Round(g * scale),
                 B = Math.Round(b * scale),
-                InputMax = Hdr ? 1023 : 255,
+                InputMax = hdr ? 1023 : 255,
                 Signal = signal,
                 WindowPercent = Math.Clamp(WindowPercent, 1, 100),
             });
@@ -387,6 +402,8 @@ public partial class GeneratorPageViewModel : PageViewModel
             if (ActiveKind is { } kind) SelectedKind = kind;
             IsRunning = true;
         }
+        HdrFollowsOutput = current is PGeneratorRemoteGenerator;
+        if (current is PGeneratorRemoteGenerator { CurrentConfig: { } output }) Hdr = output.Signal != SignalMode.Sdr;
         switch (current)
         {
             case null:

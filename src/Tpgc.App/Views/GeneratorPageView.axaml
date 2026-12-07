@@ -149,7 +149,7 @@
             <Slider Grid.Row="1" Grid.Column="1" Minimum="1" Maximum="100" Value="{Binding WindowPercent}" />
             <TextBlock Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" Text="{Binding WindowPercent, StringFormat={}{0}%}" />
           </Grid>
-          <CheckBox Content="{Binding HdrLabel}" IsChecked="{Binding Hdr}" />
+          <CheckBox Content="{Binding HdrLabel}" IsChecked="{Binding Hdr}" IsEnabled="{Binding HdrEditable}" />
         </StackPanel>
       </Border>
 
