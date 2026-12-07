@@ -12,7 +12,7 @@ public class MeterDetectorTests
         " -v                   Verbose mode\n" +
         " -c listno            Set instrument port from the following list (default 1)\n" +
         "    1 = 'usb:/bus0/dev1/ (X-Rite i1 DisplayPro, ColorMunki Display)'\n" +
-        "    2 = 'usb:/bus0/dev2/ (X-Rite i1 Pro 2)'\n" +
+        "    2 = 'libusb0-0001 (X-Rite i1 Pro 2)'\n" +
         "    3 = 'usb:/bus0/dev3/ (Datacolor SpyderX)'\n" +
         "    4 = 'COM3'\n" +
         " -t                   Use transmission measurement mode\n" +
