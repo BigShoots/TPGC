@@ -38,7 +38,7 @@ public sealed class AboutWindow : Window
                         Source = logo,
                         Stretch = Stretch.Uniform,
                     },
-                    new TextBlock { Text = "Test Pattern Generator and Calibrator", Classes = { "muted" } },
+                    new TextBlock { Text = "Test Pattern Generator and Calibration", Classes = { "muted" } },
                     new TextBlock { Text = $"Version {version}", Classes = { "muted" } },
                     new TextBlock { Text = "Use TPGC with a meter and pattern generator to measure greyscale and colour. You can also build 3D LUTs, create display profiles, and calibrate LG TVs.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) },
                     close,
