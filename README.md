@@ -7,7 +7,7 @@ TPGC (Test Pattern Generator and Calibrator) is a desktop app for measuring, pro
 - Measure greyscale and colour patches, compare the readings with your targets, and save a session or export a report.
 - Build and export 3D LUTs or create ICC display profiles.
 - Make a CCSS correction with a spectrophotometer or a CCMX correction for a specific colorimeter. You can also import existing corrections.
-- Connect to a compatible LG TV for picture controls and AutoCal.
+- Connect to a compatible LG TV for picture controls and Automatic Calibration.
 
 ## Getting started
 
