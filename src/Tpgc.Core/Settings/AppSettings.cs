@@ -139,6 +139,9 @@ public sealed class AppSettings
     /// <summary>Wait after a new patch appears, before the meter delay starts.</summary>
     public int PatternDelayMilliseconds { get; set; }
 
+    /// <summary>The longest pattern delay, 120 s, as the PGenerator web page allows.</summary>
+    public const int MaxPatternDelayMilliseconds = 120_000;
+
     /// <summary>
     /// Refresh rate handed to the meter, stored as the PGenerator web page stores it: empty is Match Display
     /// Setting (the default: the PGenerator's active mode, else the meter detects), "auto" lets the meter work
@@ -207,6 +210,12 @@ public sealed class AppSettings
     public bool StabilizationEnabled { get; set; }
     public double StabilizationStimulus { get; set; } = 25;
     public int StabilizationWindowPercent { get; set; } = 100;
+
+    /// <summary>The stabilization patch's APL preset, coded like <see cref="PatchAplPreset"/>; 0 for a plain window.</summary>
+    public int StabilizationAplPreset { get; set; }
+
+    /// <summary>The constant-APL level the stabilization patch asks for, or null for a plain window.</summary>
+    public int? StabilizationAplPercent => StabilizationAplPreset > 10 ? StabilizationAplPreset : null;
 
     /// <summary>
     /// With the stabilization pattern on: selecting a patch leaves the stabilization patch up and

@@ -20,7 +20,7 @@ public static class MeasurementRunOptions
         return new SeriesRunOptions
         {
             SettleDelay = TimeSpan.FromMilliseconds(Math.Clamp(settings.SettleMilliseconds, 0, 30000)),
-            PatternDelay = TimeSpan.FromMilliseconds(Math.Clamp(settings.PatternDelayMilliseconds, 0, 30000)),
+            PatternDelay = TimeSpan.FromMilliseconds(Math.Clamp(settings.PatternDelayMilliseconds, 0, AppSettings.MaxPatternDelayMilliseconds)),
             TimeInsertion = insert && settings.TimeInsertEnabled
                 ? new PatchInsertion(TimeSpan.FromSeconds(hdr ? settings.TimeInsertSecondsHdr : settings.TimeInsertSecondsSdr), 0,
                     TimeSpan.FromSeconds(settings.TimeInsertDurationSeconds), settings.TimeInsertLevel)
@@ -41,7 +41,7 @@ public static class MeasurementRunOptions
                 ? like => SeriesRunner.Grey(like, settings.StabilizationStimulus) with
                 {
                     WindowPercent = Math.Clamp(settings.StabilizationWindowPercent, 1, 100),
-                    AplPercent = null,
+                    AplPercent = settings.StabilizationAplPercent,
                     Name = "Stabilization",
                 }
                 : null,

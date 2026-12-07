@@ -29,7 +29,7 @@
                       ToolTip.Tip="Measurement patch area. The APL presets keep the average picture level of the frame constant: 5 and 10 % are the window on black, 18 % and up a 10 % window on a grey surround set for each patch" />
             <TextBlock Grid.Column="2" Classes="muted" Text="Area of the screen the measurement patch covers." />
             <TextBlock Grid.Row="1" Classes="label" Text="Pattern delay (s)" />
-            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding PatternDelaySeconds}" Minimum="0" Maximum="30" Increment="0.1" FormatString="0.0#" AutomationProperties.Name="Pattern delay" />
+            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding PatternDelaySeconds}" Minimum="0" Maximum="120" Increment="0.1" FormatString="0.0#" AutomationProperties.Name="Pattern delay" />
             <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" Text="Wait after a new patch appears, before the meter delay." />
             <TextBlock Grid.Row="2" Classes="label" Text="Meter delay (s)" />
             <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding MeterDelaySeconds}" Minimum="0" Maximum="30" Increment="0.1" FormatString="0.0#" AutomationProperties.Name="Meter delay" />
@@ -107,7 +107,7 @@
             <TextBlock Classes="label" Text="Stimulus (%)" />
             <NumericUpDown Grid.Column="1" Value="{Binding StabilizationStimulus}" Minimum="0" Maximum="100" Increment="1" FormatString="0" AutomationProperties.Name="Stabilization stimulus" />
             <TextBlock Grid.Row="1" Classes="label" Text="Patch size" />
-            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding WindowChoices}" SelectedItem="{Binding StabilizationWindow}" HorizontalAlignment="Stretch" AutomationProperties.Name="Stabilization patch size" />
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding PatchSizeChoices}" SelectedItem="{Binding StabilizationWindow}" HorizontalAlignment="Stretch" AutomationProperties.Name="Stabilization patch size" />
             <CheckBox Grid.Row="2" Grid.ColumnSpan="3" Content="Only display the measurement patch while it is being read" IsChecked="{Binding StabilizationMeasurementOnly}"
                       AutomationProperties.Name="Stabilization measurement only"
                       ToolTip.Tip="Selecting a patch leaves the stabilization patch up; Read shows the selected patch, reads it and puts the stabilization patch back" />
