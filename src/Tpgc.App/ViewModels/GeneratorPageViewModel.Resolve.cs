@@ -151,11 +151,10 @@ public partial class GeneratorPageViewModel
             return;
         }
         ResolveError = "";
-        var signal = Hdr ? SignalMode.Hdr10 : SignalMode.Sdr;
+        // The patch is drawn in the output's current mode; Resolve never switches it (as on the device itself).
+        var signal = PatchSignal();
         try
         {
-            if (_generators.Current is PGeneratorRemoteGenerator device && device.CurrentConfig?.Signal != signal)
-                await device.SetSignalModeAsync(signal, cancellationToken);
             // Like PGenerator, follow the bit depth the software states (an 8-bit output would round 10-bit codes).
             if (_generators.Current is PGeneratorRemoteGenerator output && ResolveProtocol.OutputBitDepth(pattern, output.CurrentConfig) is { } bits)
                 await output.SetConfigAsync(new PGeneratorConfigChange { BitDepth = bits }, cancellationToken);

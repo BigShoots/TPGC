@@ -23,6 +23,18 @@ public class ResolveClientTests
     }
 
     [Fact]
+    public void Patches_use_the_pgenerator_output_mode_and_never_ask_for_another()
+    {
+        var hlg = new PGeneratorConfig { BitDepth = 10, Signal = SignalMode.Hlg };
+        Assert.Equal(SignalMode.Hlg, ResolveProtocol.PatchSignal(hlg, hdrRequested: false));
+        Assert.Equal(SignalMode.Sdr, ResolveProtocol.PatchSignal(hlg with { Signal = SignalMode.Sdr }, hdrRequested: true));
+        Assert.Equal(SignalMode.DolbyVision, ResolveProtocol.PatchSignal(hlg with { Signal = SignalMode.DolbyVision }, hdrRequested: false));
+        // Other generators follow the HDR check box.
+        Assert.Equal(SignalMode.Hdr10, ResolveProtocol.PatchSignal(null, hdrRequested: true));
+        Assert.Equal(SignalMode.Sdr, ResolveProtocol.PatchSignal(null, hdrRequested: false));
+    }
+
+    [Fact]
     public void Parses_the_standard_message()
     {
         var p = ResolveProtocol.Parse(ResolveProtocol.Message(512, 256, 1023, 10, 0.25, 0.25, 0.5, 0.5, 64, 64, 64))!;

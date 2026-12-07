@@ -95,6 +95,14 @@ public static class ResolveProtocol
     }
 
     /// <summary>
+    /// The signal mode a patch is drawn in: a PGenerator's current output mode when one is known, since
+    /// Resolve (like the device's own Resolve service) never switches the output; otherwise HDR10 when
+    /// <paramref name="hdrRequested"/>, else SDR, for generators whose HDR is set elsewhere.
+    /// </summary>
+    public static SignalMode PatchSignal(PGenerator.PGeneratorConfig? output, bool hdrRequested) =>
+        output?.Signal ?? (hdrRequested ? SignalMode.Hdr10 : SignalMode.Sdr);
+
+    /// <summary>
     /// The output bit depth a PGenerator should switch to so it carries the software's codes at the depth they
     /// were authored in, or null to leave the output alone: the depth already matches, the software states an
     /// unusual depth, or the output cannot change depth (YCbCr 4:2:2 and Dolby Vision fix it).
