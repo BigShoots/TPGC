@@ -60,27 +60,28 @@ public static class AppPaths
     /// Full path of the packaged patch generator, or null when it is not present.
     /// A development build can point elsewhere with the TPGC_PATCHGEN_DIR variable.
     /// </summary>
-    public static string? PatchGeneratorExecutable
+    public static string? PatchGeneratorExecutable => FindNativeTool(
+        OperatingSystem.IsWindows() ? "PGeneratorPlusPatchCompanion.exe" : "PGeneratorPlusPatchCompanion");
+
+    /// <summary>Full path to the Windows ICC Profile Loader, when available.</summary>
+    public static string? WindowsProfileLoaderExecutable =>
+        OperatingSystem.IsWindows() ? FindNativeTool("PGenProfileLoader.exe") : null;
+
+    private static string? FindNativeTool(string name)
     {
-        get
+        var folders = new[]
         {
-            var name = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
-                ? "PGeneratorPlusPatchCompanion.exe"
-                : "PGeneratorPlusPatchCompanion";
-            var folders = new[]
-            {
-                Environment.GetEnvironmentVariable("TPGC_PATCHGEN_DIR"),
-                Path.Combine(InstallDirectory, "patchgen"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TPGC-dev", "patchgen"),
-            };
-            foreach (var folder in folders)
-            {
-                if (string.IsNullOrEmpty(folder)) continue;
-                var candidate = Path.Combine(folder, name);
-                if (File.Exists(candidate)) return candidate;
-            }
-            return null;
+            Environment.GetEnvironmentVariable("TPGC_PATCHGEN_DIR"),
+            Path.Combine(InstallDirectory, "patchgen"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TPGC-dev", "patchgen"),
+        };
+        foreach (var folder in folders)
+        {
+            if (string.IsNullOrEmpty(folder)) continue;
+            var candidate = Path.Combine(folder, name);
+            if (File.Exists(candidate)) return candidate;
         }
+        return null;
     }
 
     /// <summary>Folder of the bundled AVS HD 709 frame sequences, one subfolder per video.</summary>
