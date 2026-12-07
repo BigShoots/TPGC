@@ -21,42 +21,50 @@
 
   <Grid>
   <DockPanel>
-    <Menu DockPanel.Dock="Top" Classes="main">
-      <MenuItem Header="_File">
-        <MenuItem Header="_Sessions..." InputGesture="Ctrl+O" Command="{Binding OpenWindowCommand}" CommandParameter="Sessions" />
-        <Separator />
-        <MenuItem Header="Open _Data Folder" Command="{Binding OpenDataFolderCommand}" />
-        <MenuItem Header="_Export Settings and Data..." Click="OnExportData" />
-        <MenuItem Header="_Import Settings and Data..." Click="OnImportData" />
-        <MenuItem Header="Save Diagnostic _Bundle..." Click="OnDiagnosticBundle" />
-        <Separator />
-        <MenuItem Header="E_xit" InputGesture="Alt+F4" Click="OnExit" />
-      </MenuItem>
-      <MenuItem Header="_View">
-        <MenuItem Header="_Calibration" InputGesture="Ctrl+1" Command="{Binding ShowSectionCommand}" CommandParameter="Calibration" />
-        <MenuItem Header="_3D LUT" InputGesture="Ctrl+2" Command="{Binding ShowSectionCommand}" CommandParameter="3D LUT" />
-        <MenuItem Header="_Display Profiling" InputGesture="Ctrl+3" Command="{Binding ShowSectionCommand}" CommandParameter="Display Profiling" />
-        <MenuItem Header="_Meter Profiling" InputGesture="Ctrl+4" Command="{Binding ShowSectionCommand}" CommandParameter="Meter Profiling" />
-        <MenuItem Header="Diagnostic _Patterns" InputGesture="Ctrl+5" Command="{Binding ShowSectionCommand}" CommandParameter="Patterns" />
-        <Separator />
-        <MenuItem Header="_Live Information" InputGesture="F9" Command="{Binding ToggleLiveInfoCommand}" />
-        <MenuItem Header="_Full Screen" InputGesture="F11" Click="OnFullScreen" />
-      </MenuItem>
-      <MenuItem Header="_Devices">
-        <MenuItem Header="_Pattern Generator..." InputGesture="Ctrl+G" Command="{Binding OpenWindowCommand}" CommandParameter="Pattern Generator" />
-        <MenuItem Header="_Output Signal..." Command="{Binding OpenWindowCommand}" CommandParameter="Output Signal" />
-        <MenuItem Header="_LG TV..." Command="{Binding OpenWindowCommand}" CommandParameter="LG TV" />
-      </MenuItem>
-      <MenuItem Header="_Options">
-        <MenuItem Header="_Measurement Options..." Command="{Binding OpenWindowCommand}" CommandParameter="Measurement Options" />
-        <Separator />
-        <MenuItem Header="_Preferences..." InputGesture="Ctrl+OemComma" Command="{Binding OpenWindowCommand}" CommandParameter="Preferences" />
-      </MenuItem>
-      <MenuItem Header="_Help">
-        <MenuItem Header="_About TPGC" Click="OnAbout" />
-        <MenuItem Header="Buy me a _coffee" Click="OnBuyMeACoffee" />
-      </MenuItem>
-    </Menu>
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Background="{DynamicResource ShellBrush}">
+      <Menu Classes="main" WindowDecorationProperties.ElementRole="User">
+        <MenuItem Header="_File">
+          <MenuItem Header="_Sessions..." InputGesture="Ctrl+O" Command="{Binding OpenWindowCommand}" CommandParameter="Sessions" />
+          <Separator />
+          <MenuItem Header="Open _Data Folder" Command="{Binding OpenDataFolderCommand}" />
+          <MenuItem Header="_Export Settings and Data..." Click="OnExportData" />
+          <MenuItem Header="_Import Settings and Data..." Click="OnImportData" />
+          <MenuItem Header="Save Diagnostic _Bundle..." Click="OnDiagnosticBundle" />
+          <Separator />
+          <MenuItem Header="E_xit" InputGesture="Alt+F4" Click="OnExit" />
+        </MenuItem>
+        <MenuItem Header="_View">
+          <MenuItem Header="_Calibration" InputGesture="Ctrl+1" Command="{Binding ShowSectionCommand}" CommandParameter="Calibration" />
+          <MenuItem Header="_3D LUT" InputGesture="Ctrl+2" Command="{Binding ShowSectionCommand}" CommandParameter="3D LUT" />
+          <MenuItem Header="_Display Profiling" InputGesture="Ctrl+3" Command="{Binding ShowSectionCommand}" CommandParameter="Display Profiling" />
+          <MenuItem Header="_Meter Profiling" InputGesture="Ctrl+4" Command="{Binding ShowSectionCommand}" CommandParameter="Meter Profiling" />
+          <MenuItem Header="Diagnostic _Patterns" InputGesture="Ctrl+5" Command="{Binding ShowSectionCommand}" CommandParameter="Patterns" />
+          <Separator />
+          <MenuItem Header="_Live Information" InputGesture="F9" Command="{Binding ToggleLiveInfoCommand}" />
+          <MenuItem Header="_Full Screen" InputGesture="F11" Click="OnFullScreen" />
+        </MenuItem>
+        <MenuItem Header="_Devices">
+          <MenuItem Header="_Pattern Generator..." InputGesture="Ctrl+G" Command="{Binding OpenWindowCommand}" CommandParameter="Pattern Generator" />
+          <MenuItem Header="_Output Signal..." Command="{Binding OpenWindowCommand}" CommandParameter="Output Signal" />
+          <MenuItem Header="_LG TV..." Command="{Binding OpenWindowCommand}" CommandParameter="LG TV" />
+        </MenuItem>
+        <MenuItem Header="_Options">
+          <MenuItem Header="_Measurement Options..." Command="{Binding OpenWindowCommand}" CommandParameter="Measurement Options" />
+          <Separator />
+          <MenuItem Header="_Preferences..." InputGesture="Ctrl+OemComma" Command="{Binding OpenWindowCommand}" CommandParameter="Preferences" />
+        </MenuItem>
+        <MenuItem Header="_Help">
+          <MenuItem Header="_About TPGC" Click="OnAbout" />
+          <MenuItem Header="Buy me a _coffee" Click="OnBuyMeACoffee" />
+        </MenuItem>
+      </Menu>
+      <Border x:Name="TitleBarDragArea" Grid.Column="1" Background="Transparent"
+              WindowDecorationProperties.ElementRole="TitleBar" IsVisible="False">
+        <TextBlock Text="TPGC" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+      </Border>
+      <Border x:Name="CaptionButtonSpace" Grid.Column="2" Width="144" IsVisible="False" />
+    </Grid>
 
     <Border DockPanel.Dock="Top" DataContext="{Binding Patterns}" IsVisible="{Binding IsShowing}"
             Background="{DynamicResource ShowingBarBrush}" BorderBrush="#4CAF50" BorderThickness="0,0,0,1" Padding="14,5" AutomationProperties.Name="Showing bar">

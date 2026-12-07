@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Avalonia.Platform.Storage;
 using Tpgc.Core.Settings;
 using Avalonia.Controls;
+using Avalonia.Controls.Chrome;
 using Avalonia.Interactivity;
 using Tpgc.App.Services;
 using Tpgc.App.ViewModels;
@@ -22,6 +23,16 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        if (OperatingSystem.IsWindows())
+        {
+            ExtendClientAreaToDecorationsHint = true;
+            ExtendClientAreaTitleBarHeightHint = 36;
+            WindowDrawnDecorations.SetTitleBarDecorations(this,
+                TitleBarDecorations.MinimizeButton | TitleBarDecorations.MaximizeButton | TitleBarDecorations.CloseButton);
+            TitleBarDragArea.MinHeight = ExtendClientAreaTitleBarHeightHint;
+            TitleBarDragArea.IsVisible = true;
+            CaptionButtonSpace.IsVisible = true;
+        }
         UiPreferences.Follow(this);
         DisplayCatalog.Provider = () => Screens.All
             .Select((screen, index) =>
