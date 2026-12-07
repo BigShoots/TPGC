@@ -596,7 +596,7 @@
               </TabStrip>
             </DockPanel>
             <WrapPanel ItemSpacing="6" LineSpacing="4" IsVisible="{Binding ShowManualMeasurementControls}">
-              <StackPanel Spacing="4" Width="228">
+              <StackPanel Spacing="4" Width="280">
                 <ComboBox ItemsSource="{Binding GreyscaleChoices}" SelectedItem="{Binding SelectedGreyscale}" HorizontalAlignment="Stretch"
                           IsVisible="{Binding IsGreyscaleTab}" />
                 <TextBlock Classes="muted small" Text="{Binding LoadedCustomGreyName, StringFormat='Loaded: {0}'}" IsVisible="{Binding ShowLoadedCustomGrey}"
