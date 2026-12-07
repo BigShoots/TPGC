@@ -26,6 +26,18 @@ public static class MeterSessionSwitch
     }
 
     /// <summary>
+    /// <paramref name="settings"/> on the CIE 1931 2° observer, the one LG Auto Cal targets and report reads
+    /// are scored in; unchanged when they already use it (no observer, or "1931_2").
+    /// </summary>
+    public static MeterSettings StandardObserver(MeterSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return settings.Observer is null || string.Equals(settings.Observer, "1931_2", StringComparison.OrdinalIgnoreCase)
+            ? settings
+            : settings with { Observer = null };
+    }
+
+    /// <summary>
     /// Reopens <paramref name="meter"/> with <paramref name="change"/> applied to the settings of its
     /// session when that changes them. With <paramref name="unattended"/> a meter that cannot be
     /// restarted with nobody at it (a spectrometer) keeps its session.

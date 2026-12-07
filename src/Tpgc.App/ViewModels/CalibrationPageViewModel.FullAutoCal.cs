@@ -482,8 +482,21 @@ public partial class CalibrationPageViewModel
         _fullSeriesRunning = true;
         _fullStopRequested = false;
         string? restoreMapMode = null;
+        Tpgc.Core.Meters.MeterSettings? restoreObserver = null;
         try
         {
+            // As the reference, the before/after reads are taken in the CIE 1931 2° observer the LG targets are
+            // defined in, whatever observer the Measurement Options give the meter (a spectrometer is reopened).
+            try
+            {
+                restoreObserver = await MeterSessionSwitch.ChangeAsync(_meters.Current, MeterSessionSwitch.StandardObserver,
+                    unattended: false, CancellationToken.None);
+            }
+            catch (Tpgc.Core.Meters.MeterException error)
+            {
+                SetAutoCalStatus("The meter could not be switched to the CIE 1931 2° observer: " + error.Message, true);
+                return false;
+            }
             // As the reference, the before/after reads are scored against fixed targets: ST 2084 for HDR10 and
             // Dolby Vision, and for Dolby Vision the P3-D65 gamut with the DV engine in Absolute map mode.
             if (Signal is SignalMode.Hdr10 or SignalMode.DolbyVision)
@@ -530,6 +543,17 @@ public partial class CalibrationPageViewModel
             if (color is not null) SelectedColor = color;
             if (eotf is not null) SelectedEotf = eotf;
             if (gamut is not null) SelectedGamut = gamut;
+            if (restoreObserver is not null)
+            {
+                try
+                {
+                    await MeterSessionSwitch.RestoreAsync(_meters.Current, restoreObserver, CancellationToken.None);
+                }
+                catch (Tpgc.Core.Meters.MeterException error)
+                {
+                    SetAutoCalStatus("The meter could not be switched back to its observer: " + error.Message, true);
+                }
+            }
             if (restoreMapMode is not null)
             {
                 try

@@ -70,4 +70,32 @@ public class MeterSessionSwitchTests
         Assert.Null(await MeterSessionSwitch.ChangeAsync(meter, s => s with { Integration = IntegrationMode.A }, unattended: true, CancellationToken.None));
         Assert.Empty(meter.Opened);
     }
+
+    [Fact]
+    public void StandardObserver_moves_only_an_alternate_observer_to_1931()
+    {
+        var standard = new MeterSettings { DisplayType = "l" };
+        Assert.Same(standard, MeterSessionSwitch.StandardObserver(standard));
+        var named = standard with { Observer = "1931_2" };
+        Assert.Same(named, MeterSessionSwitch.StandardObserver(named));
+        var alternate = standard with { Observer = "2015_10" };
+        Assert.Equal(standard, MeterSessionSwitch.StandardObserver(alternate));
+    }
+
+    [Fact]
+    public async Task Report_reads_reopen_a_spectrometer_on_the_1931_observer_and_restore_it()
+    {
+        var chosen = new MeterSettings { Observer = "1964_10" };
+        var meter = new FakeSessionMeter(chosen, unattended: false);
+        var before = await MeterSessionSwitch.ChangeAsync(meter, MeterSessionSwitch.StandardObserver, unattended: false, CancellationToken.None);
+        Assert.Equal(chosen, before);
+        Assert.Null(meter.Settings!.Observer);
+        await MeterSessionSwitch.RestoreAsync(meter, before!, CancellationToken.None);
+        Assert.Equal("1964_10", meter.Settings!.Observer);
+
+        // A meter already on the standard observer is not reopened.
+        var colorimeter = new FakeSessionMeter(new MeterSettings());
+        Assert.Null(await MeterSessionSwitch.ChangeAsync(colorimeter, MeterSessionSwitch.StandardObserver, unattended: false, CancellationToken.None));
+        Assert.Empty(colorimeter.Opened);
+    }
 }
