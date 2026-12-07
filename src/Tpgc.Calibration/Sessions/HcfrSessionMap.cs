@@ -115,8 +115,10 @@ public static class HcfrSessionMap
         var freeRuns = mine.Where(r => r.HcfrGroup == GroupFree).ToList();
         if (grey is null && sat is null && colors is null && nearBlackRun is null && nearWhiteRun is null && freeRuns.Count == 0)
             throw new InvalidOperationException("No greyscale, saturation or colour runs match this signal mode.");
+        // Runs that recorded their range decide; only older runs (Full saved as no range) fall back to rgbRange.
         var range = mine.Select(r => r.HcfrRange).FirstOrDefault(r => r is "limited" or "full")
-            ?? (mine.Any(r => r.Readings.Any(x => x.Range == SignalRange.Limited)) ? "limited" : rgbRange);
+            ?? (mine.Any(r => r.Readings.Any(x => x.Range == SignalRange.Limited)) ? "limited"
+                : mine.Any(r => r.Readings.Any(x => x.Range == SignalRange.Full)) ? "full" : rgbRange);
         var doc = new ChcDocument { GeneratorRange = range };
         var warnings = new List<string>();
         var sources = new[] { grey, nearBlackRun, nearWhiteRun, sat, colors }.Concat(freeRuns).Where(r => r is not null).Select(r => r!.Title).ToList();
@@ -409,7 +411,7 @@ public static class HcfrSessionMap
         SaturationPercent = step.SaturationPercent,
         SignalPercent = step.SignalPercent,
         NominalPercent = step.NominalPercent,
-        Range = step.Patch.Range == SignalRange.Limited ? SignalRange.Limited : null,
+        Range = step.Patch.Range,
         MaxLuminance = step.Patch.Signal == SignalMode.Sdr ? null : step.Patch.MaxLuminance,
         R = step.Patch.R,
         G = step.Patch.G,
@@ -439,7 +441,7 @@ public static class HcfrSessionMap
         return new SessionReading
         {
             Name = name, Kind = SeriesStepKind.Greyscale, StimulusPercent = stimulus, R = code, G = code, B = code, InputMax = max,
-            Range = limited ? SignalRange.Limited : null, MaxLuminance = sdr ? null : options.MaxLuminance,
+            Range = limited ? SignalRange.Limited : SignalRange.Full, MaxLuminance = sdr ? null : options.MaxLuminance,
             X = c.X, Y = c.Y, Z = c.Z, Time = time,
         };
     }
