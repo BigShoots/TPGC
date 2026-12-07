@@ -72,14 +72,17 @@ public static class ResolveProtocol
     /// <summary>
     /// The patch to show. <paramref name="patchSizeOverride"/> (percent of the screen area) replaces the size the
     /// software asked for; null follows the software. Codes are sent unchanged (full range of the stated bit depth),
-    /// so the software's own video-level setting decides black and white.
+    /// so the software's own video-level setting decides black and white. The sent background goes with the patch
+    /// (an all-zero background is black, the generator's default surround); each generator draws it as closely as it can.
     /// </summary>
     public static PatchRequest ToPatch(ResolvePattern pattern, int? patchSizeOverride, SignalMode signal = SignalMode.Sdr)
     {
         int max = pattern.InputMax;
         int window = patchSizeOverride is { } size ? Math.Clamp(size, 1, 100) : pattern.IsFullField ? 100 : pattern.AreaPercent;
+        var (bgR, bgG, bgB) = (Math.Clamp(pattern.BackgroundRed, 0, max), Math.Clamp(pattern.BackgroundGreen, 0, max), Math.Clamp(pattern.BackgroundBlue, 0, max));
         return new PatchRequest
         {
+            Background = bgR == 0 && bgG == 0 && bgB == 0 ? null : new PatchColor(bgR, bgG, bgB),
             R = Math.Clamp(pattern.Red, 0, max),
             G = Math.Clamp(pattern.Green, 0, max),
             B = Math.Clamp(pattern.Blue, 0, max),
