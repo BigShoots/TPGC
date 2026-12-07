@@ -809,7 +809,7 @@
       </ScrollViewer>
 
       <!-- Full Auto Cal result charts, beside the card once a run has its Post-Cal measurements -->
-      <Grid Grid.Column="1" RowDefinitions="Auto,*,*,*,*" RowSpacing="6" Margin="6,0,0,0" IsVisible="{Binding HasFullComparison}">
+      <Grid Grid.Column="1" RowDefinitions="Auto,3*,3*,4*,4*" RowSpacing="6" Margin="6,0,0,0" IsVisible="{Binding HasFullComparison}">
         <StackPanel Spacing="2" Margin="2,0,0,0">
           <WrapPanel ItemSpacing="16" LineSpacing="2">
             <CheckBox Classes="mini" Content="Include luminance error" IsChecked="{Binding ResultsIncludeLuminance}" AutomationProperties.Name="Results include luminance error"
@@ -821,18 +821,34 @@
           <TextBlock Classes="muted small" TextWrapping="Wrap" Text="{Binding FullComparisonNote}"
                      IsVisible="{Binding FullComparisonNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         </StackPanel>
-        <Border Grid.Row="1" Classes="card" IsVisible="{Binding FullGreyBefore, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Classes="h2" Text="{Binding FullGreyBeforeTitle}" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
-            <c:BarChart Data="{Binding FullGreyBefore}" MinHeight="140" AutomationProperties.Name="Greyscale ΔE before" />
-          </DockPanel>
-        </Border>
-        <Border Grid.Row="2" Classes="card" IsVisible="{Binding FullGreyAfter, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Classes="h2" Text="{Binding FullGreyAfterTitle}" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
-            <c:BarChart Data="{Binding FullGreyAfter}" MinHeight="140" AutomationProperties.Name="Greyscale ΔE after" />
-          </DockPanel>
-        </Border>
+        <Grid Grid.Row="1" ColumnDefinitions="2*,6,5*">
+          <Border Classes="card" IsVisible="{Binding FullLuminanceBefore, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="h2" Text="Before · Luminance (cd/m²)" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
+              <c:LineChart Data="{Binding FullLuminanceBefore}" MinHeight="120" AutomationProperties.Name="Luminance before" />
+            </DockPanel>
+          </Border>
+          <Border Grid.Column="2" Classes="card" IsVisible="{Binding FullGreyBefore, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="h2" Text="{Binding FullGreyBeforeTitle}" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
+              <c:BarChart Data="{Binding FullGreyBefore}" MinHeight="140" AutomationProperties.Name="Greyscale ΔE before" />
+            </DockPanel>
+          </Border>
+        </Grid>
+        <Grid Grid.Row="2" ColumnDefinitions="2*,6,5*">
+          <Border Classes="card" IsVisible="{Binding FullLuminanceAfter, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="h2" Text="After · Luminance (cd/m²)" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
+              <c:LineChart Data="{Binding FullLuminanceAfter}" MinHeight="120" AutomationProperties.Name="Luminance after" />
+            </DockPanel>
+          </Border>
+          <Border Grid.Column="2" Classes="card" IsVisible="{Binding FullGreyAfter, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Classes="h2" Text="{Binding FullGreyAfterTitle}" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
+              <c:BarChart Data="{Binding FullGreyAfter}" MinHeight="140" AutomationProperties.Name="Greyscale ΔE after" />
+            </DockPanel>
+          </Border>
+        </Grid>
         <Border Grid.Row="3" Classes="card" IsVisible="{Binding FullColorBefore, Converter={x:Static ObjectConverters.IsNotNull}}">
           <DockPanel>
             <TextBlock DockPanel.Dock="Top" Classes="h2" Text="{Binding FullColorBeforeTitle}" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />

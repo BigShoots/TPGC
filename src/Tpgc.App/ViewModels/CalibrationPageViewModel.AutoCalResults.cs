@@ -29,6 +29,13 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial BarChartData? FullColorAfter { get; set; }
 
+    /// <summary>The measured and target luminance of the before and after greyscale, on one shared axis.</summary>
+    [ObservableProperty]
+    public partial ChartData? FullLuminanceBefore { get; set; }
+
+    [ObservableProperty]
+    public partial ChartData? FullLuminanceAfter { get; set; }
+
     [ObservableProperty]
     public partial string FullGreyBeforeTitle { get; set; } = "";
 
@@ -66,6 +73,7 @@ public partial class CalibrationPageViewModel
         _resultsPre = [];
         _resultsPost = [];
         FullGreyBefore = FullGreyAfter = FullColorBefore = FullColorAfter = null;
+        FullLuminanceBefore = FullLuminanceAfter = null;
         FullComparisonNote = "";
         HasFullComparison = false;
     }
@@ -95,6 +103,9 @@ public partial class CalibrationPageViewModel
         var greyTop = SharedTop(Values(greyBefore?.GreyParts, include).Concat(Values(greyAfter?.GreyParts, include)));
         FullGreyBefore = greyBefore is null ? null : Chart(greyBefore.GreyParts, include, separate, greyTop, [], "%", "excl. 0%");
         FullGreyAfter = greyAfter is null ? null : Chart(greyAfter.GreyParts, include, separate, greyTop, [], "%", "excl. 0%");
+        var lumTop = new[] { greyBefore?.Luminance, greyAfter?.Luminance }.OfType<ChartData>().Select(c => c.YMax).DefaultIfEmpty(0).Max();
+        FullLuminanceBefore = SharedLuminance(greyBefore?.Luminance, lumTop);
+        FullLuminanceAfter = SharedLuminance(greyAfter?.Luminance, lumTop);
         FullGreyBeforeTitle = greyBefore is null ? "" : $"Before · Greyscale {greyBefore.GreyDeltaEName} ({scoring})";
         FullGreyAfterTitle = greyAfter is null ? "" : $"After · Greyscale {greyAfter.GreyDeltaEName} ({scoring})";
 
@@ -108,6 +119,16 @@ public partial class CalibrationPageViewModel
 
         HasFullComparison = FullGreyAfter is not null || FullColorAfter is not null;
     }
+
+    /// <summary>A snapshot's luminance chart on the shared axis top, so before and after read at the same scale.</summary>
+    private static ChartData? SharedLuminance(ChartData? chart, double top) =>
+        chart is null ? null : chart with
+        {
+            YMax = top > 0 ? top : chart.YMax,
+            YStep = (top > 0 ? top : chart.YMax) / 5,
+            // The narrow chart labels every 20 %, not every step.
+            XTicks = [0, 20, 40, 60, 80, 100],
+        };
 
     private static string ColorTitle(string when, IReadOnlyList<ReportSnapshot> series, string scoring) =>
         $"{when} · Colour {series[0].ColorDeltaEName} · {string.Join(" + ", series.Select(SeriesName))} ({scoring})";
@@ -143,7 +164,6 @@ public partial class CalibrationPageViewModel
         {
             var value = include ? p.WithLuminance : p.ColourOnly;
             return new ChartBar(p.Label + labelSuffix, value, value is { } e ? ChartTheme.ErrorColor(e) : ChartTheme.Axis,
-                Target: p.Swatch,
                 Base: separate ? p.ColourOnly : null,
                 BaseColor: separate && p.ColourOnly is { } c ? ChartTheme.ErrorColor(c) : null,
                 // A split bar's hover already lists both parts.
