@@ -80,7 +80,22 @@
             <TextBlock Classes="h2" Text="LG TV internal generator" VerticalAlignment="Center" />
           </DockPanel>
           <TextBlock Classes="muted" TextWrapping="Wrap"
-                     Text="Connect to the TV in LG TV settings. The TV draws the patches itself. Available on 2019 and later models." />
+                     Text="The TV draws the patches itself. Available on 2019 and later models. The first connection shows a request on the TV to accept with the remote; TVs that need PIN pairing are paired once in LG TV settings." />
+          <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*" ColumnSpacing="8">
+            <TextBlock Classes="label" Text="TV address" VerticalAlignment="Center" />
+            <TextBox Grid.Column="1" Text="{Binding LgAddress}" IsEnabled="{Binding LgIdle}" Width="260"
+                     PlaceholderText="IP address of the TV" AutomationProperties.Name="LG TV address" />
+            <Button Grid.Column="2" Classes="accent" Content="Connect" Command="{Binding LgConnectCommand}" AutomationProperties.Name="Connect LG TV" />
+            <Button Grid.Column="3" Content="Disconnect" Command="{Binding LgDisconnectCommand}" AutomationProperties.Name="Disconnect LG TV" />
+            <Border Grid.Column="4" CornerRadius="9" Padding="8,2" Background="{DynamicResource SoftLineBrush}" VerticalAlignment="Center" HorizontalAlignment="Left">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Ellipse Classes="dot" Classes.ok="{Binding LgConnected}" Width="8" Height="8" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding LgStateText}" FontSize="12" />
+              </StackPanel>
+            </Border>
+          </Grid>
+          <TextBlock Text="{Binding LgDetail}" TextWrapping="Wrap" Classes.muted="{Binding !LgDetailIsError}" Classes.error="{Binding LgDetailIsError}"
+                     IsVisible="{Binding LgDetail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           <TextBlock Classes="muted" TextWrapping="Wrap"
                      Text="The TV stays in the mode of whatever it is playing. To calibrate SDR, HDR10 or Dolby Vision, play a video of that kind on repeat from a USB stick plugged into the TV before you start." />
         </StackPanel>

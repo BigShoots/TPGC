@@ -49,6 +49,7 @@ public partial class GeneratorPageViewModel : PageViewModel
         Fullscreen = _settings.BuiltInFullscreen;
         PGeneratorAddress = _settings.PGeneratorAddress ?? "";
         MadTpgAddress = _settings.MadTpgAddress ?? "";
+        InitLg();
         WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100);
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _statusTimer.Tick += (_, _) => RefreshStatus();
@@ -71,7 +72,7 @@ public partial class GeneratorPageViewModel : PageViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HdrLabel), nameof(CanEditGeneratorSettings))]
-    [NotifyCanExecuteChangedFor(nameof(MadTpgFullscreenCommand), nameof(MadTpgWindowCommand), nameof(SaveGeneratorSettingsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(MadTpgFullscreenCommand), nameof(MadTpgWindowCommand), nameof(SaveGeneratorSettingsCommand), nameof(LgDisconnectCommand))]
     public partial GeneratorKind? ActiveKind { get; set; }
 
     public Action? OpenLgSettings { get; set; }
@@ -164,13 +165,14 @@ public partial class GeneratorPageViewModel : PageViewModel
     /// <summary>The open TV connection, or a new one to the TV this computer last used.</summary>
     private async Task<Tpgc.Lg.LgSession> LgSessionAsync()
     {
-        if (_lg is null) throw new PatternGeneratorException("Connect to the TV in LG TV settings first.");
+        if (_lg is null) throw new PatternGeneratorException("Enter the TV's address and connect first.");
         if (_lg.Session is { } open) return open;
-        var address = _settings?.LgAddress is { Length: > 0 } saved ? saved : await _lg.RememberedAddressAsync();
-        if (address.Length == 0) throw new PatternGeneratorException("Connect to the TV in LG TV settings first.");
+        var address = LgAddress.Trim() is { Length: > 0 } typed ? typed
+            : _settings?.LgAddress is { Length: > 0 } saved ? saved : await _lg.RememberedAddressAsync();
+        if (address.Length == 0) throw new PatternGeneratorException("Enter the TV's address and connect first.");
         StatusText = "Connecting to the TV…";
         await _lg.ConnectAsync(address);
-        return _lg.Session ?? throw new PatternGeneratorException("Connect to the TV in LG TV settings first.");
+        return _lg.Session ?? throw new PatternGeneratorException("Enter the TV's address and connect first.");
     }
     public bool KindAvailable => SelectedKind.Available;
     public bool KindUnavailable => !SelectedKind.Available;
