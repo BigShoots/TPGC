@@ -358,6 +358,7 @@ public partial class DisplayProfilingPageViewModel
 
     partial void OnIsRunningChanged(bool value)
     {
+        Tpgc.Calibration.Runner.MeasurementActivity.Shared.Set("display-profiling", value, "Display Profiling", () => _run?.Cancel());
         if (value) ReportTab = 1;
     }
 

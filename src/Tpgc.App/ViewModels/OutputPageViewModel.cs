@@ -312,6 +312,7 @@ public partial class OutputPageViewModel : PageViewModel
 
     private void Detach(string text)
     {
+        IsStopConfirmOpen = false;
         if (_device is not null) _device.PatchFormatChanged -= OnPatchFormatChanged;
         _device = null;
         IsOffline = false;
@@ -420,15 +421,71 @@ public partial class OutputPageViewModel : PageViewModel
 
     private bool CanApply() => CanAct() && Changed;
 
+    /// <summary>The inline question shown when Apply is pressed while a page is measuring.</summary>
+    [ObservableProperty]
+    public partial bool IsStopConfirmOpen { get; set; }
+
+    [ObservableProperty]
+    public partial string StopConfirmText { get; set; } = "";
+
+    /// <summary>How long a stopped run may take to end (a meter finishes the reading it started).</summary>
+    private static readonly TimeSpan StopWait = TimeSpan.FromSeconds(60);
+
     [RelayCommand(CanExecute = nameof(CanApply))]
     private async Task ApplyAsync()
     {
-        if (_device is not { } device) return;
+        if (_device is null) return;
         if (_form.Problems() is { Count: > 0 } problems)
         {
             ErrorText = string.Join(" ", problems);
             return;
         }
+        // A read measures the signal that is on now; a restart under it would spoil the reading.
+        var activity = Tpgc.Calibration.Runner.MeasurementActivity.Shared;
+        if (activity.IsMeasuring)
+        {
+            StopConfirmText = $"A measurement is running ({activity.Describe()}). Stop it and apply?";
+            IsStopConfirmOpen = true;
+            return;
+        }
+        await ApplyCoreAsync();
+    }
+
+    [RelayCommand]
+    private void CancelStopAndApply() => IsStopConfirmOpen = false;
+
+    /// <summary>Stops every run, waits for the meter to finish its reading, then applies.</summary>
+    [RelayCommand]
+    private async Task StopAndApplyAsync()
+    {
+        IsStopConfirmOpen = false;
+        if (!CanApply()) return;
+        var activity = Tpgc.Calibration.Runner.MeasurementActivity.Shared;
+        Busy = true;
+        ErrorText = "";
+        bool idle;
+        try
+        {
+            Status = "Stopping the measurement…";
+            activity.StopAll();
+            idle = await activity.WaitUntilIdleAsync(StopWait);
+        }
+        finally
+        {
+            Busy = false;
+        }
+        if (!idle)
+        {
+            Status = "";
+            ErrorText = $"The measurement ({activity.Describe()}) has not stopped yet, so nothing was applied. Press Apply again once it has ended.";
+            return;
+        }
+        await ApplyCoreAsync();
+    }
+
+    private async Task ApplyCoreAsync()
+    {
+        if (_device is not { } device) return;
         Busy = true;
         ErrorText = "";
         ApplyDone = false;

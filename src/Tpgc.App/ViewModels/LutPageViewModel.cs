@@ -507,6 +507,9 @@ public partial class LutPageViewModel : PageViewModel
     [ObservableProperty]
     public partial bool IsMeasuring { get; set; }
 
+    partial void OnIsMeasuringChanged(bool value) =>
+        MeasurementActivity.Shared.Set("lut", value, "3D LUT", () => _run?.Cancel());
+
     [ObservableProperty]
     public partial string MeasureCounter { get; set; } = "Starting meter...";
 

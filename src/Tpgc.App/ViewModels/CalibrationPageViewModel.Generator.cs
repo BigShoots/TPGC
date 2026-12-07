@@ -55,7 +55,20 @@ public partial class CalibrationPageViewModel
 
     partial void OnIsBusyChanged(bool value)
     {
+        // Every meter action of this page runs under IsBusy; Output Signal asks before applying under one.
+        Tpgc.Calibration.Runner.MeasurementActivity.Shared.Set("calibration", value, "Calibration", StopMeasuring);
         if (!value) RefreshThumbnailFormat();
+    }
+
+    /// <summary>Asks whatever this page is measuring to stop: a series or continuous read, Auto Cal, Shadow Fix.</summary>
+    private void StopMeasuring()
+    {
+        _luminanceCts?.Cancel();
+        if (_fullSeriesRunning) _fullStopRequested = true;
+        _wizardCts?.Cancel();
+        _shadowCts?.Cancel();
+        if (CanStopRun()) StopRun();
+        else _run?.Cancel();
     }
 
     private void RefreshThumbnailFormat()
