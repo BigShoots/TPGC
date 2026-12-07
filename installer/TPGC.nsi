@@ -23,6 +23,9 @@ Section "TPGC" SEC_APP
 
   CreateDirectory "$SMPROGRAMS\TPGC"
   CreateShortcut "$SMPROGRAMS\TPGC\TPGC.lnk" "$INSTDIR\app\Tpgc.App.exe"
+  SetOutPath "$INSTDIR\app\patchgen"
+  CreateShortcut "$SMPROGRAMS\TPGC\TPGC Pattern Generator.lnk" "$INSTDIR\app\patchgen\PGeneratorPlusPatchCompanion.exe"
+  CreateShortcut "$SMPROGRAMS\TPGC\TPGC ICC Profile Loader.lnk" "$INSTDIR\app\patchgen\PGenProfileLoader.exe"
   SetOutPath "$INSTDIR\app\argyll\usb"
   CreateShortcut "$SMPROGRAMS\TPGC\Install Argyll USB Drivers.lnk" "$INSTDIR\app\argyll\usb\ArgyllCMS_install_USB.exe"
 
@@ -71,6 +74,8 @@ FunctionEnd
 Section "Uninstall"
   SetShellVarContext current
   Delete "$SMPROGRAMS\TPGC\TPGC.lnk"
+  Delete "$SMPROGRAMS\TPGC\TPGC Pattern Generator.lnk"
+  Delete "$SMPROGRAMS\TPGC\TPGC ICC Profile Loader.lnk"
   Delete "$SMPROGRAMS\TPGC\Install Argyll USB Drivers.lnk"
   RMDir "$SMPROGRAMS\TPGC"
   RMDir /r "$INSTDIR\app"

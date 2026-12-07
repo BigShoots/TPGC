@@ -1,0 +1,47 @@
+diff --git a/Windows/pgen-profile-loader.c b/Windows/pgen-profile-loader.c
+index b99011d..8b50be7 100644
+--- a/Windows/pgen-profile-loader.c
++++ b/Windows/pgen-profile-loader.c
+@@ -1659,10 +1659,42 @@ static void apply_companion_command(const WCHAR *command) {
+     command_value(command, L"--result", result, MAX_PATH);
+     if (command_value(command, L"--owner-pid", owner_text, 32))
+         owner_pid = wcstoul(owner_text, NULL, 10);
++    if (wcsstr(command, L"--tpgc-direct") &&
++        (InterlockedCompareExchange(&g_apply_in_progress, 0, 0) != 0 ||
++         InterlockedCompareExchange(&g_advanced_color_refresh_in_progress, 0, 0) != 0 ||
++         g_correction_isolated)) {
++        DWORD written;
++        const char *status = "busy";
++        HANDLE file = CreateFileW(result, GENERIC_WRITE, FILE_SHARE_READ, NULL,
++                                  CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
++        if (file != INVALID_HANDLE_VALUE) {
++            WriteFile(file, status, (DWORD)strlen(status), &written, NULL);
++            CloseHandle(file);
++        }
++        return;
++    }
+     if (monitor[0]) {
++        WCHAR previous[256];
++        wcsncpy_s(previous, 256, g_saved_monitor_path, _TRUNCATE);
+         wcsncpy_s(g_saved_monitor_path, 256, monitor, _TRUNCATE);
+         enumerate_displays();
+         refresh_display_profiles();
++        DISPLAY_ENTRY *selected = selected_display();
++        if (wcsstr(command, L"--tpgc-direct") &&
++            (!selected || _wcsicmp(selected->monitor_path, monitor) != 0)) {
++            DWORD written;
++            const char *status = "display-unavailable";
++            HANDLE file = CreateFileW(result, GENERIC_WRITE, FILE_SHARE_READ, NULL,
++                                      CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
++            if (file != INVALID_HANDLE_VALUE) {
++                WriteFile(file, status, (DWORD)strlen(status), &written, NULL);
++                CloseHandle(file);
++            }
++            wcsncpy_s(g_saved_monitor_path, 256, previous, _TRUNCATE);
++            enumerate_displays();
++            refresh_display_profiles();
++            return;
++        }
+     }
+     if (result[0]) {
+         DeleteFileW(result);

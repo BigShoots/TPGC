@@ -28,6 +28,7 @@ done < <(git apply --numstat "$branding_patch" | cut -f3)
 if ! git -C "$work" apply --reverse --check "$branding_patch" 2>/dev/null; then
     git -C "$work" apply "$branding_patch"
 fi
+git -C "$work" apply "$script_dir/tpgc-direct-profile-install.patch"
 sed -i 's@<description>PGenerator+ Patch Companion</description>@<description>TPGC Pattern Generator</description>@' "$work/Windows/pgen-icc-companion.manifest"
 sed -i 's@<description>PGenerator+ Profile Loader</description>@<description>TPGC ICC Profile Loader</description>@' "$work/Windows/pgen-profile-loader.manifest"
 

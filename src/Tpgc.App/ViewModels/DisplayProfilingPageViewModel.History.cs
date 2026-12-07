@@ -10,6 +10,8 @@ using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.App.Controls;
+using Tpgc.App.Services;
+using Tpgc.Core.Patterns;
 using Tpgc.Calibration.Profiling;
 using Tpgc.Core.Color;
 
@@ -116,35 +118,57 @@ public partial class DisplayProfilingPageViewModel
     private bool CanDeleteProfile(IccProfileItem? item) => !IsRunning && item is not null;
 
     private bool CanInstallProfile(IccProfileItem? item) =>
-        !IsRunning && !IsInstalling && !IsFineTuning && item is not null && _generators.Current is Tpgc.PatchGenerator.BuiltInPatchGenerator;
+        !IsRunning && !IsInstalling && !IsFineTuning && item is not null &&
+        (OperatingSystem.IsWindows() ? AppPaths.WindowsProfileLoaderExecutable is not null
+            : _generators.Current is Tpgc.PatchGenerator.BuiltInPatchGenerator);
 
-    /// <summary>A profile is being installed through the built-in patch generator.</summary>
+    /// <summary>Asks which display should receive the Windows profile.</summary>
+    public Func<string, IReadOnlyList<ProfileDisplay>, Task<ProfileDisplay?>>? PickInstallDisplay { get; set; }
+
+    /// <summary>A profile install is being prepared or applied.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(InstallProfileCommand), nameof(InstallReportCommand))]
+    [NotifyCanExecuteChangedFor(nameof(InstallProfileCommand), nameof(InstallReportCommand), nameof(FineTuneCommand))]
     public partial bool IsInstalling { get; set; }
 
     /// <summary>What Install &amp; Apply does, or why it is unavailable.</summary>
-    public string InstallTip => _generators.Current is Tpgc.PatchGenerator.BuiltInPatchGenerator
-        ? "Installs the profile in the operating system's colour management and makes it the default for the display the built-in patch generator is on (Windows: WCS, with MHC2 and advanced colour where the profile holds them; macOS: ColorSync)."
-        : "Start the built-in patch generator on the display to profile: the profile is installed for the display its window is on.";
+    public string InstallTip => OperatingSystem.IsWindows()
+        ? AppPaths.WindowsProfileLoaderExecutable is not null
+            ? "Choose the display and apply the profile using the TPGC ICC Profile Loader."
+            : "The TPGC ICC Profile Loader is missing from this installation."
+        : _generators.Current is Tpgc.PatchGenerator.BuiltInPatchGenerator
+            ? "Apply the profile to the display where the built-in pattern generator is running."
+            : "Start the built-in pattern generator on the display that should receive the profile.";
 
-    /// <summary>Installs a profile and applies it to the display of the built-in patch generator.</summary>
+    /// <summary>Installs the profile and applies it to the chosen display.</summary>
     [RelayCommand(CanExecute = nameof(CanInstallProfile))]
     private async Task InstallProfileAsync(IccProfileItem? item)
     {
-        if (item is null || Library.PathOf(item.Name) is not { } path
-            || _generators.Current is not Tpgc.PatchGenerator.BuiltInPatchGenerator generator) return;
+        if (item is null || Library.PathOf(item.Name) is not { } path) return;
         ErrorText = "";
         IsInstalling = true;
-        StatusText = "Installing and applying " + item.Name + "...";
         try
         {
-            var profile = await File.ReadAllBytesAsync(path);
-            var message = await generator.InstallProfileAsync(item.Name, profile);
-            StatusText = item.Name + ": " + message;
-            Tpgc.App.Services.Toasts.Show("Installed and applied " + item.Name + ".");
+            if (OperatingSystem.IsWindows())
+            {
+                var loader = AppPaths.WindowsProfileLoaderExecutable
+                    ?? throw new PatternGeneratorException("The TPGC ICC Profile Loader is missing from this installation.");
+                var displays = WindowsProfileLoader.Displays();
+                if (displays.Count == 0) throw new PatternGeneratorException("Windows did not report any active displays.");
+                if (PickInstallDisplay is not { } pick || await pick(item.Name, displays) is not { } display) return;
+                StatusText = "Applying " + item.Name + " to " + display.Label + "...";
+                await WindowsProfileLoader.InstallAsync(loader, path, display);
+                StatusText = item.Name + " applied to " + display.Label + ".";
+            }
+            else if (_generators.Current is Tpgc.PatchGenerator.BuiltInPatchGenerator generator)
+            {
+                StatusText = "Installing and applying " + item.Name + "...";
+                var message = await generator.InstallProfileAsync(item.Name, await File.ReadAllBytesAsync(path));
+                StatusText = item.Name + ": " + message;
+            }
+            else return;
+            Toasts.Show("Installed and applied " + item.Name + ".");
         }
-        catch (Exception error) when (error is Tpgc.Core.Patterns.PatternGeneratorException or IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is PatternGeneratorException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             StatusText = "";
             ErrorText = "The profile could not be installed: " + error.Message;
