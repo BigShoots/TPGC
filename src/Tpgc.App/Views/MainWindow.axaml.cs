@@ -30,6 +30,7 @@ public partial class MainWindow : Window
             WindowDrawnDecorations.SetTitleBarDecorations(this,
                 TitleBarDecorations.MinimizeButton | TitleBarDecorations.MaximizeButton | TitleBarDecorations.CloseButton);
             TitleBarDragArea.MinHeight = ExtendClientAreaTitleBarHeightHint;
+            TitleBarBrand.IsVisible = true;
             TitleBarDragArea.IsVisible = true;
             CaptionButtonSpace.IsVisible = true;
         }

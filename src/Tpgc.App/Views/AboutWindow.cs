@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 
 namespace Tpgc.App.Views;
 
@@ -11,11 +13,15 @@ public sealed class AboutWindow : Window
     public AboutWindow(string version)
     {
         Title = "About TPGC";
-        Width = 440;
-        Height = 230;
+        Width = 520;
+        SizeToContent = SizeToContent.Height;
         CanResize = false;
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        using var logoStream = AssetLoader.Open(new Uri("avares://Tpgc.App/Assets/tpgc_logo_dark.png"));
+        var logo = new Bitmap(logoStream);
+        Closed += (_, _) => logo.Dispose();
+
         var close = new Button { Content = "OK", IsDefault = true, IsCancel = true, MinWidth = 80, HorizontalAlignment = HorizontalAlignment.Right };
         close.Click += (_, _) => Close();
         Content = new Border
@@ -27,10 +33,14 @@ public sealed class AboutWindow : Window
                 Spacing = 6,
                 Children =
                 {
-                    new TextBlock { Text = "TPGC", FontSize = 20, FontWeight = FontWeight.SemiBold },
+                    new Image
+                    {
+                        Source = logo,
+                        Stretch = Stretch.Uniform,
+                    },
                     new TextBlock { Text = "Test Pattern Generator and Calibrator", Classes = { "muted" } },
                     new TextBlock { Text = $"Version {version}", Classes = { "muted" } },
-                    new TextBlock { Text = "Display calibration with a meter and a pattern generator: greyscale and colour measurement, 3D LUTs, display profiles and LG TV calibration.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) },
+                    new TextBlock { Text = "Use TPGC with a meter and pattern generator to measure greyscale and colour. You can also build 3D LUTs, create display profiles, and calibrate LG TVs.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) },
                     close,
                 },
             },

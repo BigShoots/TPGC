@@ -3,7 +3,6 @@
         xmlns:vm="using:Tpgc.App.ViewModels"
         x:Class="Tpgc.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Icon="/Assets/avalonia-logo.ico"
         Title="TPGC - Test Pattern Generator and Calibrator"
         Width="1600" Height="980" MinWidth="1100" MinHeight="680"
         WindowState="Maximized">
@@ -21,8 +20,12 @@
 
   <Grid>
   <DockPanel>
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" Background="{DynamicResource ShellBrush}">
-      <Menu Classes="main" WindowDecorationProperties.ElementRole="User">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*,Auto" Background="{DynamicResource ShellBrush}">
+      <Border x:Name="TitleBarBrand" Margin="8,0,4,0" VerticalAlignment="Center" IsVisible="False"
+              Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
+        <Image Source="/Assets/tpgc_titlebar_lockup.png" Width="95" Height="26" IsHitTestVisible="False" />
+      </Border>
+      <Menu Grid.Column="1" Classes="main" WindowDecorationProperties.ElementRole="User">
         <MenuItem Header="_File">
           <MenuItem Header="_Sessions..." InputGesture="Ctrl+O" Command="{Binding OpenWindowCommand}" CommandParameter="Sessions" />
           <Separator />
@@ -58,12 +61,9 @@
           <MenuItem Header="Buy me a _coffee" Click="OnBuyMeACoffee" />
         </MenuItem>
       </Menu>
-      <Border x:Name="TitleBarDragArea" Grid.Column="1" Background="Transparent"
-              WindowDecorationProperties.ElementRole="TitleBar" IsVisible="False">
-        <TextBlock Text="TPGC" FontSize="12" Foreground="{DynamicResource MutedBrush}"
-                   HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
-      </Border>
-      <Border x:Name="CaptionButtonSpace" Grid.Column="2" Width="144" IsVisible="False" />
+      <Border x:Name="TitleBarDragArea" Grid.Column="2" Background="Transparent"
+              WindowDecorationProperties.ElementRole="TitleBar" IsVisible="False" />
+      <Border x:Name="CaptionButtonSpace" Grid.Column="3" Width="144" IsVisible="False" />
     </Grid>
 
     <Border DockPanel.Dock="Top" DataContext="{Binding Patterns}" IsVisible="{Binding IsShowing}"
