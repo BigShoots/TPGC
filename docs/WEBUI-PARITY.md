@@ -45,11 +45,11 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 608**, **Partial 0**, **Missing 0**, **N/A 246** (854 rows).
+Rows per status: **Done in TPGC 603**, **Partial 0**, **Missing 0**, **N/A 255** (858 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
-| 0. Application shell (header, navigation, global overlays) | 16 | 0 | 0 | 11 |
+| 0. Application shell (header, navigation, global overlays) | 15 | 0 | 0 | 12 |
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 19 | 0 | 0 | 0 |
 | 3. Calibration | 247 | 0 | 0 | 8 |
@@ -58,7 +58,7 @@ Rows per status: **Done in TPGC 608**, **Partial 0**, **Missing 0**, **N/A 246**
 | 6. Display Profiler | 91 | 0 | 0 | 7 |
 | 7. Meter Profiler | 33 | 0 | 0 | 0 |
 | 8. LG Display | 83 | 0 | 0 | 5 |
-| 9. Connectivity | 5 | 0 | 0 | 18 |
+| 9. Connectivity | 0 | 0 | 0 | 23 |
 | 10. UI Settings | 3 | 0 | 0 | 1 |
 | 11. Session | 12 | 0 | 0 | 1 |
 | 12. System | 4 | 0 | 0 | 16 |
@@ -77,7 +77,7 @@ Rows per status: **Done in TPGC 608**, **Partial 0**, **Missing 0**, **N/A 246**
 | Reboot `rebootBtn` | Icon button | | Confirm, then POST /api/reboot | N/A (Pi only) | Remote PGenerator |
 | Connection status `statusDot`/`statusText` | Status dot + text | Online / Offline | Polled GET /api/ping and /api/stats | Done in TPGC | Status bar, every page: generator dot (green when connected) and name; click opens the Pattern Generator window |
 | CPU temperature `tempDisplay` | Text | "<n>°C" | GET /api/info (temperature) | N/A (Pi only) | |
-| Calibration software status `calStatusWrap` | Dot + text | "Cal: none" or the software name (green) | GET /api/info (calibration.connected, software) | Done | Status bar item "Cal: none" / "Cal: Resolve" with a green dot while HCFR, DisplayCAL or other Resolve software drives the generator; tooltip shows the address and last patch |
+| Calibration software status `calStatusWrap` | Dot + text | "Cal: none" or the software name (green) | GET /api/info (calibration.connected, software) | N/A | Resolve was removed from TPGC: PGenerator has its own Resolve server, and HCFR/DisplayCAL drive PGenerator and madTPG directly, so TPGC does not relay calibration software patches |
 | Meter status `meterStatusWrap` | Dot + text | Hidden until a meter is seen; meter name | GET /api/meter/status | Done in TPGC | Status bar, every page: meter dot and name; click goes to Calibration |
 | Display (LG) status `lgTopStatusWrap` | Dot + text | Hidden until an LG TV is configured; connected/disconnected | LG status poll | Done in TPGC | Status bar, every page: TV name (model), "calibration mode" while held, or "No TV control"; click opens the LG TV window |
 | Patch Companion status `iccCompanionTopStatusWrap` | Dot + text | Hidden unless a Companion is connected | Companion status poll | N/A (Pi only) | TPGC runs the patch generator locally |
@@ -123,7 +123,7 @@ For TPGC every item here applies to the **PGenerator** generator (remote PGenera
 | Defaults | Button | | Loads the defaults above into the form (local); Apply still needed | Done in TPGC | Remote PGenerator |
 | HDMI port picture `hdmiPortVisual` | Display | Hidden unless the port matters | Shows which Pi HDMI port to use | N/A (Pi only) | |
 | Resolution `mode_idx` | Dropdown (dynamic) | One option per connector mode from GET /api/modes: value=mode idx, label "<W>x<H> @ <Hz>" (refresh trimmed, e.g. 23.976, 24, 59.94, 60) plus "(pvsync)"/"(nvsync)" when the mode reports its vsync polarity (`formatModeLabel()`); default = preferred mode. An empty list is read again quietly up to 6 times, 2 s apart (`loadModes()`). With Dolby Vision only modes within the display's TMDS limit are offered, 600 MHz when the EDID is unreadable | Saved as mode_idx | Done in TPGC | Remote PGenerator: same labels with the vsync polarity, the same 6 x 2 s retry of an empty list, and the DV filter with the 600 MHz fallback (`PGeneratorOutputForm.ModeLabel`, `DvModeClockLimitKhz`, tested). Built-in: read-only (desktop mode of the chosen display) |
-| Signal Mode `signal_mode` | Dropdown | sdr=SDR (default); hdr10=HDR10 (PQ); hlg=HLG; dv=Dolby Vision | Changing it sets per-mode defaults: SDR -> EOTF 0, BT.709, RGB, 8-bit, primaries 0; HDR10 -> EOTF 2, BT.2020, primaries 2 (P3 D65), 10-bit; HLG -> EOTF 3, BT.2020, primaries 1, 10-bit; DV -> transport defaults, EOTF 2, BT.2020, primaries 1, Max/Min Luma from the display's DV block if still at factory values. Also resets the calibration target gamut, gamma and pattern-insertion defaults | Done in TPGC | Output Signal window, Signal mode: SDR, HDR10, HLG and Dolby Vision with these defaults. The Pattern Generator window's test patches and Resolve patches never switch a PGenerator's mode: they are drawn in the output's current mode, and the HDR check box there shows that mode (read-only while a PGenerator runs) |
+| Signal Mode `signal_mode` | Dropdown | sdr=SDR (default); hdr10=HDR10 (PQ); hlg=HLG; dv=Dolby Vision | Changing it sets per-mode defaults: SDR -> EOTF 0, BT.709, RGB, 8-bit, primaries 0; HDR10 -> EOTF 2, BT.2020, primaries 2 (P3 D65), 10-bit; HLG -> EOTF 3, BT.2020, primaries 1, 10-bit; DV -> transport defaults, EOTF 2, BT.2020, primaries 1, Max/Min Luma from the display's DV block if still at factory values. Also resets the calibration target gamut, gamma and pattern-insertion defaults | Done in TPGC | Output Signal window, Signal mode: SDR, HDR10, HLG and Dolby Vision with these defaults. The Pattern Generator window's test patches never switch a PGenerator's mode: they are drawn in the output's current mode, and the HDR check box there shows that mode (read-only while a PGenerator runs) |
 | Bit Depth `max_bpc` | Dropdown | 8=8-bit (default); 10=10-bit; 12=12-bit. Filtered by `updateDropdowns()` (YCbCr 4:2:2 is 10/12-bit only; the DV RGB tunnel forces its own depth) | Saved as max_bpc | Done in TPGC | Remote PGenerator; Built-in read-only |
 | Color Format `color_format` | Dropdown | 0=RGB (default); 1=YCbCr 4:4:4; 2=YCbCr 4:2:2 | Saved; `uiEnforceQuantRangeForColorFormat()` forces Limited range for YCbCr | Done in TPGC | Remote PGenerator; Built-in read-only |
 | Colorimetry `colorimetry` | Dropdown | 2=BT.709 (default for SDR); 9=BT.2020 (automatic for HDR10/HLG/DV) | Saved; sent in the AVI infoframe | Done in TPGC | Remote PGenerator |
@@ -1334,7 +1334,7 @@ These controls sit on the Calibration (meter) card's Auto Cal panel and belong t
 
 ## 9. Connectivity
 
-Wi-Fi, Access Point and Bluetooth belong to the Pi and have no meaning for a desktop app. The Resolve card is different: there the Pi acts as a pattern generator for calibration software, which TPGC plans as `Tpgc.Server` (network pattern-target mode).
+Wi-Fi, Access Point and Bluetooth belong to the Pi and have no meaning for a desktop app. The Resolve card is not carried over either: PGenerator already acts as a Resolve pattern generator for calibration software, and that software drives PGenerator and madTPG directly.
 
 ### WiFi Client
 
@@ -1372,12 +1372,12 @@ Wi-Fi, Access Point and Bluetooth belong to the Pi and have no meaning for a des
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Status badge `resolveStatusBadge` | Badge | Disconnected / Connecting / Connected | GET /api/resolve/status | Done | Pattern Generator window, Resolve card: Disconnected / Connecting / Connected badge |
-| Calibration PC address `resolveIp` | Text | placeholder: an address on the local network | Address of the PC running HCFR or DisplayCAL | Done | Software address, saved in settings; TPGC connects out to the software like PGenerator does |
-| Port `resolvePort` | Number | default 20002; 1-65535 | | Done | Port, default 20002, checked to 1-65535 |
-| Patch Size Override `resolvePatchSize` | Dropdown | ""=Auto (follow software) (default); 2=2% Window; 5=5% Window; 10=10% Window; 18=18% Window; 25=25% Window; 50=50% Window; 75=75% Window; 100=100% Full Field | Saved locally/config (`resolvePatchSizeChanged`) | Done | Patch size: Auto (follow the software) or 2/5/10/18/25/50/75/100%; a change redraws the last patch |
-| Force centered patch `resolveForceCenter` | Checkbox | default off | Ignores the window position sent by the software | N/A | TPGC generators always draw a centred window, so the sent position is never used and there is nothing to force |
-| Connect / Disconnect | Buttons | | POST /api/resolve/connect; POST /api/resolve/disconnect (POST /api/resolve/cancel while connecting) | Done | Connect, and Disconnect (Cancel while connecting); 10 s connect timeout, reset on close so DisplayCAL notices; patches go to the running generator as full-range codes; a PGenerator draws them in its output's current signal mode and is never switched (as `resolve.pm` draws in the mode the output is in), other generators use SDR or HDR10 from the HDR check box, at the stated bit depth; a PGenerator output switches to that bit depth (8/10/12) like PGenerator does, except YCbCr 4:2:2 and Dolby Vision. The sent `<background>` goes with the patch (all zero is black) and each generator draws it as closely as it can: the LG TV generator draws the exact colour; madTPG draws its luma-weighted grey (whole percent) around the window; a PGenerator and the built-in patch generator take no background colour (their /api/pattern and patch-companion size field carries only a constant-APL grey), so on a 10% window TPGC sends the APL code that makes them draw the background's luma-weighted grey (about 1% steps), and on other window sizes the window stays on black. A Correction LUT corrects the background with the patch |
+| Status badge `resolveStatusBadge` | Badge | Disconnected / Connecting / Connected | GET /api/resolve/status | N/A | Resolve was removed from TPGC: PGenerator has its own Resolve server, and HCFR/DisplayCAL drive PGenerator and madTPG directly, so TPGC does not relay calibration software patches |
+| Calibration PC address `resolveIp` | Text | placeholder: an address on the local network | Address of the PC running HCFR or DisplayCAL | N/A | Resolve was removed from TPGC: PGenerator has its own Resolve server, and HCFR/DisplayCAL drive PGenerator and madTPG directly, so TPGC does not relay calibration software patches |
+| Port `resolvePort` | Number | default 20002; 1-65535 | | N/A | Resolve was removed from TPGC: PGenerator has its own Resolve server, and HCFR/DisplayCAL drive PGenerator and madTPG directly, so TPGC does not relay calibration software patches |
+| Patch Size Override `resolvePatchSize` | Dropdown | ""=Auto (follow software) (default); 2=2% Window; 5=5% Window; 10=10% Window; 18=18% Window; 25=25% Window; 50=50% Window; 75=75% Window; 100=100% Full Field | Saved locally/config (`resolvePatchSizeChanged`) | N/A | Resolve was removed from TPGC: PGenerator has its own Resolve server, and HCFR/DisplayCAL drive PGenerator and madTPG directly, so TPGC does not relay calibration software patches |
+| Force centered patch `resolveForceCenter` | Checkbox | default off | Ignores the window position sent by the software | N/A | Resolve was removed from TPGC: PGenerator has its own Resolve server, and HCFR/DisplayCAL drive PGenerator and madTPG directly, so TPGC does not relay calibration software patches |
+| Connect / Disconnect | Buttons | | POST /api/resolve/connect; POST /api/resolve/disconnect (POST /api/resolve/cancel while connecting) | N/A | Resolve was removed from TPGC: PGenerator has its own Resolve server, and HCFR/DisplayCAL drive PGenerator and madTPG directly, so TPGC does not relay calibration software patches |
 
 ## 10. UI Settings
 
