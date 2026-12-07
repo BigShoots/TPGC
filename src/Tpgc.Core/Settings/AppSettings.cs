@@ -251,7 +251,11 @@ public sealed class AppSettings
     public bool CieDropLines { get; set; } = true;
 }
 
-/// <summary>Loads and saves <see cref="AppSettings"/>. Saving replaces the file in one step.</summary>
+/// <summary>
+/// Loads and saves <see cref="AppSettings"/>. Saving replaces the file in one step and keeps the
+/// file it replaces as settings.json.bak. A damaged file is set aside as settings.json.bad-&lt;time&gt;
+/// (so the next save cannot overwrite it) and the last good copy, or the defaults, are used.
+/// </summary>
 public sealed class SettingsStore
 {
     private static readonly JsonSerializerOptions Options = new()
@@ -271,17 +275,68 @@ public sealed class SettingsStore
 
     public string FilePath => _path;
 
-    /// <summary>Reads the settings. A missing or damaged file gives the defaults.</summary>
+    /// <summary>The copy of the last settings file a save replaced.</summary>
+    public string BackupPath => _path + ".bak";
+
+    /// <summary>
+    /// What went wrong the last time <see cref="Load"/> could not read the settings, for the app to
+    /// tell the user once; null when the file was read or there was none.
+    /// </summary>
+    public string? LoadProblem { get; private set; }
+
+    /// <summary>Reads the settings. A missing file gives the defaults; a damaged one, the backup or the defaults.</summary>
     public AppSettings Load()
+    {
+        LoadProblem = null;
+        if (!File.Exists(_path)) return new AppSettings();
+        try
+        {
+            return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_path), Options)
+                ?? throw new JsonException("The settings file is empty.");
+        }
+        catch (JsonException error)
+        {
+            var kept = SetAside();
+            var fromBackup = ReadBackup();
+            LoadProblem = "The settings file could not be read (" + error.Message + "). "
+                + (kept is not null ? "It was kept as " + Path.GetFileName(kept) + ". " : "")
+                + (fromBackup is not null ? "The last good settings were restored from " + Path.GetFileName(BackupPath) + "." : "Default settings are in use.");
+            return fromBackup ?? new AppSettings();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The file may be fine but locked: leave it alone, and do not let a later save replace it unseen.
+            LoadProblem = "The settings file could not be opened (" + error.Message + "). Default settings are in use.";
+            return new AppSettings();
+        }
+    }
+
+    // Renames the damaged file so a save cannot overwrite it; returns the new path, or null when it could not be moved.
+    private string? SetAside()
+    {
+        var stem = _path + ".bad-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        var bad = stem;
+        for (int n = 2; File.Exists(bad); n++) bad = stem + "-" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        try
+        {
+            File.Move(_path, bad);
+            return bad;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private AppSettings? ReadBackup()
     {
         try
         {
-            if (!File.Exists(_path)) return new AppSettings();
-            return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_path), Options) ?? new AppSettings();
+            return File.Exists(BackupPath) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(BackupPath), Options) : null;
         }
         catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
         {
-            return new AppSettings();
+            return null;
         }
     }
 
@@ -289,6 +344,20 @@ public sealed class SettingsStore
     {
         var temporary = _path + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(settings, Options));
+        if (File.Exists(_path))
+        {
+            try
+            {
+                // Swaps the files in one step and keeps the replaced one as the backup.
+                File.Replace(temporary, _path, BackupPath, ignoreMetadataErrors: true);
+                return;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            {
+                // Some file systems cannot replace in place: copy the backup, then move the new file over.
+                File.Copy(_path, BackupPath, overwrite: true);
+            }
+        }
         File.Move(temporary, _path, overwrite: true);
     }
 }

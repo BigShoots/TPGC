@@ -59,6 +59,8 @@ public partial class MainViewModel : ViewModelBase
         UiPreferences.SetZoom(Settings.InterfaceZoom);
         ThemeService.Apply(Settings.Theme);
         HookToasts();
+        // A damaged settings file was set aside and the backup or defaults loaded: say so once.
+        if (store.LoadProblem is { } settingsProblem) Toasts.Show(settingsProblem, error: true);
         Meters = new MeterService(generators);
         MeterPrompt = new MeterPromptViewModel(generators, Settings);
         Meters.PromptHandler = MeterPrompt;
