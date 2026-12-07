@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows.Input;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -26,6 +27,7 @@ public sealed partial class PatchThumb : ObservableObject
     {
         Step = step;
         Index = index;
+        DisplayColor = color;
         Fill = new SolidColorBrush(color);
         // Dark text on light tiles, light text on dark ones.
         var light = 0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B > 140;
@@ -35,6 +37,7 @@ public sealed partial class PatchThumb : ObservableObject
     public SeriesStep Step { get; }
     public int Index { get; }
     public string Label => Step.Name;
+    public Color DisplayColor { get; }
     public IBrush Fill { get; }
     public IBrush LabelBrush { get; }
 
@@ -62,7 +65,11 @@ public partial class CalibrationPageViewModel
 
     public bool HasThumbs => Thumbs.Count > 0;
 
-    public string ReadSelectionLabel => SelectedThumbCount > 0 ? $"Read selection ({SelectedThumbCount})" : "Read selection";
+    public bool HasMultipleSelectedThumbs => SelectedThumbCount > 1;
+
+    public string MeasurePatchLabel => SelectedThumbCount > 1 ? $"Measure selection ({SelectedThumbCount})" : "Measure patch";
+
+    public ICommand MeasurePatchCommand => SelectedThumbCount > 1 ? ReadSelectionCommand : ReadCommand;
 
     /// <summary>Rebuilds the strip for the series now chosen.</summary>
     private void RebuildThumbs()
@@ -73,7 +80,7 @@ public partial class CalibrationPageViewModel
         try
         {
             var (options, _) = CurrentSeries();
-            var series = SeriesBuilder.Build(options with { WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100), AplPercent = _settings.MeasurementAplPercent });
+            var series = _wizardChartSeries ?? SeriesBuilder.Build(options with { WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100), AplPercent = _settings.MeasurementAplPercent });
             _thumbSeriesSteps = series.Steps;
             var steps = series.Steps.Where(s => s.Kind != SeriesStepKind.Reference).ToList();
             // Greyscale reads from dark to bright on the strip whatever order it is measured in.
@@ -87,6 +94,8 @@ public partial class CalibrationPageViewModel
             // The signal settings give no series; the strip stays empty.
         }
         BuildCube();
+        if (IsGreyscaleTab) UpdateCharts();
+        if (IsColorTab) UpdateColorCie(_colorReport);
         SelectionChanged();
     }
 
@@ -115,20 +124,25 @@ public partial class CalibrationPageViewModel
         foreach (var t in Thumbs) t.IsSelected = (t.Index >= from && t.Index <= to) || baseSelection.Contains(t);
         _thumbAnchor = anchor;
         _selectionVersion++;
-        OnPropertyChanged(nameof(SelectedThumbCount));
+        NotifyThumbCountChanged();
     }
 
     /// <summary>The drag is over: the selection is final.</summary>
     public void EndThumbDrag()
     {
         SelectionChanged();
-        if (SelectedThumbCount == 1 && Thumbs.FirstOrDefault(t => t.IsSelected) is { } only) ShowStoredReading(only.Step);
+        if (SelectedThumbCount == 1 && Thumbs.FirstOrDefault(t => t.IsSelected) is { } only) ShowSelectedReading(only.Step);
     }
 
     /// <summary>A click on a tile: plain, with Ctrl (toggle) or with Shift (range).</summary>
     public async Task ClickThumbAsync(PatchThumb thumb, bool toggle, bool range)
     {
-        if (ThumbsLocked || !Thumbs.Contains(thumb)) return;
+        if (!Thumbs.Contains(thumb)) return;
+        if (ThumbsLocked)
+        {
+            ShowStoredReading(thumb.Step);
+            return;
+        }
         if (range && _thumbAnchor is { } anchor && Thumbs.Contains(anchor))
         {
             var (from, to) = anchor.Index <= thumb.Index ? (anchor.Index, thumb.Index) : (thumb.Index, anchor.Index);
@@ -151,7 +165,9 @@ public partial class CalibrationPageViewModel
             _thumbAnchor = thumb;
         }
         SelectionChanged();
-        if (thumb.IsSelected && SelectedThumbCount == 1) ShowStoredReading(thumb.Step);
+        if (thumb.IsSelected) ShowSelectedReading(thumb.Step);
+        else if (SingleSelectedThumb() is { } remaining) ShowSelectedReading(remaining.Step);
+        else if (SelectedThumbCount == 0) FollowLiveReading();
         if (thumb.IsSelected) await ShowThumbAsync(thumb);
     }
 
@@ -211,17 +227,25 @@ public partial class CalibrationPageViewModel
     {
         foreach (var t in Thumbs) t.IsSelected = false;
         SelectionChanged();
+        FollowLiveReading();
     }
 
     private void SelectionChanged()
     {
         _selectionVersion++;
         UpdateFocus();
-        OnPropertyChanged(nameof(SelectedThumbCount));
+        NotifyThumbCountChanged();
         OnPropertyChanged(nameof(HasThumbs));
-        OnPropertyChanged(nameof(ReadSelectionLabel));
         ReadSelectionCommand.NotifyCanExecuteChanged();
         LgRgbSelectionChanged();
+    }
+
+    private void NotifyThumbCountChanged()
+    {
+        OnPropertyChanged(nameof(SelectedThumbCount));
+        OnPropertyChanged(nameof(HasMultipleSelectedThumbs));
+        OnPropertyChanged(nameof(MeasurePatchLabel));
+        OnPropertyChanged(nameof(MeasurePatchCommand));
     }
 
     private bool CanReadSelection() => CanUseMeter() && Thumbs.Any(t => t.IsSelected);

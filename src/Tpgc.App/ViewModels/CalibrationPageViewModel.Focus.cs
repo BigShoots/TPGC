@@ -34,6 +34,10 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial string? FocusPatch { get; set; }
 
+    partial void OnFocusPatchChanged(string? value)
+    {
+    }
+
     /// <summary>Dim the rest of each chart when one patch is selected by hand.</summary>
     [ObservableProperty]
     public partial bool ChartFocus { get; set; } = true;
@@ -106,10 +110,9 @@ public partial class CalibrationPageViewModel
 
     /// <summary>The chromaticity chart takes the full width of the chart row.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CieColumnSpan), nameof(CieExpandGlyph), nameof(CieExpandTip))]
+    [NotifyPropertyChangedFor(nameof(CieExpandGlyph), nameof(CieExpandTip))]
     public partial bool CieExpanded { get; set; }
 
-    public int CieColumnSpan => CieExpanded ? 2 : 1;
     public string CieExpandGlyph => CieExpanded ? "⤡" : "⤢";
     public string CieExpandTip => CieExpanded ? "Collapse the chromaticity chart" : "Expand the chromaticity chart to full width";
 
@@ -192,7 +195,7 @@ public partial class CalibrationPageViewModel
             return;
         }
         var step = selected[0].Step;
-        if (step.Kind == SeriesStepKind.Greyscale && step.StimulusPercent is { } level)
+        if (IsGreyscaleTab && step.Kind == SeriesStepKind.Greyscale && step.StimulusPercent is { } level)
         {
             FocusStimulus = level;
             FocusBar = level.ToString("0.#", CultureInfo.InvariantCulture);
@@ -206,39 +209,85 @@ public partial class CalibrationPageViewModel
         }
     }
 
-    /// <summary>Fills the live panel with the last reading of a step, when it has been measured.</summary>
-    private void ShowStoredReading(SeriesStep step)
+    private static bool SameReadingStep(SeriesStep a, SeriesStep b) => a.Name == b.Name && a.Kind == b.Kind
+        && SamePatch(a.Patch, b.Patch) && a.Patch.Range == b.Patch.Range;
+
+    // A saved patch can have different code values, range or window size from the current
+    // generator. The two series still share the same measured level or named color patch.
+    private static bool SameSavedPatch(SeriesStep saved, SeriesStep selected) =>
+        saved.Kind == selected.Kind && (saved.Kind == SeriesStepKind.Greyscale
+            && saved.StimulusPercent is { } s && selected.StimulusPercent is { } t
+            ? Math.Abs(s - t) < 1e-6
+            : string.Equals(saved.Name, selected.Name, StringComparison.OrdinalIgnoreCase))
+        && (saved.SaturationPercent is not { } a || selected.SaturationPercent is not { } b || Math.Abs(a - b) < 1e-6);
+
+    private bool ShowingOtherSavedRun =>
+        (IsColorTab ? _savedGreyPatches : _savedColorPatches) is { } other && other.Key == _runKey;
+
+    /// <summary>Inspects the stored result for the selected patch, including a zero measurement.</summary>
+    private bool ShowStoredReading(SeriesStep step)
     {
-        if (step.Kind == SeriesStepKind.Greyscale && step.StimulusPercent is { } level)
+        if (!ShowingOtherSavedRun)
         {
-            if (_greys.LastOrDefault(g => Math.Abs(g.StimulusPercent - level) < 1e-6) is { Measured.Sum: > 0 } grey)
-                ShowLive(step, grey.Measured);
-            return;
+            var reading = _colorReadings.LastOrDefault(r => SameReadingStep(r.Step, step));
+            if (reading.Step is not null)
+            {
+                InspectingReading = ThumbsLocked;
+                Live = SeriesReadout(reading.Step, reading.Measured, targetStep: step);
+                return true;
+            }
         }
-        if (_colorReadings.LastOrDefault(r => r.Step.Name == step.Name) is { Measured.Sum: > 0 } color)
-            ShowLive(step, color.Measured);
+        if (SavedPatches is { } saved)
+        {
+            var reading = saved.Readings.LastOrDefault(r => SameSavedPatch(r.Step, step));
+            if (reading.Step is not null)
+            {
+                InspectingReading = ThumbsLocked;
+                Live = SeriesReadout(reading.Step, reading.Measured, saved.Key == _runKey ? null : saved, step);
+                return true;
+            }
+        }
+        return false;
     }
 
-    /// <summary>A click on a greyscale chart: selects the step at that stimulus.</summary>
-    public Task SelectChartStimulusAsync(double stimulus) =>
-        SelectFromChartAsync(Thumbs.FirstOrDefault(t => t.Step.StimulusPercent is { } s && Math.Abs(s - stimulus) < 1e-6));
+    private void ShowSelectedReading(SeriesStep step)
+    {
+        if (ShowStoredReading(step)) return;
+        InspectingReading = ThumbsLocked;
+        Live = UnreadPatch(step);
+    }
 
-    /// <summary>A click on a bar or a chromaticity point: selects the patch with that label.</summary>
+    /// <summary>A click on a greyscale chart selects the step at that stimulus.</summary>
+    public Task SelectChartStimulusAsync(double stimulus)
+    {
+        bool Matches(SeriesStep step) => step.Kind == SeriesStepKind.Greyscale
+            && step.StimulusPercent is { } s && Math.Abs(s - stimulus) < 1e-6;
+        return SelectFromChartAsync(Matches);
+    }
+
+    /// <summary>A click on a bar or chromaticity point selects the patch with that label.</summary>
     public Task SelectChartLabelAsync(string label)
     {
-        var thumb = Thumbs.FirstOrDefault(t => t.Step.Name == label)
-            ?? Thumbs.FirstOrDefault(t => t.Step.Kind == SeriesStepKind.Greyscale && t.Step.StimulusPercent is { } s
+        bool Matches(SeriesStep step) => step.Name == label
+            || (IsGreyscaleTab && step.Kind == SeriesStepKind.Greyscale && step.StimulusPercent is { } s
                 && s.ToString("0.#", CultureInfo.InvariantCulture) == label);
-        return SelectFromChartAsync(thumb);
+        return SelectFromChartAsync(Matches);
     }
 
-    /// <summary>Selects one patch, keeping it selected when it already is (a chart click pins it).</summary>
-    private async Task SelectFromChartAsync(PatchThumb? thumb)
+    private async Task SelectFromChartAsync(Func<SeriesStep, bool> matches)
     {
-        if (thumb is null || ThumbsLocked) return;
+        var thumb = Thumbs.FirstOrDefault(t => matches(t.Step));
+        var recorded = ShowingOtherSavedRun ? null : _colorReadings.LastOrDefault(r => matches(r.Step)).Step;
+        recorded ??= SavedPatches?.Readings.LastOrDefault(r => matches(r.Step)).Step;
+        // A chart can have points from a saved run whose patches differ from the current strip.
+        if (ThumbsLocked || thumb is null || (recorded is not null && !SameReadingStep(thumb.Step, recorded)))
+        {
+            if (recorded is not null) ShowStoredReading(recorded);
+            return;
+        }
         if (thumb.IsSelected && SelectedThumbCount == 1)
         {
-            ShowStoredReading(thumb.Step);
+            ShowSelectedReading(thumb.Step);
             UpdateFocus();
             await ShowThumbAsync(thumb);
             return;

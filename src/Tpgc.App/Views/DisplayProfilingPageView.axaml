@@ -331,7 +331,8 @@
       </StackPanel>
     </ScrollViewer>
 
-    <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+    <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                  AutomationProperties.Name="Resize display profiling settings" />
 
     <!-- History, report and charts -->
     <Grid Grid.Column="2" ColumnDefinitions="300,6,*" Margin="2,8,8,8">
@@ -351,7 +352,8 @@
                       AutomationProperties.Name="Show fine-tune progress" IsVisible="{Binding !IsFineTuneProgressOpen}" />
             </Grid>
           </Border>
-          <ListBox Classes="history" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" AutomationProperties.Name="Profile history">
+          <ListBox Classes="history" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
+                   IsEnabled="{Binding !IsRunning}" AutomationProperties.Name="Profile history">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:IccProfileItem">
                 <StackPanel Spacing="3">
@@ -389,7 +391,8 @@
         </DockPanel>
       </Border>
 
-      <GridSplitter Grid.Column="1" Background="Transparent" ResizeDirection="Columns" />
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                    AutomationProperties.Name="Resize profile history and charts" />
 
       <Grid Grid.Column="2" RowDefinitions="Auto,*,6,230" RowSpacing="0">
 
@@ -445,34 +448,53 @@
         </Border>
 
         <!-- Charts -->
-        <Grid Grid.Row="1" ColumnDefinitions="*,*" RowDefinitions="*,*" ColumnSpacing="6" RowSpacing="6">
-          <Border Classes="chart">
-            <DockPanel>
-              <TextBlock DockPanel.Dock="Top" Classes="label" Text="Largest profile-fit errors (ΔE00)" Margin="0,0,0,4" />
-              <c:BarChart Data="{Binding WorstChart}" />
-            </DockPanel>
-          </Border>
-          <Border Grid.Column="1" Classes="chart">
-            <DockPanel>
-              <TextBlock DockPanel.Dock="Top" Classes="label" Text="Fit distribution (% of patches at or below ΔE00)" Margin="0,0,0,4" />
-              <c:LineChart Data="{Binding CumulativeChart}" />
-            </DockPanel>
-          </Border>
-          <Border Grid.Row="1" Classes="chart">
-            <DockPanel>
-              <TextBlock DockPanel.Dock="Top" Classes="label" Text="Measured primaries and white (CIE 1931)" Margin="0,0,0,4" />
-              <c:CieChart Data="{Binding GamutChart}" />
-            </DockPanel>
-          </Border>
-          <Border Grid.Row="1" Grid.Column="1" Classes="chart">
-            <DockPanel>
-              <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding ResponseChartTitle}" Margin="0,0,0,4" />
-              <c:LineChart Data="{Binding ResponseChart}" />
-            </DockPanel>
-          </Border>
+        <Grid Grid.Row="1" RowDefinitions="*,6,*">
+          <Grid ColumnDefinitions="*,6,*">
+            <Border Classes="chart">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Classes="label" Text="Largest profile-fit errors (ΔE00)" Margin="0,0,0,4" />
+                <Panel>
+                  <c:BarChart Data="{Binding WorstChart}" IsVisible="{Binding HasValidation}" />
+                  <TextBlock Classes="muted small" Text="{Binding FitChartEmptyText}" IsVisible="{Binding !HasValidation}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Panel>
+              </DockPanel>
+            </Border>
+            <Border Grid.Column="2" Classes="chart">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Classes="label" Text="Fit distribution (% of patches at or below ΔE00)" Margin="0,0,0,4" />
+                <Panel>
+                  <c:LineChart Data="{Binding CumulativeChart}" IsVisible="{Binding HasValidation}" />
+                  <TextBlock Classes="muted small" Text="{Binding FitChartEmptyText}" IsVisible="{Binding !HasValidation}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Panel>
+              </DockPanel>
+            </Border>
+            <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                          AutomationProperties.Name="Resize profile fit charts" />
+          </Grid>
+          <Grid Grid.Row="2" ColumnDefinitions="*,6,*">
+            <Border Classes="chart">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Classes="label" Text="Measured primaries and white (CIE 1931)" Margin="0,0,0,4" />
+                <c:CieChart Data="{Binding GamutChart}" />
+              </DockPanel>
+            </Border>
+            <Border Grid.Column="2" Classes="chart">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding ResponseChartTitle}" Margin="0,0,0,4" />
+                <c:LineChart Data="{Binding ResponseChart}" />
+              </DockPanel>
+            </Border>
+            <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                          AutomationProperties.Name="Resize profile gamut and response charts" />
+          </Grid>
+          <GridSplitter Grid.Row="1" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                        AutomationProperties.Name="Resize profile chart rows" />
         </Grid>
 
-        <GridSplitter Grid.Row="2" Background="Transparent" ResizeDirection="Rows" />
+        <GridSplitter Grid.Row="2" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                      AutomationProperties.Name="Resize profile charts and readings" />
 
         <!-- Tables -->
         <Border Grid.Row="3" Classes="chart">
@@ -644,7 +666,7 @@
           </StackPanel>
           <Button DockPanel.Dock="Bottom" Classes="accent" Content="Close" HorizontalAlignment="Left" Margin="0,14,0,0" Command="{Binding CloseFineTuneReportCommand}" />
           <ScrollViewer>
-            <Grid ColumnDefinitions="*,28,*">
+            <Grid ColumnDefinitions="*,6,*">
               <StackPanel Spacing="14">
                 <StackPanel Spacing="4" IsVisible="{Binding HasFineTunePasses}">
                   <TextBlock Text="Session passes" FontWeight="SemiBold" />
@@ -701,6 +723,8 @@
                   <TextBlock Classes="muted small" Text="{Binding FineTuneSelfCheckNote}" TextWrapping="Wrap" />
                 </StackPanel>
               </StackPanel>
+              <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext"
+                            IsVisible="{Binding HasFineTuneGrey}" AutomationProperties.Name="Resize fine-tune error tables" />
               <StackPanel Grid.Column="2" Spacing="4" IsVisible="{Binding HasFineTuneGrey}">
                 <TextBlock Text="Measured grey error, before → predicted after" FontWeight="SemiBold" />
                 <Grid Classes="rt head" ColumnDefinitions="*,100,80,80">

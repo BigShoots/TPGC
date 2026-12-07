@@ -422,6 +422,7 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
                 GCode = (int)Math.Round(r.Step.Patch.G),
                 BCode = (int)Math.Round(r.Step.Patch.B),
                 InputMax = r.Step.Patch.InputMax,
+                MaxLuma = hdr ? r.Step.Patch.MaxLuminance : null,
                 X = r.Measurement.X,
                 Y = r.Measurement.Y,
                 Z = r.Measurement.Z,

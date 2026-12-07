@@ -65,17 +65,22 @@ public static class ProfileData
         var rows = new List<ProfileRow>();
         foreach (var r in readings)
         {
-            if (r is null || r.InputMax is not (255 or 1023 or 4095)) continue;
-            if (!double.IsFinite(r.X) || !double.IsFinite(r.Y) || !double.IsFinite(r.Z) || Math.Min(r.X, Math.Min(r.Y, r.Z)) < 0) continue;
-            if (new[] { r.RCode, r.GCode, r.BCode }.Any(c => c < 0 || c > r.InputMax)) continue;
-            int max = codeMax ?? r.InputMax;
-            double span = max - codeMin;
-            double F(int code) => Math.Clamp((code - codeMin) / span, 0, 1);
-            rows.Add(new ProfileRow(r.Name, F(r.RCode), F(r.GCode), F(r.BCode), r.InputMax, r.X, r.Y, r.Z));
+            if (ToRow(r, codeMin, codeMax) is { } row) rows.Add(row);
         }
         if (rows.Count < MinimumReadings) throw new IccProfileException("At least 16 valid RGB/XYZ measurements are required");
         if (rows.Select(r => r.InputMax).Distinct().Count() != 1) throw new IccProfileException("All measurements must use the same patch bit depth");
         return rows;
+    }
+
+    /// <summary>Normalizes one reading without requiring a complete chart.</summary>
+    public static ProfileRow? ToRow(ProfileReading? r, int codeMin = 0, int? codeMax = null)
+    {
+        if (r is null || r.InputMax is not (255 or 1023 or 4095)) return null;
+        if (!double.IsFinite(r.X) || !double.IsFinite(r.Y) || !double.IsFinite(r.Z) || Math.Min(r.X, Math.Min(r.Y, r.Z)) < 0) return null;
+        if (new[] { r.RCode, r.GCode, r.BCode }.Any(c => c < 0 || c > r.InputMax)) return null;
+        double span = (codeMax ?? r.InputMax) - codeMin;
+        double F(int code) => Math.Clamp((code - codeMin) / span, 0, 1);
+        return new ProfileRow(r.Name, F(r.RCode), F(r.GCode), F(r.BCode), r.InputMax, r.X, r.Y, r.Z);
     }
 
     /// <summary>
@@ -111,16 +116,19 @@ public static class ProfileData
 
     private static ProfileRow Anchor(IReadOnlyList<ProfileRow> rows, double r, double g, double b)
     {
+        if (ExactAnchor(rows, r, g, b) is { } exact) return exact;
+        double Distance(ProfileRow row) => Math.Abs(row.R - r) + Math.Abs(row.G - g) + Math.Abs(row.B - b);
+        var closest = rows.MinBy(Distance);
+        return closest is not null && Distance(closest) <= 0.02 ? closest
+            : throw new IccProfileException("Required black, white and primary measurements are missing");
+    }
+
+    /// <summary>Averages exact readings of one anchor, when available.</summary>
+    public static ProfileRow? ExactAnchor(IReadOnlyList<ProfileRow> rows, double r, double g, double b)
+    {
         var exact = rows.Where(row => Math.Abs(row.R - r) < 1e-9 && Math.Abs(row.G - g) < 1e-9 && Math.Abs(row.B - b) < 1e-9).ToList();
-        if (exact.Count == 0)
-        {
-            var closest = rows.MinBy(row => Math.Abs(row.R - r) + Math.Abs(row.G - g) + Math.Abs(row.B - b));
-            if (closest is null || Math.Abs(closest.R - r) + Math.Abs(closest.G - g) + Math.Abs(closest.B - b) > 0.02)
-            {
-                throw new IccProfileException("Required black, white and primary measurements are missing");
-            }
-            return closest;
-        }
+        if (exact.Count == 0) return null;
+
         double Robust(Func<ProfileRow, double> axis)
         {
             var values = exact.Select(axis).OrderBy(v => v).ToList();

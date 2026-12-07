@@ -1,6 +1,8 @@
 using System;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.App.Services;
@@ -17,6 +19,36 @@ namespace Tpgc.App.ViewModels;
 /// </summary>
 public partial class MainViewModel : ViewModelBase
 {
+    private bool _autoCalWelcomeOpen;
+
+    public Func<Task<bool>>? ShowAutoCalWelcome { get; set; }
+
+    private async Task<bool> ContinueToAutoCalAsync()
+    {
+        if (Settings.HasSeenAutoCalWelcome || ShowAutoCalWelcome is not { } show) return true;
+        if (_autoCalWelcomeOpen) return false;
+
+        _autoCalWelcomeOpen = true;
+        try
+        {
+            var shouldContinue = await show();
+            Settings.HasSeenAutoCalWelcome = true;
+            try
+            {
+                Store.Save(Settings);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Toasts.Show("Couldn't save the AutoCal welcome preference.", error: true);
+            }
+            return shouldContinue;
+        }
+        finally
+        {
+            _autoCalWelcomeOpen = false;
+        }
+    }
+
     public MainViewModel() : this(new GeneratorService(), new SettingsStore(AppPaths.DataDirectory)) { }
 
     public MainViewModel(GeneratorService generators, SettingsStore store)
@@ -43,6 +75,8 @@ public partial class MainViewModel : ViewModelBase
         GeneratorPage = new GeneratorPageViewModel(generators, store, Settings, Lg);
         OutputPage = new OutputPageViewModel(generators, Settings, store);
         LgPage = new LgPageViewModel(Lg, store, Settings);
+        GeneratorPage.OpenLgSettings = () => OpenWindow(LgPage.Title);
+        GeneratorPage.OpenPGeneratorOutputSettings = () => OpenWindow(OutputPage.Title);
         LgPage.RestartRenderer = async () =>
         {
             if (generators.Current is Tpgc.Generators.PGenerator.PGeneratorRemoteGenerator { IsConnected: true } device)
@@ -52,6 +86,7 @@ public partial class MainViewModel : ViewModelBase
         MeasurementOptionsPage = new MeasurementOptionsViewModel(store, Settings);
         Calibration = new CalibrationPageViewModel(generators, Meters, Settings, Sessions, SessionsPage.Refresh, store, Lg);
         Calibration.SessionOpened = SessionsPage.MarkCurrent;
+        Calibration.ConfirmFirstAutoCalAsync = ContinueToAutoCalAsync;
         SessionsPage.NewSessionInCalibration = () =>
         {
             if (!Calibration.StartNewSession()) return false;
@@ -61,10 +96,11 @@ public partial class MainViewModel : ViewModelBase
         Patterns = new PatternsPageViewModel(generators, Settings, Lg);
 
         var lutPage = new LutPageViewModel(generators, Meters, Settings, Lg, AppPaths.DataDirectory);
-        Calibration.Open3dLutAutoCal = () =>
+        lutPage.ConfirmFirstAutoCalAsync = ContinueToAutoCalAsync;
+        Calibration.Open3dLutAutoCal = async () =>
         {
             SelectedSection = lutPage;
-            if (lutPage.OpenAutoCalCommand.CanExecute(null)) lutPage.OpenAutoCalCommand.Execute(null);
+            if (lutPage.OpenAutoCalCommand.CanExecute(null)) await lutPage.OpenAutoCalCommand.ExecuteAsync(null);
         };
         var archive = new LgCalibrationArchive(AppPaths.DataDirectory);
         Calibration.LgArchive = archive;
@@ -101,27 +137,14 @@ public partial class MainViewModel : ViewModelBase
         Calibration.RetryFull3dUpload = lutPage.UploadWorkflowPayloadAsync;
         Calibration.FullLatticeSeries = lutPage.WorkflowLatticeChoices;
         lutPage.LoadIntoCalibration = Calibration.LoadLutSeries;
-        Calibration.OpenLutWorkspace = what =>
+        Calibration.OpenLatticeEditor = () =>
         {
             SelectedSection = lutPage;
-            System.Windows.Input.ICommand? command = what switch
-            {
-                "select" => lutPage.OpenSelectSeriesCommand,
-                "custom" => lutPage.OpenCustomSeriesCommand,
-                "build" => lutPage.BuildCommand,
-                _ => null,
-            };
-            if (command?.CanExecute(null) == true) command.Execute(null);
-            // "lattice" goes one step further, into the lattice generator of the custom series manager.
-            if (what == "lattice")
-            {
-                if (lutPage.OpenCustomSeriesCommand.CanExecute(null)) lutPage.OpenCustomSeriesCommand.Execute(null);
-                if (lutPage.NewLatticeCommand.CanExecute(null)) lutPage.NewLatticeCommand.Execute(null);
-            }
+            if (lutPage.OpenCustomSeriesCommand.CanExecute(null)) lutPage.OpenCustomSeriesCommand.Execute(null);
+            if (lutPage.NewLatticeCommand.CanExecute(null)) lutPage.NewLatticeCommand.Execute(null);
         };
         var displayProfiling = new DisplayProfilingPageViewModel(generators, Meters, Settings, AppPaths.DataDirectory, store) { Calibration = Calibration };
         var meterProfiling = new MeterProfilingPageViewModel(generators, Meters, Settings);
-        Calibration.OpenDisplayProfiler = () => SelectedSection = displayProfiling;
         displayProfiling.ViewInLutWorkspace = name =>
         {
             SelectedSection = lutPage;

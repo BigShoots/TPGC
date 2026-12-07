@@ -7,6 +7,8 @@ public class IccFineTuneLoopTests
     private sealed class Host : IFineTuneHost
     {
         public List<string> Log { get; } = [];
+        public double PeakNits { get; set; } = 1000;
+        public double MidGreyNits { get; set; } = 92;
         public double CanaryNits { get; set; } = 430;
         public Queue<double> CanaryByPass { get; } = new();
         public bool FailColours { get; set; }
@@ -31,11 +33,17 @@ public class IccFineTuneLoopTests
             if (CancelBeforeGrey?.Invoke(_greyCalls) == true) Cancel!.Cancel();
             cancellationToken.ThrowIfCancellationRequested();
             Log.Add("grey " + string.Join(",", patches.Select(p => p.Percent)));
-            var canary = patches.Count == 1 && CanaryByPass.Count > 0 ? CanaryByPass.Dequeue() : CanaryNits;
+            var canary = patches.Count == 3 && CanaryByPass.Count > 0 ? CanaryByPass.Dequeue() : CanaryNits;
             IReadOnlyList<FineTuneReading> list = patches.Select((p, i) =>
             {
                 progress?.Report(i + 1);
-                double y = p.Percent == 66 ? canary : p.Percent * 4;
+                double y = p.Percent switch
+                {
+                    100 => PeakNits,
+                    50 => MidGreyNits,
+                    66 => canary,
+                    _ => p.Percent * 4,
+                };
                 return new FineTuneReading { Name = p.Name, RCode = p.Code, GCode = p.Code, BCode = p.Code, X = y * 0.95, Y = y, Z = y * 1.09 };
             }).ToList();
             return Task.FromResult(list);
@@ -107,17 +115,20 @@ public class IccFineTuneLoopTests
     }
 
     [Fact]
-    public async Task The_canary_is_read_alone_before_the_ladder_in_hdr()
+    public async Task Peak_and_grey_probes_are_read_once_before_the_rest_of_the_hdr_ladder()
     {
         var host = new Host();
         var loop = new IccFineTuneLoop(host, new Observer(), "out", tune: Engine([], (0.5, null, true)), finalize: (_, _) => Keep(1, []));
         await loop.RunAsync("Panel.icc", new FineTuneLoopOptions(), CancellationToken.None);
-        Assert.Equal("grey 66", host.Log[1]);
+        Assert.Equal("grey 100,50,66", host.Log[1]);
         Assert.StartsWith("grey 0,5,10", host.Log[2]);
+        Assert.DoesNotContain(",66,", host.Log[2]);
+        Assert.DoesNotContain(",50,", host.Log[2]);
+        Assert.DoesNotContain(",100", host.Log[2]);
     }
 
     [Fact]
-    public async Task A_tone_mapped_path_is_refused_after_one_read()
+    public async Task A_large_mismatch_to_the_peak_adjusted_target_stops_before_the_rest_of_the_ladder()
     {
         var host = new Host { CanaryNits = 250 };
         var observer = new Observer();
@@ -126,9 +137,27 @@ public class IccFineTuneLoopTests
         var result = await loop.RunAsync("Panel.icc", new FineTuneLoopOptions(), CancellationToken.None);
 
         Assert.False(result.Ok);
-        Assert.Contains("tone-mapping (66% grey read 250", result.Error);
+        Assert.Contains("66% grey check read 250", result.Error);
+        Assert.Contains("with the measured 1000 cd/m² peak", result.Error);
         Assert.DoesNotContain(host.Log, e => e.StartsWith("grey 0"));
-        Assert.Contains(observer.Events, e => e.StartsWith("error The display pipeline is tone-mapping"));
+        Assert.Contains(observer.Events, e => e.StartsWith("error The 66% grey check"));
+    }
+
+    [Theory]
+    [InlineData(92, true)]
+    [InlineData(55, false)]
+    public async Task A_287_nit_display_uses_rolloff_instead_of_requiring_429_nits(double midGreyNits, bool expected)
+    {
+        var host = new Host { PeakNits = 287, MidGreyNits = midGreyNits, CanaryNits = 274 };
+        var seen = new List<FineTuneRequest>();
+        var loop = new IccFineTuneLoop(host, new Observer(), "out",
+            tune: Engine(seen, (0.5, null, true)), finalize: (_, _) => Keep(1, []));
+
+        var result = await loop.RunAsync("Panel.icc", new FineTuneLoopOptions(), CancellationToken.None);
+
+        Assert.Equal(expected, result.Ok);
+        if (expected) Assert.Single(seen);
+        else Assert.Contains("50% grey check read 55", result.Error);
     }
 
     [Fact]

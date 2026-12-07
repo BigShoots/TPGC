@@ -19,6 +19,56 @@ public class GreyscaleAnalysisTests
     }
 
     [Fact]
+    public void Chart_targets_are_available_before_readings_and_update_at_white_and_black()
+    {
+        var target = GreyscaleTarget.ForEotf(Tpgc.Core.Patterns.SignalMode.Sdr, TargetGamma.Bt1886);
+        GreyscaleLevel[] levels = [new(0, 0), new(50, 50), new(100, 100)];
+
+        var preview = GreyscaleAnalysis.Analyze([], target, levels);
+        Assert.Empty(preview.Points);
+        Assert.Equal(100, preview.TargetWhiteLuminance, 8);
+        Assert.Equal(2.4, preview.TargetCurve[1].Gamma!.Value, 8);
+        Assert.Equal(100 * Math.Pow(0.5, 2.4), preview.TargetCurve[1].Luminance, 8);
+
+        var midOnly = GreyscaleAnalysis.Analyze([new(50, D65.ToXyz(20))], target, levels);
+        Assert.Equal(preview.TargetCurve, midOnly.TargetCurve);
+
+        var white = new GreyscaleInput(100, D65.ToXyz(160));
+        var withWhite = GreyscaleAnalysis.Analyze([white], target, levels);
+        Assert.Single(withWhite.Points);
+        Assert.Equal(160, withWhite.TargetWhiteLuminance, 8);
+        Assert.Equal(160 * Math.Pow(0.5, 2.4), withWhite.TargetCurve[1].Luminance, 8);
+
+        var withBlack = GreyscaleAnalysis.Analyze([white, new(0, D65.ToXyz(0.1))], target, levels);
+        Assert.Equal(0.1, withBlack.TargetCurve[0].Luminance, 8);
+        Assert.True(withBlack.TargetCurve[1].Gamma < 2.4);
+        var withNearZeroBlack = GreyscaleAnalysis.Analyze([white, new(0, D65.ToXyz(0.0001))], target, levels);
+        Assert.True(withNearZeroBlack.TargetCurve[1].Gamma < 2.4);
+        var withZeroBlack = GreyscaleAnalysis.Analyze([white, new(0, default)], target, levels);
+        Assert.Equal(0, withZeroBlack.TargetCurve[0].Luminance, 8);
+        Assert.Equal(2.4, withZeroBlack.TargetCurve[1].Gamma!.Value, 8);
+
+        var withOverrides = GreyscaleAnalysis.Analyze([white, new(0, default)],
+            target with { WhiteNits = 120, BlackNits = 0.05 }, levels);
+        Assert.Equal(120, withOverrides.TargetWhiteLuminance, 8);
+        Assert.Equal(0.05, withOverrides.TargetCurve[0].Luminance, 8);
+    }
+
+    [Fact]
+    public void Pq_chart_targets_roll_off_to_measured_peak_before_any_middle_levels_are_read()
+    {
+        var target = GreyscaleTarget.ForEotf(Tpgc.Core.Patterns.SignalMode.Hdr10, TargetGamma.St2084,
+            rollOff: true, masteringPeakNits: 1000);
+        GreyscaleLevel[] levels = [new(0, 0), new(50, 50), new(75, 75), new(100, 100)];
+        var preview = GreyscaleAnalysis.Analyze([], target, levels);
+        Assert.Equal(1000, preview.TargetWhiteLuminance, 6);
+        var measuredWhite = GreyscaleAnalysis.Analyze([new(100, D65.ToXyz(400))], target, levels);
+        Assert.Equal(400, measuredWhite.TargetWhiteLuminance, 6);
+        Assert.True(measuredWhite.TargetCurve[2].Luminance < preview.TargetCurve[2].Luminance);
+        Assert.NotNull(measuredWhite.TargetCurve[2].Gamma);
+    }
+
+    [Fact]
     public void The_reference_delta_e_2000_is_taken_against_the_target_white_point()
     {
         // A warm display: the measured white is off the D65 target.
@@ -120,6 +170,22 @@ public class GreyscaleAnalysisTests
         // Black measured against a black target is no error.
         Assert.Equal(0, report.Points[0].DeltaE);
         Assert.Null(report.Points[0].Cct);
+    }
+
+    [Fact]
+    public void A_zero_luminance_shadow_read_has_luminance_error_only()
+    {
+        var readings = new[] { new GreyscaleInput(0, default), new GreyscaleInput(5, default), new GreyscaleInput(100, D65.ToXyz(100)) };
+        var target = new GreyscaleTarget { Reference = GreyReference.AbsoluteWithGamma };
+        var report = GreyscaleAnalysis.Analyze(readings, target);
+
+        Assert.Equal(0, report.Points[0].DeltaE);
+        var shadow = report.Points[1];
+        Assert.Equal(0, shadow.Measured.Y);
+        Assert.True(shadow.DeltaE > 0);
+        Assert.Equal(0, shadow.DeltaEChroma);
+        Assert.Null(shadow.Gamma);
+        Assert.Null(shadow.Red);
     }
 
     [Fact]

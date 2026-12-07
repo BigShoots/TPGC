@@ -11,7 +11,8 @@ public sealed class MessageWindow : Window
 {
     private bool _confirmed;
 
-    private MessageWindow(string title, string message, string ok, string? cancel, bool error)
+    private MessageWindow(string title, string message, string ok, string? cancel, bool error,
+        bool defaultToCancel = false, HyperlinkButton? link = null)
     {
         Title = title;
         Width = 460;
@@ -20,7 +21,7 @@ public sealed class MessageWindow : Window
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
-        var okButton = new Button { Content = ok, IsDefault = true, MinWidth = 80, Classes = { "accent" } };
+        var okButton = new Button { Content = ok, IsDefault = !defaultToCancel, MinWidth = 80, Classes = { "accent" } };
         okButton.Click += (_, _) =>
         {
             _confirmed = true;
@@ -29,7 +30,7 @@ public sealed class MessageWindow : Window
         buttons.Children.Add(okButton);
         if (cancel is not null)
         {
-            var cancelButton = new Button { Content = cancel, IsCancel = true, MinWidth = 80 };
+            var cancelButton = new Button { Content = cancel, IsCancel = true, IsDefault = defaultToCancel, MinWidth = 80 };
             cancelButton.Click += (_, _) => Close();
             buttons.Children.Add(cancelButton);
         }
@@ -37,20 +38,22 @@ public sealed class MessageWindow : Window
         {
             okButton.IsCancel = true;
         }
+        var body = new StackPanel
+        {
+            Spacing = 10,
+            Children =
+            {
+                new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = error ? new SolidColorBrush(Color.Parse("#FF6B6B")) : Brushes.White },
+                new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+            },
+        };
+        if (link is not null) body.Children.Add(link);
+        body.Children.Add(buttons);
         Content = new Border
         {
             Classes = { "window-body" },
             Padding = new Thickness(20),
-            Child = new StackPanel
-            {
-                Spacing = 10,
-                Children =
-                {
-                    new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = error ? new SolidColorBrush(Color.Parse("#FF6B6B")) : Brushes.White },
-                    new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
-                    buttons,
-                },
-            },
+            Child = body,
         };
     }
 
@@ -59,9 +62,10 @@ public sealed class MessageWindow : Window
         new MessageWindow(title, message, "OK", null, error).ShowDialog(owner);
 
     /// <summary>Asks a question; true when the first button is pressed.</summary>
-    public static async Task<bool> ConfirmAsync(Window owner, string title, string message, string ok, string cancel = "Cancel")
+    public static async Task<bool> ConfirmAsync(Window owner, string title, string message, string ok,
+        string cancel = "Cancel", bool defaultToCancel = false, HyperlinkButton? link = null)
     {
-        var window = new MessageWindow(title, message, ok, cancel, false);
+        var window = new MessageWindow(title, message, ok, cancel, false, defaultToCancel, link);
         await window.ShowDialog(owner);
         return window._confirmed;
     }

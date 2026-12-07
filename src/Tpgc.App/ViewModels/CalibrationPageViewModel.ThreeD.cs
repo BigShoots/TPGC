@@ -141,12 +141,12 @@ public partial class CalibrationPageViewModel
                 if (ShowTargetsIn3D && p.TargetLuminance is { } ty)
                 {
                     points.Add(new Scatter3DPoint(p.TargetX, ty, p.TargetY, p.Color, false, p.Name, $"Target x {F3(p.TargetX, "0.0000")} y {F3(p.TargetY, "0.0000")} Y {F3(ty, "0.00")}"));
-                    if (CieDropLines) lines.Add(new Scatter3DLine(p.TargetX, 0, p.TargetY, p.TargetX, ty, p.TargetY, drop));
+                    if (CieDropLines) lines.Add(new Scatter3DLine(p.TargetX, 0, p.TargetY, p.TargetX, ty, p.TargetY, drop, TargetName: p.Name));
                 }
                 if (p.MeasuredX is { } mx && p.MeasuredY is { } my && p.MeasuredLuminance is { } my2)
                 {
                     points.Add(new Scatter3DPoint(mx, my2, my, p.Color, true, p.Name, $"Measured x {F3(mx, "0.0000")} y {F3(my, "0.0000")} Y {F3(my2, "0.00")}"));
-                    if (CieDropLines) lines.Add(new Scatter3DLine(mx, 0, my, mx, my2, my, drop));
+                    if (CieDropLines) lines.Add(new Scatter3DLine(mx, 0, my, mx, my2, my, drop, MeasurementName: p.Name));
                 }
             }
             Cie3DData = new Scatter3DData
@@ -170,7 +170,7 @@ public partial class CalibrationPageViewModel
                 if (ShowTargetsIn3D)
                 {
                     points.Add(new Scatter3DPoint(t.X, t.Y, t.Z, p.Color, false, p.Name, $"Target X {F3(t.X, "0.00")} Y {F3(t.Y, "0.00")} Z {F3(t.Z, "0.00")}"));
-                    if (CieDropLines) lines.Add(new Scatter3DLine(t.X, 0, t.Z, t.X, t.Y, t.Z, drop));
+                    if (CieDropLines) lines.Add(new Scatter3DLine(t.X, 0, t.Z, t.X, t.Y, t.Z, drop, TargetName: p.Name));
                 }
             }
             if (p.MeasuredX is { } mx && p.MeasuredY is { } my && p.MeasuredLuminance is { } ml)
@@ -178,7 +178,7 @@ public partial class CalibrationPageViewModel
                 var m = Xyz(mx, my, ml);
                 max = Math.Max(max, Math.Max(m.X, Math.Max(m.Y, m.Z)));
                 points.Add(new Scatter3DPoint(m.X, m.Y, m.Z, p.Color, true, p.Name, $"Measured X {F3(m.X, "0.00")} Y {F3(m.Y, "0.00")} Z {F3(m.Z, "0.00")}"));
-                if (CieDropLines) lines.Add(new Scatter3DLine(m.X, 0, m.Z, m.X, m.Y, m.Z, drop));
+                if (CieDropLines) lines.Add(new Scatter3DLine(m.X, 0, m.Z, m.X, m.Y, m.Z, drop, MeasurementName: p.Name));
             }
         }
         if (!(max > 0)) max = 1;
@@ -253,7 +253,7 @@ public partial class CalibrationPageViewModel
                 new Scatter3DLabel(1.06, 1.06, 1.06, "W"),
             ],
             Box = (0, 0, 0, 1, 1, 1),
-            Footer = $"{points.Count} nodes · {points.Count(p => p.Filled)} measured · filled = measured",
+            Footer = $"{points.Count} nodes · {nodes.Count(n => measured.Contains(n.Step.Name))} measured",
         };
     }
 }

@@ -40,7 +40,7 @@ public partial class GeneratorPageViewModel : PageViewModel
         _settings = settings ?? new AppSettings();
         Kinds =
         [
-            new("builtin", "Built-in", "This computer shows the patterns on a display you choose.", true),
+            new("builtin", "TPGC Pattern Generator", "This computer shows the patterns on a display you choose.", true),
             new("pgenerator", "PGenerator", "A PGenerator on the network shows the patterns.", true),
             new("madtpg", "madTPG", "The test pattern generator of madVR shows the patterns.", true),
             new("lg", "LG TV (internal)", "The pattern generator inside the TV shows the patterns. No video connection is needed.", true),
@@ -65,9 +65,24 @@ public partial class GeneratorPageViewModel : PageViewModel
     public ObservableCollection<FoundDevice> FoundDevices { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBuiltIn), nameof(IsPGenerator), nameof(IsMadTpg), nameof(IsLg), nameof(KindUnavailable), nameof(KindAvailable), nameof(HdrLabel))]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [NotifyPropertyChangedFor(nameof(IsBuiltIn), nameof(IsPGenerator), nameof(IsMadTpg), nameof(IsLg), nameof(KindUnavailable),
+        nameof(KindAvailable), nameof(HdrLabel), nameof(CanEditGeneratorSettings))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(SaveGeneratorSettingsCommand))]
     public partial GeneratorKind SelectedKind { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HdrLabel), nameof(CanEditGeneratorSettings))]
+    [NotifyCanExecuteChangedFor(nameof(MadTpgFullscreenCommand), nameof(MadTpgWindowCommand), nameof(SaveGeneratorSettingsCommand))]
+    public partial GeneratorKind? ActiveKind { get; set; }
+
+    public Action? OpenLgSettings { get; set; }
+    public Action? OpenPGeneratorOutputSettings { get; set; }
+
+    [RelayCommand]
+    private void ShowLgSettings() => OpenLgSettings?.Invoke();
+
+    [RelayCommand]
+    private void ShowPGeneratorOutputSettings() => OpenPGeneratorOutputSettings?.Invoke();
 
     [ObservableProperty]
     public partial DisplayChoice? SelectedDisplay { get; set; }
@@ -98,12 +113,12 @@ public partial class GeneratorPageViewModel : PageViewModel
     public partial bool IsSearching { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsStopped))]
     [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(StopCommand), nameof(ShowPatchCommand), nameof(ShowGreyCommand))]
     public partial bool IsRunning { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [NotifyPropertyChangedFor(nameof(CanEditGeneratorSettings))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(SaveGeneratorSettingsCommand))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]
@@ -132,19 +147,19 @@ public partial class GeneratorPageViewModel : PageViewModel
     /// <summary>The open TV connection, or a new one to the TV this computer last used.</summary>
     private async Task<Tpgc.Lg.LgSession> LgSessionAsync()
     {
-        if (_lg is null) throw new PatternGeneratorException("Connect to the TV in Devices, LG TV first.");
+        if (_lg is null) throw new PatternGeneratorException("Connect to the TV in LG TV settings first.");
         if (_lg.Session is { } open) return open;
         var address = _settings?.LgAddress is { Length: > 0 } saved ? saved : await _lg.RememberedAddressAsync();
-        if (address.Length == 0) throw new PatternGeneratorException("Connect to the TV in Devices, LG TV first.");
+        if (address.Length == 0) throw new PatternGeneratorException("Connect to the TV in LG TV settings first.");
         StatusText = "Connecting to the TV…";
         await _lg.ConnectAsync(address);
-        return _lg.Session ?? throw new PatternGeneratorException("Connect to the TV in Devices, LG TV first.");
+        return _lg.Session ?? throw new PatternGeneratorException("Connect to the TV in LG TV settings first.");
     }
     public bool KindAvailable => SelectedKind.Available;
     public bool KindUnavailable => !SelectedKind.Available;
-    public bool IsStopped => !IsRunning;
+    public bool CanEditGeneratorSettings => !IsBusy && ActiveKind != SelectedKind;
 
-    public string HdrLabel => SelectedKind.Id switch
+    public string HdrLabel => (ActiveKind ?? SelectedKind).Id switch
     {
         "pgenerator" => "Send as HDR10 (the PGenerator switches its output when needed)",
         "madtpg" => "Send as HDR10 (madVR switches the display)",
@@ -199,17 +214,18 @@ public partial class GeneratorPageViewModel : PageViewModel
         }
     }
 
-    private bool CanStart() => !IsRunning && !IsBusy && SelectedKind.Available;
+    private bool CanStart() => _generators.Current is null && !IsRunning && !IsBusy && SelectedKind.Available;
 
     [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task StartAsync()
     {
         ErrorText = "";
         IsBusy = true;
+        var kind = SelectedKind;
         StatusText = IsBuiltIn ? "Starting…" : "Connecting…";
         try
         {
-            switch (SelectedKind.Id)
+            switch (kind.Id)
             {
                 case "builtin":
                     await _generators.StartBuiltInAsync(SelectedDisplay?.Name, Fullscreen);
@@ -227,7 +243,7 @@ public partial class GeneratorPageViewModel : PageViewModel
                     throw new PatternGeneratorException("This generator is not available yet.");
             }
             IsRunning = true;
-            SaveSettings();
+            SaveSettings(kind);
             RefreshStatus();
         }
         catch (Exception error)
@@ -249,7 +265,7 @@ public partial class GeneratorPageViewModel : PageViewModel
     }
 
     /// <summary>True while madTPG is the connected generator (its Fullscreen and Window buttons work).</summary>
-    public bool MadTpgConnected => _generators.Current is MadTpgGenerator;
+    public bool MadTpgConnected => ActiveKind?.Id == "madtpg";
 
     [RelayCommand(CanExecute = nameof(MadTpgConnected))]
     private Task MadTpgFullscreenAsync() => MadTpgFullscreenCoreAsync(true);
@@ -276,9 +292,7 @@ public partial class GeneratorPageViewModel : PageViewModel
     private async Task StopAsync()
     {
         await _generators.StopAsync();
-        IsRunning = false;
-        StatusText = "Stopped";
-        DetailText = "";
+        RefreshStatus();
     }
 
     /// <summary>Shows a colour given as "r,g,b" in 8-bit values.</summary>
@@ -328,9 +342,18 @@ public partial class GeneratorPageViewModel : PageViewModel
         }
     }
 
-    private void SaveSettings()
+    private bool CanSaveGeneratorSettings() => !IsLg && CanEditGeneratorSettings;
+
+    [RelayCommand(CanExecute = nameof(CanSaveGeneratorSettings))]
+    private void SaveGeneratorSettings()
     {
-        _settings.Generator = SelectedKind.Id;
+        ErrorText = "";
+        if (SaveSettings()) Toasts.Show("Generator settings saved.");
+    }
+
+    private bool SaveSettings(GeneratorKind? startedKind = null)
+    {
+        if (startedKind is not null) _settings.Generator = startedKind.Id;
         _settings.BuiltInDisplay = SelectedDisplay?.Name;
         _settings.BuiltInFullscreen = Fullscreen;
         _settings.PGeneratorAddress = PGeneratorAddress.Trim().Length > 0 ? PGeneratorAddress.Trim() : null;
@@ -339,36 +362,32 @@ public partial class GeneratorPageViewModel : PageViewModel
         try
         {
             _store?.Save(_settings);
+            return true;
         }
         catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
         {
             ErrorText = $"The settings could not be saved: {error.Message}";
+            return false;
         }
     }
 
     private void RefreshStatus()
     {
-        if (MadTpgConnected != _generators.Current is MadTpgGenerator)
+        var current = _generators.Current;
+        var id = current?.Info.Id switch
         {
-            OnPropertyChanged(nameof(MadTpgConnected));
-            MadTpgFullscreenCommand.NotifyCanExecuteChanged();
-            MadTpgWindowCommand.NotifyCanExecuteChanged();
-        }
-        // A generator started elsewhere (the 3D LUT build's Patches from) shows as running here.
-        if (_generators.Current is not null && !IsRunning && !IsBusy)
+            "pgenerator-remote" => "pgenerator",
+            "lg-internal" => "lg",
+            var generatorId => generatorId,
+        };
+        ActiveKind = Kinds.FirstOrDefault(kind => kind.Id == id);
+        // Pick up a generator started elsewhere. While it runs, browsing can select any settings page.
+        if (current is not null && !IsRunning && !IsBusy)
         {
-            var id = _generators.Current switch
-            {
-                BuiltInPatchGenerator => "builtin",
-                PGeneratorRemoteGenerator => "pgenerator",
-                MadTpgGenerator => "madtpg",
-                LgTvPatternGenerator => "lg",
-                _ => SelectedKind.Id,
-            };
-            if (id != SelectedKind.Id && Kinds.FirstOrDefault(k => k.Id == id) is { } kind) SelectedKind = kind;
+            if (ActiveKind is { } kind) SelectedKind = kind;
             IsRunning = true;
         }
-        switch (_generators.Current)
+        switch (current)
         {
             case null:
                 if (IsRunning)

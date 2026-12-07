@@ -87,9 +87,9 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial KeyChoice? SelectedColor { get; set; }
 
-    /// <summary>0 for the greyscale tab, 1 for the colour tab.</summary>
+    /// <summary>0 for Greyscale, 1 for Color, and 2 for Auto Cal.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsGreyscaleTab), nameof(IsColorTab), nameof(ShowGreyTable), nameof(ShowColorTable))]
+    [NotifyPropertyChangedFor(nameof(IsGreyscaleTab), nameof(IsColorTab), nameof(ShowGreyTable), nameof(ShowColorTable), nameof(ShowResultReading), nameof(ShowManualMeasurementControls))]
     public partial int SeriesTab { get; set; }
 
     public bool IsGreyscaleTab => SeriesTab == 0;
@@ -267,13 +267,14 @@ public partial class CalibrationPageViewModel
     partial void OnSelectedEotfChanged(KeyChoice? value)
     {
         OnPropertyChanged(nameof(IsPqTarget));
-        TargetsChanged();
+        TargetsChanged(rebuildColorSeries: true);
     }
 
-    partial void OnSelectedGamutChanged(KeyChoice? value) => TargetsChanged();
+    partial void OnSelectedGamutChanged(KeyChoice? value) => TargetsChanged(rebuildColorSeries: true);
     partial void OnSelectedGreyscaleChanged(KeyChoice? value)
     {
         if (InterceptCustomManager(value, color: false)) return;
+        if (!WizardLiveCharts) _wizardChartSeries = null;
         UpdateLoadedCustomNames();
         SaveTargets();
         if (!_loadingTargets) RebuildThumbs();
@@ -283,10 +284,12 @@ public partial class CalibrationPageViewModel
 
     partial void OnSeriesTabChanged(int value)
     {
-        if (value == 0 && TableTab == 2) TableTab = 0;
+        if (!WizardLiveCharts) _wizardChartSeries = null;
         UpdateLgRgb();
         OnPropertyChanged(nameof(IsGreyscaleTab));
         OnPropertyChanged(nameof(IsColorTab));
+        OnPropertyChanged(nameof(ShowResultReading));
+        OnPropertyChanged(nameof(Readings));
         OnPropertyChanged(nameof(IsAutoCalTab));
         if (value == 2) RefreshAutoCalChoices();
         OnPropertyChanged(nameof(ShowAveragesTable));
@@ -297,6 +300,7 @@ public partial class CalibrationPageViewModel
     partial void OnSelectedColorChanged(KeyChoice? value)
     {
         if (InterceptCustomManager(value, color: true)) return;
+        if (!WizardLiveCharts) _wizardChartSeries = null;
         UpdateLoadedCustomNames();
         SaveTargets();
         if (!_loadingTargets)
@@ -312,9 +316,9 @@ public partial class CalibrationPageViewModel
     private void SelectCieDiagram(string key) =>
         SelectedCieDiagram = CieDiagramChoices.FirstOrDefault(c => c.Key == key) ?? SelectedCieDiagram;
 
-    partial void OnCustomWhiteEnabledChanged(bool value) => TargetsChanged();
-    partial void OnCustomWhiteXChanged(double? value) => TargetsChanged();
-    partial void OnCustomWhiteYChanged(double? value) => TargetsChanged();
+    partial void OnCustomWhiteEnabledChanged(bool value) => TargetsChanged(rebuildColorSeries: true);
+    partial void OnCustomWhiteXChanged(double? value) => TargetsChanged(rebuildColorSeries: CustomWhiteEnabled);
+    partial void OnCustomWhiteYChanged(double? value) => TargetsChanged(rebuildColorSeries: CustomWhiteEnabled);
     partial void OnHdrRollOffChanged(bool value) => TargetsChanged();
     partial void OnMasteringPeakNitsChanged(double value) => TargetsChanged();
     partial void OnHdrDiffuseWhiteNitsChanged(double? value) => TargetsChanged();
@@ -341,12 +345,13 @@ public partial class CalibrationPageViewModel
     }
 
     /// <summary>Saves the targets and redraws the charts of the readings already taken against them.</summary>
-    private void TargetsChanged()
+    private void TargetsChanged(bool rebuildColorSeries = false)
     {
         if (_loadingTargets) return;
         SaveTargets();
-        if (_greys.Count > 1) UpdateCharts();
-        if (_colorReadings.Count > 0) UpdateColorCharts();
+        if (rebuildColorSeries && IsColorTab) RebuildThumbs();
+        UpdateCharts();
+        if (IsColorTab || _colorReadings.Count > 0) UpdateColorCharts();
     }
 
     private void SaveTargets()

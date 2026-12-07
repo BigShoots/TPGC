@@ -24,10 +24,11 @@ public static partial class SeriesBuilder
         var context = new BuildContext(options);
         List<Draft> drafts;
         string type, title;
+        SignalCodePolicy? insertionCodes = null;
         switch (options.Type)
         {
             case SeriesType.Greyscale:
-                drafts = BuildGreyscale(context, out title);
+                drafts = BuildGreyscale(context, out title, out insertionCodes);
                 type = "greyscale";
                 break;
             case SeriesType.Colors:
@@ -69,6 +70,7 @@ public static partial class SeriesBuilder
             Title = title,
             Key = KeyOf(options),
             Signal = options.Signal,
+            InsertionCodes = insertionCodes,
             Steps = drafts.Select(d => d.ToStep(options, context.PqCoded ? context.PqWhiteReference : null)).ToList(),
         };
     }

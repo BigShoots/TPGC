@@ -345,11 +345,16 @@ public partial class DisplayProfilingPageViewModel
     public bool HasReport => Report is not null;
     public bool HasValidation => Report?.Validation is not null;
 
-    public string ReportTitle => Report?.Entry.Name ?? "Profile check";
+    public string ReportTitle => Report?.Entry.Name ?? _measurementChartTitle ?? "Profile check";
 
-    public string ReportEmptyText => Profiles.Count == 0
-        ? "Build a profile to see its self-check, grey response and gamut here."
+    public string ReportEmptyText => _measurementChartTitle is not null
+        ? "Primaries, white and grey response update as their patches are measured."
+        : Profiles.Count == 0 ? "Start profiling to see measured primaries, white and grey response."
         : "Select a profile in the history to see its self-check.";
+
+    public string FitChartEmptyText => Report is null
+        ? "Available after the profile is built and checked."
+        : "No saved profile-fit results.";
 
     public string RatingText => Report?.Validation is { } v ? v.Grade + " profile fit" : Report is null ? "" : "No saved self-check";
 
@@ -411,6 +416,58 @@ public partial class DisplayProfilingPageViewModel
     [ObservableProperty]
     public partial string ResponseChartTitle { get; set; } = "Grey response";
 
+    private readonly List<ProfileRow> _measurementChartRows = [];
+    private string? _measurementChartTitle;
+    private bool _measurementChartHdr;
+
+    private void BeginMeasurementCharts(IccCategory category, string title)
+    {
+        _measurementChartRows.Clear();
+        _measurementChartTitle = title;
+        _measurementChartHdr = category.Hdr;
+        ResponseChartTitle = "Measured grey response (cd/m²)";
+        ResponseChart = null;
+        UpdateMeasurementGamut();
+        OnPropertyChanged(nameof(ReportTitle));
+        OnPropertyChanged(nameof(ReportEmptyText));
+    }
+
+    private void AddMeasurementReading(ProfileReading reading)
+    {
+        LiveReadings.Add(ProfileReadingRow.From(reading));
+        // Use the same characterization patches as the saved charts.
+        if (reading.Name == IccMeasurement.MetadataWhiteName || Mhc2ActivePath.IsMhc2ReadingName(reading.Name)
+            || ProfileData.ToRow(reading) is not { } row) return;
+
+        bool neutral = row.R == row.G && row.G == row.B;
+        bool gamutAnchor = (row.R is 0 or 1) && (row.G is 0 or 1) && (row.B is 0 or 1)
+            && (row.R + row.G + row.B is 1 or 3);
+        if (!neutral && !gamutAnchor) return;
+
+        _measurementChartRows.Add(row);
+        if (gamutAnchor) UpdateMeasurementGamut();
+        if (neutral)
+        {
+            var points = IccProfileReport.MeasuredNeutral(_measurementChartRows)
+                .Select(p => new Point(p.Signal * 100, p.Nits)).ToList();
+            double peak = points.Max(p => p.Y);
+            double top = peak > 0 ? NiceTop(peak) : 1;
+            ResponseChart = new ChartData
+            {
+                Lines = [new ChartLine("Measured", ChartTheme.Measured, points)],
+                XMin = 0, XMax = 100, XStep = 10,
+                YMin = 0, YMax = top, YStep = top / 5,
+            };
+        }
+    }
+
+    private void UpdateMeasurementGamut() =>
+        GamutChart = BuildGamutChart(_measurementChartHdr,
+            ProfileData.ExactAnchor(_measurementChartRows, 1, 0, 0),
+            ProfileData.ExactAnchor(_measurementChartRows, 0, 1, 0),
+            ProfileData.ExactAnchor(_measurementChartRows, 0, 0, 1),
+            ProfileData.ExactAnchor(_measurementChartRows, 1, 1, 1));
+
     private void LoadReport(IccProfileItem? item)
     {
         ProfileReport? report = null;
@@ -425,6 +482,8 @@ public partial class DisplayProfilingPageViewModel
                 report = null;
             }
         }
+        _measurementChartTitle = null;
+        _measurementChartRows.Clear();
         Report = report;
         FitErrors.Clear();
         if (report?.Validation is { } v)
@@ -449,7 +508,8 @@ public partial class DisplayProfilingPageViewModel
         }
         WorstChart = report?.Validation is { } w ? BuildWorstChart(w) : null;
         CumulativeChart = report?.Validation is { } c ? BuildCumulativeChart(c) : null;
-        GamutChart = report is null ? null : BuildGamutChart(report);
+        GamutChart = report is null ? null : BuildGamutChart(report.Hdr,
+            report.Summary?.Red, report.Summary?.Green, report.Summary?.Blue, report.Summary?.White);
         ResponseChart = report is null ? null : BuildResponseChart(report);
         ResponseChartTitle = report is null ? "Grey response"
             : report.Hdr ? "Grey response (cd/m², PQ target)"
@@ -460,7 +520,7 @@ public partial class DisplayProfilingPageViewModel
                      nameof(HasReport), nameof(HasValidation), nameof(ReportTitle), nameof(ReportEmptyText), nameof(RatingText), nameof(RatingBrush),
                      nameof(AverageText), nameof(RmsText), nameof(PeakText), nameof(MedianText), nameof(P95Text), nameof(MetaLine),
                      nameof(StructureLine), nameof(CharacterizationLine), nameof(DistributionLine), nameof(Mhc2Line), nameof(HasMhc2Line),
-                     nameof(ReportNote), nameof(BuildLine), nameof(FitErrorsEmptyText),
+                     nameof(ReportNote), nameof(BuildLine), nameof(FitErrorsEmptyText), nameof(FitChartEmptyText),
                  })
         {
             OnPropertyChanged(name);
@@ -509,26 +569,24 @@ public partial class DisplayProfilingPageViewModel
         };
     }
 
-    private static CieChartData BuildGamutChart(ProfileReport report)
+    private static CieChartData BuildGamutChart(bool hdr, ProfileRow? red, ProfileRow? green, ProfileRow? blue, ProfileRow? white)
     {
-        var space = report.Hdr ? RgbColorSpace.Bt2020 : RgbColorSpace.Bt709;
+        var space = hdr ? RgbColorSpace.Bt2020 : RgbColorSpace.Bt709;
         var points = new List<CiePoint>();
-        if (report.Summary is { } s)
+        void Add(string name, Chromaticity target, ProfileRow? row, Color colour)
         {
-            void Add(string name, Chromaticity target, ProfileRow row, Color colour)
-            {
-                var xy = IccProfileReport.Chromaticity(row);
-                points.Add(new CiePoint(name, target.X, target.Y, xy?.X, xy?.Y, colour));
-            }
-            Add("Red", space.Red, s.Red, ChartTheme.Red);
-            Add("Green", space.Green, s.Green, ChartTheme.Green);
-            Add("Blue", space.Blue, s.Blue, ChartTheme.Blue);
-            Add("White", space.White, s.White, ChartTheme.Measured);
+            if (row is null) return;
+            var xy = IccProfileReport.Chromaticity(row);
+            points.Add(new CiePoint(name, target.X, target.Y, xy?.X, xy?.Y, colour));
         }
+        Add("Red", space.Red, red, ChartTheme.Red);
+        Add("Green", space.Green, green, ChartTheme.Green);
+        Add("Blue", space.Blue, blue, ChartTheme.Blue);
+        Add("White", space.White, white, ChartTheme.Measured);
         return new CieChartData
         {
             Gamut = [new Point(space.Red.X, space.Red.Y), new Point(space.Green.X, space.Green.Y), new Point(space.Blue.X, space.Blue.Y)],
-            GamutName = report.Hdr ? "BT.2020" : "BT.709 / sRGB",
+            GamutName = hdr ? "BT.2020" : "BT.709 / sRGB",
             WhitePoint = new Point(space.White.X, space.White.Y),
             Points = points,
         };

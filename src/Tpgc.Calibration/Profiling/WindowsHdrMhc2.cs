@@ -592,7 +592,7 @@ public static partial class WindowsHdrMhc2
 
     private static readonly Regex ShadowProbe = new(@"^ICC MHC2 Shadow Jacobian (\d+) ([RGB])([+-])$", RegexOptions.CultureInvariant);
 
-    /// <summary>Rejects active-path rows that were not measured through one applied transform.</summary>
+    /// <summary>Checks that the active-path probe pairs and neutral ramp have consistent luminance.</summary>
     public static void ValidateActiveResponseCoherence(IReadOnlyList<Mhc2Row> rows)
     {
         var groups = ShadowProbeGroups(rows);
@@ -607,7 +607,7 @@ public static partial class WindowsHdrMhc2
             if (spread > ActiveProbeSpreadLimit)
             {
                 throw new IccProfileException(string.Create(CultureInfo.InvariantCulture,
-                    $"Active Windows path shadow probes at neutral code {code} disagree between channels by {Math.Round(spread * 100.0, MidpointRounding.ToEven):0}% (R/G/B pair means {pairMeans[0]:0.0000}/{pairMeans[1]:0.0000}/{pairMeans[2]:0.0000} cd/m2). The applied transform drifted while the probe block ran; reinstall the seed profile and remeasure the active characterization"));
+                    $"Windows HDR shadow readings at neutral code {code} had a {spread * 100:0.0}% spread (limit {ActiveProbeSpreadLimit * 100:0}%). The red, green and blue probe pairs averaged {pairMeans[0]:0.0000}, {pairMeans[1]:0.0000} and {pairMeans[2]:0.0000} cd/m². The build stopped before saving a profile. Repeat the Windows HDR measurements."));
             }
             double normalized = code / (double)probes["R+"].InputMax;
             var ladder = rows.Where(r => r.IsNeutral && Math.Abs(r.Code - normalized) <= 0.0005 && !ShadowProbe.IsMatch(r.Name)).Select(r => r.Xyz[1]).ToList();
@@ -615,10 +615,11 @@ public static partial class WindowsHdrMhc2
             double ladderY = Median(ladder);
             if (ladderY <= 0) throw new IccProfileException(string.Create(CultureInfo.InvariantCulture, $"Active Windows path neutral code {code} measured no light in the grey ladder; remeasure the active path"));
             double ratio = centroid / ladderY;
-            if (Math.Max(ratio, 1.0 / ratio) - 1.0 > ActiveLadderCentroidLimit)
+            double difference = Math.Max(ratio, 1.0 / ratio) - 1.0;
+            if (difference > ActiveLadderCentroidLimit)
             {
                 throw new IccProfileException(string.Create(CultureInfo.InvariantCulture,
-                    $"Active Windows path response is incoherent: neutral code {code} measured Y {ladderY:0.0000} cd/m2 in the grey ladder but {centroid:0.0000} cd/m2 at its signed shadow probes ({ratio:0.00}x). The applied transform changed between those reads; reinstall the seed profile, wait for it to settle, and remeasure the active characterization"));
+                    $"Windows HDR readings at neutral code {code} differed by {difference * 100:0.0}% (limit {ActiveLadderCentroidLimit * 100:0}%). The grey ramp measured {ladderY:0.0000} cd/m² and the shadow probes averaged {centroid:0.0000} cd/m². The build stopped before saving a profile. Repeat the Windows HDR measurements."));
             }
         }
     }

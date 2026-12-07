@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.App.Services;
 using Tpgc.Calibration.Runner;
+using Tpgc.Core.Color;
 using Tpgc.Core.Patterns;
 using Tpgc.Lg.Calibration;
 using Tpgc.Lg.Calibration.Greyscale;
@@ -108,6 +109,8 @@ public partial class CalibrationPageViewModel
     {
         ShadowFixVisible = true;
         ShadowFixStageText = ShadowStageText(p);
+        if (WizardLiveCharts && _wizardCts?.IsCancellationRequested != true)
+            SetWizardStatus(p.Message.Length > 0 ? p.Message : ShadowFixStageText);
         ShadowFixActivity = p.Message.Length > 0 ? "Now: " + p.Message : "";
         var cells = ShadowCells(p);
         ShadowFixCells.Clear();
@@ -165,10 +168,12 @@ public partial class CalibrationPageViewModel
             if (_insertion is null)
             {
                 var run = MeasurementRunOptions.From(settings, hdr: true);
-                _insertion = new ReadInsertion(run.TimeInsertion, run.PatchInsertion);
+                _insertion = new ReadInsertion(run.TimeInsertion, run.PatchInsertion, strategy: CodeStrategy.Hdr20Codes);
             }
-            await _insertion.RunAsync((p, t) => Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(p, t)), patch, cancellationToken);
+            var inserted = await _insertion.RunAsync((p, t) => Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(p, t)),
+                patch, cancellationToken, settleBeforePatch: false);
             await Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(patch, cancellationToken));
+            if (inserted) await Task.Delay(SeriesRunner.AfterInsertion, cancellationToken);
             await Task.Delay(Math.Max(1000, settings.SettleMilliseconds), cancellationToken);
             var meter = owner._meters.Current ?? throw new InvalidOperationException("The meter was disconnected.");
             for (int attempt = 1; attempt <= 3; attempt++)

@@ -342,6 +342,24 @@ public class SpotreadMeterTests
     }
 
     [Fact]
+    public async Task Consecutive_black_readings_accept_zero_with_undefined_chromaticity()
+    {
+        const string black = "\n Result is XYZ: 0.000000 0.000000 0.000000, Yxy: 0.000000 -nan nan\n";
+        FakeProcessHost host = FakeProcessHost.Replaying(black + Transcript.Prompt, black + Transcript.Prompt, Transcript.White);
+        await using SpotreadMeter meter = await OpenAsync(host);
+
+        for (int i = 0; i < 2; i++)
+        {
+            var reading = await meter.ReadAsync().WaitAsync(TestLimit);
+            Assert.Equal((0.0, 0.0, 0.0), (reading.X, reading.Y, reading.Z));
+        }
+
+        Assert.Equal(100, (await meter.ReadAsync().WaitAsync(TestLimit)).Y, 6);
+        Assert.True(meter.IsOpen);
+        Assert.Equal("   ", host.Last.Keys);
+    }
+
+    [Fact]
     public async Task Instrument_missing_at_start_up_is_reported()
     {
         var host = new FakeProcessHost(p =>

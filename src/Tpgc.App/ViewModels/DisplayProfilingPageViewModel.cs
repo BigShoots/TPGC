@@ -736,7 +736,10 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     {
         var run = ProfilingRunOptions(SelectedCategory.Hdr);
         static string Of(PatchInsertion? p) => p is null ? "-" : string.Create(CultureInfo.InvariantCulture, $"{p.Every.TotalSeconds}/{p.EveryPatches}/{p.Duration.TotalSeconds}/{p.LevelPercent}");
-        return run.TimeInsertion is null && run.PatchInsertion is null ? "" : Of(run.TimeInsertion) + ";" + Of(run.PatchInsertion);
+        if (run.TimeInsertion is null && run.PatchInsertion is null) return "";
+        // An existing full-field measurement already had full-field insertions.
+        string field = SelectedPatchSize.Key == "100" ? "" : "full-field;";
+        return field + Of(run.TimeInsertion) + ";" + Of(run.PatchInsertion);
     }
 
     /// <summary>
@@ -910,6 +913,8 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         var token = _run.Token;
         _inputDelayDone = false;
         LiveReadings.Clear();
+        SelectedProfile = null;
+        BeginMeasurementCharts(category, "Profiling measurements");
         try
         {
             List<ProfilePatch>? chart = null;
@@ -945,6 +950,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
                 {
                     ShowProgress("Preparing display pre-read", "", indeterminate: true);
                     var preReadChart = await builder.GeneratePatchesAsync(PatchSetSettings.PreRead, null, token);
+                    BeginMeasurementCharts(category, "Display pre-read");
                     var preRead = await MeasureAsync(preReadChart, category, "Display pre-read", token);
                     if (preRead is null) return;
                     ShowProgress("Optimizing patch set", "", indeterminate: true);
@@ -960,6 +966,8 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
             }
 
             var readings = new List<ProfileReading>(reused);
+            BeginMeasurementCharts(category, "Profiling measurements");
+            foreach (var reading in reused) AddMeasurementReading(reading);
             if (pending.Count > 0)
             {
                 if (reused.Count > 0) ShowProgress($"Reusing {reused.Count.ToString(CultureInfo.InvariantCulture)} patches; starting meter", "", indeterminate: true);
@@ -1056,7 +1064,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
             if (update.Reading is { } reading)
             {
                 var m = reading.Measurement;
-                LiveReadings.Add(ProfileReadingRow.From(IccMeasurement.ToReading(reading.Step, m.X, m.Y, m.Z)));
+                AddMeasurementReading(IccMeasurement.ToReading(reading.Step, m.X, m.Y, m.Z));
             }
         });
         var runner = new SeriesRunner(_generators.Selected, meter);
@@ -1095,6 +1103,8 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
             _prefs.BuildTimes[key] = history.TakeLast(8).ToList();
             SavePrefs();
             StatusText = IccProfileBuilder.Summary(result) + (result.Note.Length > 0 ? " " + result.Note : "");
+            if (config.Category.Key == "windows-hdr" && _generators.Current is BuiltInPatchGenerator)
+                StatusText += " Use Install & Apply in Profile history to make it active.";
             RefreshProfiles(result.FileName);
         }
         catch (OperationCanceledException)

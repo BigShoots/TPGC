@@ -1,5 +1,6 @@
 using System.Globalization;
 using Tpgc.Core.Color;
+using Tpgc.Core.Patterns;
 
 namespace Tpgc.Lg.Calibration.Greyscale;
 
@@ -23,7 +24,7 @@ public sealed class LgGreyscaleReadException(string message, bool belowFloor) : 
 /// <summary>A snapshot of a run for the progress display.</summary>
 public sealed record LgGreyscaleProgress
 {
-    /// <summary>reading, writing, adjusting, smoothing or complete.</summary>
+    /// <summary>sample, reading, writing, adjusting, smoothing or complete.</summary>
     public string Phase { get; init; } = "";
 
     /// <summary>A line for the operator.</summary>
@@ -75,7 +76,7 @@ public sealed record LgGreyscaleResult
     /// <summary>The largest committed Delta E over the anchors.</summary>
     public double FinalDeltaE { get; init; }
 
-    /// <summary>converged, max_inner, cancelled, upload_failed, read_failed, white_no_reading or restore_upload_failed.</summary>
+    /// <summary>converged, max_inner, cancelled, upload_failed, pattern_failed, read_failed, white_no_reading or restore_upload_failed.</summary>
     public string ExitReason { get; init; } = "";
 
     /// <summary>True when the run finished (converged or used its budgets) with the curve uploaded.</summary>
@@ -221,6 +222,8 @@ public sealed class LgGreyscaleAutoCal
                 committedMax = Math.Max(committedMax, outcome.BestDe ?? 0);
                 if (!outcome.Converged && exit == "converged") exit = "max_inner";
                 _anchors.Add(new LgGreyscaleAnchorResult(step, outcome.BestReading ?? default, outcome.TargetLuminance, outcome.BestDe ?? double.NaN, outcome.Iterations, outcome.Converged, false));
+                if (outcome.BestReading is { } committed)
+                    Report("sample", "", step, committed);
             }
 
             bool upload = exit is "converged" or "max_inner";
@@ -255,6 +258,10 @@ public sealed class LgGreyscaleAutoCal
         catch (OperationCanceledException)
         {
             return Finish("cancelled", black, committedMax, false, "Greyscale Auto Cal stopped.");
+        }
+        catch (PatchDisplayException error)
+        {
+            return Finish("pattern_failed", black, committedMax, false, error.Message);
         }
         catch (LgGreyscaleReadException error)
         {
@@ -378,6 +385,24 @@ public sealed class LgGreyscaleAutoCal
     private Task Pause(double units, CancellationToken ct) =>
         RetryDelayUnit > TimeSpan.Zero ? Task.Delay(TimeSpan.FromTicks((long)(RetryDelayUnit.Ticks * units)), ct) : Task.CompletedTask;
 
+    private sealed class PatchDisplayException(LgGreyscaleStep step, PatternGeneratorException error)
+        : Exception($"Could not show the {step.Label} patch. {error.Message}", error);
+
+    private async Task<CieXyz> ReadDeviceAsync(LgGreyscaleStep step, CancellationToken ct)
+    {
+        try
+        {
+            var reading = await _device.ReadAsync(step, ct).ConfigureAwait(false);
+            if (double.IsFinite(reading.Sum) && (step.IsBlack || reading.Y > 0))
+                Report("sample", "", step, reading);
+            return reading;
+        }
+        catch (PatternGeneratorException error)
+        {
+            throw new PatchDisplayException(step, error);
+        }
+    }
+
     private async Task<CieXyz> ReadOnceAsync(LgGreyscaleStep step, CancellationToken ct)
     {
         for (int attempt = 1; ; attempt++)
@@ -385,9 +410,9 @@ public sealed class LgGreyscaleAutoCal
             ct.ThrowIfCancellationRequested();
             try
             {
-                return await _device.ReadAsync(step, ct).ConfigureAwait(false);
+                return await ReadDeviceAsync(step, ct).ConfigureAwait(false);
             }
-            catch (Exception error) when (error is not OperationCanceledException && attempt < 5)
+            catch (Exception error) when (error is not (OperationCanceledException or PatchDisplayException) && attempt < 5)
             {
                 await Pause(1 + attempt, ct).ConfigureAwait(false);
             }
@@ -411,10 +436,10 @@ public sealed class LgGreyscaleAutoCal
                 ct.ThrowIfCancellationRequested();
                 try
                 {
-                    var xyz = await _device.ReadAsync(step, ct).ConfigureAwait(false);
+                    var xyz = await ReadDeviceAsync(step, ct).ConfigureAwait(false);
                     if (Usable(xyz)) valid.Add(xyz);
                 }
-                catch (Exception error) when (error is not OperationCanceledException)
+                catch (Exception error) when (error is not (OperationCanceledException or PatchDisplayException))
                 {
                     lastError = error.Message;
                 }
@@ -437,7 +462,7 @@ public sealed class LgGreyscaleAutoCal
             ct.ThrowIfCancellationRequested();
             try
             {
-                var xyz = await _device.ReadAsync(step, ct).ConfigureAwait(false);
+                var xyz = await ReadDeviceAsync(step, ct).ConfigureAwait(false);
                 if (xyz.Y > 0 && double.IsFinite(xyz.X + xyz.Y + xyz.Z))
                 {
                     _sawValidRead = true;
@@ -446,7 +471,7 @@ public sealed class LgGreyscaleAutoCal
                 }
                 if (attempt >= 5) throw new LgGreyscaleReadException($"Meter returned an unusable all-zero reading at {step.Label}; check the meter is aimed at the patch, awake, and still connected.", belowFloor: false);
             }
-            catch (Exception error) when (error is not OperationCanceledException and not LgGreyscaleReadException)
+            catch (Exception error) when (error is not (OperationCanceledException or LgGreyscaleReadException or PatchDisplayException))
             {
                 if (attempt >= 5) throw new LgGreyscaleReadException($"No usable meter measurement at {step.Label}: {error.Message}", belowFloor: false);
             }

@@ -119,20 +119,21 @@ public static class IccProfileReport
     {
         double white = summary.White.Y, black = Math.Max(0, summary.Black.Y);
         double blackRatio = white > 0 ? black / white : 0;
-        return rows
-            .Where(r => Math.Abs(r.R - r.G) < 1e-6 && Math.Abs(r.G - r.B) < 1e-6)
+        return MeasuredNeutral(rows).Select(p =>
+        {
+            double target = hdr
+                ? Math.Min(TransferFunctions.PqDecode(p.Signal), white)
+                : black + (white - black) * DisplayCalibration.TargetLinear(p.Signal, transfer, blackRatio);
+            return new NeutralPoint(p.Signal * 100, p.Nits, target);
+        }).ToList();
+    }
+
+    /// <summary>Measured grey response, averaging repeats at each signal fraction.</summary>
+    public static IEnumerable<(double Signal, double Nits)> MeasuredNeutral(IEnumerable<ProfileRow> rows) =>
+        rows.Where(r => Math.Abs(r.R - r.G) < 1e-6 && Math.Abs(r.G - r.B) < 1e-6)
             .GroupBy(r => Math.Round(r.R, 6))
             .OrderBy(g => g.Key)
-            .Select(g =>
-            {
-                double signal = g.Key;
-                double target = hdr
-                    ? Math.Min(TransferFunctions.PqDecode(signal), white)
-                    : black + (white - black) * DisplayCalibration.TargetLinear(signal, transfer, blackRatio);
-                return new NeutralPoint(signal * 100, g.Average(r => r.Y), target);
-            })
-            .ToList();
-    }
+            .Select(g => (g.Key, g.Average(r => r.Y)));
 
     /// <summary>
     /// The mean power-law exponent of the SDR grey ramp between 10 and 90 % signal, with black

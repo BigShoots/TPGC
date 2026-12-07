@@ -598,6 +598,10 @@ public static partial class IccFineTune
         return points[^1].Gains;
     }
 
+    /// <summary>The PQ roll-off target used when measuring and scoring the grey ladder.</summary>
+    internal static double HdrGreyTarget(double code, double mastering, double displayPeak) =>
+        Bt2390Tonemap(Math.Min(PqToNits(code), mastering), mastering, 0.995 * displayPeak);
+
     /// <summary>
     /// Port of the WebUI BT.2390 EETF: a Hermite spline in the normalised PQ domain from the
     /// mastering peak into the display peak. Unlike <see cref="TransferFunctions.Bt2390ToneMap"/>
@@ -818,7 +822,7 @@ public static partial class IccFineTune
         {
             // The verification chart's target: PQ decode capped at the mastering peak, rolled into
             // the profile peak with BT.2390.
-            if (isHdr) return Bt2390Tonemap(Math.Min(PqToNits(code), mastering), mastering, 0.995 * ymax);
+            if (isHdr) return HdrGreyTarget(code, mastering, ymax);
             return Math.Min(SdrTarget(code), 0.995 * ymax);
         }
 

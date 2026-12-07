@@ -225,11 +225,7 @@ public partial class DisplayProfilingPageViewModel
                 page.ProgressPercent = 100.0 * done / Math.Max(1, update.Count);
             });
             var runner = new SeriesRunner(generator, meter);
-            var options = new SeriesRunOptions
-            {
-                SettleDelay = TimeSpan.FromMilliseconds(Math.Clamp(page._settings.SettleMilliseconds, 0, 30000)),
-                ClearWhenDone = false,
-            };
+            var options = page.ProfilingRunOptions(hdr: true) with { ClearWhenDone = false };
             var result = await Task.Run(() => runner.RunAsync(series, options, progress, token), token);
             if (result.Cancelled) throw new OperationCanceledException(token);
             if (!result.Completed) throw new InvalidOperationException(result.Error ?? label + " did not complete.");

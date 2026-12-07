@@ -30,7 +30,13 @@ public sealed class BalanceBars : Control
     public static readonly StyledProperty<IReadOnlyList<DeltaBar>?> BarsProperty =
         AvaloniaProperty.Register<BalanceBars, IReadOnlyList<DeltaBar>?>(nameof(Bars));
 
-    static BalanceBars() => AffectsRender<BalanceBars>(RedProperty, GreenProperty, BlueProperty, BarsProperty);
+    public static readonly StyledProperty<bool> ShowTracksProperty =
+        AvaloniaProperty.Register<BalanceBars, bool>(nameof(ShowTracks));
+
+    static BalanceBars() => AffectsRender<BalanceBars>(RedProperty, GreenProperty, BlueProperty, BarsProperty, ShowTracksProperty);
+
+    /// <summary>Draw a vertical track for each channel in place of a shared numerical axis.</summary>
+    public bool ShowTracks { get => GetValue(ShowTracksProperty); set => SetValue(ShowTracksProperty, value); }
 
     public double? Red { get => GetValue(RedProperty); set => SetValue(RedProperty, value); }
     public double? Green { get => GetValue(GreenProperty); set => SetValue(GreenProperty, value); }
@@ -59,7 +65,9 @@ public sealed class BalanceBars : Control
         var bars = Bars ?? Rgb(Red, Green, Blue);
         if (bars.Count == 0) return;
         const double labelHeight = 16, headHeight = 14;
-        var plot = new Rect(bounds.X + 30, bounds.Y + 4 + headHeight, Math.Max(0, bounds.Width - 36),
+        var left = ShowTracks ? 4 : 30;
+        var right = ShowTracks ? 4 : 6;
+        var plot = new Rect(bounds.X + left, bounds.Y + 4 + headHeight, Math.Max(0, bounds.Width - left - right),
             Math.Max(0, bounds.Height - 10 - labelHeight - headHeight));
         if (plot.Width < 20 || plot.Height < 10) return;
 
@@ -67,26 +75,38 @@ public sealed class BalanceBars : Control
         var maxAbs = 0.0;
         foreach (var bar in bars)
             if (bar.Deviation is { } d && double.IsFinite(d)) maxAbs = Math.Max(maxAbs, Math.Abs(d));
-        var deviation = Math.Max(5, NiceHalfRange(maxAbs * 1.6));
+        var deviation = ShowTracks ? Math.Max(2, maxAbs * 1.15) : Math.Max(5, NiceHalfRange(maxAbs * 1.6));
         var mid = plot.Y + plot.Height / 2;
         var scale = plot.Height / 2 / deviation;
 
         var grid = new Pen(ChartTheme.GridBrush, 1);
         var axis = new Pen(ChartTheme.ReferenceBrush, 1, new DashStyle([4, 3], 0));
-        context.DrawLine(grid, new Point(plot.Left, plot.Top), new Point(plot.Right, plot.Top));
-        context.DrawLine(grid, new Point(plot.Left, plot.Bottom), new Point(plot.Right, plot.Bottom));
-        context.DrawLine(axis, new Point(plot.Left, mid), new Point(plot.Right, mid));
-        Label(context, Number(100 + deviation), plot.Left - 4, plot.Top);
-        Label(context, "100", plot.Left - 4, mid);
-        Label(context, Number(100 - deviation), plot.Left - 4, plot.Bottom);
+        if (!ShowTracks)
+        {
+            context.DrawLine(grid, new Point(plot.Left, plot.Top), new Point(plot.Right, plot.Top));
+            context.DrawLine(grid, new Point(plot.Left, plot.Bottom), new Point(plot.Right, plot.Bottom));
+            context.DrawLine(axis, new Point(plot.Left, mid), new Point(plot.Right, mid));
+            Label(context, Number(100 + deviation), plot.Left - 4, plot.Top);
+            Label(context, "100", plot.Left - 4, mid);
+            Label(context, Number(100 - deviation), plot.Left - 4, plot.Bottom);
+        }
 
         var slot = plot.Width / bars.Count;
-        var barWidth = Math.Min(28, slot * 0.5);
+        var barWidth = Math.Min(28, slot * (ShowTracks ? 0.55 : 0.5));
+        var trackWidth = Math.Max(2, slot - 5);
+        var centreLine = new Pen(ChartTheme.ReferenceBrush, 1);
         for (var i = 0; i < bars.Count; i++)
         {
             var bar = bars[i];
             var cx = plot.Left + slot * (i + 0.5);
-            var head = ChartTheme.Format(bar.Label, 10, ChartTheme.LabelBrush);
+            if (ShowTracks)
+            {
+                var track = new Rect(cx - trackWidth / 2, plot.Top, trackWidth, plot.Height);
+                context.FillRectangle(ChartTheme.GridBrush, track, 4);
+                context.DrawLine(centreLine, new Point(track.Left + 3, mid), new Point(track.Right - 3, mid));
+            }
+            var head = ChartTheme.Format(bar.Label, 10, ShowTracks ? new SolidColorBrush(bar.Color) : ChartTheme.LabelBrush,
+                bold: ShowTracks);
             context.DrawText(head, new Point(cx - head.Width / 2, bounds.Y + 3));
             if (bar.Deviation is { } v && double.IsFinite(v))
             {
@@ -95,7 +115,10 @@ public sealed class BalanceBars : Control
                 context.FillRectangle(new SolidColorBrush(bar.Color), new Rect(cx - barWidth / 2, top, barWidth, Math.Max(1, Math.Abs(h))), 2);
             }
             var known = bar.Deviation is { } k && double.IsFinite(k);
-            var text = ChartTheme.Format(known ? bar.Text : "--", 11, known ? ChartTheme.TextBrush : ChartTheme.LabelBrush);
+            var label = known ? bar.Text : "--";
+            if (known && ShowTracks) label += "%";
+            var text = ChartTheme.Format(label, ShowTracks ? 10 : 11, known ? ChartTheme.TextBrush : ChartTheme.LabelBrush,
+                bold: ShowTracks);
             context.DrawText(text, new Point(cx - text.Width / 2, plot.Bottom + 3));
         }
     }

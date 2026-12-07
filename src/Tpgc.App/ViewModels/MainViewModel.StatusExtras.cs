@@ -4,23 +4,13 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.Generators.PGenerator;
-using Tpgc.Generators.Resolve;
 
 namespace Tpgc.App.ViewModels;
 
-// Status bar extras: the calibration software driving the generator (Resolve) and a PGenerator update notice.
+// PGenerator update notice in the status bar.
 public partial class MainViewModel
 {
     private PGeneratorRemoteGenerator? _updateChecked;
-
-    [ObservableProperty]
-    public partial bool CalConnected { get; set; }
-
-    [ObservableProperty]
-    public partial string CalStatus { get; set; } = "Cal: none";
-
-    [ObservableProperty]
-    public partial string CalTip { get; set; } = "Calibration software: not connected. Connect HCFR, DisplayCAL or other Resolve-compatible software from Devices, Pattern Generator.";
 
     [ObservableProperty]
     public partial bool UpdateAvailable { get; set; }
@@ -33,31 +23,8 @@ public partial class MainViewModel
 
     private Uri? _updatePage;
 
-    private void HookStatusExtras()
-    {
-        GeneratorPage.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName is nameof(GeneratorPageViewModel.ResolveState) or nameof(GeneratorPageViewModel.ResolveDetail))
-                RefreshCalStatus();
-        };
+    private void HookStatusExtras() =>
         Generators.Changed += () => Dispatcher.UIThread.Post(() => _ = CheckDeviceUpdateAsync());
-        RefreshCalStatus();
-    }
-
-    private void RefreshCalStatus()
-    {
-        var state = GeneratorPage.ResolveState;
-        CalConnected = state == ResolveState.Connected;
-        CalStatus = state switch
-        {
-            ResolveState.Connected => "Cal: Resolve",
-            ResolveState.Connecting => "Cal: connecting",
-            _ => "Cal: none",
-        };
-        CalTip = state == ResolveState.Disconnected
-            ? "Calibration software: not connected. Connect HCFR, DisplayCAL or other Resolve-compatible software from Devices, Pattern Generator."
-            : $"Resolve ({GeneratorPage.ResolveAddress.Trim()}:{GeneratorPage.ResolvePortText.Trim()}). {GeneratorPage.ResolveDetail}";
-    }
 
     /// <summary>Once per connection, asks a network PGenerator whether a newer release exists.</summary>
     private async Task CheckDeviceUpdateAsync()

@@ -108,11 +108,13 @@ public partial class CalibrationPageViewModel
         GrayWorld = double.TryParse(SelectedGrayWorld?.Key, NumberStyles.Float, CultureInfo.InvariantCulture, out var gw) ? gw : 1,
     };
 
-    /// <summary>The colour scoring chosen on the page.</summary>
+    private bool IsAutoCalColorProfile => IsColorTab && _wizardChartSeries is { Type: not "greyscale" };
+
+    /// <summary>The colour scoring used for the selected series or the active profile.</summary>
     private ColorDeltaEOptions ColorOptions() => new()
     {
         Formula = DeltaEFormulas.Parse(SelectedColorFormula?.Key, DeltaEFormula.De2000),
-        IncludeLuminance = ColorIncludeLuminance,
+        IncludeLuminance = ColorIncludeLuminance || IsAutoCalColorProfile,
         TargetWhite = TargetWhitePoint,
         AbsoluteTargetScale = DiffuseScale,
     };

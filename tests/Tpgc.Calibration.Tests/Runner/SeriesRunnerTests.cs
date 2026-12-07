@@ -1,3 +1,4 @@
+using Tpgc.Calibration.Profiling;
 using Tpgc.Calibration.Runner;
 using Tpgc.Calibration.Series;
 using Tpgc.Core.Color;
@@ -11,6 +12,7 @@ public class SeriesRunnerTests
     private sealed class FakeGenerator : IPatternGenerator
     {
         public List<string> Log { get; } = [];
+        public List<PatchRequest> Patches { get; } = [];
         public int FailAtShow { get; set; } = -1;
         private int _shows;
 
@@ -22,6 +24,7 @@ public class SeriesRunnerTests
         public Task ShowPatchAsync(PatchRequest patch, CancellationToken cancellationToken = default)
         {
             if (_shows++ == FailAtShow) throw new PatternGeneratorException("The patch was not shown.");
+            Patches.Add(patch);
             Log.Add($"show {patch.R},{patch.G},{patch.B}");
             return Task.CompletedTask;
         }
@@ -569,6 +572,62 @@ public class SeriesRunnerTests
     }
 
     [Fact]
+    public async Task Hdr_black_is_measured_after_insertion_without_showing_the_same_patch_twice()
+    {
+        var (runner, generator, _, delays) = Create();
+        var series = Greys(940, 64);
+        series = series with
+        {
+            Steps = series.Steps.Select(step => step with
+            {
+                Patch = step.Patch with { Signal = SignalMode.Hdr10, InputMax = 1023, Range = SignalRange.Limited },
+            }).ToList(),
+        };
+        var result = await runner.RunAsync(series, Quick with
+        {
+            PatchInsertion = new PatchInsertion(TimeSpan.Zero, 1, TimeSpan.FromSeconds(1), 10),
+        });
+
+        Assert.True(result.Completed);
+        Assert.Equal([940, 64], result.Readings.Select(reading => reading.Measurement.Y));
+        Assert.Equal([940, 152, 64], generator.Patches.Select(patch => patch.R));
+        Assert.Equal([TimeSpan.FromSeconds(1), SeriesRunner.InsertionBlack, SeriesRunner.AfterInsertion], delays);
+    }
+
+    [Fact]
+    public async Task Hdr_series_inserts_full_field_grey_at_the_configured_signal_level_before_restoring_the_measurement_window()
+    {
+        var (runner, generator, _, delays) = Create();
+        var series = Greys(300, 400);
+        series = series with
+        {
+            Steps = series.Steps.Select(step => step with
+            {
+                Patch = step.Patch with
+                {
+                    Signal = SignalMode.Hdr10, InputMax = 1023, Range = SignalRange.Limited,
+                    WindowPercent = 10, MaxLuminance = 1000,
+                },
+            }).ToList(),
+        };
+
+        var result = await runner.RunAsync(series, Quick with
+        {
+            PatchInsertion = new PatchInsertion(TimeSpan.Zero, 1, TimeSpan.FromSeconds(1), 10),
+            FullFieldInsertion = true,
+        });
+
+        const int grey = 152;
+        Assert.True(result.Completed);
+        Assert.Equal([300, grey, 64, 400], generator.Patches.Select(patch => patch.R));
+        Assert.Equal([10, 100, 100, 10], generator.Patches.Select(patch => patch.WindowPercent));
+        Assert.Equal([300, 400], result.Readings.Select(reading => reading.Measurement.Y));
+        Assert.Equal(["show 300,300,300", "read", $"show {grey},{grey},{grey}", "wait",
+            "show 64,64,64", "wait", "show 400,400,400", "wait", "read"], generator.Log);
+        Assert.Equal([TimeSpan.FromSeconds(1), SeriesRunner.InsertionBlack, SeriesRunner.AfterInsertion], delays);
+    }
+
+    [Fact]
     public async Task A_timed_and_a_patch_insert_due_together_are_both_shown_in_the_same_step()
     {
         var (runner, generator, _, _) = Create();
@@ -583,6 +642,50 @@ public class SeriesRunnerTests
              "show 128,128,128", "wait", "show 0,0,0", "wait",
              "show 110,110,110", "wait", "read"],
             generator.Log);
+    }
+
+    [Fact]
+    public async Task Auto_cal_applies_both_insertions_before_the_first_read_and_restores_the_window()
+    {
+        var (runner, generator, _, delays) = Create();
+        var series = Greys(255);
+        var result = await runner.RunAsync(series, Quick with
+        {
+            TimeInsertion = new PatchInsertion(TimeSpan.FromSeconds(45), 0, TimeSpan.FromSeconds(5), 25),
+            PatchInsertion = new PatchInsertion(TimeSpan.Zero, 1, TimeSpan.FromSeconds(1), 10),
+            InsertionBeforeFirstRead = true,
+            FullFieldInsertion = true,
+        });
+
+        Assert.True(result.Completed);
+        Assert.Equal([64, 0, 26, 0, 255], generator.Patches.Select(p => p.R));
+        Assert.Equal([100, 100, 100, 100, 10], generator.Patches.Select(p => p.WindowPercent));
+        Assert.Equal([TimeSpan.FromSeconds(5), SeriesRunner.InsertionBlack, TimeSpan.FromSeconds(1),
+            SeriesRunner.InsertionBlack, SeriesRunner.AfterInsertion], delays);
+    }
+
+    [Theory]
+    [InlineData("10", null)]
+    [InlineData("apl_18", 18)]
+    public async Task Icc_full_field_insertions_leave_the_measurement_window_and_apl_intact(string patchSize, int? apl)
+    {
+        var (runner, generator, _, _) = Create();
+        var category = IccCatalog.Category("windows-hdr");
+        var series = IccMeasurement.ToSeries([new(1, 1, 1, "white"), new(0.5, 0.5, 0.5, "grey")],
+            category, patchSize, 1000, "ICC");
+        var result = await runner.RunAsync(series, Quick with
+        {
+            FullFieldInsertion = true,
+            TimeInsertion = new PatchInsertion(TimeSpan.FromTicks(1), 0, TimeSpan.Zero, 25),
+            PatchInsertion = new PatchInsertion(TimeSpan.Zero, 1, TimeSpan.Zero, 50),
+        });
+
+        Assert.True(result.Completed);
+        Assert.Equal(new[] { 10, 100, 100, 100, 100, 10 }, generator.Patches.Select(p => p.WindowPercent));
+        Assert.Equal(new int?[] { apl, null, null, null, null, apl }, generator.Patches.Select(p => p.AplPercent));
+        Assert.All(generator.Patches, p => Assert.Equal(SignalMode.Hdr10, p.Signal));
+        Assert.Equal(new[] { false, true, true, true, true, false }, generator.Patches.Select(p => p.PreserveHdrCalibration));
+        Assert.Equal(2, result.Readings.Count);
     }
 
     [Fact]

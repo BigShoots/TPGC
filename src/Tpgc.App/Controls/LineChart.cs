@@ -36,6 +36,28 @@ public sealed record ChartData
     /// </summary>
     public IReadOnlyList<double>? XTicks { get; init; }
 
+    /// <summary>Patch positions for pointer interaction when a target curve is sampled between patches.</summary>
+    public IReadOnlyList<double>? InteractionSteps { get; init; }
+
+    /// <summary>Sorted stimulus levels displayed at the centres of equally wide patch slots.</summary>
+    public double[]? PatchSlots { get; init; }
+
+    internal double HorizontalPosition(double stimulus)
+    {
+        if (PatchSlots is not { Length: > 0 } slots) return (stimulus - XMin) / (XMax - XMin);
+        int found = Array.BinarySearch(slots, stimulus);
+        if (found >= 0) return (found + 0.5) / slots.Length;
+
+        // Interpolate target samples between the same slots that hold the measured patches.
+        int right = ~found;
+        double low = right == 0 ? XMin : slots[right - 1];
+        double high = right == slots.Length ? XMax : slots[right];
+        double start = right == 0 ? 0 : right - 0.5;
+        double end = right == slots.Length ? slots.Length : right + 0.5;
+        double fraction = high > low ? (stimulus - low) / (high - low) : 0;
+        return (start + fraction * (end - start)) / slots.Length;
+    }
+
     /// <summary>A horizontal guide line, for example the target value; null for none.</summary>
     public double? Reference { get; init; }
 
@@ -63,6 +85,9 @@ public sealed record ChartData
     /// <summary>A small note at the top right of the plot that explains the error bars.</summary>
     public string ErrorBarLegend { get; init; } = "";
 
+    /// <summary>Measured steps that had zero luminance, marked separately from the chart's y-axis values.</summary>
+    public IReadOnlyList<double> ZeroLuminanceSteps { get; init; } = [];
+
     /// <summary>An extra line in the hover read-out per x value; null for none.</summary>
     public IReadOnlyDictionary<double, string>? HoverNotes { get; init; }
 
@@ -72,6 +97,15 @@ public sealed record ChartData
 /// <summary>A line chart in the style of calibration software: dark plot, grid, legend and end tags.</summary>
 public sealed class LineChart : Control
 {
+    public static readonly StyledProperty<bool> ShowUnselectedMeasurementsProperty =
+        AvaloniaProperty.Register<LineChart, bool>(nameof(ShowUnselectedMeasurements), true);
+
+    public bool ShowUnselectedMeasurements
+    {
+        get => GetValue(ShowUnselectedMeasurementsProperty);
+        set => SetValue(ShowUnselectedMeasurementsProperty, value);
+    }
+
     public static readonly StyledProperty<ChartData?> DataProperty =
         AvaloniaProperty.Register<LineChart, ChartData?>(nameof(Data));
 
@@ -85,7 +119,7 @@ public sealed class LineChart : Control
 
     static LineChart()
     {
-        AffectsRender<LineChart>(DataProperty, FocusXProperty, LiveXProperty);
+        AffectsRender<LineChart>(DataProperty, FocusXProperty, LiveXProperty, ShowUnselectedMeasurementsProperty);
     }
 
     private readonly LivePulse _pulse;
@@ -127,9 +161,10 @@ public sealed class LineChart : Control
     /// <summary>Raised with the x value of the measured step nearest a left click in the plot.</summary>
     public event EventHandler<double>? PointClicked;
 
+    private const double ZeroLuminanceRowOffset = 17;
+    private const double ZeroLuminanceBottomMargin = 38;
     private Rect _plot;
     private Func<double, double>? _mapX;
-    private double _xMin, _xMax;
 
     // Zoom, as in the PGenerator+ greyscale charts: drag a box inside the plot to show only that
     // section, scroll on the vertical axis to zoom vertically, double-click to reset. The view is
@@ -155,8 +190,14 @@ public sealed class LineChart : Control
     protected override void OnPointerPressed(Avalonia.Input.PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Data is null) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Data is not { } data) return;
         var p = e.GetPosition(this);
+        if (HitZeroLuminanceRow(data, p) is { } zeroStep)
+        {
+            PointClicked?.Invoke(this, zeroStep);
+            e.Handled = true;
+            return;
+        }
         var onAxis = p.X < _plot.Left && p.Y >= _plot.Top && p.Y <= _plot.Bottom;
         if (e.ClickCount >= 2 && (onAxis || _plot.Contains(p)))
         {
@@ -225,10 +266,24 @@ public sealed class LineChart : Control
 
     private List<double> VisibleXs(ChartData data)
     {
-        var tolerance = (_xMax - _xMin) * 1e-9;
-        return data.Lines.SelectMany(l => l.Points).Where(q => double.IsFinite(q.X) && double.IsFinite(q.Y))
-            .Select(q => q.X).Where(x => x >= _xMin - tolerance && x <= _xMax + tolerance).Distinct().ToList();
+        if (_mapX is not { } mapX) return [];
+        return InteractiveXs(data).Where(x => InPlot(mapX(x), _plot)).ToList();
     }
+
+    private double? HitZeroLuminanceRow(ChartData data, Point pointer)
+    {
+        if (data.ZeroLuminanceSteps.Count == 0 || _mapX is not { } mapX ||
+            pointer.Y < _plot.Bottom + ZeroLuminanceRowOffset - 2 || pointer.Y > _plot.Bottom + ZeroLuminanceBottomMargin)
+            return null;
+        return data.ZeroLuminanceSteps.Where(step => InPlot(mapX(step), _plot) && Math.Abs(mapX(step) - pointer.X) <= 24)
+            .Select(step => (double?)step).MinBy(step => Math.Abs(mapX(step!.Value) - pointer.X));
+    }
+
+    private static bool InPlot(double x, Rect plot) => x >= plot.Left - 1e-6 && x <= plot.Right + 1e-6;
+
+    private static IEnumerable<double> InteractiveXs(ChartData data) =>
+        data.PatchSlots ?? data.InteractionSteps ?? data.Lines.SelectMany(l => l.Points)
+            .Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y)).Select(p => p.X).Distinct();
 
     public ChartData? Data
     {
@@ -258,7 +313,11 @@ public sealed class LineChart : Control
         var data = Data ?? ChartData.Empty;
         // Paint the whole control so the axis gutters take the wheel and double-clicks too.
         context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
-        const double left = 44, right = 22, top = 22, bottom = 22;
+        var slotted = data.PatchSlots is { Length: > 0 };
+        var left = slotted ? ChartTheme.PatchPlotLeft : ChartTheme.LinePlotLeft;
+        var right = slotted ? ChartTheme.PatchPlotRight : ChartTheme.LinePlotRight;
+        const double top = 22;
+        var bottom = data.ZeroLuminanceSteps.Count > 0 ? ZeroLuminanceBottomMargin : 22;
         var plot = new Rect(left, top, Math.Max(10, Bounds.Width - left - right), Math.Max(10, Bounds.Height - top - bottom));
         var log = data.LogY && data.YMin > 0 && data.YMax > data.YMin;
         double Scale(double y) => log ? Math.Log10(Math.Max(y, data.YMin * 1e-3)) : y;
@@ -282,15 +341,14 @@ public sealed class LineChart : Control
         var yMax = Unscale(yLow + ySpan);
         var zoomed = IsZoomed;
 
-        double MapX(double x) => plot.Left + (x - xMin) / xSpan * plot.Width;
-        double MapY(double y) => plot.Bottom - (Scale(y) - yLow) / ySpan * plot.Height;
+        double MapX(double x) => plot.Left + (data.HorizontalPosition(x) - _view.X0) / (_view.X1 - _view.X0) * plot.Width;
+        // Zero has no logarithm. Keep its measured value and show it at the axis floor.
+        double MapY(double y) => plot.Bottom - (Scale(log && y == 0 ? data.YMin : y) - yLow) / ySpan * plot.Height;
         _plot = plot;
         _mapX = MapX;
-        _xMin = xMin;
-        _xMax = xMax;
 
         context.DrawRectangle(ChartTheme.PlotBrush, null, plot);
-        if (data.Lines.All(l => l.Points.Count == 0))
+        if (data.ZeroLuminanceSteps.Count == 0 && data.Lines.All(l => l.Points.Count == 0))
         {
             ChartTheme.DrawEmpty(context, plot);
             return;
@@ -298,14 +356,17 @@ public sealed class LineChart : Control
         var grid = new Pen(ChartTheme.GridBrush, 1);
 
         // Vertical grid and x labels; labels that would run into the previous one are skipped.
-        var ticks = data.XTicks ?? Steps(data.XMin, data.XMax, data.XStep);
-        if (zoomed && data.XTicks is null) ticks = Steps(Math.Ceiling(xMin / NiceStep(xSpan)) * NiceStep(xSpan), xMax, NiceStep(xSpan));
+        var ticks = data.PatchSlots ?? data.XTicks ?? Steps(data.XMin, data.XMax, data.XStep);
+        if (zoomed && !slotted && data.XTicks is null)
+            ticks = Steps(Math.Ceiling(xMin / NiceStep(xSpan)) * NiceStep(xSpan), xMax, NiceStep(xSpan));
         var lastLabelRight = double.NegativeInfinity;
         foreach (var x in ticks)
         {
-            if (x < xMin - xSpan * 1e-9 || x > xMax + xSpan * 1e-9) continue;
-            var px = Math.Round(MapX(x)) + 0.5;
-            context.DrawLine(grid, new Point(px, plot.Top), new Point(px, plot.Bottom));
+            var position = MapX(x);
+            if (!InPlot(position, plot)) continue;
+            var px = Math.Round(position) + 0.5;
+            if (LiveX is not { } active || Math.Abs(x - active) > 1e-6)
+                context.DrawLine(grid, new Point(px, plot.Top), new Point(px, plot.Bottom));
             var text = ChartTheme.Format(x.ToString("0.#", CultureInfo.InvariantCulture), 10);
             var lx = px - text.Width / 2;
             if (lx > lastLabelRight + 3)
@@ -359,7 +420,13 @@ public sealed class LineChart : Control
                     }
                     context.DrawGeometry(null, pen, geometry);
                 }
-                if (line.Markers)
+                if (!ShowUnselectedMeasurements && line.Markers && points.Count == 1 && line.Points[0].Y == 0)
+                {
+                    // A black-only reading has no neighbouring sample to draw a trace to.
+                    var at = points[0];
+                    context.DrawLine(pen, at, at + new Vector(5, 0));
+                }
+                if (ShowUnselectedMeasurements && line.Markers)
                 {
                     var outline = new Pen(ChartTheme.PlotBrush, 1);
                     foreach (var point in points) context.DrawEllipse(brush, outline, point, 3.2, 3.2);
@@ -379,11 +446,12 @@ public sealed class LineChart : Control
             context.DrawText(text, new Point(Math.Min(last.X + 5, Bounds.Width - text.Width), Math.Clamp(last.Y, plot.Top, plot.Bottom) - text.Height / 2));
         }
 
+        DrawZeroLuminance(context, data.ZeroLuminanceSteps, plot, MapX);
         if (FocusX is { } focus) DrawFocus(context, data, plot, MapX, MapY, focus);
-        if (LiveX is { } live && live >= xMin && live <= xMax)
+        if (LiveX is { } live && InPlot(MapX(live), plot))
         {
-            var gap = VisibleXs(data).Where(v => Math.Abs(v - live) > 1e-9).Select(v => Math.Abs(MapX(v) - MapX(live))).DefaultIfEmpty(30).Min();
-            ChartTheme.DrawLiveMarker(context, plot, MapX(live), Math.Clamp(gap / 2, 3, 14), _pulse.Value);
+            var slotCount = IsZoomed ? VisibleXs(data).Count : InteractiveXs(data).Count();
+            ChartTheme.DrawLiveMarker(context, plot, MapX(live), plot.Width / Math.Max(1, slotCount), _pulse.Value);
         }
         if (_dragStart is { } dragStart)
         {
@@ -391,7 +459,7 @@ public sealed class LineChart : Control
         }
         else
         {
-            DrawHover(context, data, plot, MapX, MapY);
+            DrawHover(context, data, plot, MapX, MapY, log);
         }
         if (zoomed) ChartTheme.DrawZoomedHint(context, plot);
         // Legend, right aligned above the plot.
@@ -406,17 +474,46 @@ public sealed class LineChart : Control
             context.DrawLine(new Pen(brush, 2, line.Dashed ? new DashStyle([3, 3], 0) : null), new Point(cursor, 11), new Point(cursor + 14, 11));
             cursor -= 14;
         }
-        if (data.Annotation.Length > 0)
+        var annotationWidth = cursor + 10 - plot.Left;
+        if (data.Annotation.Length > 0 && annotationWidth > 20)
         {
-            context.DrawText(ChartTheme.Format(data.Annotation, 11, ChartTheme.TextBrush), new Point(plot.Left, 3));
+            var annotation = ChartTheme.Format(data.Annotation, 11, ChartTheme.TextBrush);
+            annotation.MaxTextWidth = annotationWidth;
+            annotation.MaxLineCount = 1;
+            annotation.Trimming = TextTrimming.CharacterEllipsis;
+            context.DrawText(annotation, new Point(plot.Left, 3));
         }
         // Last, so its help box is above everything else.
         ChartTheme.DrawZoomHelp(context, HelpGlyph, _pointer, Bounds.Width);
 
         List<Point> Mapped(ChartLine line) => line.Points
             .Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y))
-            .Select(p => new Point(MapX(p.X), MapY(log ? Math.Max(p.Y, yMin * 0.5) : Math.Clamp(p.Y, yMin - ySpan, yMax + ySpan))))
+            .Select(p =>
+            {
+                var y = log ? (p.Y == 0 ? 0 : Math.Max(p.Y, yMin * 0.5)) : Math.Clamp(p.Y, yMin - ySpan, yMax + ySpan);
+                return new Point(MapX(p.X), MapY(y));
+            })
             .ToList();
+    }
+
+    private static void DrawZeroLuminance(DrawingContext context, IReadOnlyList<double> steps, Rect plot, Func<double, double> mapX)
+    {
+        if (steps.Count == 0) return;
+        var label = ChartTheme.Format("0 cd/m²", 10, ChartTheme.AccentBrush);
+        var tick = new Pen(ChartTheme.AccentBrush, 1.5);
+        var y = plot.Bottom + ZeroLuminanceRowOffset;
+        var lastLabelRight = double.NegativeInfinity;
+        // The separate row marks the actual read even on charts whose y-axis needs light to calculate a value.
+        foreach (var step in steps)
+        {
+            var x = mapX(step);
+            if (!InPlot(x, plot)) continue;
+            context.DrawLine(tick, new Point(x, y), new Point(x, y + 4));
+            var labelLeft = Math.Clamp(x - label.Width / 2, plot.Left, Math.Max(plot.Left, plot.Right - label.Width));
+            if (labelLeft < lastLabelRight + 4) continue;
+            context.DrawText(label, new Point(labelLeft, y + 5));
+            lastLabelRight = labelLeft + label.Width;
+        }
     }
 
     /// <summary>
@@ -425,9 +522,10 @@ public sealed class LineChart : Control
     /// </summary>
     private static void DrawFocus(DrawingContext context, ChartData data, Rect plot, Func<double, double> mapX, Func<double, double> mapY, double focus)
     {
-        var xs = data.Lines.SelectMany(l => l.Points).Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y)).Select(p => p.X).Distinct().OrderBy(x => x).ToList();
+        var xs = InteractiveXs(data).ToList();
         if (xs.Count == 0 || !xs.Any(x => Math.Abs(x - focus) < 1e-6)) return;
         var px = mapX(focus);
+        if (!InPlot(px, plot)) return;
         var gaps = xs.Where(x => Math.Abs(x - focus) >= 1e-6).Select(x => Math.Abs(mapX(x) - px)).DefaultIfEmpty(40).Min();
         var band = Math.Clamp(gaps / 2, 4, 30);
         if (px - band > plot.Left) context.DrawRectangle(ChartTheme.FocusVeil, null, new Rect(plot.Left, plot.Top, px - band - plot.Left, plot.Height));
@@ -444,12 +542,14 @@ public sealed class LineChart : Control
     }
 
     /// <summary>A crosshair at the measured step nearest the pointer, with every line's value there.</summary>
-    private void DrawHover(DrawingContext context, ChartData data, Rect plot, Func<double, double> mapX, Func<double, double> mapY)
+    private void DrawHover(DrawingContext context, ChartData data, Rect plot, Func<double, double> mapX, Func<double, double> mapY, bool log)
     {
-        if (_pointer is not { } pointer || !plot.Inflate(4).Contains(pointer)) return;
+        if (_pointer is not { } pointer) return;
+        var zeroStep = HitZeroLuminanceRow(data, pointer);
+        if (zeroStep is null && !plot.Inflate(4).Contains(pointer)) return;
         var xs = VisibleXs(data);
-        if (xs.Count == 0) return;
-        var x = xs.MinBy(v => Math.Abs(mapX(v) - pointer.X));
+        if (zeroStep is null && xs.Count == 0) return;
+        var x = zeroStep ?? xs.MinBy(v => Math.Abs(mapX(v) - pointer.X));
         var px = Math.Round(mapX(x)) + 0.5;
         context.DrawLine(new Pen(ChartTheme.TextBrush, 1, new DashStyle([2, 3], 0)), new Point(px, plot.Top), new Point(px, plot.Bottom));
 
@@ -459,13 +559,13 @@ public sealed class LineChart : Control
             var hit = line.Points.Where(p => p.X == x && double.IsFinite(p.Y)).Select(p => (double?)p.Y).FirstOrDefault();
             if (hit is not { } value) continue;
             var py = mapY(value);
-            if (py >= plot.Top - 4 && py <= plot.Bottom + 4)
+            if (ShowUnselectedMeasurements && py >= plot.Top - 4 && py <= plot.Bottom + 4)
             {
                 context.DrawEllipse(new SolidColorBrush(line.Color), new Pen(ChartTheme.TextBrush, 1.5), new Point(px, py), 4.5, 4.5);
             }
-            rows.Add((line.Color, ChartTheme.Format($"{line.Name}  {value.ToString(data.ValueFormat, CultureInfo.InvariantCulture)}", 11, ChartTheme.TextBrush)));
+            var floor = log && value == 0 ? " (at log axis floor)" : "";
+            rows.Add((line.Color, ChartTheme.Format($"{line.Name}  {value.ToString(data.ValueFormat, CultureInfo.InvariantCulture)}{floor}", 11, ChartTheme.TextBrush)));
         }
-        if (rows.Count == 0) return;
         var title = ChartTheme.Format(x.ToString("0.##", CultureInfo.InvariantCulture) + data.XUnit, 11, ChartTheme.TextBrush, bold: true);
         FormattedText? note = null;
         if (data.HoverNotes is { } notes && notes.TryGetValue(x, out var noteText) && noteText.Length > 0)
@@ -473,7 +573,9 @@ public sealed class LineChart : Control
             note = ChartTheme.Format(noteText, 10, ChartTheme.MutedBrush);
             note.MaxTextWidth = 340;
         }
-        var width = Math.Max(Math.Max(title.Width, rows.Max(r => r.Text.Width + 14)), note?.Width ?? 0) + 16;
+        if (rows.Count == 0 && note is null) return;
+        var rowWidth = rows.Select(r => r.Text.Width + 14).DefaultIfEmpty(0).Max();
+        var width = Math.Max(Math.Max(title.Width, rowWidth), note?.Width ?? 0) + 16;
         var height = 8 + title.Height + rows.Sum(r => r.Text.Height) + (note is null ? 0 : note.Height + 4) + 6;
         var bx = px + 12 + width > plot.Right ? px - 12 - width : px + 12;
         var by = Math.Clamp(pointer.Y - height / 2, plot.Top, Math.Max(plot.Top, plot.Bottom - height));

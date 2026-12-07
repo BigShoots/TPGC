@@ -1,4 +1,5 @@
 using Tpgc.Calibration.Series;
+using Tpgc.Core.Color;
 using Tpgc.Core.Meters;
 using Tpgc.Core.Patterns;
 
@@ -40,6 +41,15 @@ public sealed record SeriesRunOptions
 
     /// <summary>A grey patch shown after every so many measured patches.</summary>
     public PatchInsertion? PatchInsertion { get; init; }
+
+    /// <summary>Use a full field for timed and patch-count insertions and their black interval.</summary>
+    public bool FullFieldInsertion { get; init; }
+
+    /// <summary>Start time and patch-count insertion from the first read, as the LG Auto Cal workers do.</summary>
+    public bool InsertionBeforeFirstRead { get; init; }
+
+    /// <summary>Use a percentage of the HDR mastering peak for insertion in LG calibration workflows.</summary>
+    public bool HdrInsertionLuminance { get; init; }
 
     /// <summary>
     /// The meter's low-light integration (spotread -Y a, aa or aaa), used for a step whose
@@ -228,6 +238,8 @@ public sealed class SeriesRunner
             if (!_meter.IsOpen) throw new MeterException("The meter is not connected.");
 
             var sinceTimeInsert = System.Diagnostics.Stopwatch.StartNew();
+            var autoCalInsertions = options.InsertionBeforeFirstRead
+                ? new ReadInsertion(options.TimeInsertion, options.PatchInsertion) : null;
             var schedule = options.Anchors is { Steps.Count: > 0 } a && series.Steps.Count > 0 ? a : null;
             var lastAnchorAt = TimeSpan.Zero;
             var lastAnchorIndex = -1;
@@ -250,30 +262,35 @@ public sealed class SeriesRunner
 
                 // Grey inserts: by time and by patch count, both in the same step when both are
                 // due. Only the timed one restarts its clock.
-                var inserted = false;
-                if (index > 0 && options.TimeInsertion is { } byTime && byTime.Every > TimeSpan.Zero && sinceTimeInsert.Elapsed >= byTime.Every)
+                PatchRequest? insertionBlack = null;
+                if (autoCalInsertions is not null)
                 {
-                    await InsertAsync(run, index, step, byTime).ConfigureAwait(false);
-                    sinceTimeInsert.Restart();
-                    inserted = true;
+                    foreach (var insertion in autoCalInsertions.Due())
+                        insertionBlack = await InsertAsync(run, index, step, insertion).ConfigureAwait(false);
                 }
-                if (index > 0 && options.PatchInsertion is { } byPatch && byPatch.EveryPatches > 0 && index % byPatch.EveryPatches == 0)
+                else if (index > 0 && options.TimeInsertion is { } byTime && byTime.Every > TimeSpan.Zero && sinceTimeInsert.Elapsed >= byTime.Every)
                 {
-                    await InsertAsync(run, index, step, byPatch).ConfigureAwait(false);
-                    inserted = true;
+                    insertionBlack = await InsertAsync(run, index, step, byTime).ConfigureAwait(false);
+                    sinceTimeInsert.Restart();
+                }
+                if (autoCalInsertions is null && index > 0 && options.PatchInsertion is { } byPatch && byPatch.EveryPatches > 0 && index % byPatch.EveryPatches == 0)
+                {
+                    insertionBlack = await InsertAsync(run, index, step, byPatch).ConfigureAwait(false);
                 }
 
                 if (index > 0 && options.BlackInsertion > TimeSpan.Zero)
                 {
-                    await _generator.ShowPatchAsync(Black(step.Patch), cancellationToken).ConfigureAwait(false);
+                    var black = Black(step.Patch);
+                    await _generator.ShowPatchAsync(black, cancellationToken).ConfigureAwait(false);
                     await _delay(options.BlackInsertion, cancellationToken).ConfigureAwait(false);
+                    if (insertionBlack is not null) insertionBlack = black;
                 }
 
                 progress?.Report(new SeriesProgress(SeriesPhase.ShowingPatch, index, series.Steps.Count, step));
-                await _generator.ShowPatchAsync(step.Patch, cancellationToken).ConfigureAwait(false);
-                // The generator confirms the request, not the frame; give the panel a few frames
-                // to leave the insertion black before the settle time starts.
-                if (inserted) await _delay(AfterInsertion, cancellationToken).ConfigureAwait(false);
+                // When the measurement is the same black already on screen, keep it through the settle.
+                if (insertionBlack is null || (insertionBlack with { Name = step.Patch.Name }) != step.Patch)
+                    await _generator.ShowPatchAsync(step.Patch, cancellationToken).ConfigureAwait(false);
+                if (insertionBlack is not null) await _delay(AfterInsertion, cancellationToken).ConfigureAwait(false);
 
                 if (index == 0 && HoldsFirstDvWhite(series, step))
                 {
@@ -528,15 +545,36 @@ public sealed class SeriesRunner
     }
 
     /// <summary>Shows an inserted grey for its duration, then black for <see cref="InsertionBlack"/>.</summary>
-    private async Task InsertAsync(Run run, int index, SeriesStep step, PatchInsertion insert)
+    private async Task<PatchRequest> InsertAsync(Run run, int index, SeriesStep step, PatchInsertion insert)
     {
         run.Report(SeriesPhase.Inserting, index, step);
-        await _generator.ShowPatchAsync(Grey(step.Patch, insert.LevelPercent), run.Token).ConfigureAwait(false);
-        if (insert.Duration > TimeSpan.Zero) await _delay(insert.Duration, run.Token).ConfigureAwait(false);
-        // A near-black reading taken while the panel and the meter still carry the bright insert
-        // is repeatable but wrong, so the insert is cleared to black first.
-        await _generator.ShowPatchAsync(InsertionBlackPatch(step.Patch), run.Token).ConfigureAwait(false);
+        var field = step.Patch;
+        if (run.Options.FullFieldInsertion)
+        {
+            // Conditioning changes the pattern inside the live window without an HDR presentation reset.
+            field = field with { WindowPercent = 100, AplPercent = null, PreserveHdrCalibration = true };
+        }
+        var black = InsertionBlackPatch(field);
+        var phase = "grey";
+        try
+        {
+            var level = run.Options.HdrInsertionLuminance && field.Signal == SignalMode.Hdr10
+                ? 100 * TransferFunctions.PqEncode(Math.Clamp(insert.LevelPercent, 0, 100) / 100 * field.MaxLuminance)
+                : insert.LevelPercent;
+            var policy = run.Options.HdrInsertionLuminance ? null : run.Series.InsertionCodes;
+            var grey = ReadInsertion.InsertionPatch(field, level, policy);
+            await _generator.ShowPatchAsync(grey, run.Token).ConfigureAwait(false);
+            if (insert.Duration > TimeSpan.Zero) await _delay(insert.Duration, run.Token).ConfigureAwait(false);
+            // Let the display and meter recover from the bright insert before reading near black.
+            phase = "black";
+            await _generator.ShowPatchAsync(black, run.Token).ConfigureAwait(false);
+        }
+        catch (PatternGeneratorException error)
+        {
+            throw new PatternGeneratorException($"Pattern insertion failed while showing {phase} before {step.Name}. {error.Message}", error);
+        }
         await _delay(InsertionBlack, run.Token).ConfigureAwait(false);
+        return black;
     }
 
     /// <summary>
@@ -736,7 +774,7 @@ public sealed class SeriesRunner
         var shift = Math.Max(0, (int)Math.Round(Math.Log2((like.InputMax + 1) / 256.0)));
         double black = like.Range == SignalRange.Limited ? 16 << shift : 0;
         double white = like.Range == SignalRange.Limited ? 235 << shift : like.InputMax;
-        var code = Math.Round(black + Math.Clamp(percent, 0, 100) / 100 * (white - black));
+        var code = CodeValues.RoundHalfUp(black + Math.Clamp(percent, 0, 100) / 100 * (white - black));
         return like with { R = code, G = code, B = code, Name = $"Grey {percent:0.#}%" };
     }
 }

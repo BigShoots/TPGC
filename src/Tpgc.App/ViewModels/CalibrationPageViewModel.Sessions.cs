@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Globalization;
@@ -71,24 +73,65 @@ public partial class CalibrationPageViewModel
         }
     }
 
-    /// <summary>Saves a finished run under the current session; a partial re-read updates the run on the charts instead.</summary>
-    private void SaveRun(SeriesResult result, bool partial)
+    private readonly Queue<(SessionRecord Record, string? MergeId)> _pendingSessionRuns = new();
+
+    /// <summary>Saves a finished or stopped run. A selection can also be the first run of a session.</summary>
+    private void SaveRun(SeriesResult result, bool partial) =>
+        SaveSessionRecord(SessionRecord.FromResult(result, _generators.Current?.Info.DisplayName ?? "", _meters.CurrentChoice?.Label ?? ""), partial);
+
+    private void SaveSessionRecord(SessionRecord record, bool merge)
     {
-        try
+        if (_sessions is null || record.Readings.Count == 0) return;
+        _pendingSessionRuns.Enqueue((record with { Session = CurrentSession() }, merge ? _currentRunId : null));
+        if (SavePendingSessionRuns() is { } problem) ErrorText = problem;
+    }
+
+    // Keep each unsaved run in memory until its atomic write succeeds. Closing can retry the same
+    // writes without duplicating a run that was already saved.
+    private string? SavePendingSessionRuns()
+    {
+        if (_sessions is null) return null;
+        while (_pendingSessionRuns.TryPeek(out var pending))
         {
-            var record = SessionRecord.FromResult(result, _generators.Current?.Info.DisplayName ?? "", _meters.CurrentChoice?.Label ?? "")
-                with { Session = CurrentSession() };
-            if (partial && _currentRunId is { } id && _sessions!.Load(id) is { } current)
-                record = current.Merge(record.Readings);
-            else if (partial)
-                return;
-            _currentRunId = _sessions!.Save(record).Id;
-            _sessionSaved?.Invoke();
+            try
+            {
+                var record = pending.Record;
+                if (pending.MergeId is { } id && _sessions.Load(id) is { } current
+                    && current.Type == record.Type && current.Signal == record.Signal
+                    && (current.SeriesKey is not null ? current.SeriesKey == record.SeriesKey : current.Title == record.Title))
+                {
+                    record = current.Merge(record.Readings);
+                }
+                _currentRunId = _sessions.Save(record).Id;
+                _pendingSessionRuns.Dequeue();
+                _sessionSaved?.Invoke();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                return $"The session could not be saved. {error.Message}";
+            }
         }
-        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
+        return null;
+    }
+
+    /// <summary>Waits for an active measurement to finish saving before closing the devices.</summary>
+    internal async Task<bool> FinishMeasurementForCloseAsync()
+    {
+        var measurement = new[] { ContinuousCommand, ReadSelectionCommand, MeasureGreyscaleCommand, ReadCommand }
+            .FirstOrDefault(command => command.IsRunning);
+        if (measurement?.ExecutionTask is { } running)
         {
-            ErrorText = "The run could not be saved: " + error.Message;
+            if (IsRunningSeries) StopRun();
+            await running;
+            return true;
         }
+        return !IsBusy && !WizardIsRunning;
+    }
+
+    internal string? SaveSessionForClose()
+    {
+        SaveAutoCalSession();
+        return SavePendingSessionRuns();
     }
 
     [RelayCommand]
@@ -107,9 +150,12 @@ public partial class CalibrationPageViewModel
             }
             SetCurrentSession(last.Session);
         }
+        if (IsBusy || IsRunningSeries) return;
+        ClearReadingRows();
+        ClearSavedPatches();
         foreach (var run in runs)
         {
-            if (!OpenSession(run)) return;
+            if (!OpenSession(run, keepOtherReadings: true)) return;
         }
         SessionOpened?.Invoke(last);
         if (runs.Count > 1)
@@ -138,11 +184,31 @@ public partial class CalibrationPageViewModel
         return true;
     }
 
+    // Continuing a session can restore both kinds of series. Keep their patch details available
+    // independently of which run last populated the chart analysis.
+    private sealed record SavedPatchRun(string Key, IReadOnlyList<ColorInput> Readings,
+        GreyscaleReport? Grey, ColorReport? Color);
+
+    private SavedPatchRun? _savedGreyPatches;
+    private SavedPatchRun? _savedColorPatches;
+    private SavedPatchRun? SavedPatches => IsColorTab ? _savedColorPatches : _savedGreyPatches;
+
+    private void ClearSavedPatches()
+    {
+        _savedGreyPatches = null;
+        _savedColorPatches = null;
+    }
+
+    private string? _savedColorSeries;
+    internal bool ShowingSavedColorSeries => _savedColorSeries == ColorSeriesKey;
+
     /// <summary>
     /// Shows a saved run in the charts and tables as if it had just been measured (the Sessions
     /// window's Open). Returns false while a measurement is running.
     /// </summary>
-    public bool OpenSession(SessionRecord record)
+    public bool OpenSession(SessionRecord record) => OpenSession(record, keepOtherReadings: false);
+
+    private bool OpenSession(SessionRecord record, bool keepOtherReadings)
     {
         if (IsBusy || IsRunningSeries)
         {
@@ -150,8 +216,23 @@ public partial class CalibrationPageViewModel
             return false;
         }
         ErrorText = "";
-        Readings.Clear();
-        _rowKeys.Clear();
+        ClearAutoCalChartSeries();
+        ResetLiveReading();
+        if (!keepOtherReadings)
+        {
+            ClearReadingRows();
+            ClearSavedPatches();
+        }
+        // Use the run's category. Color runs can include neutral patches and white/black references.
+        bool color = record.Type switch
+        {
+            "greyscale" => false,
+            "" or "custom" => record.Readings.Any(r => r.Kind is not (SeriesStepKind.Greyscale or SeriesStepKind.Reference)),
+            _ => true,
+        };
+        _savedColorSeries = color ? ColorSeriesKey : null;
+        var readings = ReadingRows(color);
+        readings.Clear();
         _greys.Clear();
         GreyRows.Clear();
         ColorRows.Clear();
@@ -196,17 +277,8 @@ public partial class CalibrationPageViewModel
             var measurement = new Measurement(r.X, r.Y, r.Z);
             var xyz = new CieXyz(r.X, r.Y, r.Z);
             if (!seen.TryGetValue(r.Name, out var position)) seen[r.Name] = position = index;
-            var key = r.Kind == SeriesStepKind.Greyscale && r.StimulusPercent is { } level ? level : 1000.0 + position;
-            var row = Row(r.Name, measurement);
-            var existing = _rowKeys.FindIndex(k => System.Math.Abs(k - key) < 1e-9);
-            if (existing >= 0) Readings[existing] = row;
-            else
-            {
-                var at = _rowKeys.FindIndex(k => k > key);
-                if (at < 0) at = _rowKeys.Count;
-                _rowKeys.Insert(at, key);
-                Readings.Insert(at, row);
-            }
+            var key = !color && r.Kind == SeriesStepKind.Greyscale && r.StimulusPercent is { } level ? level : 1000.0 + position;
+            StoreSeriesReading(readings, Row(r.Name, measurement), key);
             if (r.Kind == SeriesStepKind.Greyscale && r.StimulusPercent is { } stimulus)
             {
                 _greys.RemoveAll(g => System.Math.Abs(g.StimulusPercent - stimulus) < 1e-9);
@@ -216,8 +288,12 @@ public partial class CalibrationPageViewModel
             _colorReadings.Add(new ColorInput(step, xyz));
             index++;
         }
+        SeriesTab = color ? 1 : 0;
         if (_greys.Count > 0) UpdateCharts();
-        if (_colorReadings.Exists(c => ColorAnalysis.IsColor(c.Step))) UpdateColorCharts();
+        UpdateColorCharts();
+        var patches = new SavedPatchRun(_runKey, _colorReadings.ToArray(), _greyReport, _colorReport);
+        if (color) _savedColorPatches = patches;
+        else _savedGreyPatches = patches;
         GenerateReportCommand.NotifyCanExecuteChanged();
         ProgressText = string.Create(CultureInfo.CurrentCulture, $"Opened \"{record.Title}\" ({record.Readings.Count} readings, {record.Started.ToLocalTime():yyyy-MM-dd HH:mm}).");
         return true;

@@ -1,0 +1,385 @@
+diff --git a/Common/pgen-icc-companion.c b/Common/pgen-icc-companion.c
+index cd895be..20dd785 100644
+--- a/Common/pgen-icc-companion.c
++++ b/Common/pgen-icc-companion.c
+@@ -37,6 +37,7 @@
+ #define PGEN_LUT3D_ALLOC(size) SDL_malloc(size)
+ #define PGEN_LUT3D_FREE(pointer) SDL_free(pointer)
+ #include "pgen-lut3d.h"
++#include "pgen-app-brand.h"
+
+ #ifdef _WIN32
+ #ifndef _WIN32_WINNT
+@@ -113,7 +114,7 @@ static int reap_profile_loader(void *opaque)
+
+ #define APP_VERSION "1.4.29"
+ #define APP_BUILD "1"
+-#define APP_TITLE "PGenerator+ Patch Companion " APP_VERSION " (build " APP_BUILD ")"
++#define APP_TITLE PGEN_GENERATOR_NAME " " APP_VERSION " (build " APP_BUILD ")"
+ #define RESPONSE_CAPACITY 32768
+ #define PGEN_UNUSED __attribute__((unused))
+
+@@ -853,7 +854,7 @@ static int select_windows_target_display(SDL_DisplayID *displays, int count, int
+     dialog.hInstance = GetModuleHandleW(NULL);
+     dialog.dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION |
+                      TDF_POSITION_RELATIVE_TO_WINDOW | TDF_SIZE_TO_CONTENT;
+-    dialog.pszWindowTitle = L"PGenerator+ Patch Companion";
++    dialog.pszWindowTitle = PGEN_WIDE(PGEN_GENERATOR_NAME);
+     dialog.pszMainInstruction = L"Select the profiling display";
+     dialog.pszContent = L"Choose the monitor that will show measurement patches. You can move and resize the Companion window afterward.";
+     dialog.pszMainIcon = MAKEINTRESOURCEW(1);
+@@ -2203,7 +2204,7 @@ static bool load_lut3d(uint64_t revision)
+     pgen_lut3d_free(&app.lut3d);
+     app.lut3d_loaded_id[0] = '\0';
+     app.correction_ready = false;
+-    queue_status("PGenerator+ Patch Companion | Downloading 3D LUT...");
++    queue_status(PGEN_GENERATOR_NAME " | Downloading 3D LUT...");
+     SDL_snprintf(request, sizeof(request), "/api/icc/companion/lut-data?token=%s&file=%s",
+                  app.config.token, app.lut3d_name);
+     status = http_binary(&app.config, "GET", request, "text/plain", NULL, 0, &data, &length);
+@@ -4155,7 +4156,7 @@ static void companion_run_targen(const char *poll_response)
+                      precondition ? "\"" : "", base_path);
+ #endif
+     }
+-    queue_status("PGenerator+ Patch Companion | Optimizing ICC measurement chart...");
++    queue_status(PGEN_GENERATOR_NAME " | Optimizing ICC measurement chart...");
+     /* OFPS occasionally exhausts one randomized layout while re-seeding.
+      * A second invocation starts from a new layout and normally succeeds.
+      * Retry here where the CPU work lives instead of falling back to the Pi
+@@ -4164,7 +4165,7 @@ static void companion_run_targen(const char *poll_response)
+     for (attempt = 1; attempt <= 3 && !built; attempt++) {
+         remove(ti1_path);
+         if (attempt > 1)
+-            queue_status("PGenerator+ Patch Companion | Retrying ICC chart optimization...");
++            queue_status(PGEN_GENERATOR_NAME " | Retrying ICC chart optimization...");
+         status = system(command);
+         (void)status;
+
+@@ -4330,7 +4331,7 @@ static void companion_run_build(const char *poll_response)
+                      tool, cleaned, icc_path, base_path);
+ #endif
+     }
+-    queue_status("PGenerator+ Patch Companion | Building ICC profile...");
++    queue_status(PGEN_GENERATOR_NAME " | Building ICC profile...");
+     status = system(command);
+     (void)status;
+ #ifdef _WIN32
+@@ -4441,14 +4442,14 @@ static void companion_run_install(const char *poll_response)
+         return;
+     }
+     SDL_free(profile);
+-    queue_status("PGenerator+ Patch Companion | Installing and applying ICC profile...");
++    queue_status(PGEN_GENERATOR_NAME " | Installing and applying ICC profile...");
+ #ifdef _WIN32
+     {
+         char loader[1200], command[5000], monitor_utf8[1024] = "", result_path[1500];
+         STARTUPINFOA startup;
+         PROCESS_INFORMATION process;
+         if (!companion_tool_path("PGenProfileLoader", loader, sizeof(loader))) {
+-            companion_report_install(job, false, "PGenerator+ Profile Loader is not installed beside Patch Companion");
++            companion_report_install(job, false, PGEN_LOADER_NAME " is not installed beside the pattern generator");
+             return;
+         }
+         WideCharToMultiByte(CP_UTF8, 0, app.windows_monitor_path, -1,
+@@ -4492,7 +4493,7 @@ static void companion_run_install(const char *poll_response)
+         pid_t child;
+         (void)profile_is_hdr;   /* macOS keeps one profile slot per display */
+         if (!companion_tool_path("PGenProfileLoader", loader, sizeof(loader))) {
+-            companion_report_install(job, false, "PGenerator+ Profile Loader is not installed beside Patch Companion");
++            companion_report_install(job, false, PGEN_LOADER_NAME " is not installed beside the pattern generator");
+             return;
+         }
+         /* The display's CGDisplay UUID is the macOS analogue of the Windows
+@@ -4589,7 +4590,7 @@ static void companion_run_install(const char *poll_response)
+         char loader[1200], display_argument[256];
+         pid_t child;
+         if (!companion_tool_path("PGenProfileLoader", loader, sizeof(loader))) {
+-            companion_report_install(job, false, "PGenerator+ Profile Loader is not installed beside Patch Companion");
++            companion_report_install(job, false, PGEN_LOADER_NAME " is not installed beside the pattern generator");
+             return;
+         }
+         SDL_snprintf(display_argument, sizeof(display_argument), "--display=%s", app.selected_display);
+@@ -4623,8 +4624,8 @@ static void companion_run_install(const char *poll_response)
+     }
+ #endif
+     companion_report_install(job, accepted,
+-                             accepted ? "Profile Loader installed and applied the profile to the selected display"
+-                                      : "Profile Loader could not verify the profile on the selected display");
++                             accepted ? PGEN_LOADER_NAME " installed and applied the profile to the selected display"
++                                      : PGEN_LOADER_NAME " could not verify the profile on the selected display");
+ }
+
+ static int SDLCALL companion_install_thread_main(void *data)
+@@ -4997,22 +4998,22 @@ static void poll_server(void)
+         char title[512];
+         if (SDL_GetAtomicInt(&app.install_in_progress))
+             SDL_strlcpy(title,
+-                        "PGenerator+ Patch Companion | Installing and applying ICC profile...",
++                        PGEN_GENERATOR_NAME " | Installing and applying ICC profile...",
+                         sizeof(title));
+         else if (!strcmp(app.correction_mode, "lut3d"))
+-            SDL_snprintf(title, sizeof(title), "PGenerator+ Patch Companion | 3D LUT: %s%s",
++            SDL_snprintf(title, sizeof(title), PGEN_GENERATOR_NAME " | 3D LUT: %s%s",
+                          app.lut3d_name[0] ? app.lut3d_name : "none selected",
+                          app.correction_ready ? "" : " (not ready)");
+         else if (!strcmp(app.correction_mode, "clut"))
+-            SDL_snprintf(title, sizeof(title), "PGenerator+ Patch Companion | Active profile cLUT: %s%s",
++            SDL_snprintf(title, sizeof(title), PGEN_GENERATOR_NAME " | Active profile cLUT: %s%s",
+                          app.correction_profile[0] ? app.correction_profile : "not detected",
+                          app.correction_error[0] ? " (not ready)" : "");
+         else if (!strcmp(app.correction_mode, "matrix"))
+-            SDL_snprintf(title, sizeof(title), "PGenerator+ Patch Companion | Active profile matrix/TRC: %s%s",
++            SDL_snprintf(title, sizeof(title), PGEN_GENERATOR_NAME " | Active profile matrix/TRC: %s%s",
+                          app.correction_profile[0] ? app.correction_profile : "not detected",
+                          app.correction_error[0] ? " (not ready)" : "");
+         else
+-            SDL_snprintf(title, sizeof(title), "PGenerator+ Patch Companion | No application profile correction");
++            SDL_snprintf(title, sizeof(title), PGEN_GENERATOR_NAME " | No application profile correction");
+         queue_status(title);
+     }
+     /* A build job pre-empts the patch path: the generator's builder is blocked
+@@ -5435,7 +5436,7 @@ static bool render_pairing(const char *code, const char *server, int seconds_lef
+
+     y = card_y + 28.0f * density;
+     pairing_draw_text(card_x + 28.0f * density, y, PGEN_FACE_TITLE,
+-                      22.0f * density, text, "PGenerator+ Patch Companion");
++                      22.0f * density, text, PGEN_GENERATOR_NAME);
+     y += 38.0f * density;
+     SDL_snprintf(line, sizeof(line), "Server: %s", server ? server : "");
+     pairing_draw_text(card_x + 28.0f * density, y, PGEN_FACE_REGULAR,
+@@ -5597,7 +5598,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
+     }
+ #endif
+     if (!load_config(&app.config, argc, argv)) {
+-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PGenerator+ Patch Companion",
++        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PGEN_GENERATOR_NAME,
+                                  "Could not find a PGenerator+ on this network. PGenerator+ answers to "
+                                  "the name " PGEN_DISCOVERY_HOST ". If this computer cannot resolve that "
+                                  "name, put a line reading SERVER=http://<address of your PGenerator+> "
+@@ -5606,7 +5607,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
+         return SDL_APP_FAILURE;
+     }
+     if (!SDL_Init(SDL_INIT_VIDEO)) {
+-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PGenerator+ Patch Companion",
++        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PGEN_GENERATOR_NAME,
+                                  SDL_GetError()[0] ? SDL_GetError()
+                                                    : "Could not initialize video.",
+                                  NULL);
+@@ -5617,7 +5618,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
+     app.window = SDL_CreateWindow(APP_TITLE, 1280, 720,
+                                   SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_RESIZABLE);
+     if (!app.window) {
+-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PGenerator+ Patch Companion",
++        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PGEN_GENERATOR_NAME,
+                                  SDL_GetError()[0] ? SDL_GetError()
+                                                    : "Could not create the Patch Companion window.",
+                                  NULL);
+@@ -5647,7 +5648,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
+                          "Could not select the profiling display.\n\n%s", error);
+         else
+             SDL_strlcpy(detail, "Could not select the profiling display.", sizeof(detail));
+-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PGenerator+ Patch Companion",
++        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PGEN_GENERATOR_NAME,
+                                  detail, app.window);
+         return SDL_APP_FAILURE;
+     }
+@@ -5661,12 +5662,12 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
+                          "Could not create the Patch Companion renderer.\n\n%s", error);
+         else
+             SDL_strlcpy(detail, "Could not create the Patch Companion renderer.", sizeof(detail));
+-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PGenerator+ Patch Companion",
++        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PGEN_GENERATOR_NAME,
+                                  detail, app.window);
+         return SDL_APP_FAILURE;
+     }
+     if (!render_alignment()) {
+-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PGenerator+ Patch Companion",
++        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PGEN_GENERATOR_NAME,
+                                  "Could not draw the alignment target.", app.window);
+         return SDL_APP_FAILURE;
+     }
+@@ -5675,14 +5676,14 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
+          * the operator to approve this computer in the WebUI before falling
+          * through to the normal alignment target and network thread below. */
+         if (!companion_pair()) {
+-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PGenerator+ Patch Companion",
++            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PGEN_GENERATOR_NAME,
+                                      companion_pair_error[0] ? companion_pair_error
+                                                               : "Pairing with PGenerator+ failed.",
+                                      app.window);
+             return SDL_APP_FAILURE;
+         }
+         if (!render_alignment()) {
+-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PGenerator+ Patch Companion",
++            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PGEN_GENERATOR_NAME,
+                                      "Could not draw the alignment target after pairing.",
+                                      app.window);
+             return SDL_APP_FAILURE;
+@@ -5694,7 +5695,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
+     SDL_SetAtomicInt(&app.install_in_progress, 0);
+     app.network_thread = SDL_CreateThread(network_thread_main, "PGen ICC network", NULL);
+     if (!app.network_thread) {
+-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PGenerator+ Patch Companion",
++        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, PGEN_GENERATOR_NAME,
+                                  "Could not start the network thread.", app.window);
+         return SDL_APP_FAILURE;
+     }
+diff --git a/Linux/pgen-profile-loader-linux.c b/Linux/pgen-profile-loader-linux.c
+index 2a6bbb4..93ed2fa 100644
+--- a/Linux/pgen-profile-loader-linux.c
++++ b/Linux/pgen-profile-loader-linux.c
+@@ -54,7 +54,9 @@
+  * second shared library, a font file and freetype. See make-font-header.py. */
+ #include "pgen-ui-font.h"
+
+-#define APP_NAME "PGenerator+ Profile Loader"
++#include "../Common/pgen-app-brand.h"
++
++#define APP_NAME PGEN_LOADER_NAME
+ #define APP_VERSION "1.0.0"
+
+ /* Point sizes. See the scaling note above draw_ui(). */
+diff --git a/Windows/pgen-icc-companion.rc b/Windows/pgen-icc-companion.rc
+index a355549..1fd79a3 100644
+--- a/Windows/pgen-icc-companion.rc
++++ b/Windows/pgen-icc-companion.rc
+@@ -1,3 +1,5 @@
++#include "../Common/pgen-app-brand.h"
++
+ 1 24 "pgen-icc-companion.manifest"
+ 1 ICON "../favicon.ico"
+
+@@ -11,12 +13,12 @@ BEGIN
+  BEGIN
+   BLOCK "040904b0"
+   BEGIN
+-   VALUE "CompanyName", "PGenerator+"
+-   VALUE "FileDescription", "PGenerator+ Patch Companion"
++   VALUE "CompanyName", PGEN_VENDOR_NAME
++   VALUE "FileDescription", PGEN_GENERATOR_NAME
+    VALUE "FileVersion", "1.4.29"
+    VALUE "InternalName", "PGeneratorPlusPatchCompanion"
+    VALUE "OriginalFilename", "PGeneratorPlusPatchCompanion.exe"
+-   VALUE "ProductName", "PGenerator+ Patch Companion"
++   VALUE "ProductName", PGEN_GENERATOR_NAME
+    VALUE "ProductVersion", "1.4.29"
+   END
+  END
+diff --git a/Windows/pgen-profile-loader.c b/Windows/pgen-profile-loader.c
+index 9c6ffdc..b99011d 100644
+--- a/Windows/pgen-profile-loader.c
++++ b/Windows/pgen-profile-loader.c
+@@ -15,7 +15,9 @@
+ #include <wchar.h>
+ #include <wctype.h>
+
+-#define APP_NAME L"PGenerator+ Profile Loader"
++#include "../Common/pgen-app-brand.h"
++
++#define APP_NAME PGEN_WIDE(PGEN_LOADER_NAME)
+ #define APP_VERSION L"1.3.9"
+ #define WM_TRAYICON (WM_APP + 1)
+ #define WM_APPLY_DONE (WM_APP + 2)
+@@ -870,8 +872,8 @@ static void set_status(BOOL ok, const WCHAR *text) {
+     InvalidateRect(g_window, NULL, FALSE);
+     InvalidateRect(g_status, NULL, TRUE);
+     InvalidateRect(g_status_heading, NULL, TRUE);
+-    update_tray(ok, ok ? L"PGenerator+ Profile Loader: profile active"
+-                       : L"PGenerator+ Profile Loader: attention required");
++    update_tray(ok, ok ? APP_NAME L": profile active"
++                       : APP_NAME L": attention required");
+ }
+
+ static void set_pending_status(const WCHAR *heading, const WCHAR *text) {
+@@ -1928,7 +1930,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+         g_brush_background = CreateSolidBrush(g_palette.background);
+         g_brush_card = CreateSolidBrush(g_palette.card);
+
+-        ctl = CreateWindowW(L"STATIC", L"PGenerator+ Profile Loader",
++        ctl = CreateWindowW(L"STATIC", APP_NAME,
+                             WS_CHILD | WS_VISIBLE, px(28), px(22), px(520), px(38),
+                             hwnd, NULL, g_instance, NULL);
+         apply_font(ctl, g_font_title);
+@@ -2528,7 +2530,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line,
+     g_tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+     g_tray.uCallbackMessage = WM_TRAYICON;
+     g_tray.hIcon = g_icon_bad;
+-    wcscpy_s(g_tray.szTip, 128, L"PGenerator+ Profile Loader");
++    wcscpy_s(g_tray.szTip, 128, APP_NAME);
+     Shell_NotifyIconW(NIM_ADD, &g_tray);
+     g_tray.uVersion = NOTIFYICON_VERSION_4;
+     Shell_NotifyIconW(NIM_SETVERSION, &g_tray);
+diff --git a/Windows/pgen-profile-loader.rc b/Windows/pgen-profile-loader.rc
+index 22c3b41..c2e9f46 100644
+--- a/Windows/pgen-profile-loader.rc
++++ b/Windows/pgen-profile-loader.rc
+@@ -1,4 +1,30 @@
++#include "../Common/pgen-app-brand.h"
++
+ #define IDI_PGEN_APP 101
+
+ 1 24 "pgen-profile-loader.manifest"
+ IDI_PGEN_APP ICON "../favicon.ico"
++
++#ifdef TPGC_BRANDING
++1 VERSIONINFO
++ FILEVERSION 1,3,9,0
++ PRODUCTVERSION 1,3,9,0
++ FILEOS 0x40004
++ FILETYPE 0x1
++BEGIN
++ BLOCK "StringFileInfo"
++ BEGIN
++  BLOCK "040904b0"
++  BEGIN
++   VALUE "CompanyName", PGEN_VENDOR_NAME
++   VALUE "FileDescription", PGEN_LOADER_NAME
++   VALUE "FileVersion", "1.3.9"
++   VALUE "ProductName", PGEN_LOADER_NAME
++  END
++ END
++ BLOCK "VarFileInfo"
++ BEGIN
++  VALUE "Translation", 0x0409, 1200
++ END
++END
++#endif
+diff --git a/macOS/pgen-profile-loader-macos.c b/macOS/pgen-profile-loader-macos.c
+index c0324c2..d2df851 100644
+--- a/macOS/pgen-profile-loader-macos.c
++++ b/macOS/pgen-profile-loader-macos.c
+@@ -59,7 +59,9 @@
+  * second shared library, a font file and freetype. See make-font-header.py. */
+ #include "pgen-ui-font.h"
+
+-#define APP_NAME "PGenerator+ Profile Loader"
++#include "../Common/pgen-app-brand.h"
++
++#define APP_NAME PGEN_LOADER_NAME
+ #define APP_VERSION "1.0.0"
+
+ /* Point sizes. See the scaling note above draw_ui(). */
+diff --git a/Common/pgen-app-brand.h b/Common/pgen-app-brand.h
+new file mode 100644
+index 0000000..135c0bf
+--- /dev/null
++++ b/Common/pgen-app-brand.h
+@@ -0,0 +1,18 @@
++#ifndef PGEN_APP_BRAND_H
++#define PGEN_APP_BRAND_H
++
++/* Bundled TPGC tools share the standalone tools' protocol and filenames. */
++#ifdef TPGC_BRANDING
++#define PGEN_VENDOR_NAME "TPGC"
++#define PGEN_GENERATOR_NAME "TPGC Pattern Generator"
++#define PGEN_LOADER_NAME "TPGC ICC Profile Loader"
++#else
++#define PGEN_VENDOR_NAME "PGenerator+"
++#define PGEN_GENERATOR_NAME "PGenerator+ Patch Companion"
++#define PGEN_LOADER_NAME "PGenerator+ Profile Loader"
++#endif
++
++#define PGEN_WIDE_LITERAL(text) L##text
++#define PGEN_WIDE(text) PGEN_WIDE_LITERAL(text)
++
++#endif

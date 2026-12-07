@@ -10,6 +10,9 @@ namespace Tpgc.App.Controls;
 /// </summary>
 public static class ChartTheme
 {
+    internal const double PatchPlotLeft = 40, PatchPlotRight = 10;
+    internal const double LinePlotLeft = 44, LinePlotRight = 22;
+
     /// <summary>True while the light application theme is in use; the colours below follow it.</summary>
     public static bool IsLight { get; private set; }
 
@@ -169,14 +172,13 @@ public static class ChartTheme
     /// The marker of the patch being read: an accent band over the plot height with a tab above
     /// it, its strength following <paramref name="pulse"/> (0..1) so it breathes while the meter reads.
     /// </summary>
-    public static void DrawLiveMarker(DrawingContext context, Avalonia.Rect plot, double x, double halfWidth, double pulse)
+    public static void DrawLiveMarker(DrawingContext context, Avalonia.Rect plot, double x, double slotWidth, double pulse)
     {
         if (x < plot.Left - 1 || x > plot.Right + 1) return;
+        var halfWidth = Math.Max(3, slotWidth / 2 - 1);
         var alpha = (byte)(0x20 + 0x30 * pulse);
         var band = new Avalonia.Rect(x - halfWidth, plot.Top, halfWidth * 2, plot.Height).Intersect(plot);
         context.DrawRectangle(new SolidColorBrush(Color.FromArgb(alpha, Accent.R, Accent.G, Accent.B)), null, band);
-        var line = new Pen(new SolidColorBrush(Color.FromArgb((byte)(0x90 + 0x6F * pulse), Accent.R, Accent.G, Accent.B)), 1.5);
-        context.DrawLine(line, new Avalonia.Point(x, plot.Top), new Avalonia.Point(x, plot.Bottom));
         var tab = new StreamGeometry();
         using (var g = tab.Open())
         {

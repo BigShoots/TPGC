@@ -13,8 +13,11 @@ namespace Tpgc.App.Views;
 
 public partial class MainWindow : Window
 {
+    private static readonly Uri CoffeeLink = new("https://buymeacoffee.com/bigshoots");
     private readonly Dictionary<PageViewModel, PageWindow> _windows = [];
-    private bool _closing;
+    private bool _closeInProgress;
+    private bool _closeApproved;
+    private GridLength _liveInfoWidth = new(290);
 
     public MainWindow()
     {
@@ -32,24 +35,64 @@ public partial class MainWindow : Window
         {
             if (DataContext is not MainViewModel model) return;
             model.OpenWindowRequested += OpenPage;
+            model.ShowAutoCalWelcome = ShowAutoCalWelcomeAsync;
+            model.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(MainViewModel.LiveInfoOpen)) UpdateLiveInfoPane(model.LiveInfoOpen);
+            };
+            UpdateLiveInfoPane(model.LiveInfoOpen);
             if (model.StartWindow is { } start) Opened += (_, _) => OpenPage(start);
         };
         KeyDown += (_, e) =>
         {
             if (e.Key == Avalonia.Input.Key.F11) ToggleFullScreen();
         };
-        Closing += async (_, e) =>
+        Closing += OnClosing;
+    }
+
+    private async void OnClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (_closeApproved || DataContext is not MainViewModel model) return;
+        e.Cancel = true;
+        if (_closeInProgress) return;
+        _closeInProgress = true;
+        try
         {
-            // Stop the patch generator before the window goes away.
-            if (_closing || DataContext is not MainViewModel model) return;
-            e.Cancel = true;
-            _closing = true;
+            if (!await model.Calibration.FinishMeasurementForCloseAsync())
+            {
+                await MessageWindow.ShowAsync(this, "Calibration in progress", "Finish or stop the current calibration before closing TPGC.");
+                return;
+            }
+            if (model.Calibration.SaveSessionForClose() is { } problem
+                && !await MessageWindow.ConfirmAsync(this, "Session could not be saved",
+                    problem + "\n\nKeep TPGC open to retry saving, or close without the unsaved readings.",
+                    "Close without saving", "Keep open", defaultToCancel: true))
+            {
+                return;
+            }
             foreach (var window in _windows.Values.ToList()) window.Close();
             await model.Meters.CloseAsync();
             await model.Generators.StopAsync();
             await model.Lg.DisconnectAsync();
-            Close();
-        };
+            _closeApproved = true;
+            Avalonia.Threading.Dispatcher.UIThread.Post(Close);
+        }
+        catch (Exception error)
+        {
+            await MessageWindow.ShowAsync(this, "Could not close TPGC", error.Message, error: true);
+        }
+        finally
+        {
+            _closeInProgress = false;
+        }
+    }
+
+    private void UpdateLiveInfoPane(bool open)
+    {
+        var pane = MainWorkspace.ColumnDefinitions[2];
+        if (!open && pane.Width.Value > 0) _liveInfoWidth = pane.Width;
+        MainWorkspace.ColumnDefinitions[1].Width = new GridLength(open ? 6 : 0);
+        pane.Width = open ? _liveInfoWidth : new GridLength(0);
     }
 
     /// <summary>Shows a device or settings page in its own window, or brings it forward when it is open.</summary>
@@ -140,6 +183,17 @@ public partial class MainWindow : Window
         {
             await MessageWindow.ShowAsync(this, "Diagnostic bundle failed", error.Message, error: true);
         }
+    }
+
+    private Task<bool> ShowAutoCalWelcomeAsync() =>
+        MessageWindow.ConfirmAsync(this, "Thanks for using TPGC",
+            "TPGC is free to use, including AutoCal.\n\nIf you find it useful and want to support my work, you can buy me a coffee. You can also find the link in the Help menu.",
+            "Continue", link: new HyperlinkButton { Content = "Buy me a coffee", NavigateUri = CoffeeLink });
+
+    private async void OnBuyMeACoffee(object? sender, RoutedEventArgs e)
+    {
+        if (!await Launcher.LaunchUriAsync(CoffeeLink))
+            Toasts.Show("Couldn't open the support link in your browser.", error: true);
     }
 
     private async void OnAbout(object? sender, RoutedEventArgs e)
