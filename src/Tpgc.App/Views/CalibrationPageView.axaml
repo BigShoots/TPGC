@@ -1132,6 +1132,15 @@
             <Button Classes="accent" Content="▶ Continue" Command="{Binding FullConfirmContinueCommand}" IsVisible="{Binding WizardIsFullConfirm}"
                     IsEnabled="{Binding FullCanContinue}" AutomationProperties.Name="Continue Full Auto Cal" />
             <Button Content="Skip Pre-Cal" Command="{Binding FullSkipPreCalCommand}" IsVisible="{Binding WizardIsPreCal}" />
+            <Button Content="Use saved Pre-Cal" Command="{Binding FullUseSavedPreCalCommand}"
+                    ToolTip.Tip="Use the Pre-Cal saved by an earlier run that did not finish as the before side of the report">
+              <Button.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="WizardIsPreCal" />
+                  <Binding Path="FullHasSavedPreCal" />
+                </MultiBinding>
+              </Button.IsVisible>
+            </Button>
             <Button Classes="accent" Content="▶ Measure Pre-Cal" Command="{Binding FullMeasurePreCalCommand}" IsVisible="{Binding WizardIsPreCal}" />
             <Button Content="Retry upload" Command="{Binding FullRetryUploadCommand}" IsVisible="{Binding FullRetryOpen}" IsEnabled="{Binding !FullRetryBusy}" />
             <Button Classes="accent" Content="{Binding FullPostReportText}" Command="{Binding FullGeneratePostReportCommand}" IsVisible="{Binding FullResultsOpen}"

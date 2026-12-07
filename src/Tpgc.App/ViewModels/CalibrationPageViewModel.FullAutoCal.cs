@@ -61,6 +61,13 @@ public partial class CalibrationPageViewModel
     }
     private bool _fullConfigured;
     private bool _fullPreCalSkipped;
+
+    /// <summary>True when the Pre-Cal step chose the Pre-Cal saved by an earlier run that did not finish.</summary>
+    private bool _fullUseSavedPreCal;
+
+    /// <summary>True on the Pre-Cal step when a recent Pre-Cal for this signal is saved, so it can be reused.</summary>
+    [ObservableProperty]
+    public partial bool FullHasSavedPreCal { get; set; }
     private bool _fullSeriesRunning;
     private bool _fullStopRequested;
     private bool _lastSeriesCompleted;
@@ -237,6 +244,7 @@ public partial class CalibrationPageViewModel
     {
         _fullConfigured = false;
         _fullPreCalSkipped = false;
+        _fullUseSavedPreCal = false;
         _fullStopRequested = false;
         _fullRetryPayload = null;
         _fullPreSnapshots.Clear();
@@ -378,8 +386,10 @@ public partial class CalibrationPageViewModel
         if (_wizardTv is { } tv) _wizardTv = tv with { PictureMode = mode.Value };
         _fullConfigured = true;
         WizardTitle = "Pre-Cal Report Measurements";
-        SetWizardStatus(SavedPreCal() is { } saved
-            ? string.Create(CultureInfo.CurrentCulture, $"A Pre-Cal measured {saved.Measured.ToLocalTime():yyyy-MM-dd HH:mm} is saved for this signal (from a run that did not finish). Skip Pre-Cal to use it as the before side of the report, or measure a new one to replace it.")
+        var savedPreCal = SavedPreCal();
+        FullHasSavedPreCal = savedPreCal is not null;
+        SetWizardStatus(savedPreCal is { } saved
+            ? string.Create(CultureInfo.CurrentCulture, $"A Pre-Cal measured {saved.Measured.ToLocalTime():yyyy-MM-dd HH:mm} is saved for this signal (from a run that did not finish). Use it as the before side of the report, or measure a new one to replace it.")
             : "Capture the before measurements for the Full Auto Cal report.");
         WizardPhase = "precal";
     }
@@ -389,6 +399,7 @@ public partial class CalibrationPageViewModel
     private async Task FullMeasurePreCalAsync()
     {
         _fullPreCalSkipped = false;
+        _fullUseSavedPreCal = false;
         _fullPreRestoredFrom = null;
         var runs = new List<PreCalRun>();
         var started = DateTimeOffset.Now;
@@ -415,6 +426,23 @@ public partial class CalibrationPageViewModel
     private void FullSkipPreCal()
     {
         _fullPreCalSkipped = true;
+        _fullUseSavedPreCal = false;
+        _fullPreSnapshots.Clear();
+        GoToUseCase();
+    }
+
+    /// <summary>Use saved Pre-Cal: the before side of the report is rebuilt from the saved runs at report time.</summary>
+    [RelayCommand]
+    private void FullUseSavedPreCal()
+    {
+        if (SavedPreCal() is null)
+        {
+            FullHasSavedPreCal = false;
+            SetWizardStatus("The saved Pre-Cal is no longer available; measure a new one or skip.", true);
+            return;
+        }
+        _fullPreCalSkipped = false;
+        _fullUseSavedPreCal = true;
         _fullPreSnapshots.Clear();
         GoToUseCase();
     }
@@ -858,7 +886,7 @@ public partial class CalibrationPageViewModel
                 await Task.Delay(1500);
             }
             // After a restart the Pre-Cal side is rebuilt from its saved runs, before the Post-Cal reads take the charts.
-            if (_fullPreSnapshots.Count == 0 && SavedPreCal() is { } saved) RestorePreCal(saved);
+            if (_fullUseSavedPreCal && _fullPreSnapshots.Count == 0 && SavedPreCal() is { } saved) RestorePreCal(saved);
             var ok = await MeasureReportSeriesAsync("Post-Cal", _fullPostSnapshots);
             GreyWizardOpen = true;
             if (!ok)
@@ -965,6 +993,7 @@ public partial class CalibrationPageViewModel
         _fullPreSnapshots.AddRange(restored);
         _fullPreRestoredFrom = saved.Measured;
         _fullPreCalSkipped = false;
+        _fullUseSavedPreCal = false;
         return true;
     }
 }
