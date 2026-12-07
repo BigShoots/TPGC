@@ -6,3 +6,7 @@ obj/
 .vs/
 *.o
 *.obj
+
+/tests/
+/tools/
+/TPGC.Development.sln
