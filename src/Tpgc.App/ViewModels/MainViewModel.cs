@@ -78,6 +78,7 @@ public partial class MainViewModel : ViewModelBase
         OutputPage = new OutputPageViewModel(generators, Settings, store);
         LgPage = new LgPageViewModel(Lg, store, Settings);
         GeneratorPage.OpenLgSettings = () => OpenWindow(LgPage.Title);
+        GeneratorPage.LgConnection = LgPage;
         GeneratorPage.OpenPGeneratorOutputSettings = () => OpenWindow(OutputPage.Title);
         LgPage.RestartRenderer = async () =>
         {

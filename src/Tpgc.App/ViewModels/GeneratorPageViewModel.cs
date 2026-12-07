@@ -49,7 +49,6 @@ public partial class GeneratorPageViewModel : PageViewModel
         Fullscreen = _settings.BuiltInFullscreen;
         PGeneratorAddress = _settings.PGeneratorAddress ?? "";
         MadTpgAddress = _settings.MadTpgAddress ?? "";
-        InitLg();
         WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100);
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _statusTimer.Tick += (_, _) => RefreshStatus();
@@ -72,10 +71,13 @@ public partial class GeneratorPageViewModel : PageViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HdrLabel), nameof(CanEditGeneratorSettings))]
-    [NotifyCanExecuteChangedFor(nameof(MadTpgFullscreenCommand), nameof(MadTpgWindowCommand), nameof(SaveGeneratorSettingsCommand), nameof(LgDisconnectCommand))]
+    [NotifyCanExecuteChangedFor(nameof(MadTpgFullscreenCommand), nameof(MadTpgWindowCommand), nameof(SaveGeneratorSettingsCommand))]
     public partial GeneratorKind? ActiveKind { get; set; }
 
     public Action? OpenLgSettings { get; set; }
+
+    /// <summary>The LG TV connection card's view model, shared with LG TV settings so both show one connection.</summary>
+    public LgPageViewModel? LgConnection { get; set; }
     public Action? OpenPGeneratorOutputSettings { get; set; }
 
     [RelayCommand]
@@ -167,7 +169,7 @@ public partial class GeneratorPageViewModel : PageViewModel
     {
         if (_lg is null) throw new PatternGeneratorException("Enter the TV's address and connect first.");
         if (_lg.Session is { } open) return open;
-        var address = LgAddress.Trim() is { Length: > 0 } typed ? typed
+        var address = LgConnection?.Address.Trim() is { Length: > 0 } typed ? typed
             : _settings?.LgAddress is { Length: > 0 } saved ? saved : await _lg.RememberedAddressAsync();
         if (address.Length == 0) throw new PatternGeneratorException("Enter the TV's address and connect first.");
         StatusText = "Connecting to the TV…";
