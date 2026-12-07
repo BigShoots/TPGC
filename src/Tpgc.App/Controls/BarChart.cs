@@ -46,6 +46,22 @@ public sealed record BarChartData
     /// <summary>Summary text right-aligned above the bars.</summary>
     public string RightAnnotation { get; init; } = "";
 
+    /// <summary>
+    /// Before and after mode: each bar is an after value drawn in the accent colour (not its own), with
+    /// a legend; when <see cref="Before"/> is given, its earlier value stands as a muted bar to its left.
+    /// </summary>
+    public bool Paired { get; init; }
+
+    /// <summary>In <see cref="Paired"/> mode, the earlier value of each bar (by index), or null for after bars only.</summary>
+    public IReadOnlyList<double?>? Before { get; init; }
+
+    /// <summary>Legend names of the grouped bars.</summary>
+    public string BeforeLabel { get; init; } = "Before";
+    public string AfterLabel { get; init; } = "After";
+
+    /// <summary>Bar indexes a series boundary is drawn in front of, with the name of the series that starts there.</summary>
+    public IReadOnlyList<(int Index, string Name)> Breaks { get; init; } = [];
+
     /// <summary>The usual thresholds of a colour error: 1 (not visible) and 3 (just visible).</summary>
     public static IReadOnlyList<ChartGuide> ErrorGuides { get; } =
         [new(1, Color.FromArgb(0x90, 0x4C, 0xAF, 0x50)), new(3, Color.FromArgb(0x90, 0xFF, 0x98, 0x00))];
@@ -238,6 +254,40 @@ public sealed class BarChart : Control
         InvalidateVisual();
     }
 
+    /// <summary>
+    /// One before and after pair centred on <paramref name="cx"/>: the before bar to the left, the after
+    /// bar to the right, edges on whole pixels so the bars stay crisp. Without a before side the after
+    /// bar stands alone at full width.
+    /// </summary>
+    private static void DrawPair(DrawingContext context, BarChartData data, Rect plot, Func<double, double> y, double cx, double slot,
+        double? beforeValue, double? afterValue, Color beforeColor, Color afterColor, bool hasBefore, bool showValues)
+    {
+        var groupWidth = Math.Clamp(slot * (hasBefore ? 0.78 : 0.62), hasBefore ? 4 : 3, hasBefore ? 48 : 34);
+        var gap = groupWidth >= 14 ? 2 : groupWidth >= 8 ? 1 : 0;
+        var leftEdge = Math.Round(cx - groupWidth / 2);
+        var rightEdge = Math.Round(cx + groupWidth / 2);
+        var bottom = Math.Round(plot.Bottom);
+        var parts = hasBefore
+            ? new[] { (Value: beforeValue, Color: beforeColor, X0: leftEdge, X1: Math.Max(leftEdge + 1, Math.Round(cx - gap / 2.0))),
+                      (Value: afterValue, Color: afterColor, X0: Math.Min(rightEdge - 1, Math.Round(cx + gap / 2.0)), X1: rightEdge) }
+            : [(Value: afterValue, Color: afterColor, X0: leftEdge, X1: Math.Max(leftEdge + 1, rightEdge))];
+        foreach (var (value, color, x0, x1) in parts)
+        {
+            var mid = (x0 + x1) / 2;
+            if (value is not { } v)
+            {
+                // Not measured on this side: a small tick on the axis.
+                context.DrawRectangle(ChartTheme.AxisBrush, null, new Rect(Math.Round(mid) - 1, bottom - 2, 2, 2));
+                continue;
+            }
+            var top = Math.Min(bottom - 1, Math.Round(y(Math.Max(0, v))));
+            context.DrawRectangle(new SolidColorBrush(color), null, new Rect(x0, top, x1 - x0, bottom - top));
+            if (!showValues) continue;
+            var text = ChartTheme.Format(v.ToString(data.ValueFormat, CultureInfo.InvariantCulture), 9, ChartTheme.TextBrush);
+            context.DrawText(text, new Point(mid - text.Width / 2, Math.Max(plot.Top - 2, top - text.Height - 1)));
+        }
+    }
+
     public override void Render(DrawingContext context)
     {
         var data = Data ?? new BarChartData();
@@ -267,6 +317,25 @@ public sealed class BarChart : Control
         _plot = plot;
         _slot = slot;
         context.DrawRectangle(ChartTheme.PlotBrush, null, plot);
+        var paired = data.Paired;
+        var before = paired ? data.Before : null;
+        double? BeforeAt(int index) => before is not null && index < before.Count ? before[index] : null;
+        var beforeColor = ChartTheme.Muted;
+        var afterColor = ChartTheme.Accent;
+        var annotationLeft = left;
+        if (paired)
+        {
+            // Legend: a swatch and name per side, in the top left corner.
+            foreach (var (name, color) in before is null
+                ? [(data.AfterLabel, afterColor)]
+                : new[] { (data.BeforeLabel, beforeColor), (data.AfterLabel, afterColor) })
+            {
+                var text = ChartTheme.Format(name, 11, ChartTheme.TextBrush);
+                context.DrawRectangle(new SolidColorBrush(color), null, new Rect(annotationLeft, 3 + Math.Round((text.Height - 9) / 2), 9, 9));
+                context.DrawText(text, new Point(annotationLeft + 13, 3));
+                annotationLeft += 13 + text.Width + 12;
+            }
+        }
         var annotationRight = plot.Right;
         if (data.RightAnnotation.Length > 0)
         {
@@ -278,13 +347,13 @@ public sealed class BarChart : Control
             context.DrawText(summary, new Point(annotationRight, 3));
             annotationRight -= 10;
         }
-        if (data.Annotation.Length > 0 && annotationRight - left > 10)
+        if (data.Annotation.Length > 0 && annotationRight - annotationLeft > 10)
         {
             var annotation = ChartTheme.Format(data.Annotation, 11, ChartTheme.TextBrush);
-            annotation.MaxTextWidth = annotationRight - left;
+            annotation.MaxTextWidth = annotationRight - annotationLeft;
             annotation.MaxLineCount = 1;
             annotation.Trimming = TextTrimming.CharacterEllipsis;
-            context.DrawText(annotation, new Point(left, 3));
+            context.DrawText(annotation, new Point(annotationLeft, 3));
         }
         if (bars.Count == 0)
         {
@@ -293,6 +362,7 @@ public sealed class BarChart : Control
         }
 
         var max = all.Select(b => b.Value ?? 0).DefaultIfEmpty(0).Max();
+        if (before is not null) max = Math.Max(max, before.Select(v => v ?? 0).DefaultIfEmpty(0).Max());
         var yMax = Math.Max(data.MinimumTop, Math.Ceiling(max * 1.2 * 2) / 2);
         var step = ChartTheme.NiceStep(yMax / 5);
         yMax = Math.Ceiling(yMax / step - 1e-9) * step;
@@ -320,12 +390,31 @@ public sealed class BarChart : Control
         }
 
         var barWidth = Math.Clamp(slot * 0.62, 3, 34);
-        var showValues = data.ShowValues && slot >= 22;
+        var showValues = data.ShowValues && slot >= (before is null ? 22 : 56);
+        // Series boundaries: a quiet dashed line in front of the first bar of each later series, with its name.
+        foreach (var (index, name) in data.Breaks)
+        {
+            var at = index - first;
+            if (at <= 0 || at >= bars.Count) continue;
+            var bx = Math.Round(plot.Left + slot * at) + 0.5;
+            context.DrawLine(new Pen(ChartTheme.AxisBrush, 1, new DashStyle([3, 3], 0)), new Point(bx, plot.Top), new Point(bx, plot.Bottom));
+            if (name.Length > 0)
+            {
+                var text = ChartTheme.Format(name, 10, ChartTheme.MutedBrush);
+                context.DrawText(text, new Point(bx + 4, plot.Top + 3));
+            }
+        }
+        if (bars.Count > 0 && data.Breaks.Count > 0 && data.Breaks.Where(b => b.Index <= first).Select(b => b.Name).LastOrDefault() is { Length: > 0 } firstName)
+            context.DrawText(ChartTheme.Format(firstName, 10, ChartTheme.MutedBrush), new Point(plot.Left + 4, plot.Top + 3));
         for (var i = 0; i < bars.Count; i++)
         {
             var bar = bars[i];
             var cx = plot.Left + slot * i + slot / 2;
-            if (bar.Value is { } value)
+            if (paired)
+            {
+                DrawPair(context, data, plot, Y, cx, slot, before is null ? null : BeforeAt(first + i), bar.Value, beforeColor, afterColor, before is not null, showValues);
+            }
+            else if (bar.Value is { } value)
             {
                 var y = Y(Math.Max(0, value));
                 var rect = new Rect(cx - barWidth / 2, y, barWidth, Math.Max(1.5, plot.Bottom - y));
@@ -413,7 +502,10 @@ public sealed class BarChart : Control
             var highlight = new Rect(cx - slot / 2 + 1, plot.Top, slot - 2, plot.Height);
             context.DrawRectangle(new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)), null, highlight);
             var title = ChartTheme.Format(bar.Label, 11, ChartTheme.TextBrush, bold: true);
-            var valueText = bar.Value is { } v ? v.ToString(data.ValueFormat, CultureInfo.InvariantCulture) : "not measured";
+            string Shown(double? v) => v is { } d ? d.ToString(data.ValueFormat, CultureInfo.InvariantCulture) : "not measured";
+            var valueText = before is not null
+                ? $"{data.BeforeLabel} {Shown(BeforeAt(first + index))}  →  {data.AfterLabel} {Shown(bar.Value)}"
+                : paired ? $"{data.AfterLabel} {Shown(bar.Value)}" : Shown(bar.Value);
             if (bar.Value is { } tv && bar.Base is { } tb && tb < tv)
                 valueText += string.Create(CultureInfo.InvariantCulture, $"  (colour {tb.ToString(data.ValueFormat, CultureInfo.InvariantCulture)}, luminance +{(tv - tb).ToString(data.ValueFormat, CultureInfo.InvariantCulture)})");
             var value = ChartTheme.Format(valueText, 11, ChartTheme.TextBrush);

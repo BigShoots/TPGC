@@ -283,6 +283,8 @@ public partial class CalibrationPageViewModel
             }
         }
         _wizardFull = full;
+        // A new Full Auto Cal replaces the before and after charts of the last one.
+        if (full) ClearFullComparison();
         ResetFullState();
         WizardRows.Clear();
         WizardResultSummary = "";
