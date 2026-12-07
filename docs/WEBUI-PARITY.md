@@ -112,6 +112,8 @@ Rows per status: **Done in TPGC 608**, **Partial 0**, **Missing 0**, **N/A 246**
 
 All Output settings are held in the form until **Apply & Restart**, which sends one POST /api/config and restarts the renderer. Defaults (the "Defaults" button, `resetDefaults()`): Resolution = the device's preferred mode, Signal Mode SDR, 8-bit, RGB, BT.709, Range Full, EOTF SDR Gamma, Primaries Custom/BT.709, Max Luma 1000, Min Luma 0.005, MaxCLL 1000, MaxFALL 400, DV Standard transport, DV Map Mode Relative.
 
+The web page polls GET /api/config (`syncRemoteConfig()`) and reloads the form unless it holds unsaved edits. TPGC's Output Signal window does the same while it is open: it reads the settings every 5 s, and at once when a run's readback changes the signal, range or depth (`PatchFormatChanged`). An untouched form shows the new settings; a form with edits keeps them, takes the new settings as the applied state and says so, so Apply knowingly replaces them.
+
 For TPGC every item here applies to the **PGenerator** generator (remote PGenerator: `PGeneratorRemoteGenerator.SetConfigAsync` already sends POST /api/config). With the **Built-in** generator the operating system owns resolution, bit depth, format, range and infoframes, so TPGC should show those read-only (plan section 3). Dolby Vision output is only possible through a PGenerator or the LG internal generator.
 
 ### Display Settings (`displaySettingsCard`)

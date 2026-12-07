@@ -55,6 +55,11 @@ public partial class OutputPageViewModel : PageViewModel
         _pingTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _pingTimer.Tick += async (_, _) => await PingAsync();
         _pingTimer.Start();
+        // While the window is open and holds no edits, the form follows changes made elsewhere
+        // (the device's own web page, a run that switched the signal mode, another computer).
+        _syncTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _syncTimer.Tick += async (_, _) => await SyncFromDeviceAsync();
+        _syncTimer.Start();
         // A development run can show the offline mask (TPGC_DEMO_OFFLINE) to check its layout.
         if (Environment.GetEnvironmentVariable("TPGC_DEMO_OFFLINE") == "1") { IsOffline = true; OfflineText = "Waiting for the PGenerator at the saved address to answer again."; }
     }
@@ -161,6 +166,75 @@ public partial class OutputPageViewModel : PageViewModel
     private readonly Avalonia.Threading.DispatcherTimer _pingTimer;
     private int _missedPings;
     private bool _pinging;
+    private readonly Avalonia.Threading.DispatcherTimer _syncTimer;
+    private bool _syncingFromDevice;
+
+    /// <summary>Set by the view while the Output Signal window is open; the form is kept current only then.</summary>
+    public bool IsShown
+    {
+        get => _isShown;
+        set
+        {
+            if (_isShown == value) return;
+            _isShown = value;
+            if (value) _ = SyncFromDeviceAsync();
+        }
+    }
+
+    private bool _isShown;
+
+    /// <summary>
+    /// Reads the device's settings and takes them into the form when they changed elsewhere. Only while
+    /// the window is open, nothing is being applied or read, and the device answers.
+    /// </summary>
+    private async Task SyncFromDeviceAsync()
+    {
+        if (!IsShown || _syncingFromDevice || Busy || IsApplying || IsOffline || _device is not { } device) return;
+        _syncingFromDevice = true;
+        try
+        {
+            var config = await device.GetConfigAsync();
+            if (ReferenceEquals(device, _device)) AdoptDeviceConfig(config);
+        }
+        catch (Exception)
+        {
+            // A missed read is caught by the ping, which shows the offline mask.
+        }
+        finally
+        {
+            _syncingFromDevice = false;
+        }
+    }
+
+    /// <summary>A readback elsewhere (a run switching the signal mode, for one) changed the signal, range or depth.</summary>
+    private void OnPatchFormatChanged()
+    {
+        if (_device is { CurrentConfig: { } config } device)
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (ReferenceEquals(device, _device)) AdoptDeviceConfig(config); });
+    }
+
+    /// <summary>
+    /// Takes settings read from the device as the applied state. An untouched form shows them; a form with
+    /// edits keeps the edits, and Apply then replaces the device's new settings with them.
+    /// </summary>
+    private void AdoptDeviceConfig(PGeneratorConfig config)
+    {
+        if (Busy || IsApplying) return;
+        var remote = PGeneratorOutputForm.FromConfig(config);
+        if (remote.SameAs(_saved)) return;
+        RememberProfile(remote);
+        if (!Changed)
+        {
+            _saved = remote;
+            _form = remote.Clone();
+            Sync();
+            Status = "Read again: the output was changed outside this window.";
+            return;
+        }
+        _saved = remote;
+        RefreshDerived();
+        Status = "The output was changed outside this window. Apply replaces it with the settings here; Reload shows it.";
+    }
 
     /// <summary>The PGenerator stopped answering: the settings are locked under the offline mask until it returns.</summary>
     [ObservableProperty]
@@ -218,7 +292,9 @@ public partial class OutputPageViewModel : PageViewModel
         {
             case PGeneratorRemoteGenerator device when device.IsConnected:
                 if (ReferenceEquals(device, _device)) return;
+                if (_device is not null) _device.PatchFormatChanged -= OnPatchFormatChanged;
                 _device = device;
+                device.PatchFormatChanged += OnPatchFormatChanged;
                 HasDevice = true;
                 await ReloadAsync();
                 break;
@@ -236,6 +312,7 @@ public partial class OutputPageViewModel : PageViewModel
 
     private void Detach(string text)
     {
+        if (_device is not null) _device.PatchFormatChanged -= OnPatchFormatChanged;
         _device = null;
         IsOffline = false;
         _missedPings = 0;
