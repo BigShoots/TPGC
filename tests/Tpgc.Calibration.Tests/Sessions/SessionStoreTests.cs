@@ -160,6 +160,25 @@ public class SessionStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_session_loads_every_run_with_its_id_oldest_first()
+    {
+        var store = new SessionStore(_folder);
+        SessionRecord Save(int hour, string session, string type = "greyscale") =>
+            store.Save(SessionRecord.FromResult(Result(new DateTimeOffset(2026, 12, 6, hour, 0, 0, TimeSpan.Zero), type), "g", "m") with { Session = session });
+        var second = Save(11, "s1", "colors");
+        var other = Save(10, "s2");
+        var first = Save(9, "s1");
+        Save(12, "");
+        var third = Save(13, "s1");
+
+        Assert.Equal([first.Id, second.Id, third.Id], store.LoadSession("s1").Select(r => r.Id));
+        Assert.Equal([other.Id], store.LoadSession("s2").Select(r => r.Id));
+        Assert.Empty(store.LoadSession(""));
+        Assert.Empty(store.LoadSession("none"));
+        Assert.Equal("s1", store.List().First(s => s.Id == third.Id).Session);
+    }
+
+    [Fact]
     public void Saving_with_an_id_replaces_that_run()
     {
         var store = new SessionStore(_folder);

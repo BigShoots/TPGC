@@ -171,7 +171,7 @@ public sealed record SessionRecord
 }
 
 /// <summary>What the session list shows without loading every reading.</summary>
-public sealed record SessionSummary(string Id, string Title, string Type, SignalMode Signal, DateTimeOffset Started, int ReadingCount, bool Completed, string Meter, string Generator);
+public sealed record SessionSummary(string Id, string Title, string Type, SignalMode Signal, DateTimeOffset Started, int ReadingCount, bool Completed, string Meter, string Generator, string Session = "");
 
 /// <summary>Keeps measurement runs as one JSON file each in a folder of the user's data.</summary>
 public sealed class SessionStore
@@ -218,7 +218,7 @@ public sealed class SessionStore
             if (TryRead(file) is { } record)
             {
                 found.Add(new SessionSummary(record.Id, record.Title, record.Type, record.Signal, record.Started,
-                    record.Readings.Count, record.Completed, record.Meter, record.Generator));
+                    record.Readings.Count, record.Completed, record.Meter, record.Generator, record.Session));
             }
         }
         return found.OrderByDescending(s => s.Started).ThenByDescending(s => s.Id, StringComparer.Ordinal).ToList();
@@ -229,6 +229,21 @@ public sealed class SessionStore
     {
         var path = PathOf(CheckId(id));
         return File.Exists(path) ? TryRead(path) : null;
+    }
+
+    /// <summary>
+    /// Every run of one calibration session (same <see cref="SessionRecord.Session"/>), oldest first.
+    /// Empty for an empty id: runs from before sessions belong to none.
+    /// </summary>
+    public IReadOnlyList<SessionRecord> LoadSession(string session)
+    {
+        if (string.IsNullOrEmpty(session)) return [];
+        var runs = new List<SessionRecord>();
+        foreach (var file in Directory.EnumerateFiles(_folder, "*.json"))
+        {
+            if (TryRead(file) is { } record && record.Session == session) runs.Add(record);
+        }
+        return runs.OrderBy(r => r.Started).ThenBy(r => r.Id, StringComparer.Ordinal).ToList();
     }
 
     /// <summary>Removes one run. Returns false when there was none with that id.</summary>
