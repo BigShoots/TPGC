@@ -601,7 +601,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         if (report.AverageGamma is { } gamma) parts.Add($"average gamma {gamma:F2}");
         if (report.AverageDeltaE is { } average && report.MaxDeltaE is { } max) parts.Add($"{report.DeltaEName} average {average:F2}, highest {max:F2}");
         SummaryText = string.Join(", ", parts) + ".";
-        CaptureGreySnapshot(report);
+        CaptureGreySnapshot(report, target, ChartLevels(signal));
     }
 
     private readonly LgService? _lg;

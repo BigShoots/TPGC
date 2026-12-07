@@ -62,7 +62,19 @@ public sealed class ReportSnapshot
     public string ColorErrorTitle { get; set; } = "Colour ΔE";
     public IReadOnlyList<ColorResultRow> ColorRows { get; set; } = [];
     public IReadOnlyList<ColorAverageDisplay> Averages { get; set; } = [];
+
+    /// <summary>Each greyscale step's ΔE with and without its luminance error, for the Full Auto Cal result charts.</summary>
+    public IReadOnlyList<ErrorPart> GreyParts { get; set; } = [];
+
+    /// <summary>Each colour patch's ΔE with and without its luminance error, for the Full Auto Cal result charts.</summary>
+    public IReadOnlyList<ErrorPart> ColorParts { get; set; } = [];
 }
+
+/// <summary>
+/// One bar of a series' ΔE, scored both ways: with the luminance error and with the colour alone.
+/// <paramref name="InSummary"/> is false for steps the averages leave out (0% black).
+/// </summary>
+public sealed record ErrorPart(string Label, double? WithLuminance, double? ColourOnly, bool InSummary, Color? Swatch = null);
 
 /// <summary>One series offered in the report dialog.</summary>
 public sealed partial class ReportChoice(ReportSnapshot snapshot) : ObservableObject
@@ -134,10 +146,15 @@ public partial class CalibrationPageViewModel
         return snapshot;
     }
 
-    private void CaptureGreySnapshot(GreyscaleReport report)
+    private void CaptureGreySnapshot(GreyscaleReport report, GreyscaleTarget target, IReadOnlyList<GreyscaleLevel> levels)
     {
         if (_runKey is null || _greys.Count == 0 || !HasCharts) return;
         var s = Snapshot(false);
+        // Scored against the target curve, a step's ΔE carries its luminance error and DeltaEChroma is the colour alone.
+        var both = target.Reference == Tpgc.Core.Color.GreyReference.AbsoluteWithGamma ? report
+            : GreyscaleAnalysis.Analyze(_greys, target with { Reference = Tpgc.Core.Color.GreyReference.AbsoluteWithGamma }, levels);
+        s.GreyParts = both.Points.Select(p => new ErrorPart(p.StimulusPercent.ToString("0.#", CultureInfo.InvariantCulture),
+            p.DeltaE, p.DeltaEChroma ?? p.DeltaE, p.StimulusPercent > 0)).ToList();
         s.Readings = _greys.Count;
         s.Luminance = LuminanceChart;
         s.Balance = BalanceChart;
@@ -184,6 +201,7 @@ public partial class CalibrationPageViewModel
         s.ColorDeltaEName = report.DeltaEName;
         s.ColorAnalysis = ColorAnalysisText();
         s.Averages = ColorAverageRows.ToList();
+        s.ColorParts = report.Points.Select(p => new ErrorPart(p.Name, p.DeltaELuminance, p.DeltaEChroma, true, Swatch(p.Target))).ToList();
         var luminances = _colorReadings.Select(c => c.Measured.Y).Where(y => y > 0).ToList();
         s.Cards =
         [
