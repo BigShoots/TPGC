@@ -242,7 +242,7 @@ public sealed class CorrectionCreatorTests
             new CreationInstrument("X-Rite i1 Pro", true), readings,
             new CreationInstrument("X-Rite i1 DisplayPro, ColorMunki Display", false), readings);
 
-        Assert.Equal("CCMX\n", text);
+        Assert.Equal("CCMX\nKEYWORD \"REFERENCE\"\nREFERENCE \"X-Rite i1 Pro\"\n", text);
         Assert.Equal(["-t", "w", "-I", "My TV", "-E", "My TV", "-f", "reference.ti3,target.ti3", "output.ccmx"], tools.Calls[0].Arguments);
         Assert.Contains("INSTRUMENT_TYPE_SPECTRAL \"YES\"", tools.Calls[0].Files["reference.ti3"]);
         Assert.Contains("INSTRUMENT_TYPE_SPECTRAL \"NO\"", tools.Calls[0].Files["target.ti3"]);

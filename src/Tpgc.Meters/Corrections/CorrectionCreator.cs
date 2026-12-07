@@ -97,11 +97,12 @@ public sealed partial class CorrectionCreator
 
         string ti3 = WriteTi3(readings, reference with { Spectral = true }, includeSpectrum: true, DisplayTechnologies.IsRefreshDisplay(technologyKey));
         string clean = DisplayTechnologies.CleanHeaderValue(name);
-        return await RunCcxxmakeAsync(
+        string text = await RunCcxxmakeAsync(
             ["-S", "-t", letter, "-I", clean, "-E", clean, "-f", "reference.ti3", "output.ccss"],
             [("reference.ti3", ti3)],
             "output.ccss",
             cancellationToken).ConfigureAwait(false);
+        return WithReference(text, reference.Name);
     }
 
     /// <summary>Builds a CCMX from a reference instrument's and a colorimeter's readings of the same patches.</summary>
@@ -132,11 +133,12 @@ public sealed partial class CorrectionCreator
         string referenceTi3 = WriteTi3(referenceReadings, reference, includeSpectrum: false, refresh);
         string targetTi3 = WriteTi3(targetReadings, target with { Spectral = false }, includeSpectrum: false, refresh);
         string clean = DisplayTechnologies.CleanHeaderValue(name);
-        return await RunCcxxmakeAsync(
+        string text = await RunCcxxmakeAsync(
             ["-t", letter, "-I", clean, "-E", clean, "-f", "reference.ti3,target.ti3", "output.ccmx"],
             [("reference.ti3", referenceTi3), ("target.ti3", targetTi3)],
             "output.ccmx",
             cancellationToken).ConfigureAwait(false);
+        return WithReference(text, reference.Name);
     }
 
     /// <summary>Writes readings of <see cref="Patches"/> as an ArgyllCMS measurement file (.ti3).</summary>
@@ -290,6 +292,34 @@ public sealed partial class CorrectionCreator
 
         return letter;
     }
+
+    private static string WithReference(string text, string instrument)
+    {
+        // ccxxmake can leave out the reference even when the measurement file names it.
+        string name = DisplayTechnologies.CleanHeaderValue(instrument);
+        Match existing = ReferenceRegex().Match(text);
+        if (name.Length == 0 || (existing.Success && !string.IsNullOrWhiteSpace(existing.Groups[1].Value)))
+        {
+            return text;
+        }
+
+        string field = $"REFERENCE \"{name}\"";
+        if (existing.Success)
+        {
+            return text.Remove(existing.Index, existing.Length).Insert(existing.Index, field);
+        }
+
+        int headerStart = text.IndexOf('\n') + 1;
+        string newline = headerStart > 1 && text[headerStart - 2] == '\r' ? "\r\n" : "\n";
+        string keyword = ReferenceKeywordRegex().IsMatch(text) ? "" : "KEYWORD \"REFERENCE\"" + newline;
+        return text.Insert(headerStart, keyword + field + newline);
+    }
+
+    [GeneratedRegex(@"(?m)^REFERENCE[ \t]+""([^""\r\n]*)""[ \t]*(?=\r?$)")]
+    private static partial Regex ReferenceRegex();
+
+    [GeneratedRegex(@"(?m)^KEYWORD[ \t]+""REFERENCE""")]
+    private static partial Regex ReferenceKeywordRegex();
 
     private static void Keyword(StringBuilder text, string name, string value) =>
         text.Append("KEYWORD \"").Append(name).Append("\"\n").Append(name).Append(" \"").Append(value).Append("\"\n");

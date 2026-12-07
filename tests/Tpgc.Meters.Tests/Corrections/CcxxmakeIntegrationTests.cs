@@ -36,6 +36,7 @@ public sealed class CcxxmakeIntegrationTests : IDisposable
             new CreationInstrument("X-Rite i1 DisplayPro, ColorMunki Display", false, "l"), targetReadings);
 
         MatrixCorrection ccmx = MatrixCorrection.Parse(text);
+        Assert.Equal("X-Rite i1 Pro 2", ccmx.Reference);
         Assert.Equal("X-Rite i1 DisplayPro, ColorMunki Display", ccmx.Instrument);
         // Applying the matrix to the colorimeter's white gives the reference white.
         PatchReading white = targetReadings[3];
@@ -58,6 +59,7 @@ public sealed class CcxxmakeIntegrationTests : IDisposable
         Assert.Equal(nm.Length, ccss.Bands);
         Assert.Equal(630, ccss.Samples[0].PeakNm);
         Assert.Equal("Measured panel", ccss.Display);
+        Assert.Equal("X-Rite i1 Pro 2", ccss.Reference);
         Assert.Equal("NO", ccss.DisplayTypeRefresh);
     }
 
