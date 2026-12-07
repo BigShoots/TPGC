@@ -101,6 +101,8 @@ public partial class CalibrationPageViewModel
         ClearAutoCalChartSeries();
         ClearReadingRows();
         ClearSavedPatches();
+        // Cleared charts leave nothing for the report either.
+        ClearReportSnapshots();
         ResetThumbStates();
         ResetLiveReading();
         _greys.Clear();

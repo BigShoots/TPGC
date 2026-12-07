@@ -35,8 +35,27 @@ public partial class SessionPageViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(HasSelection))]
     public partial SessionRow? Selected { get; set; }
 
-    /// <summary>Shows a run in the Calibration charts (set by the main view model); false when it could not.</summary>
+    /// <summary>
+    /// Opens a run's whole session in Calibration (set by the main view model): every run in the
+    /// report, this run on the charts. False when it could not.
+    /// </summary>
     public Func<SessionRecord, bool>? OpenInCalibration { get; set; }
+
+    /// <summary>The saved run Calibration merges re-reads into (set by the main view model); it can't be deleted.</summary>
+    public Func<string?>? CurrentRunInCalibration { get; set; }
+
+    /// <summary>Told after a run is deleted, so Calibration can forget it.</summary>
+    public Action<string>? RunDeleted { get; set; }
+
+    /// <summary>True after the first Delete click: the button asks to confirm and a Cancel button shows.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DeleteText))]
+    public partial bool ConfirmingDelete { get; set; }
+
+    public string DeleteText => ConfirmingDelete ? "Confirm delete" : "Delete";
+
+    [ObservableProperty]
+    public partial string DeleteNote { get; set; } = "";
 
     /// <summary>File pickers (set by the view): suggested name and extension; returns a path or null.</summary>
     public Func<string, string, Task<string?>>? PickSaveFile { get; set; }
@@ -87,11 +106,14 @@ public partial class SessionPageViewModel : PageViewModel
         }
         EmptyText = Sessions.Count == 0 ? "No measurement runs are saved yet. Runs from the Calibration section appear here." : "";
         Selected = Sessions.FirstOrDefault(s => s.Id == keep) ?? Sessions.FirstOrDefault();
+        // The run Calibration is using can change with a save while the selection stays.
+        DeleteCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnSelectedChanged(SessionRow? value)
     {
         IsRenaming = false;
+        CancelDelete();
         Readings.Clear();
         SelectedTitle = "";
         SelectedDetail = "";
@@ -104,7 +126,12 @@ public partial class SessionPageViewModel : PageViewModel
         }
     }
 
-    private bool CanDelete() => Selected is not null;
+    private bool CanRename() => Selected is not null;
+
+    /// <summary>True for the run shown in Calibration or the one it merges re-reads into.</summary>
+    private bool IsCurrentRun(string id) => id == _currentId || id == CurrentRunInCalibration?.Invoke();
+
+    private bool CanDelete() => Selected is not null && !IsCurrentRun(Selected.Id);
 
     /// <summary>Marks the run shown in Calibration (null after a new session).</summary>
     public void MarkCurrent(SessionRecord? record)
@@ -115,6 +142,7 @@ public partial class SessionPageViewModel : PageViewModel
             : $"Current: {record.Title} ({record.Started.ToLocalTime():yyyy-MM-dd HH:mm}), shown in the Calibration charts.";
         Refresh();
         OpenCommand.NotifyCanExecuteChanged();
+        DeleteCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>Starts a new session in Calibration (set by the main view model).</summary>
@@ -140,7 +168,7 @@ public partial class SessionPageViewModel : PageViewModel
         MarkCurrent(record);
     }
 
-    [RelayCommand(CanExecute = nameof(CanDelete))]
+    [RelayCommand(CanExecute = nameof(CanRename))]
     private void StartRename()
     {
         if (Selected is null) return;
@@ -228,11 +256,32 @@ public partial class SessionPageViewModel : PageViewModel
         }
     }
 
+    /// <summary>The first click asks to confirm; the second deletes the run file. The current run can't be deleted.</summary>
     [RelayCommand(CanExecute = nameof(CanDelete))]
     private void Delete()
     {
         if (Selected is not { } row) return;
+        if (IsCurrentRun(row.Id))
+        {
+            CancelDelete();
+            return;
+        }
+        if (!ConfirmingDelete)
+        {
+            ConfirmingDelete = true;
+            DeleteNote = $"Delete \"{SelectedTitle}\"? The saved run file is removed and can't be restored.";
+            return;
+        }
+        CancelDelete();
         _store.Delete(row.Id);
+        RunDeleted?.Invoke(row.Id);
         Refresh();
+    }
+
+    [RelayCommand]
+    private void CancelDelete()
+    {
+        ConfirmingDelete = false;
+        DeleteNote = "";
     }
 }

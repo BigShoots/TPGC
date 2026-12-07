@@ -70,7 +70,7 @@ public partial class MainViewModel : ViewModelBase
         SessionsPage = new SessionPageViewModel(Sessions);
         SessionsPage.OpenInCalibration = record =>
         {
-            if (!Calibration.OpenSession(record)) return false;
+            if (!Calibration.OpenSavedSession(record)) return false;
             SelectedSection = Calibration;
             return true;
         };
@@ -88,6 +88,8 @@ public partial class MainViewModel : ViewModelBase
         MeasurementOptionsPage = new MeasurementOptionsViewModel(store, Settings);
         Calibration = new CalibrationPageViewModel(generators, Meters, Settings, Sessions, SessionsPage.Refresh, store, Lg);
         Calibration.SessionOpened = SessionsPage.MarkCurrent;
+        SessionsPage.CurrentRunInCalibration = () => Calibration.CurrentRunId;
+        SessionsPage.RunDeleted = Calibration.ForgetDeletedRun;
         Calibration.LgConnection = LgPage;
         Calibration.ConfirmFirstAutoCalAsync = ContinueToAutoCalAsync;
         SessionsPage.NewSessionInCalibration = () =>
