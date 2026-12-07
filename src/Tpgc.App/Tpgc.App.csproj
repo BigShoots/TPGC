@@ -1,14 +1,17 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>../../img/tpgc_app_icon.ico</ApplicationIcon>
+    <AvaloniaIncludeApplicationIconAsWindowIcon>true</AvaloniaIncludeApplicationIconAsWindowIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <Folder Include="Models\" />
-    <AvaloniaResource Include="Assets\**" />
+    <AvaloniaResource Include="../../img/tpgc_titlebar_lockup.png" Link="Assets/tpgc_titlebar_lockup.png" />
+    <AvaloniaResource Include="../../img/tpgc_logo_dark.png" Link="Assets/tpgc_logo_dark.png" />
     <!-- AVS HD 709 test videos as frame sequences (full range), played by the local pattern window. -->
     <Content Include="Patterns/avs/**/*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
