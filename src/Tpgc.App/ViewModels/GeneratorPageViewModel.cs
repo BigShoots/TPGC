@@ -49,6 +49,7 @@ public partial class GeneratorPageViewModel : PageViewModel
         Fullscreen = _settings.BuiltInFullscreen;
         PGeneratorAddress = _settings.PGeneratorAddress ?? "";
         MadTpgAddress = _settings.MadTpgAddress ?? "";
+        InitLgGenerator();
         WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100);
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _statusTimer.Tick += (_, _) => RefreshStatus();
@@ -115,7 +116,7 @@ public partial class GeneratorPageViewModel : PageViewModel
     public partial bool IsSearching { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(StopCommand), nameof(ShowPatchCommand), nameof(ShowGreyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(StopCommand), nameof(ShowPatchCommand), nameof(ShowGreyCommand), nameof(ClearPatternCommand))]
     public partial bool IsRunning { get; set; }
 
     [ObservableProperty]

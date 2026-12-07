@@ -108,12 +108,20 @@
       <Border Classes="card" IsVisible="{Binding KindAvailable}">
         <StackPanel Spacing="10">
           <StackPanel Orientation="Horizontal" Spacing="10">
-            <Button Classes="accent" Content="Start" Command="{Binding StartCommand}" />
-            <Button Content="Stop" Command="{Binding StopCommand}" />
+            <Button Classes="accent" Content="Start" Command="{Binding StartCommand}" IsVisible="{Binding !IsLg}" />
+            <Button Content="Stop" Command="{Binding StopCommand}" IsVisible="{Binding !IsLg}" />
             <StackPanel VerticalAlignment="Center" Margin="8,0,0,0">
               <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" />
               <TextBlock Classes="muted small" Text="{Binding DetailText}"
                          IsVisible="{Binding DetailText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <TextBlock Classes="muted small" Text="Connect to the TV above and it becomes the pattern generator. Disconnect switches its pattern off.">
+                <TextBlock.IsVisible>
+                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="IsLg" />
+                    <Binding Path="!IsRunning" />
+                  </MultiBinding>
+                </TextBlock.IsVisible>
+              </TextBlock>
             </StackPanel>
           </StackPanel>
           <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
@@ -133,6 +141,8 @@
             <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="255,0,255" ToolTip.Tip="Magenta"><Border Background="#FF00FF" CornerRadius="5" Width="26" Height="26" /></Button>
             <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="255,255,0" ToolTip.Tip="Yellow"><Border Background="#FFFF00" CornerRadius="5" Width="26" Height="26" /></Button>
             <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="0,0,0" ToolTip.Tip="Black"><Border Background="#000000" CornerRadius="5" Width="26" Height="26" /></Button>
+            <Button Content="Clear pattern" Command="{Binding ClearPatternCommand}" IsVisible="{Binding IsLg}" VerticalAlignment="Center" Margin="10,0,0,0"
+                    ToolTip.Tip="Takes the test pattern off the TV screen. The TV stays connected." />
           </StackPanel>
           <Grid ColumnDefinitions="Auto,*,60,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
             <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Grey level" VerticalAlignment="Center" />

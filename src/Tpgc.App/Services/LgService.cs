@@ -82,6 +82,9 @@ public sealed class LgService : IAsyncDisposable
     /// <summary>Raised after the connection is opened or closed.</summary>
     public event Action? Changed;
 
+    /// <summary>Runs before the TV link closes, while it still works (the TV pattern generator switches its pattern off).</summary>
+    public Func<Task>? BeforeClose { get; set; }
+
     /// <summary>Raised when an LG command starts or finishes.</summary>
     public event Action? CommandChanged;
 
@@ -254,6 +257,17 @@ public sealed class LgService : IAsyncDisposable
     private async Task CloseCoreAsync()
     {
         if (Session is null) return;
+        if (BeforeClose is { } beforeClose)
+        {
+            try
+            {
+                await beforeClose().WaitAsync(TimeSpan.FromSeconds(8));
+            }
+            catch (Exception)
+            {
+                // Best effort: the TV may already be unreachable.
+            }
+        }
         // A calibration session this app holds is ended before the link goes, so the TV is never left
         // in calibration mode with no record of it (and Apply to All Inputs cannot copy a half-calibrated mode).
         if (_calibration is { IsActive: true } held)
