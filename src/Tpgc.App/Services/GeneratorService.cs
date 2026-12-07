@@ -27,6 +27,9 @@ public sealed class GeneratorService : IAsyncDisposable
 
     public event Action? Changed;
 
+    /// <summary>Raised after a measurement patch is shown, so a diagnostic pattern left up gives way to it.</summary>
+    public event Action? PatchShown;
+
     /// <summary>The Correction LUT every patch goes through, or null (the Calibration card's Correction LUT).</summary>
     public CubeLut? CorrectionLut { get; private set; }
 
@@ -156,6 +159,7 @@ public sealed class GeneratorService : IAsyncDisposable
         await generator.ShowPatchAsync(shown, cancellationToken);
         LastPatch = patch;
         ScreenChangedAt = DateTime.UtcNow;
+        PatchShown?.Invoke();
     }
 
     public async Task ClearAsync(CancellationToken cancellationToken = default)

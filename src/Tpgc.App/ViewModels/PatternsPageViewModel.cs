@@ -154,6 +154,7 @@ public partial class PatternsPageViewModel : PageViewModel
         RefreshDisplays();
         LoadImages();
         _generators.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshTarget);
+        _generators.PatchShown += () => Avalonia.Threading.Dispatcher.UIThread.Post(YieldToMeasurement);
         RefreshTarget();
     }
 
@@ -671,6 +672,20 @@ public partial class PatternsPageViewModel : PageViewModel
             ErrorText = error.Message;
         }
         MarkShowing("", null);
+    }
+
+    /// <summary>A measurement patch replaces whatever diagnostic pattern is up (PGenerator+ clears the
+    /// diagnostic highlight when a patch is shown): the local pattern window closes so the meter
+    /// cannot read it, and "Now showing" is cleared.</summary>
+    private void YieldToMeasurement()
+    {
+        if (_window is not null)
+        {
+            var window = _window;
+            _window = null;
+            window.Close();
+        }
+        if (Showing.Length > 0) MarkShowing("", null);
     }
 
     private void MarkShowing(string name, object? tile)
