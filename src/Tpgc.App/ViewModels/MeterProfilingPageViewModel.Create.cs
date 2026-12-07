@@ -135,6 +135,9 @@ public partial class MeterProfilingPageViewModel : IMeterPromptHandler
     [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(StopCommand), nameof(DetectMetersCommand))]
     public partial bool IsCreating { get; set; }
 
+    partial void OnIsCreatingChanged(bool value) =>
+        Tpgc.Calibration.Runner.MeasurementActivity.Shared.Set("meter-profiling", value, "Meter Profiling", () => _create?.Cancel());
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(DetectMetersCommand))]
     public partial bool IsDetecting { get; set; }

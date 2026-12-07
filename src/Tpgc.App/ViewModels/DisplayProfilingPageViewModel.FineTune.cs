@@ -67,6 +67,9 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
     [NotifyCanExecuteChangedFor(nameof(FineTuneCommand), nameof(InstallProfileCommand), nameof(InstallReportCommand))]
     public partial bool IsFineTuning { get; set; }
 
+    partial void OnIsFineTuningChanged(bool value) =>
+        MeasurementActivity.Shared.Set("display-fine-tune", value, "Display Profiling", () => _fineTuneCancel?.Cancel());
+
     private CancellationTokenSource? _fineTuneCancel;
 
     private bool CanFineTune(IccProfileItem? item) =>
