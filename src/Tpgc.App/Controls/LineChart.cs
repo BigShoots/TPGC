@@ -88,8 +88,8 @@ public sealed record ChartData
     /// <summary>Measured steps that had zero luminance, marked separately from the chart's y-axis values.</summary>
     public IReadOnlyList<double> ZeroLuminanceSteps { get; init; } = [];
 
-    /// <summary>Mark zero-light readings at the plot floor when the plotted metric is undefined.</summary>
-    public bool MarkZeroLuminanceInPlot { get; init; }
+    /// <summary>The lines meet the target at 0% because black was measured on target.</summary>
+    public bool HasBlackTargetEndpoint { get; init; }
 
     /// <summary>An extra line in the hover read-out per x value; null for none.</summary>
     public IReadOnlyDictionary<double, string>? HoverNotes { get; init; }
@@ -164,7 +164,6 @@ public sealed class LineChart : Control
     /// <summary>Raised with the x value of the measured step nearest a left click in the plot.</summary>
     public event EventHandler<double>? PointClicked;
 
-    private const double ZeroMarkerInset = 8;
     private const double ZeroLuminanceRowOffset = 17;
     private const double ZeroLuminanceBottomMargin = 38;
     private Rect _plot;
@@ -196,7 +195,7 @@ public sealed class LineChart : Control
         base.OnPointerPressed(e);
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Data is not { } data) return;
         var p = e.GetPosition(this);
-        if (HitZeroLuminance(data, p) is { } zeroStep)
+        if (HitZeroLuminanceRow(data, p) is { } zeroStep)
         {
             PointClicked?.Invoke(this, zeroStep);
             e.Handled = true;
@@ -274,17 +273,12 @@ public sealed class LineChart : Control
         return InteractiveXs(data).Where(x => InPlot(mapX(x), _plot)).ToList();
     }
 
-    private double? HitZeroLuminance(ChartData data, Point pointer)
+    private double? HitZeroLuminanceRow(ChartData data, Point pointer)
     {
-        if (data.ZeroLuminanceSteps.Count == 0 || _mapX is not { } mapX) return null;
-        var overLabel = pointer.Y >= _plot.Bottom + ZeroLuminanceRowOffset - 2 &&
-            pointer.Y <= _plot.Bottom + ZeroLuminanceBottomMargin;
-        var overMarker = data.MarkZeroLuminanceInPlot &&
-            Math.Abs(pointer.Y - (_plot.Bottom - ZeroMarkerInset)) <= 7;
-        if (!overLabel && !overMarker) return null;
-
-        return data.ZeroLuminanceSteps.Where(step =>
-                InPlot(mapX(step), _plot) && Math.Abs(mapX(step) - pointer.X) <= (overLabel ? 24 : 8))
+        if (data.ZeroLuminanceSteps.Count == 0 || _mapX is not { } mapX ||
+            pointer.Y < _plot.Bottom + ZeroLuminanceRowOffset - 2 || pointer.Y > _plot.Bottom + ZeroLuminanceBottomMargin)
+            return null;
+        return data.ZeroLuminanceSteps.Where(step => InPlot(mapX(step), _plot) && Math.Abs(mapX(step) - pointer.X) <= 24)
             .Select(step => (double?)step).MinBy(step => Math.Abs(mapX(step!.Value) - pointer.X));
     }
 
@@ -429,7 +423,8 @@ public sealed class LineChart : Control
                     }
                     context.DrawGeometry(null, pen, geometry);
                 }
-                if (!ShowUnselectedMeasurements && line.Markers && points.Count == 1 && line.Points[0].Y == 0)
+                if (!ShowUnselectedMeasurements && line.Markers && points.Count == 1 &&
+                    (line.Points[0].Y == 0 || (data.HasBlackTargetEndpoint && line.Points[0].X == 0)))
                 {
                     // A black-only reading has no neighbouring sample to draw a trace to.
                     var at = points[0];
@@ -446,7 +441,7 @@ public sealed class LineChart : Control
         // Tags such as R, G and B after the last point of each line.
         foreach (var line in data.Lines)
         {
-            if (line.Tag is null) continue;
+            if (line.Tag is null || (data.HasBlackTargetEndpoint && line.Points.Count == 1 && line.Points[0].X == 0)) continue;
             var points = Mapped(line);
             if (points.Count == 0) continue;
             var last = points[^1];
@@ -455,14 +450,13 @@ public sealed class LineChart : Control
             context.DrawText(text, new Point(Math.Min(last.X + 5, Bounds.Width - text.Width), Math.Clamp(last.Y, plot.Top, plot.Bottom) - text.Height / 2));
         }
 
-
+        DrawZeroLuminance(context, data.ZeroLuminanceSteps, plot, MapX);
         if (FocusX is { } focus) DrawFocus(context, data, plot, MapX, MapY, focus);
         if (LiveX is { } live && InPlot(MapX(live), plot))
         {
             var slotCount = IsZoomed ? VisibleXs(data).Count : InteractiveXs(data).Count();
             ChartTheme.DrawLiveMarker(context, plot, MapX(live), plot.Width / Math.Max(1, slotCount), _pulse.Value);
         }
-        DrawZeroLuminance(context, data, plot, MapX, FocusX);
         if (_dragStart is { } dragStart)
         {
             ChartTheme.DrawZoomBox(context, new Rect(Clamp(dragStart), _dragEnd));
@@ -506,34 +500,18 @@ public sealed class LineChart : Control
             .ToList();
     }
 
-    private static void DrawZeroLuminance(DrawingContext context, ChartData data, Rect plot,
-        Func<double, double> mapX, double? focus)
+    private static void DrawZeroLuminance(DrawingContext context, IReadOnlyList<double> steps, Rect plot, Func<double, double> mapX)
     {
-        if (data.ZeroLuminanceSteps.Count == 0) return;
+        if (steps.Count == 0) return;
         var label = ChartTheme.Format("0 cd/m²", 10, ChartTheme.AccentBrush);
         var tick = new Pen(ChartTheme.AccentBrush, 1.5);
         var y = plot.Bottom + ZeroLuminanceRowOffset;
         var lastLabelRight = double.NegativeInfinity;
-        foreach (var step in data.ZeroLuminanceSteps)
+        // The separate row marks the actual read even on charts whose y-axis needs light to calculate a value.
+        foreach (var step in steps)
         {
             var x = mapX(step);
             if (!InPlot(x, plot)) continue;
-            if (data.MarkZeroLuminanceInPlot)
-            {
-                // A hollow diamond identifies a reading without assigning it a y-axis value.
-                var markerY = plot.Bottom - ZeroMarkerInset;
-                var diamond = new StreamGeometry();
-                using (var path = diamond.Open())
-                {
-                    path.BeginFigure(new Point(x, markerY - 5), isFilled: true);
-                    path.LineTo(new Point(x + 5, markerY));
-                    path.LineTo(new Point(x, markerY + 5));
-                    path.LineTo(new Point(x - 5, markerY));
-                    path.EndFigure(isClosed: true);
-                }
-                var brush = focus == step ? ChartTheme.AccentBrush : ChartTheme.TextBrush;
-                context.DrawGeometry(ChartTheme.PlotBrush, new Pen(brush, 1.5), diamond);
-            }
             context.DrawLine(tick, new Point(x, y), new Point(x, y + 4));
             var labelLeft = Math.Clamp(x - label.Width / 2, plot.Left, Math.Max(plot.Left, plot.Right - label.Width));
             if (labelLeft < lastLabelRight + 4) continue;
@@ -571,7 +549,7 @@ public sealed class LineChart : Control
     private void DrawHover(DrawingContext context, ChartData data, Rect plot, Func<double, double> mapX, Func<double, double> mapY, bool log)
     {
         if (_pointer is not { } pointer) return;
-        var zeroStep = HitZeroLuminance(data, pointer);
+        var zeroStep = HitZeroLuminanceRow(data, pointer);
         if (zeroStep is null && !plot.Inflate(4).Contains(pointer)) return;
         var xs = VisibleXs(data);
         if (zeroStep is null && xs.Count == 0) return;
@@ -580,7 +558,8 @@ public sealed class LineChart : Control
         context.DrawLine(new Pen(ChartTheme.TextBrush, 1, new DashStyle([2, 3], 0)), new Point(px, plot.Top), new Point(px, plot.Bottom));
 
         var rows = new List<(Color Color, FormattedText Text)>();
-        foreach (var line in data.Lines)
+        bool blackEndpoint = data.HasBlackTargetEndpoint && x == 0;
+        foreach (var line in blackEndpoint ? Array.Empty<ChartLine>() : data.Lines)
         {
             var hit = line.Points.Where(p => p.X == x && double.IsFinite(p.Y)).Select(p => (double?)p.Y).FirstOrDefault();
             if (hit is not { } value) continue;
@@ -596,6 +575,7 @@ public sealed class LineChart : Control
         FormattedText? note = null;
         if (data.HoverNotes is { } notes && notes.TryGetValue(x, out var noteText) && noteText.Length > 0)
         {
+            if (blackEndpoint) noteText += "\nThe plotted line meets the target at measured black.";
             note = ChartTheme.Format(noteText, 10, ChartTheme.MutedBrush);
             note.MaxTextWidth = 340;
         }

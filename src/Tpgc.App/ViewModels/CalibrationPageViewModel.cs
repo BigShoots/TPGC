@@ -402,6 +402,16 @@ public partial class CalibrationPageViewModel : PageViewModel
         var luminanceTarget = report.TargetCurve.Select(p => new Point(p.Stimulus, p.Luminance)).ToList();
         var luminanceMeasured = Line(report, p => p.Measured.Y);
         var zeroLuminanceSteps = luminanceMeasured.Where(p => p.Y == 0).Select(p => p.X).ToArray();
+        bool blackMatchesTarget = report.Points.Any(p =>
+            p.StimulusPercent == 0 && p.Measured.Y == 0 && p.TargetLuminance == 0);
+        var unalignedZeroSteps = blackMatchesTarget
+            ? zeroLuminanceSteps.Where(step => step != 0).ToArray()
+            : zeroLuminanceSteps;
+
+        // At matching black, extend the plotted lines to the target only. The analysis
+        // still has no RGB ratio or gamma measurement at zero light.
+        static IReadOnlyList<Point> WithBlackTarget(IReadOnlyList<Point> points, double? reference) =>
+            reference is { } y ? [new Point(0, y), .. points] : points;
         var peak = Math.Max(luminanceTarget.Max(p => p.Y), luminanceMeasured.Select(p => p.Y).DefaultIfEmpty(0).Max());
         var top = NiceCeiling(Math.Max(1, peak));
         // Every grey step of the series is laid out from the start, so the charts do not reflow
@@ -448,8 +458,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         {
             ErrorBars = noise.Bars,
             HoverNotes = _greyHover,
-            ZeroLuminanceSteps = zeroLuminanceSteps,
-            MarkZeroLuminanceInPlot = true,
+            ZeroLuminanceSteps = unalignedZeroSteps,
+            HasBlackTargetEndpoint = blackMatchesTarget,
             ErrorBarLegend = noise.Legend,
             YMin = 100 - halfRange,
             YMax = 100 + halfRange,
@@ -460,9 +470,9 @@ public partial class CalibrationPageViewModel : PageViewModel
             Reference = 100,
             Lines =
             [
-                new ChartLine("Red", ChartTheme.Red, Line(report, p => p.StimulusPercent > 0 ? p.Red : null), Tag: "R"),
-                new ChartLine("Green", ChartTheme.Green, Line(report, p => p.StimulusPercent > 0 ? p.Green : null), Tag: "G"),
-                new ChartLine("Blue", ChartTheme.Blue, Line(report, p => p.StimulusPercent > 0 ? p.Blue : null), Tag: "B"),
+                new ChartLine("Red", ChartTheme.Red, WithBlackTarget(Line(report, p => p.StimulusPercent > 0 ? p.Red : null), blackMatchesTarget ? 100 : null), Tag: "R"),
+                new ChartLine("Green", ChartTheme.Green, WithBlackTarget(Line(report, p => p.StimulusPercent > 0 ? p.Green : null), blackMatchesTarget ? 100 : null), Tag: "G"),
+                new ChartLine("Blue", ChartTheme.Blue, WithBlackTarget(Line(report, p => p.StimulusPercent > 0 ? p.Blue : null), blackMatchesTarget ? 100 : null), Tag: "B"),
             ],
         };
         {
@@ -475,6 +485,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             var measuredLine = Line(report, p => Hidden(p.StimulusPercent) ? null : p.Gamma);
             var targetLine = report.TargetCurve.Where(p => p.Gamma is not null)
                 .Select(p => new Point(p.Stimulus, p.Gamma!.Value)).ToList();
+            double? blackGammaTarget = blackMatchesTarget && targetLine.Count > 0 ? targetLine[0].Y : null;
             var channelGamma = ChannelGammaLines(report)
                 .Select(l => l with { Points = l.Points.Where(q => !Hidden(q.X)).ToList() }).ToList();
             var measured = measuredLine.Select(q => q.Y).ToList();
@@ -510,8 +521,8 @@ public partial class CalibrationPageViewModel : PageViewModel
             GammaChart = new ChartData
             {
                 HoverNotes = _greyHover,
-                ZeroLuminanceSteps = zeroLuminanceSteps,
-                MarkZeroLuminanceInPlot = true,
+                ZeroLuminanceSteps = blackGammaTarget is not null ? unalignedZeroSteps : zeroLuminanceSteps,
+                HasBlackTargetEndpoint = blackGammaTarget is not null,
                 YMin = gLow,
                 YMax = gHigh,
                 YStep = gStep,
@@ -521,9 +532,9 @@ public partial class CalibrationPageViewModel : PageViewModel
                 Annotation = annotation,
                 Lines =
                 [
-                    new ChartLine("Target", ChartTheme.Target, targetLine, Dashed: true, Markers: false),
-                    new ChartLine("Gamma", ChartTheme.Gamma, measuredLine),
-                    .. channelGamma,
+                    new ChartLine("Target", ChartTheme.Target, WithBlackTarget(targetLine, blackGammaTarget), Dashed: true, Markers: false),
+                    new ChartLine("Gamma", ChartTheme.Gamma, WithBlackTarget(measuredLine, blackGammaTarget)),
+                    .. channelGamma.Select(line => line with { Points = WithBlackTarget(line.Points, blackGammaTarget) }),
                 ],
             };
         }
