@@ -276,6 +276,51 @@ public sealed class PGeneratorOutputForm
     public IReadOnlyList<int> OfferedFormats(PGeneratorCapabilities caps, int clockKhz) =>
         Signal != "dv" ? ValidFormats(caps, clockKhz, BitDepth) : DvTransport == "lldv" ? [2] : [0];
 
+    /// <summary>
+    /// The pixel clock limit, in kHz, for Dolby Vision modes: the display's TMDS limit when its EDID was read,
+    /// else 600 MHz, the transport's own bandwidth (as the device's web page does).
+    /// </summary>
+    public static int DvModeClockLimitKhz(PGeneratorCapabilities caps) =>
+        caps is { Known: true, MaxTmdsMhz: > 0 } ? caps.MaxTmdsMhz * 1000 : 600_000;
+
+    /// <summary>
+    /// The label of an output mode: "1920x1080 @ 60 Hz", with the vertical sync polarity added when the mode
+    /// reports one, so two timings that differ only in it can be told apart.
+    /// </summary>
+    public static string ModeLabel(PGeneratorDisplayMode mode)
+    {
+        ArgumentNullException.ThrowIfNull(mode);
+        var rounded = Math.Round(mode.RefreshHz, 3);
+        var hz = Math.Abs(rounded - Math.Round(rounded)) < 0.005
+            ? Math.Round(rounded).ToString(CultureInfo.InvariantCulture)
+            : rounded.ToString("0.###", CultureInfo.InvariantCulture);
+        var label = $"{mode.Resolution} @ {hz} Hz";
+        var flags = System.Text.RegularExpressions.Regex.Split(mode.Flags ?? "", @"[^A-Za-z0-9]+");
+        var vsync = flags.Contains("pvsync", StringComparer.OrdinalIgnoreCase) ? "pvsync"
+            : flags.Contains("nvsync", StringComparer.OrdinalIgnoreCase) ? "nvsync" : "";
+        return vsync.Length > 0 ? $"{label} ({vsync})" : label;
+    }
+
+    /// <summary>
+    /// The label of a range choice. The codes follow the bit depth: Limited is 16-235, 64-940 or 256-3760 and
+    /// Full 0-255, 0-1023 or 0-4095 at 8, 10 and 12 bits; the stored values stay 0, 1 and 2.
+    /// </summary>
+    public static string RangeLabel(int range, int bitDepth, bool ycbcr)
+    {
+        var (limited, full) = bitDepth switch
+        {
+            10 => ("64-940", "0-1023"),
+            12 => ("256-3760", "0-4095"),
+            _ => ("16-235", "0-255"),
+        };
+        return range switch
+        {
+            0 => ycbcr ? "Default (Limited)" : "Default",
+            1 => $"Limited ({limited})",
+            _ => $"Full ({full})",
+        };
+    }
+
     /// <summary>The ranges offered: Full is not used with YCbCr, and Dolby Vision fixes the range.</summary>
     public IReadOnlyList<int> OfferedRanges() =>
         Signal == "dv" ? [DvTransport == "lldv" ? 1 : 2] : ColorFormat is 1 or 2 ? [0, 1] : [0, 1, 2];
