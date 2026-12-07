@@ -915,6 +915,7 @@ public partial class CalibrationPageViewModel
                 _fullStopRequested = false;
                 return;
             }
+            BuildFullComparison();
             SetWizardStatus("Generating Full Auto Cal report");
             await WriteFullReportAsync();
         }

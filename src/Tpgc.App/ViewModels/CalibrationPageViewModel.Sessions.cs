@@ -274,6 +274,7 @@ public partial class CalibrationPageViewModel
         if (IsBusy || IsRunningSeries) return false;
         if (ClearChartDataCommand.CanExecute(null)) ClearChartDataCommand.Execute(null);
         ClearReportSnapshots();
+        ClearFullComparison();
         var named = SessionNames.Clean(name);
         if (named.Length == 0) named = DefaultSessionName();
         SetCurrentSession(NewSessionId(), named);
