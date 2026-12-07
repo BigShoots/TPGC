@@ -32,6 +32,14 @@ public sealed class ReportSnapshot
     /// <summary>The ΔE formula the tables were scored with, for their column headers.</summary>
     public string GreyDeltaEName { get; set; } = "ΔE";
     public string ColorDeltaEName { get; set; } = "ΔE";
+
+    /// <summary>
+    /// The analysis settings the greyscale and colour figures were scored with (ΔE formula, balance
+    /// formula, EOTF, gamut and white point). A snapshot is not re-scored when they change later, so
+    /// the report prints them with each section.
+    /// </summary>
+    public string GreyAnalysis { get; set; } = "";
+    public string ColorAnalysis { get; set; } = "";
     public IReadOnlyList<ReportCard> Cards { get; set; } = [];
 
     public ChartData? Luminance { get; set; }
@@ -83,8 +91,8 @@ public sealed partial class ReportDialogViewModel : ObservableObject
 }
 
 // Generate Report of the PGenerator+ meter card: every series measured this session is kept as a
-// snapshot (scored with the analysis settings in force when it was last shown) and can be written
-// to one HTML or PDF report with its charts and tables.
+// snapshot (scored with the analysis settings in force when it was last shown, which each report
+// section names) and can be written to one HTML or PDF report with its charts and tables.
 public partial class CalibrationPageViewModel
 {
     private readonly List<ReportSnapshot> _snapshots = [];
@@ -140,6 +148,7 @@ public partial class CalibrationPageViewModel
         s.GreyErrorTitle = GreyDeltaELabel;
         s.GreyRows = GreyRows.ToList();
         s.GreyDeltaEName = report.DeltaEName;
+        s.GreyAnalysis = GreyAnalysisText();
         if (_runKey.EndsWith("-grey-2", StringComparison.Ordinal))
         {
             s.TwoPointLow = TwoPointLowBars;
@@ -173,6 +182,7 @@ public partial class CalibrationPageViewModel
         s.ColorErrorTitle = ColorDeltaELabel;
         s.ColorRows = ColorRows.ToList();
         s.ColorDeltaEName = report.DeltaEName;
+        s.ColorAnalysis = ColorAnalysisText();
         s.Averages = ColorAverageRows.ToList();
         var luminances = _colorReadings.Select(c => c.Measured.Y).Where(y => y > 0).ToList();
         s.Cards =
@@ -186,6 +196,23 @@ public partial class CalibrationPageViewModel
     }
 
     private static string Inv(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>The target a series is scored against: EOTF, gamut and white point.</summary>
+    private string TargetText()
+    {
+        var white = TargetWhitePoint;
+        return Inv($"{SelectedEotf?.Label ?? "EOTF"}, {TargetSpace.Label}, white x {white.X:0.0000} y {white.Y:0.0000}");
+    }
+
+    private string GreyAnalysisText()
+    {
+        var parts = new List<string> { GreyDeltaELabel, "RGB balance " + (SelectedBalanceFormula?.Label ?? "Absolute") };
+        if (SelectedGrayWorld is { Key: not "1" } grayWorld) parts.Add("Grey World " + grayWorld.Label);
+        parts.Add(TargetText());
+        return string.Join("; ", parts);
+    }
+
+    private string ColorAnalysisText() => ColorDeltaELabel + "; " + TargetText();
 
     private bool CanGenerateReport() => !IsBusy && _snapshots.Count > 0;
 
@@ -271,7 +298,10 @@ public partial class CalibrationPageViewModel
                 ]).ToList()));
         }
         var meter = s.Meter.Length > 0 ? " · " + s.Meter : "";
-        return new ReportSection(s.Label, $"Measured {s.Measured:yyyy-MM-dd HH:mm} · {s.Readings} readings{meter}", s.Cards, images, tables);
+        // Scores are kept as they were when the series was last on the charts: say what they used.
+        var analysis = s.IsColor ? s.ColorAnalysis : s.GreyAnalysis;
+        var scored = analysis.Length > 0 ? " · Scored with " + analysis : "";
+        return new ReportSection(s.Label, $"Measured {s.Measured:yyyy-MM-dd HH:mm} · {s.Readings} readings{meter}{scored}", s.Cards, images, tables);
     }
 
     private static string? Hex(IBrush? brush) =>

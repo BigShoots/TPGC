@@ -510,6 +510,8 @@ public partial class CalibrationPageViewModel
         Meter = s.Meter,
         GreyDeltaEName = s.GreyDeltaEName,
         ColorDeltaEName = s.ColorDeltaEName,
+        GreyAnalysis = s.GreyAnalysis,
+        ColorAnalysis = s.ColorAnalysis,
         Readings = s.Readings,
         Cards = s.Cards.ToList(),
         Luminance = s.Luminance,
