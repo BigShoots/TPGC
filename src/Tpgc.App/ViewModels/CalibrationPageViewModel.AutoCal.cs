@@ -119,6 +119,44 @@ public partial class CalibrationPageViewModel
         return null;
     }
 
+    /// <summary>
+    /// Opens a hold on the CIE 1931 2° observer for an LG Auto Cal stage, as the reference forces for every
+    /// Auto Cal read; returns the problem to show, or null. Each successful call needs one release.
+    /// </summary>
+    private async Task<string?> HoldStandardObserverAsync()
+    {
+        try
+        {
+            await _meters.StandardObserver.AcquireAsync();
+            return null;
+        }
+        catch (Tpgc.Core.Meters.MeterException error)
+        {
+            return "The meter could not be switched to the CIE 1931 2° observer: " + error.Message;
+        }
+    }
+
+    private Task ReleaseStandardObserverAsync() => _meters.StandardObserver.ReleaseAsync();
+
+    /// <summary>True while the greyscale or Full Auto Cal wizard holds the observer; released when the wizard closes.</summary>
+    private bool _wizardObserverHeld;
+
+    /// <summary>One observer hold for the whole wizard run, so a spectrometer is reopened once; null or the problem.</summary>
+    private async Task<string?> HoldWizardObserverAsync()
+    {
+        if (_wizardObserverHeld) return null;
+        var problem = await HoldStandardObserverAsync();
+        if (problem is null) _wizardObserverHeld = true;
+        return problem;
+    }
+
+    private void ReleaseWizardObserver()
+    {
+        if (!_wizardObserverHeld) return;
+        _wizardObserverHeld = false;
+        _ = ReleaseStandardObserverAsync();
+    }
+
     private PatchRequest AutoCalPatch(LgAutoCalPatch patch, SignalMode signal) => new()
     {
         R = patch.R,
@@ -165,7 +203,19 @@ public partial class CalibrationPageViewModel
         string message;
         try
         {
-            (ok, message) = await DvConfigCoreAsync(m => SetAutoCalStatus(m), CancellationToken.None);
+            if (await HoldStandardObserverAsync() is { } observerProblem)
+            {
+                SetAutoCalStatus(observerProblem, true);
+                return;
+            }
+            try
+            {
+                (ok, message) = await DvConfigCoreAsync(m => SetAutoCalStatus(m), CancellationToken.None);
+            }
+            finally
+            {
+                await ReleaseStandardObserverAsync();
+            }
         }
         finally
         {
@@ -359,6 +409,12 @@ public partial class CalibrationPageViewModel
         if (ConfirmFirstAutoCalAsync is { } confirm && !await confirm()) return;
         IsBusy = true;
         ErrorText = "";
+        if (await HoldStandardObserverAsync() is { } observerProblem)
+        {
+            IsBusy = false;
+            SetAutoCalStatus(observerProblem, true);
+            return;
+        }
         try
         {
             SetAutoCalStatus("Short white flash — measuring peak (then off immediately)...");
@@ -392,6 +448,7 @@ public partial class CalibrationPageViewModel
         }
         finally
         {
+            await ReleaseStandardObserverAsync();
             IsBusy = false;
         }
     }

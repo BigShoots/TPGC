@@ -98,4 +98,55 @@ public class MeterSessionSwitchTests
         Assert.Null(await MeterSessionSwitch.ChangeAsync(colorimeter, MeterSessionSwitch.StandardObserver, unattended: false, CancellationToken.None));
         Assert.Empty(colorimeter.Opened);
     }
+
+    [Fact]
+    public async Task StandardObserverHold_switches_once_for_nested_holds_and_restores_after_the_last()
+    {
+        var chosen = new MeterSettings { Observer = "2015_2" };
+        var meter = new FakeSessionMeter(chosen, unattended: false);
+        var hold = new StandardObserverHold(() => meter);
+
+        await hold.AcquireAsync();          // Full Auto Cal run
+        await hold.AcquireAsync();          // a stage inside it
+        await hold.AcquireAsync();          // the report reads
+        Assert.Single(meter.Opened);
+        Assert.Null(meter.Settings!.Observer);
+
+        await hold.ReleaseAsync();
+        await hold.ReleaseAsync();
+        Assert.Null(meter.Settings!.Observer);
+        Assert.Equal(1, hold.Depth);
+
+        await hold.ReleaseAsync();          // end of the run (also on cancel or error)
+        Assert.Equal(0, hold.Depth);
+        Assert.Equal(chosen, meter.Settings);
+        Assert.Equal(2, meter.Opened.Count);
+
+        await hold.ReleaseAsync();          // an extra release changes nothing
+        Assert.Equal(2, meter.Opened.Count);
+    }
+
+    [Fact]
+    public async Task StandardObserverHold_leaves_a_colorimeter_alone()
+    {
+        var meter = new FakeSessionMeter(new MeterSettings { DisplayType = "l" });
+        var hold = new StandardObserverHold(() => meter);
+        await hold.AcquireAsync();
+        await hold.ReleaseAsync();
+        Assert.Empty(meter.Opened);
+    }
+
+    [Fact]
+    public async Task StandardObserverHold_does_not_restore_onto_a_meter_that_replaced_the_held_one()
+    {
+        IMeter current = new FakeSessionMeter(new MeterSettings { Observer = "1964_10" }, unattended: false);
+        var held = (FakeSessionMeter)current;
+        var hold = new StandardObserverHold(() => current);
+        await hold.AcquireAsync();
+        var replacement = new FakeSessionMeter(new MeterSettings { Observer = "1964_10" }, unattended: false);
+        current = replacement;
+        await hold.ReleaseAsync();
+        Assert.Single(held.Opened);
+        Assert.Empty(replacement.Opened);
+    }
 }
