@@ -323,6 +323,52 @@ public partial class OutputPageViewModel : PageViewModel
 
     private bool CanAct() => !Busy && _device is not null;
 
+    private const int ModeRetryLimit = 6;
+    private int _modeRetries;
+    private int _modeGeneration;
+
+    /// <summary>
+    /// A display can report no modes for a moment after a restart or a link change, which would leave
+    /// Resolution empty: the list is read again quietly, up to six times two seconds apart.
+    /// </summary>
+    private void ScheduleModeRetry(PGeneratorRemoteGenerator device)
+    {
+        var generation = ++_modeGeneration;
+        if (_modes.Count > 0)
+        {
+            _modeRetries = 0;
+            return;
+        }
+        if (_modeRetries >= ModeRetryLimit) return;
+        _modeRetries++;
+        _ = RetryModesAsync(device, generation);
+    }
+
+    private async Task RetryModesAsync(PGeneratorRemoteGenerator device, int generation)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        // Only the newest read may fill the list: a later reload or Apply has its own.
+        if (generation != _modeGeneration || !ReferenceEquals(device, _device)) return;
+        IReadOnlyList<PGeneratorDisplayMode> modes;
+        try
+        {
+            modes = await device.GetModesAsync();
+        }
+        catch (Exception)
+        {
+            modes = [];
+        }
+        if (generation != _modeGeneration || !ReferenceEquals(device, _device)) return;
+        if (modes.Count == 0)
+        {
+            ScheduleModeRetry(device);
+            return;
+        }
+        _modeRetries = 0;
+        _modes = modes;
+        if (!Busy) Sync();
+    }
+
     [RelayCommand(CanExecute = nameof(CanAct))]
     private async Task ReloadAsync()
     {
@@ -334,6 +380,7 @@ public partial class OutputPageViewModel : PageViewModel
             Status = "Reading the PGenerator's settings";
             _caps = await device.GetCapabilitiesAsync();
             _modes = await device.GetModesAsync();
+            ScheduleModeRetry(device);
             _saved = PGeneratorOutputForm.FromConfig(await device.GetConfigAsync());
             RememberProfile(_saved);
             _form = _saved.Clone();
@@ -394,6 +441,7 @@ public partial class OutputPageViewModel : PageViewModel
             // A mode change renegotiates the link, so the modes and capabilities are read again.
             _caps = await device.GetCapabilitiesAsync();
             _modes = await device.GetModesAsync();
+            ScheduleModeRetry(device);
             _form = _saved.Clone();
             Status = "Applied.";
             Sync();
@@ -434,10 +482,10 @@ public partial class OutputPageViewModel : PageViewModel
         {
             _form.Normalise(_caps, ModeClock());
             var dv = _form.Signal == "dv";
-            var maxTmds = _caps.MaxTmdsMhz * 1000;
+            var maxClock = PGeneratorOutputForm.DvModeClockLimitKhz(_caps);
             Replace(Modes, _modes
-                .Where(m => !dv || !_caps.Known || m.ClockKhz <= maxTmds)
-                .Select(m => new IntChoice($"{m.Resolution} @ {RefreshText(m.RefreshHz)}", m.Index)));
+                .Where(m => !dv || m.ClockKhz <= maxClock)
+                .Select(m => new IntChoice(PGeneratorOutputForm.ModeLabel(m), m.Index)));
             if (dv && Modes.Count > 0 && Modes.All(m => m.Value != _form.ModeIndex)) _form.ModeIndex = Modes[0].Value;
 
             var signals = PGeneratorOutputForm.AllowedSignals(_caps);
@@ -445,12 +493,7 @@ public partial class OutputPageViewModel : PageViewModel
             Replace(BitDepths, AllBitDepths.Where(b => _form.OfferedBitDepths(_caps, ModeClock()).Contains(b.Value)));
             Replace(Formats, AllFormats.Where(f => _form.OfferedFormats(_caps, ModeClock()).Contains(f.Value)));
             var ycc = _form.ColorFormat is 1 or 2;
-            Replace(Ranges, _form.OfferedRanges().Select(r => new IntChoice(r switch
-            {
-                0 => ycc ? "Default (Limited)" : "Default",
-                1 => "Limited (16-235)",
-                _ => "Full (0-255)",
-            }, r)));
+            Replace(Ranges, _form.OfferedRanges().Select(r => new IntChoice(PGeneratorOutputForm.RangeLabel(r, _form.BitDepth, ycc), r)));
 
             SelectedMode = Modes.FirstOrDefault(m => m.Value == _form.ModeIndex);
             SelectedSignal = Signals.FirstOrDefault(s => s.Key == _form.Signal);
@@ -488,13 +531,6 @@ public partial class OutputPageViewModel : PageViewModel
         DvWarnings = display is null ? "" : string.Join("\n", _form.DvWarnings(display));
         Problems = string.Join(" ", _form.Problems());
         UseDisplayLumaCommand.NotifyCanExecuteChanged();
-    }
-
-    private static string RefreshText(double hz)
-    {
-        var rounded = Math.Round(hz, 3);
-        return (Math.Abs(rounded - Math.Round(rounded)) < 0.005 ? Math.Round(rounded).ToString(CultureInfo.InvariantCulture)
-            : rounded.ToString("0.###", CultureInfo.InvariantCulture)) + " Hz";
     }
 
     private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> items)
