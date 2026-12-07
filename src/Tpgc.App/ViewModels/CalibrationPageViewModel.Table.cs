@@ -54,6 +54,12 @@ public partial class CalibrationPageViewModel
         }
     }
 
+    public bool NoGreyResults => GreyResults.Count == 0;
+
+    public bool NoColorResults => ColorResults.Count == 0;
+
+    public bool NoColorAverages => ColorAverageRows.Count == 0;
+
     private bool _resultRefreshQueued;
 
     private void WatchResultRows()
@@ -62,6 +68,7 @@ public partial class CalibrationPageViewModel
         _colorReadingRows.CollectionChanged += (_, _) => QueueResultRefresh();
         GreyRows.CollectionChanged += (_, _) => QueueResultRefresh();
         ColorRows.CollectionChanged += (_, _) => QueueResultRefresh();
+        ColorAverageRows.CollectionChanged += (_, _) => OnPropertyChanged(nameof(NoColorAverages));
     }
 
     private void QueueResultRefresh()
@@ -73,6 +80,8 @@ public partial class CalibrationPageViewModel
             _resultRefreshQueued = false;
             OnPropertyChanged(nameof(GreyResults));
             OnPropertyChanged(nameof(ColorResults));
+            OnPropertyChanged(nameof(NoGreyResults));
+            OnPropertyChanged(nameof(NoColorResults));
         });
     }
 
