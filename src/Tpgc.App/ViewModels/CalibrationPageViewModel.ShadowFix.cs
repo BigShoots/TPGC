@@ -520,8 +520,14 @@ public partial class CalibrationPageViewModel
         IsBusy = true;
         _shadowCts = new CancellationTokenSource();
         SetAutoCalStatus("Starting the shadow fix...");
+        var observerProblem = await HoldStandardObserverAsync();
         try
         {
+            if (observerProblem is not null)
+            {
+                SetAutoCalStatus(observerProblem, true);
+                return;
+            }
             if (!(peak > 0))
             {
                 SetAutoCalStatus("The peak of this calibration is not saved. Short white flash to measure it...");
@@ -538,6 +544,7 @@ public partial class CalibrationPageViewModel
         }
         finally
         {
+            if (observerProblem is null) await ReleaseStandardObserverAsync();
             _shadowCts.Dispose();
             _shadowCts = null;
             IsBusy = false;

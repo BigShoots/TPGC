@@ -28,7 +28,11 @@ public sealed class MeterService : IAsyncDisposable
     public MeterService(GeneratorService generators)
     {
         _generators = generators;
+        StandardObserver = new Tpgc.Calibration.Runner.StandardObserverHold(() => Current);
     }
+
+    /// <summary>Keeps the meter on the CIE 1931 2° observer while LG Auto Cal reads; shared by every page that runs a stage.</summary>
+    public Tpgc.Calibration.Runner.StandardObserverHold StandardObserver { get; }
 
     public IMeter? Current { get; private set; }
 

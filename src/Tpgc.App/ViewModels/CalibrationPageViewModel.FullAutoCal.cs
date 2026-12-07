@@ -242,6 +242,8 @@ public partial class CalibrationPageViewModel
 
     private void ResetFullState()
     {
+        // The wizard is closing or starting over: the meter goes back to its own observer.
+        ReleaseWizardObserver();
         _fullConfigured = false;
         _fullPreCalSkipped = false;
         _fullUseSavedPreCal = false;
@@ -384,6 +386,13 @@ public partial class CalibrationPageViewModel
             }
         }
         if (_wizardTv is { } tv) _wizardTv = tv with { PictureMode = mode.Value };
+        // Every read of the run (reports and stages) in the CIE 1931 2° observer, as the reference forces for
+        // Auto Cal: one switch here, held until the wizard closes, so a spectrometer recalibrates only once.
+        if (await HoldWizardObserverAsync() is { } observerProblem)
+        {
+            SetWizardStatus(observerProblem, true);
+            return;
+        }
         _fullConfigured = true;
         WizardTitle = "Pre-Cal Report Measurements";
         var savedPreCal = SavedPreCal();
@@ -482,21 +491,18 @@ public partial class CalibrationPageViewModel
         _fullSeriesRunning = true;
         _fullStopRequested = false;
         string? restoreMapMode = null;
-        Tpgc.Core.Meters.MeterSettings? restoreObserver = null;
+        bool observerHeld = false;
         try
         {
             // As the reference, the before/after reads are taken in the CIE 1931 2° observer the LG targets are
-            // defined in, whatever observer the Measurement Options give the meter (a spectrometer is reopened).
-            try
+            // defined in, whatever observer the Measurement Options give the meter. Inside a Full Auto Cal run the
+            // wizard already holds it, so this only counts.
+            if (await HoldStandardObserverAsync() is { } observerProblem)
             {
-                restoreObserver = await MeterSessionSwitch.ChangeAsync(_meters.Current, MeterSessionSwitch.StandardObserver,
-                    unattended: false, CancellationToken.None);
-            }
-            catch (Tpgc.Core.Meters.MeterException error)
-            {
-                SetAutoCalStatus("The meter could not be switched to the CIE 1931 2° observer: " + error.Message, true);
+                SetAutoCalStatus(observerProblem, true);
                 return false;
             }
+            observerHeld = true;
             // As the reference, the before/after reads are scored against fixed targets: ST 2084 for HDR10 and
             // Dolby Vision, and for Dolby Vision the P3-D65 gamut with the DV engine in Absolute map mode.
             if (Signal is SignalMode.Hdr10 or SignalMode.DolbyVision)
@@ -543,17 +549,7 @@ public partial class CalibrationPageViewModel
             if (color is not null) SelectedColor = color;
             if (eotf is not null) SelectedEotf = eotf;
             if (gamut is not null) SelectedGamut = gamut;
-            if (restoreObserver is not null)
-            {
-                try
-                {
-                    await MeterSessionSwitch.RestoreAsync(_meters.Current, restoreObserver, CancellationToken.None);
-                }
-                catch (Tpgc.Core.Meters.MeterException error)
-                {
-                    SetAutoCalStatus("The meter could not be switched back to its observer: " + error.Message, true);
-                }
-            }
+            if (observerHeld) await ReleaseStandardObserverAsync();
             if (restoreMapMode is not null)
             {
                 try

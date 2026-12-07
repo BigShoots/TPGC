@@ -162,7 +162,20 @@ public partial class LutPageViewModel
         }
         // The display must be measured without a LUT of its own in the way.
         if (!await ResetTvLutAsync()) return;
-        var readings = await MeasureAsync(profile, driftAnchors: true, autoCal: true);
+        if (await HoldStandardObserverAsync() is { } observerProblem)
+        {
+            ErrorText = observerProblem;
+            return;
+        }
+        List<LutReading>? readings;
+        try
+        {
+            readings = await MeasureAsync(profile, driftAnchors: true, autoCal: true);
+        }
+        finally
+        {
+            await _meters.StandardObserver.ReleaseAsync();
+        }
         if (readings is null) return;
         var request = RequestFor(readings, profile, _prefs.AutoCalCubeSize, includeGreyscale: false, solveOnly: false);
         var result = await RunSolveAsync(request, readings.Count);
@@ -208,7 +221,17 @@ public partial class LutPageViewModel
         }
         if (ct.IsCancellationRequested) return LutWorkflowResult.Cancelled();
         status?.Invoke($"Measuring {profile.Name} ({profile.PatchCount.ToString("N0", CultureInfo.InvariantCulture)} patches)...");
-        var readings = await MeasureAsync(profile, driftAnchors: true, live: live, cancellationToken: ct, autoCal: true);
+        // As the reference, the profile is read in the CIE 1931 2° observer; inside Full Auto Cal the run already holds it.
+        if (await HoldStandardObserverAsync() is { } observerProblem) return LutWorkflowResult.Fail(observerProblem);
+        List<LutReading>? readings;
+        try
+        {
+            readings = await MeasureAsync(profile, driftAnchors: true, live: live, cancellationToken: ct, autoCal: true);
+        }
+        finally
+        {
+            await _meters.StandardObserver.ReleaseAsync();
+        }
         if (ct.IsCancellationRequested) return LutWorkflowResult.Cancelled();
         if (readings is null) return LutWorkflowResult.Fail(ErrorText.Length > 0 ? ErrorText : "The 3D LUT measurement did not complete.");
         status?.Invoke("Solving the 3D LUT...");
@@ -234,6 +257,20 @@ public partial class LutPageViewModel
         status?.Invoke("Uploading the 3D LUT to the TV...");
         var upload = await UploadWorkflowPayloadAsync(lut);
         return upload with { Summary = summary, Payload = lut, MethodKey = methodKey };
+    }
+
+    /// <summary>Opens a hold on the CIE 1931 2° observer for the 3D LUT reads; the problem to show, or null.</summary>
+    private async Task<string?> HoldStandardObserverAsync()
+    {
+        try
+        {
+            await _meters.StandardObserver.AcquireAsync();
+            return null;
+        }
+        catch (Tpgc.Core.Meters.MeterException error)
+        {
+            return "The meter could not be switched to the CIE 1931 2° observer: " + error.Message;
+        }
     }
 
     private string DriftNote() => _lastDrift is { Enabled: true } d ? ". " + d.Describe() : "";

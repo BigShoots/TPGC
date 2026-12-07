@@ -607,6 +607,12 @@ public partial class CalibrationPageViewModel
             SetWizardStatus("No meter detected", true);
             return;
         }
+        // The live white read is the first read of the wizard: the observer hold starts here and lasts until it closes.
+        if (!DemoAutoCal && await HoldWizardObserverAsync() is { } observerProblem)
+        {
+            SetWizardStatus(observerProblem, true);
+            return;
+        }
         int reads = 0;
         try
         {
@@ -845,6 +851,11 @@ public partial class CalibrationPageViewModel
             SetWizardStatus(blocked, true);
             return;
         }
+        if (!DemoAutoCal && await HoldWizardObserverAsync() is { } observerProblem)
+        {
+            SetWizardStatus(observerProblem, true);
+            return;
+        }
         WizardRetryOffered = false;
         WizardTargetDe = Math.Round(Math.Clamp(double.IsFinite(WizardTargetDe) && WizardTargetDe > 0 ? WizardTargetDe : 0.5, 0.1, 10), 1);
         _wizardOptions = WizardGreyOptions();
@@ -1051,7 +1062,9 @@ public partial class CalibrationPageViewModel
         WizardToneMapOffered = false;
         GreyWizardOpen = false;
         AutoCalChoice = "tone-map";
+        // The tone map holds the observer too, so the greyscale's hold is let go only after it.
         await MeasureUploadToneMapAsync();
+        ReleaseWizardObserver();
     }
 
     /// <summary>■ Stop or Close: ends the luminance loop or the run, and closes the wizard.</summary>
