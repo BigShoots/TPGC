@@ -13,6 +13,7 @@ using CommunityToolkit.Mvvm.Input;
 using Tpgc.Calibration.Reports;
 using Tpgc.Calibration.Runner;
 using Tpgc.Calibration.Series;
+using Tpgc.Calibration.Sessions;
 using Tpgc.Core.Patterns;
 using Tpgc.Lg;
 using Tpgc.Lg.Calibration.Greyscale;
@@ -66,6 +67,9 @@ public partial class CalibrationPageViewModel
     private ushort[]? _fullRetryPayload;
     private readonly List<ReportSnapshot> _fullPreSnapshots = [];
     private readonly List<ReportSnapshot> _fullPostSnapshots = [];
+
+    /// <summary>When the Pre-Cal side was rebuilt from the saved runs after a restart: when it was measured.</summary>
+    private DateTimeOffset? _fullPreRestoredFrom;
 
     public bool WizardIsFullConfirm => WizardPhase == "fullconfirm";
     public bool WizardIsPreCal => WizardPhase == "precal";
@@ -237,6 +241,7 @@ public partial class CalibrationPageViewModel
         _fullRetryPayload = null;
         _fullPreSnapshots.Clear();
         _fullPostSnapshots.Clear();
+        _fullPreRestoredFrom = null;
         FullResultsOpen = false;
         FullRetryOpen = false;
         FullRetryDetail = "";
@@ -373,7 +378,9 @@ public partial class CalibrationPageViewModel
         if (_wizardTv is { } tv) _wizardTv = tv with { PictureMode = mode.Value };
         _fullConfigured = true;
         WizardTitle = "Pre-Cal Report Measurements";
-        SetWizardStatus("Capture the before measurements for the Full Auto Cal report.");
+        SetWizardStatus(SavedPreCal() is { } saved
+            ? string.Create(CultureInfo.CurrentCulture, $"A Pre-Cal measured {saved.Measured.ToLocalTime():yyyy-MM-dd HH:mm} is saved for this signal (from a run that did not finish). Skip Pre-Cal to use it as the before side of the report, or measure a new one to replace it.")
+            : "Capture the before measurements for the Full Auto Cal report.");
         WizardPhase = "precal";
     }
 
@@ -382,7 +389,11 @@ public partial class CalibrationPageViewModel
     private async Task FullMeasurePreCalAsync()
     {
         _fullPreCalSkipped = false;
-        var ok = await MeasureReportSeriesAsync("Pre-Cal", _fullPreSnapshots);
+        _fullPreRestoredFrom = null;
+        var runs = new List<PreCalRun>();
+        var started = DateTimeOffset.Now;
+        var ok = await MeasureReportSeriesAsync("Pre-Cal", _fullPreSnapshots, runs);
+        if (ok) SavePreCal(started, runs);
         if (!ok)
         {
             if (_fullStopRequested)
@@ -427,8 +438,11 @@ public partial class CalibrationPageViewModel
         (1, "sat", "Sat Sweep"),
     ];
 
-    /// <summary>Measures the report series with the wizard hidden, and keeps a copy of each as a snapshot.</summary>
-    private async Task<bool> MeasureReportSeriesAsync(string prefix, List<ReportSnapshot> into)
+    /// <summary>
+    /// Measures the report series with the wizard hidden, and keeps a copy of each as a snapshot;
+    /// <paramref name="runs"/>, when given, collects the saved run of each series.
+    /// </summary>
+    private async Task<bool> MeasureReportSeriesAsync(string prefix, List<ReportSnapshot> into, List<PreCalRun>? runs = null)
     {
         into.Clear();
         int tab = SeriesTab;
@@ -475,6 +489,7 @@ public partial class CalibrationPageViewModel
                     return false;
                 }
                 into.Add(CopySnapshot(snapshot, $"{prefix.ToLowerInvariant()}-{key}", $"{prefix} {label}"));
+                if (_currentRunId is { } runId && _pendingSessionRuns.Count == 0) runs?.Add(new PreCalRun(key, label, runId));
             }
             SetAutoCalStatus($"{prefix} measurements saved");
             return true;
@@ -842,6 +857,8 @@ public partial class CalibrationPageViewModel
                 }
                 await Task.Delay(1500);
             }
+            // After a restart the Pre-Cal side is rebuilt from its saved runs, before the Post-Cal reads take the charts.
+            if (_fullPreSnapshots.Count == 0 && SavedPreCal() is { } saved) RestorePreCal(saved);
             var ok = await MeasureReportSeriesAsync("Post-Cal", _fullPostSnapshots);
             GreyWizardOpen = true;
             if (!ok)
@@ -866,7 +883,9 @@ public partial class CalibrationPageViewModel
         var path = await PickSaveFile("tpgc_full_autocal_report.html", ".html");
         if (string.IsNullOrEmpty(path)) return;
         var sections = new List<ReportSection>();
-        if (_fullPreCalSkipped)
+        if (_fullPreRestoredFrom is { } restored)
+            sections.Add(Notice("Pre-Cal Measurements", string.Create(CultureInfo.CurrentCulture, $"The Pre-Cal measurements were restored from the runs saved {restored.ToLocalTime():yyyy-MM-dd HH:mm}, before TPGC was restarted during this Full Auto Cal.")));
+        else if (_fullPreCalSkipped)
             sections.Add(Notice("Pre-Cal Measurements", "Pre-Cal measurements were skipped for this Full Auto Cal run, so this report has no before charts."));
         else if (_fullPreSnapshots.Count == 0)
             sections.Add(Notice("Pre-Cal Measurements", "No Pre-Cal (\"before\") measurements were captured for this run. Pre-Cal charts are only recorded by the Full Auto Cal wizard's Pre-Cal step at the start of a run."));
@@ -876,6 +895,8 @@ public partial class CalibrationPageViewModel
         {
             var html = HtmlReport.Write("TPGC Full Auto Cal Report", $"TPGC · {_meters.CurrentChoice?.Label ?? "meter"}", DateTime.Now, sections);
             await File.WriteAllTextAsync(path, html);
+            // The before side has been reported: a later run does not offer it again.
+            FullAutoCalPreCal.Delete(PreCalFolder);
             SetWizardStatus("Full Auto Cal report saved: " + Path.GetFileName(path));
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
@@ -886,4 +907,64 @@ public partial class CalibrationPageViewModel
     }
 
     private static ReportSection Notice(string title, string text) => new(title, text, [], [], []);
+
+    private static string PreCalFolder => Tpgc.App.Services.AppPaths.DataDirectory;
+
+    /// <summary>The Pre-Cal kept in the data folder for this signal mode, when it is recent.</summary>
+    private FullAutoCalPreCal? SavedPreCal() =>
+        FullAutoCalPreCal.Load(PreCalFolder) is { } saved && saved.Matches(Signal, DateTimeOffset.Now) ? saved : null;
+
+    /// <summary>Keeps the Pre-Cal run ids in the data folder, so a restart mid-run still gives a before/after report.</summary>
+    private void SavePreCal(DateTimeOffset measured, IReadOnlyList<PreCalRun> runs)
+    {
+        if (runs.Count != ReportSeries.Length) return;
+        try
+        {
+            new FullAutoCalPreCal { Measured = measured, Signal = Signal, PictureMode = _wizardTv?.PictureMode ?? "", Runs = runs.ToList() }.Save(PreCalFolder);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The in-memory Pre-Cal still serves this run; only a restart loses it.
+        }
+    }
+
+    /// <summary>
+    /// Rebuilds the Pre-Cal snapshots from the saved runs, scored as Pre-Cal was (ST 2084 for HDR10 and
+    /// Dolby Vision, P3-D65 for Dolby Vision). Returns false and leaves no Pre-Cal when a run is missing.
+    /// </summary>
+    private bool RestorePreCal(FullAutoCalPreCal saved)
+    {
+        if (_sessions is null || IsBusy || IsRunningSeries) return false;
+        var records = saved.Runs.Select(r => (Run: r, Record: _sessions.Load(r.RunId))).ToList();
+        if (records.Any(r => r.Record is null)) return false;
+        var eotf = SelectedEotf;
+        var gamut = SelectedGamut;
+        var restored = new List<ReportSnapshot>();
+        try
+        {
+            if (Signal is SignalMode.Hdr10 or SignalMode.DolbyVision)
+                SelectedEotf = EotfChoices.FirstOrDefault(c => c.Key == "st2084") ?? SelectedEotf;
+            if (Signal == SignalMode.DolbyVision)
+                SelectedGamut = GamutChoices.FirstOrDefault(c => c.Key == "p3d65") ?? SelectedGamut;
+            foreach (var (run, record) in records)
+            {
+                var known = _snapshots.Select(s => s.Key).ToHashSet();
+                if (!OpenSession(record!) || _snapshots.FirstOrDefault(s => s.Key == _runKey) is not { } snapshot) return false;
+                restored.Add(CopySnapshot(snapshot, "pre-cal-" + run.Key, "Pre-Cal " + run.Label));
+                // The run belongs to the Full Auto Cal report, not to the series list of Generate report.
+                if (!known.Contains(snapshot.Key)) _snapshots.Remove(snapshot);
+            }
+        }
+        finally
+        {
+            if (eotf is not null) SelectedEotf = eotf;
+            if (gamut is not null) SelectedGamut = gamut;
+            GenerateReportCommand.NotifyCanExecuteChanged();
+        }
+        _fullPreSnapshots.Clear();
+        _fullPreSnapshots.AddRange(restored);
+        _fullPreRestoredFrom = saved.Measured;
+        _fullPreCalSkipped = false;
+        return true;
+    }
 }
