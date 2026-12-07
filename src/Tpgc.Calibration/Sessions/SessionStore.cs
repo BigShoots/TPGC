@@ -20,7 +20,10 @@ public sealed record SessionReading
     /// <summary>The nominal slot of a custom greyscale step, when it has one.</summary>
     public double? NominalPercent { get; init; }
 
-    /// <summary>The range the patch codes were authored in; null for older files (full range).</summary>
+    /// <summary>
+    /// The range the patch codes were authored in. New runs always write it; null in older files,
+    /// which wrote only Limited (null there means full range, or unknown for an HCFR export).
+    /// </summary>
     public SignalRange? Range { get; init; }
 
     /// <summary>HDR mastering peak sent with the patch, in cd/m²; null in SDR and older files.</summary>
@@ -62,7 +65,7 @@ public sealed record SessionReading
         SaturationPercent = reading.Step.SaturationPercent,
         SignalPercent = reading.Step.SignalPercent,
         NominalPercent = reading.Step.NominalPercent,
-        Range = reading.Step.Patch.Range == SignalRange.Limited ? SignalRange.Limited : null,
+        Range = reading.Step.Patch.Range,
         MaxLuminance = reading.Step.Patch.Signal == SignalMode.Sdr ? null : reading.Step.Patch.MaxLuminance,
         R = reading.Step.Patch.R,
         G = reading.Step.Patch.G,
