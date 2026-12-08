@@ -74,7 +74,7 @@ public partial class MainViewModel : ViewModelBase
             SelectedSection = Calibration;
             return true;
         };
-        GeneratorPage = new GeneratorPageViewModel(generators, store, Settings, Lg);
+        GeneratorPage = new GeneratorPageViewModel(generators, store, Settings, Lg) { ManualPrompt = ManualPatchPrompt };
         OutputPage = new OutputPageViewModel(generators, Settings, store);
         LgPage = new LgPageViewModel(Lg, store, Settings);
         GeneratorPage.OpenLgSettings = () => OpenWindow(LgPage.Title);
@@ -206,6 +206,15 @@ public partial class MainViewModel : ViewModelBase
         // A development run can show a meter setup step (TPGC_DEMO_METER_PROMPT names the kind) to check the strip.
         if (Enum.TryParse<Tpgc.Meters.MeterPromptKind>(Environment.GetEnvironmentVariable("TPGC_DEMO_METER_PROMPT"), out var demo))
             _ = MeterPrompt.AskAsync(new Tpgc.Meters.MeterPrompt(demo, ""), System.Threading.CancellationToken.None);
+        // A development run can show a patch request of "Your own source" (TPGC_DEMO_MANUAL_PATCH: r,g,b in 8-bit codes) to check the strip.
+        if (Environment.GetEnvironmentVariable("TPGC_DEMO_MANUAL_PATCH") is { Length: > 0 } manualDemo && manualDemo.Split(',') is [var mr, var mg, var mb])
+            _ = ManualPatchPrompt.AskAsync(Tpgc.Generators.Manual.ManualPatchText.Describe(new Tpgc.Core.Patterns.PatchRequest
+            {
+                R = double.Parse(mr, System.Globalization.CultureInfo.InvariantCulture),
+                G = double.Parse(mg, System.Globalization.CultureInfo.InvariantCulture),
+                B = double.Parse(mb, System.Globalization.CultureInfo.InvariantCulture),
+                WindowPercent = Settings.PatchWindowPercent,
+            }), System.Threading.CancellationToken.None);
     }
 
     public GeneratorService Generators { get; }
@@ -215,6 +224,9 @@ public partial class MainViewModel : ViewModelBase
 
     /// <summary>The meter setup steps, shown in a strip under the menu.</summary>
     public MeterPromptViewModel MeterPrompt { get; }
+
+    /// <summary>The patch requests of "Your own source", shown in a strip under the menu.</summary>
+    public ManualPatchPromptViewModel ManualPatchPrompt { get; } = new();
     public LgService Lg { get; }
     public SessionStore Sessions { get; }
 
