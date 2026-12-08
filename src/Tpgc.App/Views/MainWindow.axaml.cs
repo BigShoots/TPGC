@@ -54,6 +54,7 @@ public partial class MainWindow : Window
             };
             UpdateLiveInfoPane(model.LiveInfoOpen);
             if (model.StartWindow is { } start) Opened += (_, _) => OpenPage(start);
+            Opened += (_, _) => _ = CheckForUpdatesQuietlyAsync(model);
         };
         KeyDown += (_, e) =>
         {
@@ -206,6 +207,39 @@ public partial class MainWindow : Window
     {
         if (!await Launcher.LaunchUriAsync(CoffeeLink))
             Toasts.Show("Couldn't open the support link in your browser.", error: true);
+    }
+
+    private UpdateWindow? _updateWindow;
+
+    private void OnCheckForUpdates(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel model) return;
+        if (_updateWindow is { } open)
+        {
+            open.Activate();
+            return;
+        }
+        var update = new UpdateViewModel(model.CurrentVersion, model.Settings, model.Store)
+        {
+            OpenPage = url => Launcher.LaunchUriAsync(new Uri(url)),
+            CanExitForInstall = () => model.Calibration.FinishMeasurementForCloseAsync(),
+        };
+        var window = new UpdateWindow { DataContext = update };
+        update.ExitForInstall = () =>
+        {
+            window.Close();
+            Close();
+        };
+        _updateWindow = window;
+        window.Closed += (_, _) => _updateWindow = null;
+        window.Show(this);
+    }
+
+    /// <summary>At startup, a toast when GitHub has a newer release (unless turned off, or a test run).</summary>
+    private static async Task CheckForUpdatesQuietlyAsync(MainViewModel model)
+    {
+        if (!model.Settings.CheckForUpdatesAtStartup || Environment.GetEnvironmentVariable("TPGC_NO_UPDATE_CHECK") == "1") return;
+        if (await UpdateViewModel.QuietCheckAsync(model.CurrentVersion) is { } notice) Toasts.Show(notice);
     }
 
     private async void OnAbout(object? sender, RoutedEventArgs e)
