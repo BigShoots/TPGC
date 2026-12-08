@@ -26,11 +26,20 @@ public sealed class AppSettings
     /// <summary>Address of the computer running madTPG. Null means search the local network.</summary>
     public string? MadTpgAddress { get; set; }
 
-    /// <summary>Port TPGC listens on for a Patch Companion running on another computer.</summary>
-    public int CompanionPort { get; set; } = 8090;
+    /// <summary>Address ("host" or "host:port") of the TPGC Companion on another computer last used.</summary>
+    public string? CompanionAddress { get; set; }
 
-    /// <summary>Patch Companions on other computers that were let in. They connect without pairing again.</summary>
+    /// <summary>TPGC Companions on other computers this TPGC paired with. They connect without a code.</summary>
     public List<PairedCompanionSetting> CompanionComputers { get; set; } = [];
+
+    /// <summary>This computer acting as a TPGC Companion: the port it listens on.</summary>
+    public int CompanionHostPort { get; set; } = 8090;
+
+    /// <summary>This computer acting as a TPGC Companion: the display the patch window opens on (empty asks).</summary>
+    public string? CompanionHostDisplay { get; set; }
+
+    /// <summary>This computer acting as a TPGC Companion: copies of TPGC paired with it.</summary>
+    public List<CompanionHostPairingSetting> CompanionHostPaired { get; set; } = [];
 
 
     /// <summary>Address of the LG TV last connected to.</summary>
@@ -265,15 +274,13 @@ public sealed class AppSettings
     public bool CieDropLines { get; set; } = true;
 }
 
-/// <summary>
-/// Loads and saves <see cref="AppSettings"/>. Saving replaces the file in one step and keeps the
-/// file it replaces as settings.json.bak. A damaged file is set aside as settings.json.bad-&lt;time&gt;
-/// (so the next save cannot overwrite it) and the last good copy, or the defaults, are used.
-/// </summary>
-/// <summary>A Patch Companion on another computer that the operator let in.</summary>
+/// <summary>A TPGC Companion on another computer that this TPGC paired with.</summary>
 public sealed class PairedCompanionSetting
 {
-    /// <summary>The token the companion presents on every request.</summary>
+    /// <summary>The address it was reached at when it paired.</summary>
+    public string Address { get; set; } = "";
+
+    /// <summary>The token the companion gave; TPGC presents it to connect without a code.</summary>
     public string Token { get; set; } = "";
 
     /// <summary>The computer's name, as the companion reported it.</summary>
@@ -283,6 +290,23 @@ public sealed class PairedCompanionSetting
 
     public DateTime PairedUtc { get; set; }
 }
+
+/// <summary>A copy of TPGC that paired with this computer's TPGC Companion.</summary>
+public sealed class CompanionHostPairingSetting
+{
+    public string Token { get; set; } = "";
+
+    /// <summary>The computer TPGC runs on, as it reported it.</summary>
+    public string Computer { get; set; } = "";
+
+    public DateTime PairedUtc { get; set; }
+}
+
+/// <summary>
+/// Loads and saves <see cref="AppSettings"/>. Saving replaces the file in one step and keeps the
+/// file it replaces as settings.json.bak. A damaged file is set aside as settings.json.bad-&lt;time&gt;
+/// (so the next save cannot overwrite it) and the last good copy, or the defaults, are used.
+/// </summary>
 
 public sealed class SettingsStore
 {

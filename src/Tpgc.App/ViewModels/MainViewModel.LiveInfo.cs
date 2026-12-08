@@ -105,7 +105,7 @@ public partial class MainViewModel
             {
                 var s = builtIn.Status;
                 Add("Generator", builtIn.IsRemote
-                    ? $"Patch Companion{(builtIn.RemoteAddress.Length > 0 ? $" at {builtIn.RemoteAddress}" : "")}"
+                    ? $"TPGC Companion on {(builtIn.RemoteComputer.Length > 0 ? builtIn.RemoteComputer : builtIn.RemoteAddress)}"
                     : "Built-in");
                 Add("Display", s.Display);
                 Add("State", DateTimeOffset.UtcNow - s.LastSeen > TimeSpan.FromSeconds(5) ? "Not responding" : "Running");

@@ -1,312 +1,227 @@
-using System.Globalization;
-using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using System.Security.Cryptography;
-using System.Text.Json;
+using System.Text.Json.Nodes;
+using Tpgc.Core.Patterns;
 
 namespace Tpgc.PatchGenerator;
 
-/// <summary>Why a Patch Companion on another computer is waiting for the operator.</summary>
-public enum CompanionApprovalKind
-{
-    /// <summary>A companion with no token asked to pair and shows <see cref="CompanionApproval.Code"/>.</summary>
-    Pairing,
+/// <summary>A TPGC Companion TPGC has paired with: the token it gave, and what it calls itself.</summary>
+public sealed record PairedCompanion(string Token, string Computer, string Platform, string Address);
 
-    /// <summary>
-    /// A companion presented a token TPGC did not issue, usually one it was given when it was
-    /// paired with a PGenerator. Approving it accepts that token.
-    /// </summary>
-    UnknownToken,
-}
-
-/// <summary>A Patch Companion waiting for the operator to let it in.</summary>
-public sealed record CompanionApproval(
-    string Id, CompanionApprovalKind Kind, string Computer, string Platform, string Version, string Address, string Code);
-
-/// <summary>A Patch Companion the operator let in. Keep the token so it connects without asking next time.</summary>
-public sealed record PairedCompanion(string Token, string Computer, string Platform);
-
+/// <summary>
+/// The TPGC Companion on another computer: TPGC connects to the address the user typed, pairs with
+/// the code the companion shows (once), asks it to start the patch window on its display, and then
+/// answers the window's requests that the companion passes back over the same connection, exactly
+/// as it answers the window on this computer.
+/// </summary>
 public sealed partial class BuiltInPatchGenerator
 {
-    /// <summary>How long a pairing request stays open (the companion counts the same time down).</summary>
-    public static readonly TimeSpan PairingLifetime = TimeSpan.FromSeconds(180);
+    private CompanionWire? _link;
+    private Task? _linkLoop;
+    private string _remoteComputer = "";
+    private string _remotePlatform = "";
 
-    /// <summary>At most this many requests wait for the operator at once.</summary>
-    private const int MaxWaiting = 4;
-
-    private readonly HashSet<string> _paired = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, PairingRequest> _pairings = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, UnknownToken> _unknownTokens = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _refusedTokens = new(StringComparer.Ordinal);
-
-    /// <summary>Raised (on a worker thread) when a companion starts or stops waiting for the operator.</summary>
-    public event Action? ApprovalsChanged;
-
-    /// <summary>Raised (on a worker thread) when the operator lets a companion in.</summary>
+    /// <summary>Raised when the companion pairs with TPGC: save the token to connect without a code next time.</summary>
     public event Action<PairedCompanion>? Paired;
 
-    /// <summary>The address of the companion that polled last, when it is on another computer.</summary>
-    public string RemoteAddress
+    /// <summary>Raised when a connected companion's connection drops.</summary>
+    public event Action<string>? ConnectionLost;
+
+    /// <summary>The companion's address as typed (empty for the generator on this computer).</summary>
+    public string RemoteAddress => _options.CompanionAddress ?? "";
+
+    /// <summary>The name of the computer the companion runs on.</summary>
+    public string RemoteComputer { get { lock (_gate) return _remoteComputer; } }
+
+    /// <summary>The companion computer's platform: windows, macos or linux.</summary>
+    public string RemotePlatform { get { lock (_gate) return _remotePlatform; } }
+
+    private bool Authorized(string token) => FixedEquals(token, _token);
+
+    /// <summary>Splits "host" or "host:port" (and "[v6]:port"); the port defaults to the companion's.</summary>
+    public static (string Host, int Port) ParseCompanionAddress(string address)
     {
-        get { lock (_gate) return _remoteAddress; }
+        var text = address.Trim();
+        if (text.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) text = text[7..];
+        text = text.TrimEnd('/');
+        if (text.Length == 0) throw new PatternGeneratorException("Enter the address the TPGC Companion shows, for example 192.168.1.20.");
+        string host = text;
+        var port = CompanionHost.DefaultPort;
+        if (text.StartsWith('['))
+        {
+            var close = text.IndexOf(']');
+            if (close < 0) throw new PatternGeneratorException($"\"{address}\" is not a valid address.");
+            host = text[1..close];
+            if (close + 1 < text.Length && (text[close + 1] != ':' || !TryPort(text[(close + 2)..], out port)))
+                throw new PatternGeneratorException($"\"{address}\" does not end with a valid port.");
+        }
+        else if (text.Count(c => c == ':') == 1)
+        {
+            var colon = text.IndexOf(':');
+            host = text[..colon];
+            if (!TryPort(text[(colon + 1)..], out port)) throw new PatternGeneratorException($"\"{address}\" does not end with a valid port.");
+        }
+        if (host.Length == 0 || host.Any(char.IsWhiteSpace)) throw new PatternGeneratorException($"\"{address}\" is not a valid address.");
+        return (host, port);
+
+        static bool TryPort(string value, out int port) =>
+            int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out port) && port is >= 1 and <= 65535;
     }
 
-    private string _remoteAddress = "";
-
-    /// <summary>Companions waiting for the operator, oldest first.</summary>
-    public IReadOnlyList<CompanionApproval> PendingApprovals
+    /// <summary>Connects to the companion, pairs if needed and has it start the patch window.</summary>
+    private async Task ConnectCompanionAsync(CancellationToken cancellationToken)
     {
-        get
+        var address = _options.CompanionAddress!;
+        var (host, port) = ParseCompanionAddress(address);
+        var client = new TcpClient();
+        try
         {
+            using var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            connectTimeout.CancelAfter(TimeSpan.FromSeconds(10));
+            await client.ConnectAsync(host, port, connectTimeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is SocketException || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            client.Dispose();
+            throw new PatternGeneratorException(
+                $"TPGC could not reach the TPGC Companion at {host}:{port}. Check that TPGC Companion is open on that computer, " +
+                "that the address and port match what it shows, and that its firewall lets TPGC in.", error);
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
+
+        var wire = new CompanionWire(client);
+        try
+        {
+            var hello = CompanionWire.Message("hello");
+            hello["protocol"] = CompanionWire.Protocol;
+            hello["client"] = _options.ClientName;
+            hello["token"] = _options.CompanionToken ?? "";
+            await wire.SendAsync(hello, cancellationToken).ConfigureAwait(false);
+
+            var welcome = await ReceiveAsync(wire, cancellationToken).ConfigureAwait(false);
+            if (CompanionWire.Type(welcome) == "pair")
+            {
+                var computer = CompanionWire.Text(welcome, "computer");
+                var prompt = $"Type the six-digit code that TPGC Companion on {(computer.Length > 0 ? computer : host)} shows.";
+                var token = "";
+                while (token.Length == 0)
+                {
+                    var code = _options.AskPairingCode is { } ask ? await ask(prompt, cancellationToken).ConfigureAwait(false) : null;
+                    if (code is null) throw new OperationCanceledException(cancellationToken);
+                    var answer = CompanionWire.Message("pair-code");
+                    answer["code"] = code.Trim();
+                    await wire.SendAsync(answer, cancellationToken).ConfigureAwait(false);
+                    var result = await ReceiveAsync(wire, cancellationToken).ConfigureAwait(false);
+                    switch (CompanionWire.Type(result))
+                    {
+                        case "paired":
+                            token = CompanionWire.Text(result, "token");
+                            break;
+                        case "pair-retry":
+                            prompt = CompanionWire.Text(result, "message");
+                            break;
+                        default:
+                            throw new PatternGeneratorException(CompanionWire.Text(result, "message") is { Length: > 0 } why ? why : "The TPGC Companion did not pair.");
+                    }
+                }
+                welcome = await ReceiveAsync(wire, cancellationToken).ConfigureAwait(false);
+                if (CompanionWire.Type(welcome) != "welcome") throw Unexpected(welcome);
+                Paired?.Invoke(new PairedCompanion(token, CompanionWire.Text(welcome, "computer"), CompanionWire.Text(welcome, "platform"), address));
+            }
+            else if (CompanionWire.Type(welcome) != "welcome")
+            {
+                throw Unexpected(welcome);
+            }
             lock (_gate)
             {
-                PruneExpired(DateTimeOffset.UtcNow);
-                return _pairings.Values.Where(p => p.State == PairingState.Pending)
-                    .Select(p => (p.Created, Approval: new CompanionApproval(p.Id, CompanionApprovalKind.Pairing, p.Computer, p.Platform, p.Version, p.Address, p.Code)))
-                    .Concat(_unknownTokens.Values.Select(u => (u.Created, Approval: new CompanionApproval(u.Id, CompanionApprovalKind.UnknownToken, u.Computer, u.Platform, u.Version, u.Address, ""))))
-                    .OrderBy(x => x.Created).Select(x => x.Approval).ToList();
+                _remoteComputer = CompanionWire.Text(welcome, "computer");
+                _remotePlatform = CompanionWire.Text(welcome, "platform");
             }
-        }
-    }
 
-    /// <summary>Lets the waiting companion in. Returns false when the request has gone.</summary>
-    public bool Approve(string id)
-    {
-        PairedCompanion? paired = null;
-        lock (_gate)
+            var start = CompanionWire.Message("start");
+            start["token"] = _token;
+            start["fullscreen"] = IsFullscreen;
+            await wire.SendAsync(start, cancellationToken).ConfigureAwait(false);
+            var started = await ReceiveAsync(wire, cancellationToken).ConfigureAwait(false);
+            if (CompanionWire.Type(started) != "started") throw Unexpected(started);
+        }
+        catch
         {
-            PruneExpired(DateTimeOffset.UtcNow);
-            if (_pairings.TryGetValue(id, out var pairing) && pairing.State == PairingState.Pending)
-            {
-                pairing.Token = NewToken();
-                pairing.State = PairingState.Approved;
-                _paired.Add(pairing.Token);
-                paired = new PairedCompanion(pairing.Token, pairing.Computer, pairing.Platform);
-            }
-            else if (_unknownTokens.Values.FirstOrDefault(u => u.Id == id) is { } unknown)
-            {
-                _unknownTokens.Remove(unknown.Token);
-                _paired.Add(unknown.Token);
-                paired = new PairedCompanion(unknown.Token, unknown.Computer, unknown.Platform);
-            }
+            await wire.DisposeAsync().ConfigureAwait(false);
+            throw;
         }
-        if (paired is null) return false;
-        Paired?.Invoke(paired);
-        ApprovalsChanged?.Invoke();
-        return true;
+        _link = wire;
+        _linkLoop = Task.Run(() => ServeLinkAsync(wire));
     }
 
-    /// <summary>Turns the waiting companion away. Returns false when the request has gone.</summary>
-    public bool Deny(string id)
+    private static async Task<JsonObject> ReceiveAsync(CompanionWire wire, CancellationToken cancellationToken) =>
+        await wire.ReceiveAsync(cancellationToken).ConfigureAwait(false)
+        ?? throw new PatternGeneratorException("The TPGC Companion closed the connection.");
+
+    private static PatternGeneratorException Unexpected(JsonObject message) =>
+        new(CompanionWire.Type(message) == "error" && CompanionWire.Text(message, "message") is { Length: > 0 } why
+            ? why
+            : "The TPGC Companion answered in a way this TPGC does not understand. Update both to the same version.");
+
+    /// <summary>Answers the patch window's requests that the companion passes on, until the connection ends.</summary>
+    private async Task ServeLinkAsync(CompanionWire wire)
     {
-        var denied = false;
-        lock (_gate)
-        {
-            if (_pairings.TryGetValue(id, out var pairing) && pairing.State == PairingState.Pending)
-            {
-                pairing.State = PairingState.Denied;
-                denied = true;
-            }
-            else if (_unknownTokens.Values.FirstOrDefault(u => u.Id == id) is { } unknown)
-            {
-                _unknownTokens.Remove(unknown.Token);
-                _refusedTokens.Add(unknown.Token);
-                denied = true;
-            }
-        }
-        if (denied) ApprovalsChanged?.Invoke();
-        return denied;
-    }
-
-    private bool Authorized(string token)
-    {
-        if (!IsRemote) return FixedEquals(token, _token);
-        if (!IsValidToken(token)) return false;
-        lock (_gate) return _paired.Contains(token);
-    }
-
-    private static bool IsValidToken(string token) =>
-        token.Length == 64 && token.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
-
-    private static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-
-    private void NoteUnknownToken(string token, Dictionary<string, string> values, string address)
-    {
-        if (!IsValidToken(token)) return;
-        var added = false;
-        lock (_gate)
-        {
-            if (_refusedTokens.Contains(token)) return;
-            if (_unknownTokens.TryGetValue(token, out var known))
-            {
-                known.Address = address;
-                known.LastPoll = DateTimeOffset.UtcNow;
-                return;
-            }
-            if (WaitingCount() >= MaxWaiting) return;
-            _unknownTokens[token] = new UnknownToken
-            {
-                Id = NewToken()[..32],
-                Token = token,
-                Computer = Clean(values.GetValueOrDefault("client")),
-                Platform = Clean(values.GetValueOrDefault("platform")),
-                Version = Clean(values.GetValueOrDefault("version")),
-                Address = address,
-                Created = DateTimeOffset.UtcNow,
-            };
-            added = true;
-        }
-        if (added) ApprovalsChanged?.Invoke();
-    }
-
-    private LoopbackReply PairRequest(string body, string address)
-    {
-        string client = "", platform = "", version = "";
         try
         {
-            using var document = JsonDocument.Parse(body.Length == 0 ? "{}" : body);
-            var root = document.RootElement;
-            string Text(string name) => root.ValueKind == JsonValueKind.Object && root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-                ? value.GetString() ?? "" : "";
-            (client, platform, version) = (Text("client"), Text("platform"), Text("version"));
-        }
-        catch (JsonException)
-        {
-            return (400, "{\"status\":\"error\",\"message\":\"The pairing request was not readable.\"}");
-        }
-
-        PairingRequest pairing;
-        lock (_gate)
-        {
-            PruneExpired(DateTimeOffset.UtcNow);
-            if (WaitingCount() >= MaxWaiting)
-                return (429, "{\"status\":\"error\",\"message\":\"Too many computers are waiting to pair. Approve or deny them in TPGC first.\"}");
-            pairing = new PairingRequest
+            while (await wire.ReceiveAsync().ConfigureAwait(false) is { } message)
             {
-                Id = NewToken()[..32],
-                Code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6", CultureInfo.InvariantCulture),
-                Computer = Clean(client),
-                Platform = Clean(platform),
-                Version = Clean(version),
-                Address = address,
-                Created = DateTimeOffset.UtcNow,
-                Expires = DateTimeOffset.UtcNow + PairingLifetime,
-            };
-            _pairings[pairing.Id] = pairing;
-        }
-        ApprovalsChanged?.Invoke();
-        return (200, string.Create(CultureInfo.InvariantCulture,
-            $"{{\"status\":\"ok\",\"request\":\"{pairing.Id}\",\"code\":\"{pairing.Code}\",\"expires_in\":{(int)PairingLifetime.TotalSeconds}}}"));
-    }
-
-    private string PairStatus(string query)
-    {
-        var id = ParseQuery(query).GetValueOrDefault("request") ?? "";
-        string reply;
-        var changed = false;
-        lock (_gate)
-        {
-            changed = PruneExpired(DateTimeOffset.UtcNow);
-            if (!_pairings.TryGetValue(id, out var pairing)) reply = "{\"status\":\"expired\"}";
-            else
-            {
-                switch (pairing.State)
+                if (CompanionWire.Type(message) != "request") continue;
+                _ = Task.Run(async () =>
                 {
-                    case PairingState.Approved:
-                        // One-shot, as on PGenerator: the companion keeps the token from this reply.
-                        _pairings.Remove(id);
-                        reply = $"{{\"status\":\"approved\",\"token\":\"{pairing.Token}\"}}";
-                        break;
-                    case PairingState.Denied:
-                        _pairings.Remove(id);
-                        reply = "{\"status\":\"denied\"}";
-                        break;
-                    default:
-                        reply = "{\"status\":\"pending\"}";
-                        break;
-                }
+                    var request = new LoopbackRequest(
+                        CompanionWire.Text(message, "method"), CompanionWire.Text(message, "path"),
+                        CompanionWire.Text(message, "query"), CompanionWire.Text(message, "body"), RemoteAddress);
+                    LoopbackReply answer;
+                    try
+                    {
+                        answer = await HandleAsync(request, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (Exception)
+                    {
+                        answer = (500, "{\"status\":\"error\"}");
+                    }
+                    var reply = CompanionWire.Message("reply");
+                    reply["id"] = message["id"]?.DeepClone();
+                    reply["status"] = answer.Status;
+                    reply["content_type"] = answer.ContentType;
+                    reply["body"] = Convert.ToBase64String(answer.Body);
+                    try { await wire.SendAsync(reply).ConfigureAwait(false); } catch (Exception) { }
+                });
             }
         }
-        if (changed) ApprovalsChanged?.Invoke();
-        return reply;
-    }
-
-    private int WaitingCount() => _pairings.Values.Count(p => p.State == PairingState.Pending) + _unknownTokens.Count;
-
-    /// <summary>Drops requests past their time. Call with <see cref="_gate"/> held. True when a waiting one went.</summary>
-    private bool PruneExpired(DateTimeOffset now)
-    {
-        var expired = _pairings.Values.Where(p => p.Expires < now).ToList();
-        foreach (var pairing in expired) _pairings.Remove(pairing.Id);
-        var gone = _unknownTokens.Values.Where(u => now - u.Created > PairingLifetime && now - u.LastPoll > TimeSpan.FromSeconds(10)).ToList();
-        foreach (var unknown in gone) _unknownTokens.Remove(unknown.Token);
-        return expired.Any(p => p.State == PairingState.Pending) || gone.Count > 0;
-    }
-
-    /// <summary>Names a companion sends, kept short and printable.</summary>
-    private static string Clean(string? text)
-    {
-        var kept = new string((text ?? "").Where(c => !char.IsControl(c)).Take(64).ToArray()).Trim();
-        return kept;
-    }
-
-    /// <summary>
-    /// The IPv4 addresses of this computer that another computer on the local network can use,
-    /// adapters with a default gateway first. Virtual adapters (WSL, Hyper-V and the like) are left out.
-    /// </summary>
-    public static IReadOnlyList<string> LocalNetworkAddresses()
-    {
-        var found = new List<(bool Gateway, string Address)>();
-        try
+        catch (Exception) { }
+        if (ReferenceEquals(_link, wire) && IsConnected)
         {
-            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (adapter.OperationalStatus != OperationalStatus.Up
-                    || adapter.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
-                var name = adapter.Name + " " + adapter.Description;
-                if (new[] { "vEthernet", "Hyper-V", "VirtualBox", "VMware", "WSL", "Docker", "Loopback" }
-                    .Any(v => name.Contains(v, StringComparison.OrdinalIgnoreCase))) continue;
-                var properties = adapter.GetIPProperties();
-                var gateway = properties.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(System.Net.IPAddress.Any));
-                foreach (var unicast in properties.UnicastAddresses)
-                {
-                    var address = unicast.Address;
-                    if (address.AddressFamily != AddressFamily.InterNetwork || System.Net.IPAddress.IsLoopback(address)) continue;
-                    var bytes = address.GetAddressBytes();
-                    if (bytes[0] == 169 && bytes[1] == 254) continue; // link-local: no DHCP answer
-                    found.Add((gateway, address.ToString()));
-                }
-            }
+            var computer = RemoteComputer;
+            _linkLoop = null; // this loop; closing must not wait for itself
+            await DisconnectAsync().ConfigureAwait(false);
+            ConnectionLost?.Invoke($"The connection to TPGC Companion on {(computer.Length > 0 ? computer : RemoteAddress)} was lost.");
         }
-        catch (NetworkInformationException) { }
-        return found.OrderByDescending(f => f.Gateway).Select(f => f.Address).Distinct().ToList();
     }
 
-    private enum PairingState { Pending, Approved, Denied }
-
-    private sealed class PairingRequest
+    private async Task CloseCompanionAsync()
     {
-        public required string Id { get; init; }
-        public required string Code { get; init; }
-        public required string Computer { get; init; }
-        public required string Platform { get; init; }
-        public required string Version { get; init; }
-        public required string Address { get; init; }
-        public required DateTimeOffset Created { get; init; }
-        public required DateTimeOffset Expires { get; init; }
-        public PairingState State { get; set; }
-        public string Token { get; set; } = "";
+        var wire = _link;
+        _link = null;
+        if (wire is null) return;
+        try { await wire.SendAsync(CompanionWire.Message("stop")).WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); } catch (Exception) { }
+        await wire.DisposeAsync().ConfigureAwait(false);
+        var loop = _linkLoop;
+        _linkLoop = null;
+        if (loop is not null)
+        {
+            try { await loop.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); } catch (Exception) { }
+        }
     }
 
-    private sealed class UnknownToken
-    {
-        public required string Id { get; init; }
-        public required string Token { get; init; }
-        public required string Computer { get; init; }
-        public required string Platform { get; init; }
-        public required string Version { get; init; }
-        public required string Address { get; set; }
-        public required DateTimeOffset Created { get; init; }
-        public DateTimeOffset LastPoll { get; set; } = DateTimeOffset.UtcNow;
-    }
+    /// <summary>This computer's network addresses another computer can reach.</summary>
+    public static IReadOnlyList<string> LocalNetworkAddresses() => CompanionWire.LocalNetworkAddresses();
 }

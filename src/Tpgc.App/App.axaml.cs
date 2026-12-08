@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
+using System.Linq;
 using Avalonia.Markup.Xaml;
+using Tpgc.App.Services;
 using Tpgc.App.ViewModels;
 using Tpgc.App.Views;
 
@@ -17,10 +19,12 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow
-            {
-                DataContext = new MainViewModel(),
-            };
+            desktop.MainWindow = desktop.Args?.Contains(CompanionHostLauncher.Argument, System.StringComparer.OrdinalIgnoreCase) == true
+                ? CompanionHostLauncher.CreateStandalone()
+                : new MainWindow
+                {
+                    DataContext = new MainViewModel(),
+                };
         }
 
         base.OnFrameworkInitializationCompleted();
