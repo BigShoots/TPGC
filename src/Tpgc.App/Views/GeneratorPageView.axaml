@@ -5,27 +5,24 @@
              x:Class="Tpgc.App.Views.GeneratorPageView"
              x:DataType="vm:GeneratorPageViewModel">
   <ScrollViewer>
-    <StackPanel Spacing="10" HorizontalAlignment="Left">
+    <StackPanel Spacing="10">
 
       <Border Classes="card">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Generator settings" />
-          <ListBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}" IsEnabled="{Binding !IsBusy}"
-                   AutomationProperties.Name="Generator settings source" Background="Transparent">
-            <ListBox.ItemsPanel>
-              <ItemsPanelTemplate>
-                <UniformGrid Columns="5" />
-              </ItemsPanelTemplate>
-            </ListBox.ItemsPanel>
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:GeneratorKind">
-                <StackPanel Spacing="4" Margin="4">
-                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                  <TextBlock Classes="muted small" Text="{Binding Summary}" TextWrapping="Wrap" />
-                </StackPanel>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
+          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+            <TextBlock Classes="label" Text="Generator" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}" IsEnabled="{Binding !IsBusy}"
+                      MinWidth="320" HorizontalAlignment="Left" AutomationProperties.Name="Generator settings source">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:GeneratorKind">
+                  <TextBlock Text="{Binding Name}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Grid.Row="1" Grid.Column="1" Classes="muted" Text="{Binding SelectedKind.Summary}" TextWrapping="Wrap"
+                       MaxWidth="640" HorizontalAlignment="Left" AutomationProperties.Name="Generator description" />
+          </Grid>
           <TextBlock Classes="muted" IsVisible="{Binding KindUnavailable}"
                      Text="This generator is not available in this build yet." />
         </StackPanel>
