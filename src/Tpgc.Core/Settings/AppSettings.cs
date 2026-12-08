@@ -9,6 +9,9 @@ public sealed class AppSettings
     /// <summary>Whether the user has seen the message shown before their first AutoCal.</summary>
     public bool HasSeenAutoCalWelcome { get; set; }
 
+    /// <summary>Check GitHub for a newer TPGC when the app starts (a toast says so; nothing is installed without asking).</summary>
+    public bool CheckForUpdatesAtStartup { get; set; } = true;
+
     /// <summary>Id of the selected pattern generator: builtin, companion, pgenerator, madtpg or lg.</summary>
     public string Generator { get; set; } = "builtin";
 
