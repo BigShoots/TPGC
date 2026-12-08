@@ -171,6 +171,38 @@ public class PatternGeneratorTests
     }
 
     [Fact]
+    public async Task Redrawing_switches_the_pattern_off_then_shows_the_patch_again()
+    {
+        var (tv, session, generator) = await OpenAsync();
+        await using var _ = session;
+        await using var __ = tv;
+
+        var patch = new PatchRequest { R = 128, G = 128, B = 128, WindowPercent = 10 };
+        await generator.ShowPatchAsync(patch);
+        var before = Pattern(tv).Count;
+        await generator.RedrawAsync(patch);
+
+        var redraw = Pattern(tv).Skip(before).ToList();
+        Assert.Equal(new[] { "PTN_CTRL", "PTN_SINGLE_WINBOX_ATTR", "PTN_SINGLE_WINBOX_ATTR", "PTN_CTRL" },
+            redraw.Select(p => (string)p["command"]!).ToArray());
+        Assert.Equal("false", (string)redraw[0]["enable"]!);
+        Assert.Equal("true", (string)redraw[3]["enable"]!);
+        Assert.Equal(2, (int)redraw[3]["numOfBox"]!);
+        Assert.Equal(514, (int)redraw[2]["fillR"]!);
+    }
+
+    [Fact]
+    public async Task Redrawing_with_no_pattern_on_just_shows_the_patch()
+    {
+        var (tv, session, generator) = await OpenAsync();
+        await using var _ = session;
+        await using var __ = tv;
+
+        await generator.RedrawAsync(new PatchRequest { R = 255, G = 255, B = 255, WindowPercent = 100 });
+        Assert.Equal(new[] { "PTN_SINGLE_WINBOX_ATTR", "PTN_CTRL" }, Pattern(tv).Select(p => (string)p["command"]!).ToArray());
+    }
+
+    [Fact]
     public async Task Clearing_switches_the_pattern_off_once()
     {
         var (tv, session, generator) = await OpenAsync();
