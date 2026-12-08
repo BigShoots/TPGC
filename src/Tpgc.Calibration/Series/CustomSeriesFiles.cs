@@ -77,58 +77,69 @@ public static class CustomSeriesFiles
 
     // ---- CSV import ----
 
-    /// <summary>
-    /// Reads a CalMAN or ColourSpace style CSV patch list. ColourSpace files carry "# Bitdepth N" and
-    /// "# Range X" comment lines and an index column; CalMAN files are bare "R,G,B" triplets. A row with
-    /// four or more leading numbers is "index,R,G,B", with three it is "R,G,B"; text after the codes is
-    /// kept as the patch name. The bit depth is taken from a "# Bitdepth" header (10 or more is 10-bit),
-    /// else from <paramref name="bitsHint"/> (8, 10 or 12, usually from the file name), else from the
-    /// codes (any code above 255 is 10-bit). 12-bit codes are quartered into the 10-bit store.
-    /// </summary>
+    /// <summary>Reads bare or indexed CSV codes, with optional named xyY or absolute XYZ target columns.</summary>
     public static CustomSeriesCsvResult ParseCsv(string? text, int? bitsHint = null)
     {
-        var headerBits = 0;
-        var rows = new List<(double[] Rgb, string Name)>();
+        int headerBits = 0;
+        string[]? columns = null;
+        var rows = new List<(double[] Rgb, string Name, double? X, double? Y, double? Nits)>();
         foreach (var line in Regex.Split(text ?? "", "\r\n|\r|\n"))
         {
             var trimmed = line.Trim();
             if (trimmed.Length == 0) continue;
             if (trimmed[0] == '#')
             {
-                var m = Regex.Match(trimmed, "bit\\s*depth\\s*[:=]?\\s*(\\d+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-                if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var b))
-                    headerBits = b >= 10 ? 10 : 8;
+                var match = Regex.Match(trimmed, @"bit\s*depth\s*[:=]?\s*(8|10|12)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                if (match.Success) headerBits = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
                 continue;
             }
-            var fields = trimmed.Split(',').Select(f => f.Trim()).ToArray();
-            var nums = new List<double>();
-            foreach (var field in fields)
+            var fields = Regex.Split(trimmed, ",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)")
+                .Select(f => f.Trim().Trim('"').Replace("\"\"", "\"")).ToArray();
+            var keys = fields.Select(f => f.ToLowerInvariant()).ToArray();
+            if (new[] { "r", "g", "b" }.All(keys.Contains))
             {
-                if (field.Length > 0 && double.TryParse(field, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && double.IsFinite(n))
-                    nums.Add(n);
-                else break;
+                columns = keys;
+                continue;
             }
-            double[]? rgb = null;
-            var nameIndex = -1;
-            if (nums.Count >= 4) { rgb = [nums[1], nums[2], nums[3]]; nameIndex = 4; }
-            else if (nums.Count == 3) { rgb = [nums[0], nums[1], nums[2]]; nameIndex = 3; }
-            if (rgb is null) continue;
-            var name = fields.Length > nameIndex ? string.Join(' ', fields.Skip(nameIndex)).Trim() : "";
-            rows.Add((rgb, name));
+            double? At(int index) => index >= 0 && index < fields.Length
+                && double.TryParse(fields[index], NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+                && double.IsFinite(value) ? value : null;
+            if (columns is null)
+            {
+                int offset = At(3).HasValue ? 1 : 0;
+                if (At(offset) is { } r && At(offset + 1) is { } g && At(offset + 2) is { } b)
+                    rows.Add(([r, g, b], string.Join(' ', fields.Skip(offset + 3)).Trim(), null, null, null));
+                continue;
+            }
+
+            double? Column(string key) => At(Array.IndexOf(columns, key));
+            if (Column("r") is not { } red || Column("g") is not { } green || Column("b") is not { } blue) continue;
+            int nameColumn = Array.IndexOf(columns, "name");
+            if (nameColumn < 0) nameColumn = Array.IndexOf(columns, "patch");
+            string name = nameColumn >= 0 && nameColumn < fields.Length ? fields[nameColumn] : "";
+            double? x = Column("target_x"), y = Column("target_y"), nits = Column("target_nits");
+            if (columns.Contains("target_z"))
+            {
+                // Store absolute XYZ as xyY using the same model as an explicit xyY target.
+                if (x is >= 0 && y is >= 0 && Column("target_z") is { } z && z >= 0)
+                {
+                    double sum = x.Value + y.Value + z;
+                    nits = y;
+                    x = sum > 0 ? x / sum : null;
+                    y = sum > 0 ? y / sum : null;
+                }
+                else x = y = null;
+            }
+            rows.Add(([red, green, blue], name, x, y, nits));
         }
-        var bits = headerBits;
-        if (bits == 0 && bitsHint is 8 or 10 or 12) bits = bitsHint.Value;
-        if (bits == 0)
+        var max = rows.Count == 0 ? 0 : rows.Max(row => row.Rgb.Max());
+        var bits = headerBits != 0 ? headerBits : bitsHint is 8 or 10 or 12 ? bitsHint.Value : max > 1023 ? 12 : max > 255 ? 10 : 8;
+        var patches = rows.Take(CustomSeriesLibrary.MaxPatches).Select((row, i) =>
         {
-            var max = rows.Count == 0 ? 0 : rows.Max(r => Math.Max(r.Rgb[0], Math.Max(r.Rgb[1], r.Rgb[2])));
-            bits = max > 255 ? 10 : 8;
-        }
-        var tenBit = bits >= 10;
-        var scale = bits == 12 ? 0.25 : 1;
-        var patches = rows.Take(CustomSeriesLibrary.MaxPatches).Select((r, i) => tenBit
-            ? CustomSeriesPatch.Sanitize(r.Name, i, [null, null, null],
-                [CustomSeriesCodes.RoundHalfUp(r.Rgb[0] * scale), CustomSeriesCodes.RoundHalfUp(r.Rgb[1] * scale), CustomSeriesCodes.RoundHalfUp(r.Rgb[2] * scale)])
-            : CustomSeriesPatch.Sanitize(r.Name, i, [r.Rgb[0], r.Rgb[1], r.Rgb[2]], [null, null, null])).ToList();
+            double?[] codes = [row.Rgb[0], row.Rgb[1], row.Rgb[2]];
+            return CustomSeriesPatch.Sanitize(row.Name, i, bits == 8 ? codes : [], bits == 10 ? codes : [],
+                row.Nits, row.X, row.Y, bits == 12 ? codes : null);
+        }).ToList();
         return new CustomSeriesCsvResult(patches, bits, rows.Count > patches.Count, rows.Count);
     }
 
@@ -137,21 +148,24 @@ public static class CustomSeriesFiles
     // ECMAScript semantics keep \b and \w to ASCII, as in the WebUI.
     private const RegexOptions Js = RegexOptions.ECMAScript;
 
-    /// <summary>Bit depth named in a file or set name: 12 or 8 when it says so, otherwise 10.</summary>
-    public static int DetectBits(string? name)
+    /// <summary>Bit depth named in a file or set name, or the supplied fallback.</summary>
+    public static int DetectBits(string? name, int fallback = 10)
     {
         var n = (name ?? "").ToLowerInvariant();
         if (Regex.IsMatch(n, "12\\s*-?\\s*bit", Js) || Regex.IsMatch(n, "\\b12b(it)?[_\\-. ]", Js)) return 12;
+        if (Regex.IsMatch(n, "10\\s*-?\\s*bit", Js) || Regex.IsMatch(n, "\\b10b(it)?[_\\-. ]", Js)) return 10;
         if (Regex.IsMatch(n, "8\\s*-?\\s*bit", Js) || Regex.IsMatch(n, "\\b8b(it)?[_\\-. ]", Js)) return 8;
-        return 10;
+        return fallback;
     }
 
-    /// <summary>"hdr" when the name has an HDR, PQ, HLG or ST 2084 token, otherwise "sdr".</summary>
-    public static string DetectMode(string? name)
+    /// <summary>Detects a Dolby Vision, HDR or SDR token in a series name.</summary>
+    public static string DetectMode(string? name, string fallback = "sdr")
     {
         // Names delimit tokens with underscores, so any non-letter counts as a boundary.
         var n = (name ?? "").ToLowerInvariant();
-        return Regex.IsMatch(n, "(^|[^a-z])(hdr|pq|hlg|st2084|smpte2084|2084)([^a-z]|$)", Js) ? "hdr" : "sdr";
+        if (Regex.IsMatch(n, "(^|[^a-z])(dv|dovi|dolby[ _-]*vision)([^a-z]|$)", Js)) return "dv";
+        if (Regex.IsMatch(n, "(^|[^a-z])(hdr|pq|hlg|st2084|smpte2084|2084)([^a-z]|$)", Js)) return "hdr";
+        return Regex.IsMatch(n, "(^|[^a-z])sdr([^a-z]|$)", Js) ? "sdr" : fallback;
     }
 
     /// <summary>"full" when the name says full or PC range (or 0-255 / 0-1023), otherwise "limited".</summary>
@@ -176,22 +190,21 @@ public static class CustomSeriesFiles
 
     // ---- CCFX import ----
 
-    /// <summary>A percentage (0 to 100) as a code: 8-bit when <paramref name="bits"/> is 8, else 10-bit.</summary>
+    /// <summary>A percentage (0 to 100) as an 8-, 10- or 12-bit code.</summary>
     public static int PercentToCode(double percent, int bits, bool fullRange)
     {
         var p = double.IsFinite(percent) ? Math.Max(0, Math.Min(100, percent)) / 100 : 0;
-        if (bits == 8) return (int)CustomSeriesCodes.RoundHalfUp(fullRange ? p * 255 : 16 + p * 219);
-        return (int)CustomSeriesCodes.RoundHalfUp(fullRange ? p * 1023 : 64 + p * 876);
+        int scale = bits == 8 ? 1 : bits == 12 ? 16 : 4;
+        return (int)CustomSeriesCodes.RoundHalfUp(fullRange ? p * (256 * scale - 1) : (16 + p * 219) * scale);
     }
 
-    /// <summary>A CCFX patch as a custom series patch at a bit depth (12 is stored as 10) and range.</summary>
+    /// <summary>A CCFX patch as a custom series patch at the chosen bit depth and range.</summary>
     public static CustomSeriesPatch ToPatch(CcfxPatch patch, int bits, bool fullRange, int index)
     {
         ArgumentNullException.ThrowIfNull(patch);
-        double r = PercentToCode(patch.R, bits, fullRange), g = PercentToCode(patch.G, bits, fullRange), b = PercentToCode(patch.B, bits, fullRange);
-        return bits == 8
-            ? CustomSeriesPatch.Sanitize(patch.Name, index, [r, g, b], [null, null, null])
-            : CustomSeriesPatch.Sanitize(patch.Name, index, [null, null, null], [r, g, b]);
+        double?[] codes = [PercentToCode(patch.R, bits, fullRange), PercentToCode(patch.G, bits, fullRange), PercentToCode(patch.B, bits, fullRange)];
+        return CustomSeriesPatch.Sanitize(patch.Name, index, bits == 8 ? codes : [], bits is 8 or 12 ? [] : codes,
+            codes12: bits == 12 ? codes : null);
     }
 
     /// <summary>

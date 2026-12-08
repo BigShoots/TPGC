@@ -7,7 +7,8 @@ namespace Tpgc.Calibration.Analysis;
 /// <param name="StimulusPercent">The step's place on the scale (its slot), which orders and labels it.</param>
 /// <param name="Measured">The reading.</param>
 /// <param name="SignalPercent">The level its target and gamma are judged at, when not the stimulus (see SeriesStep.SignalPercent).</param>
-public readonly record struct GreyscaleInput(double StimulusPercent, CieXyz Measured, double? SignalPercent = null);
+public readonly record struct GreyscaleInput(double StimulusPercent, CieXyz Measured, double? SignalPercent = null,
+    double? AuthoredLuminance = null, Chromaticity? AuthoredChromaticity = null);
 
 /// <summary>A chart position and its corresponding signal level, both in percent.</summary>
 public readonly record struct GreyscaleLevel(double Stimulus, double Signal);
@@ -310,7 +311,8 @@ public static class GreyscaleAnalysis
         foreach (var reading in ordered)
         {
             var level = Math.Clamp((reading.SignalPercent ?? reading.StimulusPercent) / 100.0, 0, 1);
-            var targetY = TargetAt(level);
+            var targetY = reading.AuthoredLuminance ?? TargetAt(level);
+            var patchWhite = reading.AuthoredChromaticity ?? white;
             var measured = reading.Measured;
             var lit = measured.Y > 0 && measured.X + measured.Y + measured.Z > 0;
 
@@ -332,7 +334,7 @@ public static class GreyscaleAnalysis
             }
             var atClip = clipOnset is { } onset && reading.StimulusPercent >= onset && reading.StimulusPercent < 100;
 
-            double? red = null, green = null, blue = null, cct = null, deltaE = GreyDeltaE(measured, targetY, white, labWhite, target);
+            double? red = null, green = null, blue = null, cct = null, deltaE = GreyDeltaE(measured, targetY, patchWhite, labWhite, target);
             BalanceNoiseBasis? basis = null;
             if (lit && whiteY > 0)
             {
@@ -345,7 +347,7 @@ public static class GreyscaleAnalysis
             double? chromaError = null;
             if (target.Reference == GreyReference.AbsoluteWithGamma)
                 chromaError = measured.Y <= 0 ? 0
-                    : GreyDeltaE(measured, targetY, white, labWhite, target with { Reference = GreyReference.AbsoluteWithoutGamma });
+                    : GreyDeltaE(measured, targetY, patchWhite, labWhite, target with { Reference = GreyReference.AbsoluteWithoutGamma });
 
             points.Add(new GreyscalePoint
             {

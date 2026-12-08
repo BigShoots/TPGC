@@ -13,7 +13,7 @@ namespace Tpgc.Calibration.Series;
 /// with <c>format</c>, <c>next_id</c> and a <c>series</c> array. Each series has <c>id</c> (1001 up),
 /// <c>name</c>, <c>category</c> (greyscale or color), <c>mode</c> (sdr, hdr or dv), <c>range</c>
 /// (limited, full or empty), <c>kind</c> ("manual") and <c>patches</c> with <c>name</c>,
-/// <c>r8</c>/<c>g8</c>/<c>b8</c>, <c>r10</c>/<c>g10</c>/<c>b10</c>, <c>target_nits</c>,
+/// 8-, 10- and optional native 12-bit RGB codes, <c>target_nits</c>,
 /// <c>target_x</c> and <c>target_y</c>. Lattice series of that format live on the 3D LUT page and
 /// are not read here.
 /// </summary>
@@ -82,7 +82,8 @@ public sealed class CustomSeriesLibrary
                         patches.Add(CustomSeriesPatch.Sanitize(Text(po?["name"]), pi,
                             [Number(po?["r8"]), Number(po?["g8"]), Number(po?["b8"])],
                             [Number(po?["r10"]), Number(po?["g10"]), Number(po?["b10"])],
-                            Number(po?["target_nits"]), Number(po?["target_x"]), Number(po?["target_y"])));
+                            Number(po?["target_nits"]), Number(po?["target_x"]), Number(po?["target_y"]),
+                            [Number(po?["r12"]), Number(po?["g12"]), Number(po?["b12"])]));
                         pi++;
                     }
                 }
@@ -206,6 +207,9 @@ public sealed class CustomSeriesLibrary
                     ["r10"] = p.R10,
                     ["g10"] = p.G10,
                     ["b10"] = p.B10,
+                    ["r12"] = p.R12,
+                    ["g12"] = p.G12,
+                    ["b12"] = p.B12,
                     ["target_nits"] = p.TargetNits,
                     ["target_x"] = p.TargetX,
                     ["target_y"] = p.TargetY,

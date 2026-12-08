@@ -48,11 +48,20 @@ public sealed record SeriesStep
     /// <summary>Chromaticity the patch should measure, when the series defines one.</summary>
     public Chromaticity? TargetChromaticity { get; init; }
 
+    /// <summary>Whether the chromaticity was supplied with the custom patch.</summary>
+    public bool HasAuthoredChromaticity { get; init; }
+
     /// <summary>Luminance the patch should measure relative to white (0 to 1), when known.</summary>
     public double? TargetRelativeLuminance { get; init; }
 
     /// <summary>Luminance the patch should measure in cd/m2, when the target is absolute.</summary>
     public double? TargetLuminance { get; init; }
+
+    /// <summary>Whether the supplied absolute luminance should bypass diffuse-white scaling.</summary>
+    public bool HasAuthoredLuminance { get; init; }
+
+    public double? ScaledTargetLuminance(double scale) =>
+        HasAuthoredLuminance ? TargetLuminance : TargetLuminance * (scale > 0 ? scale : 1);
 
     /// <summary>True for the reading that later steps take as the white of the display.</summary>
     public bool IsWhiteReference { get; init; }

@@ -18,6 +18,7 @@ public sealed partial class CustomPatchRow : ObservableObject
 {
     private readonly int[] _c8 = new int[3];
     private readonly int[] _c10 = new int[3];
+    private readonly double?[] _c12 = new double?[3];
     private bool _syncing;
 
     public CustomPatchRow(CustomSeriesPatch patch, Action changed)
@@ -27,13 +28,14 @@ public sealed partial class CustomPatchRow : ObservableObject
         Name = patch.Name;
         _c8[0] = patch.R8; _c8[1] = patch.G8; _c8[2] = patch.B8;
         _c10[0] = patch.R10; _c10[1] = patch.G10; _c10[2] = patch.B10;
+        _c12[0] = patch.R12; _c12[1] = patch.G12; _c12[2] = patch.B12;
         R8 = Text(patch.R8); G8 = Text(patch.G8); B8 = Text(patch.B8);
         R10 = Text(patch.R10); G10 = Text(patch.G10); B10 = Text(patch.B10);
         Grey8 = Text(patch.G8);
         Grey10 = Text(patch.G10);
-        TargetX = patch.TargetX is { } x ? x.ToString("0.####", CultureInfo.InvariantCulture) : "";
-        TargetY = patch.TargetY is { } y ? y.ToString("0.####", CultureInfo.InvariantCulture) : "";
-        TargetNits = patch.TargetNits is { } n ? n.ToString("0.###", CultureInfo.InvariantCulture) : "";
+        TargetX = patch.TargetX?.ToString("R", CultureInfo.InvariantCulture) ?? "";
+        TargetY = patch.TargetY?.ToString("R", CultureInfo.InvariantCulture) ?? "";
+        TargetNits = patch.TargetNits?.ToString("R", CultureInfo.InvariantCulture) ?? "";
         _syncing = false;
     }
 
@@ -101,6 +103,7 @@ public sealed partial class CustomPatchRow : ObservableObject
                 _c8[ch] = CustomSeriesCodes.Clamp(raw, 255);
                 _c10[ch] = CustomSeriesCodes.To10(_c8[ch]);
             }
+            if (_c12[ch].HasValue) _c12[ch] = CustomSeriesCodes.To12(_c10[ch]);
         }
         _syncing = true;
         try
@@ -138,7 +141,7 @@ public sealed partial class CustomPatchRow : ObservableObject
 
     /// <summary>The row as a stored patch, cleaned the way the store does.</summary>
     public CustomSeriesPatch ToPatch(int index) => CustomSeriesPatch.Sanitize(Name, index,
-        [_c8[0], _c8[1], _c8[2]], [_c10[0], _c10[1], _c10[2]], Parse(TargetNits), Parse(TargetX), Parse(TargetY));
+        [_c8[0], _c8[1], _c8[2]], [_c10[0], _c10[1], _c10[2]], Parse(TargetNits), Parse(TargetX), Parse(TargetY), _c12);
 }
 
 /// <summary>
@@ -170,7 +173,7 @@ public sealed partial class CustomSeriesEditorViewModel : ObservableObject
     public string ModeKey { get; }
     public bool IsColor => Category == CustomSeriesCategory.Color;
     public bool IsGreyscale => !IsColor;
-    public bool IsHdr => ModeKey == "hdr";
+    public bool IsHdr => ModeKey is "hdr" or "dv";
     public bool IsExisting => _existing is not null;
 
     public string Title => (IsExisting ? "Edit " : "New ") + "Custom " + (IsColor ? "Color" : "Greyscale") + " Series";

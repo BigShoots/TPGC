@@ -14,7 +14,7 @@ namespace Tpgc.App.ViewModels;
 public static class ImportChoices
 {
     public static IReadOnlyList<KeyChoice> Bits { get; } = [new("8-bit", "8"), new("10-bit", "10"), new("12-bit", "12")];
-    public static IReadOnlyList<KeyChoice> Modes { get; } = [new("SDR", "sdr"), new("HDR", "hdr")];
+    public static IReadOnlyList<KeyChoice> Modes { get; } = [new("SDR", "sdr"), new("HDR", "hdr"), new("Dolby Vision", "dv")];
     public static IReadOnlyList<KeyChoice> Ranges { get; } = [new("Limited (legal)", "limited"), new("Full", "full")];
 
     public static KeyChoice Find(IReadOnlyList<KeyChoice> list, string key) => list.FirstOrDefault(c => c.Key == key) ?? list[0];
@@ -66,12 +66,14 @@ public sealed partial class CustomSeriesImportViewModel : ObservableObject
     public const string CalmanCcfx = "calman_ccfx";
 
     private readonly CustomSeriesLibrary _library;
+    private readonly string _csvModeFallback;
     private string? _csvText;
     private bool _settingAll;
 
-    public CustomSeriesImportViewModel(CustomSeriesLibrary library)
+    public CustomSeriesImportViewModel(CustomSeriesLibrary library, string mode = "sdr")
     {
         _library = library;
+        _csvModeFallback = mode == "dv" ? "dv" : "sdr";
         CsvBits = ImportChoices.Bits[1];
         CsvMode = ImportChoices.Modes[0];
         CsvRange = ImportChoices.Ranges[0];
@@ -233,8 +235,9 @@ public sealed partial class CustomSeriesImportViewModel : ObservableObject
         }
         _csvText = text;
         CsvName = CustomSeriesLibrary.CleanSeriesName(Path.GetFileNameWithoutExtension(fileName));
-        CsvBits = ImportChoices.Find(ImportChoices.Bits, CustomSeriesFiles.DetectBits(fileName).ToString(System.Globalization.CultureInfo.InvariantCulture));
-        CsvMode = ImportChoices.Find(ImportChoices.Modes, CustomSeriesFiles.DetectMode(fileName));
+        var bits = CustomSeriesFiles.ParseCsv(text, CustomSeriesFiles.DetectBits(fileName, 0)).Bits;
+        CsvBits = ImportChoices.Find(ImportChoices.Bits, bits.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        CsvMode = ImportChoices.Find(ImportChoices.Modes, CustomSeriesFiles.DetectMode(fileName, _csvModeFallback));
         CsvRange = ImportChoices.Find(ImportChoices.Ranges, CustomSeriesFiles.DetectRange(text, fileName));
         HasCsv = true;
     }
@@ -292,7 +295,7 @@ public sealed partial class CustomSeriesImportViewModel : ObservableObject
         {
             Name = name,
             Category = CustomSeriesFiles.CategoryOf(patches.Take(CustomSeriesLibrary.MaxPatches).ToList()),
-            Mode = mode == "hdr" ? "hdr" : "sdr",
+            Mode = CustomSeriesKeys.Mode(mode),
             Range = range == "full" ? "full" : "limited",
             Patches = patches,
         });

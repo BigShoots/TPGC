@@ -51,6 +51,8 @@ public sealed record SessionReading
     public double? TargetY { get; init; }
     public double? TargetRelativeLuminance { get; init; }
     public double? TargetLuminance { get; init; }
+    public bool HasAuthoredLuminance { get; init; }
+    public bool HasAuthoredChromaticity { get; init; }
 
     public bool IsWhiteReference { get; init; }
     public bool IsBlackReference { get; init; }
@@ -83,6 +85,8 @@ public sealed record SessionReading
         TargetY = reading.Step.TargetChromaticity?.Y,
         TargetRelativeLuminance = reading.Step.TargetRelativeLuminance,
         TargetLuminance = reading.Step.TargetLuminance,
+        HasAuthoredLuminance = reading.Step.HasAuthoredLuminance,
+        HasAuthoredChromaticity = reading.Step.HasAuthoredChromaticity,
         IsWhiteReference = reading.Step.IsWhiteReference,
         IsBlackReference = reading.Step.IsBlackReference,
         Time = reading.Measurement.Time,

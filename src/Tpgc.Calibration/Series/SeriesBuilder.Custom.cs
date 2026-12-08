@@ -5,22 +5,19 @@ namespace Tpgc.Calibration.Series;
 
 public static partial class SeriesBuilder
 {
-    // A user-defined patch list. Codes are sent as authored: 10-bit codes when the output is 10-bit or
-    // more, else 8-bit, in the range the series is tagged with (the output range when untagged).
-    // Greyscale patches are placed on the greyscale scale by their code. Colour patches use the
-    // explicit target chromaticity and HDR luminance when given; otherwise both are worked out from
-    // the codes, decoded on the target curve in the gamut the signal is sent in.
+    // Dolby Vision uses 12-bit source codes regardless of the carrier depth. Use an explicit
+    // target as authored, with code-derived chromaticity and luminance for fields left blank.
     private static List<Draft> BuildCustom(BuildContext c, out string title, out string type)
     {
         var series = c.Options.Custom ?? throw new ArgumentException("No custom series is chosen.");
         if (series.Patches.Count == 0) throw new ArgumentException($"The custom series \"{series.Name}\" has no patches.");
-        bool tenBit = c.Options.BitDepth >= 10;
-        int inputMax = tenBit ? 1023 : 255;
+        int scale = c.Mode == SignalMode.DolbyVision ? 16 : c.Options.BitDepth >= 10 ? 4 : 1;
+        int inputMax = 256 * scale - 1;
         var tag = CustomSeriesKeys.Range(series.Range);
         bool limited = tag.Length > 0 ? tag == "limited" : c.Options.Range == SignalRange.Limited;
         var range = limited ? SignalRange.Limited : SignalRange.Full;
-        double min = limited ? (tenBit ? 64 : 16) : 0;
-        double span = limited ? (tenBit ? 876 : 219) : inputMax;
+        double min = limited ? 16 * scale : 0;
+        double span = limited ? 219 * scale : inputMax;
         bool grey = series.Category == CustomSeriesCategory.Greyscale;
 
         // Signal percentage of a code on the greyscale scale, to 0.1 %. Limited range keeps the
@@ -36,7 +33,12 @@ public static partial class SeriesBuilder
         bool seenWhite = false, seenBlack = false;
         foreach (var patch in series.Patches)
         {
-            double r = tenBit ? patch.R10 : patch.R8, g = tenBit ? patch.G10 : patch.G8, b = tenBit ? patch.B10 : patch.B8;
+            (int r, int g, int b) = scale switch
+            {
+                16 => (patch.R12 ?? CustomSeriesCodes.To12(patch.R10), patch.G12 ?? CustomSeriesCodes.To12(patch.G10), patch.B12 ?? CustomSeriesCodes.To12(patch.B10)),
+                4 => (patch.R10, patch.G10, patch.B10),
+                _ => (patch.R8, patch.G8, patch.B8),
+            };
             bool neutral = r == g && g == b;
             bool white = neutral && r >= min + span && !seenWhite;
             bool black = neutral && r <= min && !seenBlack;
@@ -58,6 +60,9 @@ public static partial class SeriesBuilder
                     Nominal = level,
                     IsWhite = white,
                     IsBlack = black,
+                    Target = patch.TargetX is { } x && patch.TargetY is { } y ? new Chromaticity(x, y) : null,
+                    AuthoredLuminance = patch.TargetNits,
+                    HasAuthoredChromaticity = patch.TargetX.HasValue && patch.TargetY.HasValue,
                     RelativeLuminance = c.Mode == SignalMode.Sdr ? c.SignalToLinear(Clamp01(level / 100)) : null,
                 });
                 continue;
@@ -73,6 +78,8 @@ public static partial class SeriesBuilder
                 Range = range,
                 Kind = SeriesStepKind.ColorChecker,
                 Target = target,
+                AuthoredLuminance = patch.TargetNits,
+                HasAuthoredChromaticity = patch.TargetX.HasValue && patch.TargetY.HasValue,
                 RelativeLuminance = relative,
                 IsWhite = white,
                 IsBlack = black,
@@ -80,15 +87,17 @@ public static partial class SeriesBuilder
         }
         if (!grey && !seenWhite)
         {
-            // Colour errors are scaled from a white reading, so a list without white gets one first.
+            // Dolby Vision uses the tunnel's legal white for a generated reference,
+            // even when the imported patch list spans the full code domain.
+            double whiteCode = c.Mode == SignalMode.DolbyVision ? 235 * scale : min + span;
             drafts.Insert(0, new Draft
             {
                 Name = "White Ref",
-                R = min + span,
-                G = min + span,
-                B = min + span,
+                R = whiteCode,
+                G = whiteCode,
+                B = whiteCode,
                 InputMax = inputMax,
-                Range = range,
+                Range = c.Mode == SignalMode.DolbyVision ? SignalRange.Limited : range,
                 Kind = SeriesStepKind.Reference,
                 Stimulus = 100,
                 Target = gamuts!.TargetWhite,
