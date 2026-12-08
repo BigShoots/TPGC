@@ -209,19 +209,6 @@
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="10,8" />
     </Style>
-    <Style Selector="Button.lgstep">
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="Padding" Value="0,1" />
-      <Setter Property="FontSize" Value="10" />
-      <Setter Property="MinHeight" Value="0" />
-    </Style>
-    <Style Selector="TextBox.lgvalue">
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="MinWidth" Value="0" />
-      <Setter Property="Padding" Value="2,3" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
     <Style Selector="Border.live">
       <Setter Property="Background" Value="{DynamicResource PanelAltBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
@@ -319,57 +306,6 @@
                        AutomationProperties.Name="New session name"
                        ToolTip.Tip="Name for the new session; leave empty for the date, signal mode and display" />
               <Button Grid.Column="1" Content="Start new session" Command="{Binding SessionPromptNewCommand}" />
-            </Grid>
-          </StackPanel>
-        </Border>
-
-        <Border Classes="live" IsVisible="{Binding LgRgbVisible}" AutomationProperties.Name="LG RGB" ToolTip.Tip="{Binding LgRgbTip}">
-          <StackPanel Spacing="6">
-            <Grid ColumnDefinitions="Auto,*,Auto">
-              <TextBlock Classes="label" Text="LG RGB" FontWeight="SemiBold" Foreground="{DynamicResource BrightTextBrush}" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding LgRgbMeta}" Margin="8,0" VerticalAlignment="Center"
-                         TextTrimming="CharacterEllipsis" AutomationProperties.Name="LG RGB status" />
-              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
-                <Arc Classes="spinner" Width="12" Height="12" StrokeThickness="2" VerticalAlignment="Center" IsVisible="{Binding LgRgbBusy}" />
-                <Button Content="↻" Padding="6,1" Command="{Binding LgRgbRefreshCommand}" ToolTip.Tip="Read the TV's white balance again"
-                        AutomationProperties.Name="Refresh LG white balance" />
-              </StackPanel>
-            </Grid>
-            <TextBlock Classes="muted small" Text="{Binding LgRgbMessage}" IsVisible="{Binding LgRgbHasMessage}" TextWrapping="Wrap"
-                       AutomationProperties.Name="LG RGB message" />
-            <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8" IsVisible="{Binding LgRgbHasControls}">
-              <StackPanel Spacing="3">
-                <TextBlock Text="R" Foreground="#FF4444" FontWeight="Bold" HorizontalAlignment="Center" />
-                <Button Classes="lgstep" Content="▲" Command="{Binding LgRgbNudgeCommand}" CommandParameter="r:1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Red up 1" AutomationProperties.Name="Red up" />
-                <TextBox Classes="lgvalue" Text="{Binding LgRgbRed}" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Set the red value, then press Enter" AutomationProperties.Name="LG red value">
-                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding LgRgbApplyCommand}" CommandParameter="r" /></TextBox.KeyBindings>
-                </TextBox>
-                <Button Classes="lgstep" Content="▼" Command="{Binding LgRgbNudgeCommand}" CommandParameter="r:-1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Red down 1" AutomationProperties.Name="Red down" />
-              </StackPanel>
-              <StackPanel Grid.Column="1" Spacing="3">
-                <TextBlock Text="G" Foreground="#4CAF50" FontWeight="Bold" HorizontalAlignment="Center" />
-                <Button Classes="lgstep" Content="▲" Command="{Binding LgRgbNudgeCommand}" CommandParameter="g:1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Green up 1" AutomationProperties.Name="Green up" />
-                <TextBox Classes="lgvalue" Text="{Binding LgRgbGreen}" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Set the green value, then press Enter" AutomationProperties.Name="LG green value">
-                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding LgRgbApplyCommand}" CommandParameter="g" /></TextBox.KeyBindings>
-                </TextBox>
-                <Button Classes="lgstep" Content="▼" Command="{Binding LgRgbNudgeCommand}" CommandParameter="g:-1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Green down 1" AutomationProperties.Name="Green down" />
-              </StackPanel>
-              <StackPanel Grid.Column="2" Spacing="3">
-                <TextBlock Text="B" Foreground="#42A5F5" FontWeight="Bold" HorizontalAlignment="Center" />
-                <Button Classes="lgstep" Content="▲" Command="{Binding LgRgbNudgeCommand}" CommandParameter="b:1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Blue up 1" AutomationProperties.Name="Blue up" />
-                <TextBox Classes="lgvalue" Text="{Binding LgRgbBlue}" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Set the blue value, then press Enter" AutomationProperties.Name="LG blue value">
-                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding LgRgbApplyCommand}" CommandParameter="b" /></TextBox.KeyBindings>
-                </TextBox>
-                <Button Classes="lgstep" Content="▼" Command="{Binding LgRgbNudgeCommand}" CommandParameter="b:-1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Blue down 1" AutomationProperties.Name="Blue down" />
-              </StackPanel>
-              <StackPanel Grid.Column="3" Spacing="3" IsVisible="{Binding LgRgbHasBrightness}">
-                <TextBlock Text="Bright" Foreground="{DynamicResource TextBrush}" FontWeight="Bold" HorizontalAlignment="Center" />
-                <Button Classes="lgstep" Content="▲" Command="{Binding LgRgbNudgeCommand}" CommandParameter="lum:1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Brightness of this point up 1" AutomationProperties.Name="Brightness up" />
-                <TextBox Classes="lgvalue" Text="{Binding LgRgbBrightness}" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Set the per-point Brightness, then press Enter" AutomationProperties.Name="LG brightness value">
-                  <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding LgRgbApplyCommand}" CommandParameter="lum" /></TextBox.KeyBindings>
-                </TextBox>
-                <Button Classes="lgstep" Content="▼" Command="{Binding LgRgbNudgeCommand}" CommandParameter="lum:-1" IsEnabled="{Binding LgRgbCanEdit}" ToolTip.Tip="Brightness of this point down 1" AutomationProperties.Name="Brightness down" />
-              </StackPanel>
             </Grid>
           </StackPanel>
         </Border>

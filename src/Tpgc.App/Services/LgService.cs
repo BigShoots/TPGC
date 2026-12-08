@@ -418,37 +418,6 @@ public sealed class LgService : IAsyncDisposable
         RunAsync("Changing " + label, c => c.WriteSettingVerifiedAsync(key, value, contract, scope, observed, cancellationToken), cancellationToken);
 
     /// <summary>
-    /// The 1D LUT white-balance tables of a picture mode as last written on this connection (zero
-    /// when none were). Nothing is sent to the TV.
-    /// </summary>
-    public JsonObject GetDdcWhiteBalance(LgPictureScope scope)
-    {
-        var client = Client ?? throw new LgException("The TV is not connected.");
-        return client.GetDdcWhiteBalance(scope.PictureMode, scope.SignalMode);
-    }
-
-    /// <summary>
-    /// Writes white balance as a 1D LUT upload in calibration mode and keeps calibration mode on,
-    /// as the reference does for manual white balance on its LG ladders and on 2021-and-older sets.
-    /// A calibration session this app already holds is written into; one opened here is held
-    /// afterwards, so <see cref="CalibrationModeActive"/> reports it.
-    /// </summary>
-    public async Task<LgDdcWhiteBalanceResult> WriteDdcWhiteBalanceAsync(string label, JsonObject settings, LgPictureScope scope, CancellationToken cancellationToken = default)
-    {
-        var heldBefore = CalibrationModeActive;
-        var result = await RunAsync(label, async c =>
-        {
-            var held = _calibration is { IsActive: true } active ? active : null;
-            var write = await c.SetDdcWhiteBalanceAsync(settings, scope, held, true, cancellationToken);
-            if (write.Calibration is { IsActive: true } session) _calibration = session;
-            else if (held is not null && !held.IsActive) _calibration = null;
-            return write;
-        }, cancellationToken);
-        if (heldBefore != CalibrationModeActive) Changed?.Invoke();
-        return result;
-    }
-
-    /// <summary>
     /// Resets the picture settings of the current picture mode to the TV's defaults. Without a mode
     /// the TV is asked; a TV that cannot say resets the mode this connection last switched to, or
     /// the reference's fallbacks.
