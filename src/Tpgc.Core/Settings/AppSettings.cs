@@ -9,7 +9,7 @@ public sealed class AppSettings
     /// <summary>Whether the user has seen the message shown before their first AutoCal.</summary>
     public bool HasSeenAutoCalWelcome { get; set; }
 
-    /// <summary>Id of the selected pattern generator: builtin, pgenerator, madtpg or lg.</summary>
+    /// <summary>Id of the selected pattern generator: builtin, companion, pgenerator, madtpg or lg.</summary>
     public string Generator { get; set; } = "builtin";
 
     /// <summary>Display the built-in generator uses, by name. Null means not chosen yet.</summary>
@@ -25,6 +25,12 @@ public sealed class AppSettings
 
     /// <summary>Address of the computer running madTPG. Null means search the local network.</summary>
     public string? MadTpgAddress { get; set; }
+
+    /// <summary>Port TPGC listens on for a Patch Companion running on another computer.</summary>
+    public int CompanionPort { get; set; } = 8090;
+
+    /// <summary>Patch Companions on other computers that were let in. They connect without pairing again.</summary>
+    public List<PairedCompanionSetting> CompanionComputers { get; set; } = [];
 
 
     /// <summary>Address of the LG TV last connected to.</summary>
@@ -264,6 +270,20 @@ public sealed class AppSettings
 /// file it replaces as settings.json.bak. A damaged file is set aside as settings.json.bad-&lt;time&gt;
 /// (so the next save cannot overwrite it) and the last good copy, or the defaults, are used.
 /// </summary>
+/// <summary>A Patch Companion on another computer that the operator let in.</summary>
+public sealed class PairedCompanionSetting
+{
+    /// <summary>The token the companion presents on every request.</summary>
+    public string Token { get; set; } = "";
+
+    /// <summary>The computer's name, as the companion reported it.</summary>
+    public string Computer { get; set; } = "";
+
+    public string Platform { get; set; } = "";
+
+    public DateTime PairedUtc { get; set; }
+}
+
 public sealed class SettingsStore
 {
     private static readonly JsonSerializerOptions Options = new()

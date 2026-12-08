@@ -14,13 +14,13 @@
                    AutomationProperties.Name="Generator settings source" Background="Transparent">
             <ListBox.ItemsPanel>
               <ItemsPanelTemplate>
-                <UniformGrid Columns="4" />
+                <UniformGrid Columns="5" />
               </ItemsPanelTemplate>
             </ListBox.ItemsPanel>
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:GeneratorKind">
                 <StackPanel Spacing="4" Margin="4">
-                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
                   <TextBlock Classes="muted small" Text="{Binding Summary}" TextWrapping="Wrap" />
                 </StackPanel>
               </DataTemplate>
@@ -48,6 +48,70 @@
                       IsEnabled="{Binding CanEditGeneratorSettings}" />
           </Grid>
           <TextBlock Classes="muted small" Text="{Binding BuiltInModeNote}" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card" IsVisible="{Binding IsCompanion}">
+        <StackPanel Spacing="8">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Save settings" Command="{Binding SaveGeneratorSettingsCommand}" />
+            <TextBlock Classes="h2" Text="Patch Companion on another computer" VerticalAlignment="Center" />
+          </DockPanel>
+          <TextBlock Classes="muted" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"
+                     Text="Use this when the display you are measuring is connected to a different computer. That computer runs the Patch Companion from PGenerator+ ICC Tools (Windows, macOS or Linux) and shows the patches; TPGC and the meter stay on this computer." />
+          <Grid ColumnDefinitions="Auto,Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+            <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Port" VerticalAlignment="Center" />
+            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding CompanionPort}" Width="90" IsEnabled="{Binding CanEditGeneratorSettings}"
+                     AutomationProperties.Name="Patch Companion port" />
+            <TextBlock Grid.Row="0" Grid.Column="2" Classes="muted small" VerticalAlignment="Center" TextWrapping="Wrap"
+                       Text="Allow TPGC through the firewall when Windows asks, or the other computer cannot reach it." />
+            <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="Server address" VerticalAlignment="Top" Margin="0,4,0,0" />
+            <SelectableTextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding CompanionAddresses}"
+                                 FontFamily="Cascadia Mono, Consolas, monospace" Margin="0,4,0,0"
+                                 AutomationProperties.Name="Addresses to give the Patch Companion" />
+            <CheckBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Content="Cover the whole display" IsChecked="{Binding Fullscreen}"
+                      IsEnabled="{Binding CanEditGeneratorSettings}" />
+          </Grid>
+          <Border Classes="info">
+            <StackPanel Spacing="4">
+              <TextBlock FontWeight="SemiBold" Text="On the other computer" />
+              <TextBlock TextWrapping="Wrap" FontSize="12" Text="1. Install PGenerator+ ICC Tools from github.com/BigShoots/Pgenerator_Plus_ICC_Tools/releases." />
+              <TextBlock TextWrapping="Wrap" FontSize="12" Text="2. Start the Patch Companion with the server address above, for example:" />
+              <SelectableTextBlock FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12" Margin="14,0,0,0"
+                                   Text="{Binding CompanionCommandLine, StringFormat=PGenPatchCompanion {0}}" />
+              <TextBlock TextWrapping="Wrap" FontSize="12"
+                         Text="   Or put SERVER= and the address in PGenPatchCompanion.conf beside the program, and remove any TOKEN= line left from a PGenerator." />
+              <TextBlock TextWrapping="Wrap" FontSize="12"
+                         Text="3. Press Start here. The first time, the companion shows a six-digit code and TPGC asks you to approve it below. Its screen mentions the PGenerator+ WebUI; approve it here instead." />
+            </StackPanel>
+          </Border>
+          <ItemsControl ItemsSource="{Binding CompanionApprovals}" IsVisible="{Binding HasCompanionApprovals}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:CompanionApprovalItem">
+                <Border Classes="info" Margin="0,0,0,6">
+                  <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <Button Classes="accent" Content="Approve"
+                              Command="{ReflectionBinding $parent[ItemsControl].DataContext.ApproveCompanionCommand}" CommandParameter="{Binding}" />
+                      <Button Content="Deny"
+                              Command="{ReflectionBinding $parent[ItemsControl].DataContext.DenyCompanionCommand}" CommandParameter="{Binding}" />
+                    </StackPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Code}" IsVisible="{Binding HasCode}" FontSize="22" FontWeight="SemiBold"
+                               FontFamily="Cascadia Mono, Consolas, monospace" VerticalAlignment="Center" Margin="12,0,16,0" />
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Classes="muted small" Text="{Binding Detail}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Forget paired computers" Command="{Binding ForgetCompanionsCommand}"
+                    IsVisible="{Binding HasPairedComputers}" IsEnabled="{Binding CanEditGeneratorSettings}" />
+            <TextBlock Classes="muted small" Text="{Binding PairedComputersText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+          </DockPanel>
         </StackPanel>
       </Border>
 
@@ -110,6 +174,7 @@
           <StackPanel Orientation="Horizontal" Spacing="10">
             <Button Classes="accent" Content="Start" Command="{Binding StartCommand}" IsVisible="{Binding !IsLg}" />
             <Button Content="Stop" Command="{Binding StopCommand}" IsVisible="{Binding !IsLg}" />
+            <Button Content="Cancel" Command="{Binding CancelCompanionCommand}" IsVisible="{Binding WaitingForCompanion}" />
             <StackPanel VerticalAlignment="Center" Margin="8,0,0,0">
               <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" />
               <TextBlock Classes="muted small" Text="{Binding DetailText}"
