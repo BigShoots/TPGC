@@ -228,7 +228,11 @@ public partial class GeneratorPageViewModel : PageViewModel
                 1 => "1 found.",
                 _ => $"{FoundDevices.Count} found.",
             };
-            if (FoundDevices.Count > 0 && PGeneratorAddress.Trim().Length == 0) SelectedFound = FoundDevices[0];
+            // Show the one at the typed address; if that address was not found, offer the first one
+            // found instead (selecting it fills in the address), since the typed one is likely stale.
+            if (FoundDevices.Count > 0)
+                SelectedFound = FoundDevices.FirstOrDefault(d => string.Equals(d.Address, PGeneratorAddress.Trim(), StringComparison.OrdinalIgnoreCase))
+                    ?? FoundDevices[0];
         }
         catch (Exception error)
         {
