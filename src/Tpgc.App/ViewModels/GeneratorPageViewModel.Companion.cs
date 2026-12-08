@@ -23,27 +23,9 @@ public partial class GeneratorPageViewModel
 
     public bool IsCompanion => SelectedKind.Id == "companion";
 
-    /// <summary>The companion's address as typed ("host" or "host:port"); localhost is this computer.</summary>
+    /// <summary>The address TPGC Companion shows on the other computer ("host" or "host:port").</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CompanionIsRemote))]
     public partial string CompanionAddress { get; set; } = "";
-
-    /// <summary>True when the address is another computer's (it pairs with a code).</summary>
-    public bool CompanionIsRemote => !IsThisComputer(CompanionAddress);
-
-    private static bool IsThisComputer(string address)
-    {
-        try
-        {
-            var (host, _) = BuiltInPatchGenerator.ParseCompanionAddress(address);
-            return host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
-                || (System.Net.IPAddress.TryParse(host, out var ip) && System.Net.IPAddress.IsLoopback(ip));
-        }
-        catch (PatternGeneratorException)
-        {
-            return address.Trim().Length == 0;
-        }
-    }
 
     /// <summary>True while TPGC connects to the companion (and perhaps waits for the code).</summary>
     [ObservableProperty]
@@ -69,7 +51,8 @@ public partial class GeneratorPageViewModel
 
     private void InitCompanion()
     {
-        CompanionAddress = _settings.CompanionAddress ?? "localhost";
+        // This computer is the TPGC Pattern Generator's job; an address saved as localhost is dropped.
+        CompanionAddress = _settings.CompanionAddress is { } saved && !saved.Trim().Equals("localhost", StringComparison.OrdinalIgnoreCase) ? saved : "";
         RefreshPairedCompanions();
     }
 
@@ -84,8 +67,7 @@ public partial class GeneratorPageViewModel
 
     private async Task StartCompanionAsync()
     {
-        if (CompanionAddress.Trim().Length == 0) CompanionAddress = "localhost";
-        var address = CompanionAddress.Trim();
+        var address = RequireAddress(CompanionAddress, "the computer running TPGC Companion");
         var (host, port) = BuiltInPatchGenerator.ParseCompanionAddress(address);
         _companionStart = new CancellationTokenSource();
         WaitingForCompanion = true;
@@ -93,15 +75,7 @@ public partial class GeneratorPageViewModel
         DetailText = $"At {host}:{port}.";
         try
         {
-            try
-            {
-                await _generators.StartAsync(NewCompanionGenerator(address, host, port), _companionStart.Token);
-            }
-            catch (PatternGeneratorException) when (IsThisComputer(address))
-            {
-                // No TPGC Companion runs on this computer: TPGC shows the patches itself on the chosen display.
-                await _generators.StartBuiltInAsync(SelectedDisplay?.Name, Fullscreen, _companionStart.Token);
-            }
+            await _generators.StartAsync(NewCompanionGenerator(address, host, port), _companionStart.Token);
         }
         finally
         {
@@ -198,9 +172,6 @@ public partial class GeneratorPageViewModel
         RefreshPairedCompanions();
         Toasts.Show("TPGC forgot the paired computers. Each one asks for a code again next time.");
     }
-
-    [RelayCommand]
-    private void OpenCompanionHost() => CompanionHostLauncher.Open(_settings, _store);
 
     private void RememberCompanion(PairedCompanion paired)
     {

@@ -54,25 +54,16 @@
       <Border Classes="card" IsVisible="{Binding IsCompanion}">
         <StackPanel Spacing="8">
           <DockPanel>
-            <WrapPanel DockPanel.Dock="Right" ItemSpacing="6" LineSpacing="4">
-              <Button Content="Save settings" Command="{Binding SaveGeneratorSettingsCommand}" />
-              <Button Content="Use this computer as a companion..." Command="{Binding OpenCompanionHostCommand}"
-                      ToolTip.Tip="Opens TPGC Companion here, so another copy of TPGC can show its patches on this computer's display" />
-            </WrapPanel>
+            <Button DockPanel.Dock="Right" Content="Save settings" Command="{Binding SaveGeneratorSettingsCommand}" />
             <TextBlock Classes="h2" Text="TPGC Companion on another computer" VerticalAlignment="Center" />
           </DockPanel>
           <TextBlock Classes="muted" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"
-                     Text="Leave localhost to show the patches on a display of this computer, or type the address TPGC Companion shows on another computer. Another computer pairs once with a six-digit code." />
-          <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+                     Text="Type the address TPGC Companion shows on the other computer. The first time, TPGC asks for the six-digit code it shows." />
+          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
             <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Address" VerticalAlignment="Center" />
-            <TextBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding CompanionAddress}" IsEnabled="{Binding CanEditGeneratorSettings}"
-                     PlaceholderText="localhost" AutomationProperties.Name="TPGC Companion address" />
-            <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="Display" VerticalAlignment="Center" IsVisible="{Binding !CompanionIsRemote}" />
-            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Displays}" SelectedItem="{Binding SelectedDisplay}" IsVisible="{Binding !CompanionIsRemote}"
-                      IsEnabled="{Binding CanEditGeneratorSettings}" HorizontalAlignment="Stretch" AutomationProperties.Name="Companion display" />
-            <Button Grid.Row="1" Grid.Column="2" Content="Refresh" Command="{Binding RefreshDisplaysCommand}" IsVisible="{Binding !CompanionIsRemote}"
-                    IsEnabled="{Binding CanEditGeneratorSettings}" />
-            <CheckBox Grid.Row="2" Grid.Column="1" Content="Cover the whole display" IsChecked="{Binding Fullscreen}"
+            <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding CompanionAddress}" IsEnabled="{Binding CanEditGeneratorSettings}"
+                     PlaceholderText="e.g. 192.168.1.20" AutomationProperties.Name="TPGC Companion address" />
+            <CheckBox Grid.Row="1" Grid.Column="1" Content="Cover the whole display" IsChecked="{Binding Fullscreen}"
                       IsEnabled="{Binding CanEditGeneratorSettings}" />
           </Grid>
           <Border Classes="info" IsVisible="{Binding IsAskingCompanionCode}">
@@ -88,11 +79,11 @@
               </StackPanel>
             </StackPanel>
           </Border>
-          <Border Classes="info" IsVisible="{Binding CompanionIsRemote}">
+          <Border Classes="info">
             <StackPanel Spacing="4">
               <TextBlock FontWeight="SemiBold" Text="On the other computer" />
               <TextBlock TextWrapping="Wrap" FontSize="12" Text="1. Install TPGC and open TPGC Companion from the Start menu. Choose the display to measure; it shows its address." />
-              <TextBlock TextWrapping="Wrap" FontSize="12" Text="2. Type that address above and press Start. The first time, type the six-digit code TPGC Companion shows." />
+              <TextBlock TextWrapping="Wrap" FontSize="12" Text="2. Type that address above and press Start." />
             </StackPanel>
           </Border>
           <DockPanel>
