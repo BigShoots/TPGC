@@ -23,7 +23,6 @@ Section "TPGC" SEC_APP
 
   CreateDirectory "$SMPROGRAMS\TPGC"
   CreateShortcut "$SMPROGRAMS\TPGC\TPGC.lnk" "$INSTDIR\app\Tpgc.App.exe"
-  CreateShortcut "$SMPROGRAMS\TPGC\TPGC Companion.lnk" "$INSTDIR\app\Tpgc.App.exe" "--companion"
   SetOutPath "$INSTDIR\app\patchgen"
   CreateShortcut "$SMPROGRAMS\TPGC\TPGC Pattern Generator.lnk" "$INSTDIR\app\patchgen\PGeneratorPlusPatchCompanion.exe"
   CreateShortcut "$SMPROGRAMS\TPGC\TPGC ICC Profile Loader.lnk" "$INSTDIR\app\patchgen\PGenProfileLoader.exe"
@@ -38,6 +37,12 @@ Section "TPGC" SEC_APP
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+SectionEnd
+
+Section "TPGC Companion" SEC_COMPANION
+  SetShellVarContext current
+  SetOutPath "$INSTDIR\app"
+  CreateShortcut "$SMPROGRAMS\TPGC\TPGC Companion.lnk" "$INSTDIR\app\Tpgc.App.exe" "--companion"
 SectionEnd
 
 Section "Argyll USB instrument drivers" ArgyllDrivers
@@ -65,6 +70,7 @@ FunctionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SEC_APP} "Install TPGC and its calibration tools for this Windows user."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SEC_COMPANION} "Add TPGC Companion to the Start menu, so this computer can show the patches of TPGC running on another computer."
   !insertmacro MUI_DESCRIPTION_TEXT ${ArgyllDrivers} "Install the USB drivers used by instruments such as the EFI ES-2000 and i1Pro 2. Windows asks for administrator approval. USB HID meters such as the i1Display Pro already use Windows' built-in driver."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
