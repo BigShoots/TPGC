@@ -44,7 +44,8 @@ public sealed partial class PatternTile : ObservableObject
 
     public string Title { get; }
     public string Group { get; }
-    public Bitmap? Thumbnail { get; }
+    [ObservableProperty]
+    public partial Bitmap? Thumbnail { get; set; }
 
     /// <summary>"Test image" or "AVS video · SDR".</summary>
     public string Meta => Video is null ? "Test image" : "AVS video · SDR";
@@ -138,6 +139,8 @@ public partial class PatternsPageViewModel : PageViewModel
     private readonly LgService? _lg;
     private readonly AppSettings _settings;
     private PatternWindow? _window;
+    private SignalMode _clippingPreviewMode;
+    private SignalMode _lgPatternMode;
     private readonly Dictionary<string, IReadOnlyList<Bitmap>> _sequences = new(StringComparer.Ordinal);
 
     public PatternsPageViewModel(GeneratorService generators, AppSettings settings, LgService? lg = null)
@@ -229,10 +232,29 @@ public partial class PatternsPageViewModel : PageViewModel
                 AvsNote = "";
                 break;
         }
+        RefreshClippingPreviews(_generators.Current switch
+        {
+            PGeneratorRemoteGenerator pgenerator => pgenerator.CurrentConfig?.Signal ?? SignalMode.Sdr,
+            LgTvPatternGenerator => _lgPatternMode,
+            _ => SignalMode.Sdr,
+        });
         foreach (var tile in Tiles.Where(t => t.Video is not null))
         {
             tile.IsAvailable = AvsNote.Length == 0;
             tile.Tip = AvsNote.Length == 0 ? tile.Video!.Description : AvsNote;
+        }
+    }
+
+    private void RefreshClippingPreviews(SignalMode signal)
+    {
+        var mode = signal == SignalMode.Hdr10 ? SignalMode.Hdr10 : SignalMode.Sdr;
+        if (mode == _clippingPreviewMode) return;
+        _clippingPreviewMode = mode;
+        foreach (var tile in Tiles.Where(t => t.Pattern is DiagnosticPattern.BlackClipping or DiagnosticPattern.WhiteClipping))
+        {
+            var old = tile.Thumbnail;
+            tile.Thumbnail = PatternWindow.ToBitmap(DiagnosticPatterns.Render(tile.Pattern!.Value, 320, 180, mode, _settings.HdrMasteringPeakNits));
+            old?.Dispose();
         }
     }
 
@@ -499,11 +521,18 @@ public partial class PatternsPageViewModel : PageViewModel
             switch (_generators.Current)
             {
                 case PGeneratorRemoteGenerator pgenerator:
+                    if (pgenerator.CurrentConfig is { } config)
+                    {
+                        Info = DiagnosticPatterns.Description(pattern, config.Signal, config.Range ?? SignalRange.Full);
+                        RefreshClippingPreviews(config.Signal);
+                    }
                     await pgenerator.ShowNamedPatternAsync(DiagnosticPatterns.Name(pattern));
                     break;
                 case LgTvPatternGenerator tv:
                 {
                     var signal = await TvSignalAsync();
+                    _lgPatternMode = signal;
+                    RefreshClippingPreviews(signal);
                     Info = DiagnosticPatterns.Description(pattern, signal);
                     var boxes = DiagnosticPatterns.Boxes(pattern, signal, _settings.HdrMasteringPeakNits)
                         ?? throw new PatternGeneratorException($"The TV cannot draw {tile.Title}: it needs lines finer than the TV's smallest box.");

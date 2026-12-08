@@ -225,6 +225,8 @@ public static partial class SeriesBuilder
         public double? Saturation { get; init; }
         public Chromaticity? Target { get; set; }
         public double? RelativeLuminance { get; set; }
+        public double? AuthoredLuminance { get; init; }
+        public bool HasAuthoredChromaticity { get; init; }
         public bool IsWhite { get; set; }
         public bool IsBlack { get; set; }
         public TimeSpan? Settle { get; set; }
@@ -237,9 +239,11 @@ public static partial class SeriesBuilder
         /// </param>
         public SeriesStep ToStep(SeriesOptions options, double? pqWhiteReference = null) => new()
         {
-            TargetLuminance = pqWhiteReference is > 0 && RelativeLuminance is { } relative && !IsWhite && !IsBlack
+            TargetLuminance = AuthoredLuminance ?? (pqWhiteReference is > 0 && RelativeLuminance is { } relative && !IsWhite && !IsBlack
                 && Kind is SeriesStepKind.Primary or SeriesStepKind.Secondary or SeriesStepKind.Saturation or SeriesStepKind.ColorChecker
-                ? relative * pqWhiteReference.Value : null,
+                ? relative * pqWhiteReference.Value : null),
+            HasAuthoredLuminance = AuthoredLuminance.HasValue,
+            HasAuthoredChromaticity = HasAuthoredChromaticity,
             Name = Name,
             Kind = Kind,
             StimulusPercent = Stimulus,

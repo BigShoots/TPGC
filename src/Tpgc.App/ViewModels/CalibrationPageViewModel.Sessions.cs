@@ -371,6 +371,8 @@ public partial class CalibrationPageViewModel
                 TargetChromaticity = r.TargetX is { } tx && r.TargetY is { } ty ? new Chromaticity(tx, ty) : null,
                 TargetRelativeLuminance = r.TargetRelativeLuminance,
                 TargetLuminance = r.TargetLuminance,
+                HasAuthoredLuminance = r.HasAuthoredLuminance,
+                HasAuthoredChromaticity = r.HasAuthoredChromaticity,
                 IsWhiteReference = r.IsWhiteReference,
                 IsBlackReference = r.IsBlackReference,
             };
@@ -382,7 +384,9 @@ public partial class CalibrationPageViewModel
             if (r.Kind == SeriesStepKind.Greyscale && r.StimulusPercent is { } stimulus)
             {
                 _greys.RemoveAll(g => System.Math.Abs(g.StimulusPercent - stimulus) < 1e-9);
-                _greys.Add(new GreyscaleInput(stimulus, xyz, step.SignalPercent));
+                _greys.Add(new GreyscaleInput(stimulus, xyz, step.SignalPercent,
+                    step.HasAuthoredLuminance ? step.TargetLuminance : null,
+                    step.HasAuthoredChromaticity ? step.TargetChromaticity : null));
             }
             _colorReadings.RemoveAll(c => c.Step.Name == r.Name);
             _colorReadings.Add(new ColorInput(step, xyz));

@@ -95,17 +95,19 @@ public static class ColorAnalysis
         var points = new List<ColorPoint>();
         foreach (var (step, measured) in all)
         {
-            if (!IsColor(step) || step.IsWhiteReference || step.IsBlackReference || step.TargetChromaticity is not { } target) continue;
-            double? targetY = step.TargetLuminance * (options.AbsoluteTargetScale > 0 ? options.AbsoluteTargetScale : 1) ?? (whiteY > 0 && step.TargetRelativeLuminance is { } relative ? relative * whiteY : null);
+            if (!IsColor(step) || step.TargetChromaticity is not { } target
+                || ((step.IsWhiteReference || step.IsBlackReference) && !step.HasAuthoredChromaticity && !step.HasAuthoredLuminance)) continue;
+            double? targetY = step.ScaledTargetLuminance(options.AbsoluteTargetScale)
+                ?? (whiteY > 0 && step.TargetRelativeLuminance is { } relative ? relative * whiteY : null);
             var lit = measured.Y > 0 && measured.X + measured.Y + measured.Z > 0;
             double? withLuminance = null, chroma = null;
-            if (targetY is > 0 && white is { } w)
+            if ((targetY is > 0 || (step.HasAuthoredLuminance && targetY == 0)) && white is { } w)
             {
                 // A patch that reads black against a lit target is a total miss, scored from a zero
                 // reading rather than dropped; it has no colour of its own to compare.
                 withLuminance = DeltaEFormulas.Compute(options.Formula, lit ? measured : default, target.ToXyz(targetY.Value), w, options.TargetWhite);
                 // Same comparison at the measured luminance: only the colour is left.
-                if (lit) chroma = DeltaEFormulas.Compute(options.Formula, measured, target.ToXyz(measured.Y), w, options.TargetWhite);
+                if (lit && targetY > 0) chroma = DeltaEFormulas.Compute(options.Formula, measured, target.ToXyz(measured.Y), w, options.TargetWhite);
             }
             var deltaE = options.IncludeLuminance ? withLuminance : chroma;
             points.Add(new ColorPoint

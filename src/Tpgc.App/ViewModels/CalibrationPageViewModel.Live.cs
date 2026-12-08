@@ -134,7 +134,8 @@ public partial class CalibrationPageViewModel
         if (!IsColorTab && step.Kind == SeriesStepKind.Greyscale && step.StimulusPercent is { } level
             && greyReport?.Points.LastOrDefault(p => Math.Abs(p.StimulusPercent - level) < 1e-6) is { } grey)
         {
-            return Readout(step.Name, measured, TargetWhitePoint, grey.TargetLuminance,
+            var target = step.HasAuthoredChromaticity ? step.TargetChromaticity ?? TargetWhitePoint : TargetWhitePoint;
+            return Readout(step.Name, measured, target, grey.TargetLuminance,
                 level > 0 ? grey.DeltaE : null, greyReport.DeltaEName, grey.Red, grey.Green, grey.Blue) with
             {
                 WireRgb = WireRgb(step.Patch),
@@ -151,14 +152,15 @@ public partial class CalibrationPageViewModel
             {
                 // Reference patches and old records without stored targets have no error row.
                 var target = step.TargetChromaticity ?? targetStep?.TargetChromaticity ?? TargetWhitePoint;
-                var absolute = step.TargetLuminance ?? targetStep?.TargetLuminance;
+                var absolute = step.ScaledTargetLuminance(report.Options.AbsoluteTargetScale)
+                    ?? targetStep?.ScaledTargetLuminance(report.Options.AbsoluteTargetScale);
                 var relative = step.IsWhiteReference ? 1 : step.TargetRelativeLuminance ?? targetStep?.TargetRelativeLuminance;
                 color = new ColorPoint
                 {
                     Name = step.Name,
                     Kind = step.Kind,
                     Target = target,
-                    TargetLuminance = step.IsBlackReference ? 0 : absolute * report.Options.AbsoluteTargetScale ?? relative * report.White?.Y,
+                    TargetLuminance = absolute ?? (step.IsBlackReference ? 0 : relative * report.White?.Y),
                     Measured = measured,
                     MeasuredChromaticity = measured.Y > 0 && measured.Sum > 0 ? measured.ToChromaticity() : null,
                 };
@@ -173,13 +175,13 @@ public partial class CalibrationPageViewModel
         double? targetY;
         if (IsColorTab)
         {
-            targetY = step.IsBlackReference ? 0 : step.TargetLuminance * DiffuseScale
-                ?? ((step.IsWhiteReference ? 1 : step.TargetRelativeLuminance) *
+            targetY = step.ScaledTargetLuminance(DiffuseScale)
+                ?? (step.IsBlackReference ? 0 : (step.IsWhiteReference ? 1 : step.TargetRelativeLuminance) *
                     ((ShowingOtherSavedRun ? SavedPatches?.Color : _colorReport)?.White?.Y ?? ReferenceWhiteNits(step.Patch.Signal)));
         }
         else
         {
-            targetY = LuminanceChart?.Lines.FirstOrDefault()?.Points
+            targetY = (step.HasAuthoredLuminance ? step.TargetLuminance : null) ?? LuminanceChart?.Lines.FirstOrDefault()?.Points
                 .Where(p => Math.Abs(p.X - (step.StimulusPercent ?? double.NaN)) < 1e-6)
                 .Select(p => (double?)p.Y).FirstOrDefault();
         }

@@ -140,16 +140,20 @@ public static class DiagnosticPatterns
     };
 
     /// <summary>What to look for.</summary>
-    public static string Description(DiagnosticPattern pattern, SignalMode mode = SignalMode.Sdr) => pattern switch
+    public static string Description(DiagnosticPattern pattern, SignalMode mode = SignalMode.Sdr, SignalRange range = SignalRange.Full) => pattern switch
     {
         DiagnosticPattern.BlackClipping when mode == SignalMode.Hdr10 =>
             "Bars just above black, labelled with their 10-bit code. Every bar should be visible, the lowest only just. Raise Brightness until they all show, then lower it until the first bar is barely visible.",
+        DiagnosticPattern.BlackClipping when range == SignalRange.Limited =>
+            "Reference black is code 16. Adjust Brightness until the first bars above 16 are barely visible and the field stays black.",
         DiagnosticPattern.BlackClipping =>
-            "Bars at levels 2 to 25 on black. Bars below 17 are blacker than black and should vanish; 17 and above should be visible. Set Brightness so bar 17 is just visible and bar 16 is not.",
+            "The field is code 0. Adjust Brightness until the darkest bars are barely visible and the field stays black.",
         DiagnosticPattern.WhiteClipping when mode == SignalMode.Hdr10 =>
             "Bars on a peak-white field, labelled in cd/m². The brightest bar that can still be told from the field is where the display stops resolving highlights.",
+        DiagnosticPattern.WhiteClipping when range == SignalRange.Limited =>
+            "Reference white is code 235. Lower Contrast if the bars just below reference white blend into the field.",
         DiagnosticPattern.WhiteClipping =>
-            "Bars at levels 232 to 255 on a white field at 235. Raise Contrast until bars start to merge, then lower it until every bar up to 235 or higher stays distinct and none of them changes colour.",
+            "The field is code 255. Lower Contrast if the bars just below white blend into the field or change colour.",
         DiagnosticPattern.ColorBars =>
             "75% colour bars with a PLUGE strip below. Through a blue filter, or with the display's blue-only mode, the outer bars and the matching bands below them should look the same. Set Color and Tint until they match.",
         DiagnosticPattern.GrayRamp =>
@@ -251,7 +255,7 @@ public static class DiagnosticPatterns
 
     private static void WhiteClipping(PatternImage image, SignalMode mode, double maxLuma) =>
         Bars(image, WhiteLevels.Select(v => LegacyByte(v, mode, maxLuma)).ToList(), WhiteLevels.Select(v => v.ToString()).ToList(),
-            0.15, 0.52, 0.045, 0.10, 255, LegacyByte(235, mode, maxLuma), 48, 96);
+            0.15, 0.52, 0.045, 0.10, 255, LegacyByte(255, mode, maxLuma), 48, 96);
 
     /// <summary>HDR10 black clipping levels: (8-bit full-range code, 10-bit limited wire code label).</summary>
     public static IReadOnlyList<(int Code, int WireCode)> BlackClippingPqLevels() =>
@@ -437,8 +441,8 @@ public static class DiagnosticPatterns
                 break;
             }
             case DiagnosticPattern.WhiteClipping:
-                boxes.Add(new PatternBox(0.06, 0.15, 0.88, 0.7, LegacyByte(235, mode, maxLuma), LegacyByte(235, mode, maxLuma), LegacyByte(235, mode, maxLuma)));
-                Row(new[] { 236, 238, 240, 244, 248, 252, 254, 255 }.Select(v => LegacyByte(v, mode, maxLuma)).ToList(), 0.25, 0.5);
+                boxes.Add(new PatternBox(0.06, 0.15, 0.88, 0.7, 255, 255, 255));
+                Row(new[] { 232, 236, 240, 244, 248, 252, 254, 255 }.Select(v => LegacyByte(v, mode, maxLuma)).ToList(), 0.25, 0.5);
                 break;
             case DiagnosticPattern.ColorBars:
             {

@@ -228,11 +228,11 @@ public partial class CalibrationPageViewModel : PageViewModel
             foreach (var step in _thumbSeriesSteps)
             {
                 if (step.IsBlackReference) continue;
-                bool includeWhite = step.IsWhiteReference && (_wizardChartSeries is not null || IsColorCheckerSeries);
+                bool includeWhite = step.IsWhiteReference && (_wizardChartSeries is not null || IsColorCheckerSeries || step.HasAuthoredChromaticity);
                 if (!includeWhite && (!ColorAnalysis.IsColor(step) || step.IsWhiteReference)) continue;
                 var target = step.TargetChromaticity ?? (includeWhite ? TargetWhitePoint : (Chromaticity?)null);
                 if (target is not { } xyTarget) continue;
-                double? targetY = step.TargetLuminance * DiffuseScale ?? step.TargetRelativeLuminance * white;
+                double? targetY = step.ScaledTargetLuminance(DiffuseScale) ?? step.TargetRelativeLuminance * white;
                 var mark = CieMark(step.Name, xyTarget, targetY);
                 if (readings.TryGetValue(step.Name, out var reading) && SamePatch(step.Patch, reading.Step.Patch)
                     && step.Patch.Range == reading.Step.Patch.Range)

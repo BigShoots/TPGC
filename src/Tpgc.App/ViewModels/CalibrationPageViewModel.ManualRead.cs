@@ -160,7 +160,9 @@ public partial class CalibrationPageViewModel
         if (step.Kind == SeriesStepKind.Greyscale && step.StimulusPercent is { } stimulus)
         {
             _greys.RemoveAll(g => Math.Abs(g.StimulusPercent - stimulus) < 1e-9);
-            _greys.Add(new GreyscaleInput(stimulus, xyz, step.SignalPercent));
+            _greys.Add(new GreyscaleInput(stimulus, xyz, step.SignalPercent,
+                step.HasAuthoredLuminance ? step.TargetLuminance : null,
+                step.HasAuthoredChromaticity ? step.TargetChromaticity : null));
             UpdateCharts();
         }
         _colorReadings.RemoveAll(r => r.Step.Name == step.Name);

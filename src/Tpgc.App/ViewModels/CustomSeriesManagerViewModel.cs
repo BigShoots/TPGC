@@ -122,7 +122,7 @@ public sealed partial class CustomSeriesManagerViewModel : ObservableObject
         var category = CategoryFilter;
         var listed = _library.Series.Where(s => (category is null || s.Category == category)
             && (ShowAll || s.Matches(ModeKey, RangeKey))).ToList();
-        var output = $"{ModeKey.ToUpperInvariant()} · {CustomSeriesKeys.RangeLabel(RangeKey)}";
+        var output = ModeKey == "dv" ? "Dolby Vision" : $"{ModeKey.ToUpperInvariant()} · {CustomSeriesKeys.RangeLabel(RangeKey)}";
         var count = _library.Series.Count;
         ScopeText = listed.Count == count ? $"{count} custom series." : $"Showing {listed.Count} of {count} custom series.";
         if (!ShowAll) ScopeText += $" Current output: {output}.";
@@ -256,7 +256,7 @@ public sealed partial class CustomSeriesManagerViewModel : ObservableObject
         if (ShowImport is null) return;
         ErrorText = "";
         InfoText = "";
-        var wizard = new CustomSeriesImportViewModel(_library) { PickOpenFile = PickOpenFile };
+        var wizard = new CustomSeriesImportViewModel(_library, ModeKey) { PickOpenFile = PickOpenFile };
         if (!await ShowImport(wizard)) return;
         _saved();
         // The reviewed import can span both categories and any output mode.
