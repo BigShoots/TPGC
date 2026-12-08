@@ -400,6 +400,7 @@ public partial class CalibrationPageViewModel
             }
             _lgRgbState = "ok";
             _lgRgbError = "";
+            await RedrawLgPatternAfterWriteAsync();
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -411,6 +412,22 @@ public partial class CalibrationPageViewModel
         {
             _lgRgbWriting = false;
             UpdateLgRgb();
+        }
+    }
+
+    /// <summary>
+    /// The TV's internal pattern keeps the picture settings it was switched on with, so after a
+    /// white-balance change the patch on screen is switched off and on again to show the new values.
+    /// </summary>
+    private async Task RedrawLgPatternAfterWriteAsync()
+    {
+        try
+        {
+            await _generators.RedrawLgPatternAsync();
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Toasts.Show("The white balance was changed, but the TV's pattern could not be redrawn: " + error.Message, true);
         }
     }
 

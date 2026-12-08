@@ -284,6 +284,32 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
         return new LgPatternBox(x, y, width, height);
     }
 
+    /// <summary>
+    /// Switches the pattern off and shows <paramref name="patch"/> again. The TV takes picture
+    /// settings (such as a 22-point white-balance change) into the pattern only when it is
+    /// switched on, so this makes such a change visible without choosing the patch again.
+    /// </summary>
+    public async Task RedrawAsync(PatchRequest patch, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(patch);
+        if (!IsConnected) throw new PatternGeneratorException("The TV's pattern generator is not connected.");
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_enabled)
+            {
+                await SwitchAsync(false, 0, cancellationToken).ConfigureAwait(false);
+                _enabled = false;
+                _boxes = 0;
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+        await ShowPatchAsync(patch, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Turns the pattern off; the TV shows its input again.</summary>
     public async Task ClearAsync(CancellationToken cancellationToken = default)
     {
