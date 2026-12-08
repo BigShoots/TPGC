@@ -63,6 +63,7 @@ public sealed partial class PatchSourceChooser : ObservableObject
     public string CurrentKind => _generators.Current switch
     {
         null => "none",
+        Tpgc.PatchGenerator.BuiltInPatchGenerator { IsRemote: true } => "other",
         Tpgc.PatchGenerator.BuiltInPatchGenerator => "builtin",
         Tpgc.Generators.PGenerator.PGeneratorRemoteGenerator => "pgenerator",
         Tpgc.Generators.MadTpg.MadTpgGenerator => "madtpg",
@@ -100,7 +101,7 @@ public sealed partial class PatchSourceChooser : ObservableObject
     public async Task<string?> EnsureAsync()
     {
         var wanted = WantedKind;
-        if (wanted == "builtin" && _generators.Current is Tpgc.PatchGenerator.BuiltInPatchGenerator running)
+        if (wanted == "builtin" && _generators.Current is Tpgc.PatchGenerator.BuiltInPatchGenerator { IsRemote: false } running)
         {
             // The running window switches mode in place.
             _settings.BuiltInFullscreen = Fullscreen;

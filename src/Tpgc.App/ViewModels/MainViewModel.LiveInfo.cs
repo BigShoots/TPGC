@@ -104,10 +104,12 @@ public partial class MainViewModel
             case BuiltInPatchGenerator builtIn:
             {
                 var s = builtIn.Status;
-                Add("Generator", "Built-in");
+                Add("Generator", builtIn.IsRemote
+                    ? $"Patch Companion{(builtIn.RemoteAddress.Length > 0 ? $" at {builtIn.RemoteAddress}" : "")}"
+                    : "Built-in");
                 Add("Display", s.Display);
                 Add("State", DateTimeOffset.UtcNow - s.LastSeen > TimeSpan.FromSeconds(5) ? "Not responding" : "Running");
-                Add("Signal mode", s.HdrActive ? "HDR (Windows HDR on)" : "SDR");
+                Add("Signal mode", s.HdrActive ? (s.Platform is "windows" or "" ? "HDR (Windows HDR on)" : "HDR") : "SDR");
                 Add("Bit depth", s.OutputBitsPerColor > 0 ? $"{s.OutputBitsPerColor}-bit" : "Not reported");
                 Add("Swap chain", s.SwapchainColorSpace);
                 Add("Presentation", s.Presentation);

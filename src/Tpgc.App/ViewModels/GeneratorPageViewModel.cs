@@ -41,6 +41,7 @@ public partial class GeneratorPageViewModel : PageViewModel
         Kinds =
         [
             new("builtin", "TPGC Pattern Generator", "This computer shows the patterns on a display you choose.", true),
+            new("companion", "Patch Companion", "Another computer on the network shows the patterns with the Patch Companion.", true),
             new("pgenerator", "PGenerator", "A PGenerator on the network shows the patterns.", true),
             new("madtpg", "madTPG", "The test pattern generator of madVR shows the patterns.", true),
             new("lg", "LG TV (internal)", "The pattern generator inside the TV shows the patterns. No video connection is needed.", true),
@@ -49,6 +50,7 @@ public partial class GeneratorPageViewModel : PageViewModel
         Fullscreen = _settings.BuiltInFullscreen;
         PGeneratorAddress = _settings.PGeneratorAddress ?? "";
         MadTpgAddress = _settings.MadTpgAddress ?? "";
+        CompanionPort = _settings.CompanionPort.ToString(CultureInfo.InvariantCulture);
         InitLgGenerator();
         WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100);
         _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -65,7 +67,7 @@ public partial class GeneratorPageViewModel : PageViewModel
     public ObservableCollection<FoundDevice> FoundDevices { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBuiltIn), nameof(IsPGenerator), nameof(IsMadTpg), nameof(IsLg), nameof(KindUnavailable),
+    [NotifyPropertyChangedFor(nameof(IsBuiltIn), nameof(IsCompanion), nameof(IsPGenerator), nameof(IsMadTpg), nameof(IsLg), nameof(KindUnavailable),
         nameof(KindAvailable), nameof(HdrLabel), nameof(CanEditGeneratorSettings))]
     [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(SaveGeneratorSettingsCommand))]
     public partial GeneratorKind SelectedKind { get; set; }
@@ -254,6 +256,9 @@ public partial class GeneratorPageViewModel : PageViewModel
                 case "builtin":
                     await _generators.StartBuiltInAsync(SelectedDisplay?.Name, Fullscreen);
                     break;
+                case "companion":
+                    await StartCompanionAsync();
+                    break;
                 case "pgenerator":
                     await _generators.StartPGeneratorAsync(RequireAddress(PGeneratorAddress, "the PGenerator"));
                     break;
@@ -269,6 +274,11 @@ public partial class GeneratorPageViewModel : PageViewModel
             IsRunning = true;
             SaveSettings(kind);
             RefreshStatus();
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Stopped";
+            DetailText = "";
         }
         catch (Exception error)
         {
@@ -376,6 +386,7 @@ public partial class GeneratorPageViewModel : PageViewModel
         _settings.BuiltInFullscreen = Fullscreen;
         _settings.PGeneratorAddress = PGeneratorAddress.Trim().Length > 0 ? PGeneratorAddress.Trim() : null;
         _settings.MadTpgAddress = MadTpgAddress.Trim().Length > 0 ? MadTpgAddress.Trim() : null;
+        if (ParsedCompanionPort is { } companionPort) _settings.CompanionPort = companionPort;
         _settings.PatchWindowPercent = WindowPercent;
         try
         {
@@ -406,9 +417,12 @@ public partial class GeneratorPageViewModel : PageViewModel
             IsRunning = true;
         }
         HdrFollowsOutput = current is PGeneratorRemoteGenerator;
+        SyncCompanionApprovals();
         if (current is PGeneratorRemoteGenerator { CurrentConfig: { } output }) Hdr = output.Signal != SignalMode.Sdr;
         switch (current)
         {
+            case null when WaitingForCompanion:
+                break;
             case null:
                 if (IsRunning)
                 {
@@ -421,7 +435,10 @@ public partial class GeneratorPageViewModel : PageViewModel
             {
                 var status = generator.Status;
                 var stale = DateTimeOffset.UtcNow - status.LastSeen > TimeSpan.FromSeconds(5);
-                StatusText = stale ? "Not responding" : $"Running on {(status.Display.Length > 0 ? status.Display : "the selected display")}";
+                var display = status.Display.Length > 0 ? status.Display : "the selected display";
+                StatusText = generator.IsRemote
+                    ? stale ? "The Patch Companion is not responding" : $"Patch Companion on {display}{(generator.RemoteAddress.Length > 0 ? $" at {generator.RemoteAddress}" : "")}"
+                    : stale ? "Not responding" : $"Running on {display}";
                 var hdr = status.HdrActive ? $"HDR on, peak {status.OutputMaxLuminance:F0} cd/m²" : "HDR off";
                 var bits = status.OutputBitsPerColor > 0 ? $", {status.OutputBitsPerColor}-bit output" : "";
                 DetailText = $"{hdr}{bits}. Patch generator {status.Version}.";
