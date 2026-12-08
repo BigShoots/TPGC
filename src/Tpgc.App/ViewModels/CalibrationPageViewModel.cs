@@ -133,7 +133,6 @@ public partial class CalibrationPageViewModel : PageViewModel
     partial void OnIsRunningSeriesChanged(bool value)
     {
         if (!value) IsStopping = false;
-        UpdateLgRgb();
     }
 
     [ObservableProperty]

@@ -288,7 +288,6 @@ public partial class CalibrationPageViewModel
     partial void OnSeriesTabChanged(int value)
     {
         if (!WizardLiveCharts) _wizardChartSeries = null;
-        UpdateLgRgb();
         OnPropertyChanged(nameof(IsGreyscaleTab));
         OnPropertyChanged(nameof(IsColorTab));
         OnPropertyChanged(nameof(ShowResultReading));

@@ -238,7 +238,6 @@ public partial class CalibrationPageViewModel
         NotifyThumbCountChanged();
         OnPropertyChanged(nameof(HasThumbs));
         ReadSelectionCommand.NotifyCanExecuteChanged();
-        LgRgbSelectionChanged();
     }
 
     private void NotifyThumbCountChanged()
