@@ -162,20 +162,6 @@ public sealed class GeneratorService : IAsyncDisposable
         PatchShown?.Invoke();
     }
 
-    /// <summary>
-    /// When the LG TV's own pattern generator shows a patch, switches it off and on again with the
-    /// same patch, so a picture-setting change made since reaches the screen. Returns false when
-    /// there was nothing to redraw (another generator, or no patch shown).
-    /// </summary>
-    public async Task<bool> RedrawLgPatternAsync(CancellationToken cancellationToken = default)
-    {
-        if (Current is not Tpgc.Lg.Patterns.LgTvPatternGenerator tv || LastPatch is not { } patch) return false;
-        var shown = CorrectionLut is { } cube ? PatchCorrection.Apply(patch, cube) : patch;
-        await tv.RedrawAsync(shown, cancellationToken);
-        ScreenChangedAt = DateTime.UtcNow;
-        return true;
-    }
-
     public async Task ClearAsync(CancellationToken cancellationToken = default)
     {
         if (Current is { } generator) await generator.ClearAsync(cancellationToken);
