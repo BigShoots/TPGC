@@ -266,6 +266,9 @@ public partial class MainViewModel : ViewModelBase
 
     public string Version => typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "";
 
+    /// <summary>This build's version, for the update check.</summary>
+    public Version CurrentVersion => typeof(MainViewModel).Assembly.GetName().Version ?? new Version(0, 0, 0);
+
     /// <summary>Asks the main window to open a page in its own window.</summary>
     public event Action<PageViewModel>? OpenWindowRequested;
 
