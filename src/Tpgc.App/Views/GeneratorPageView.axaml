@@ -148,6 +148,22 @@
         </StackPanel>
       </Border>
 
+      <Border Classes="card" IsVisible="{Binding IsManual}">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Your own source" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"
+                     Text="Use a test disc, a media player, a USB stick in the TV or a hardware generator. TPGC cannot change the patch for you: before each reading it names the patch to show, and waits until you press Patch is on screen (or Enter)." />
+          <Border Classes="info">
+            <StackPanel Spacing="4">
+              <TextBlock FontWeight="SemiBold" Text="Before you start" />
+              <TextBlock TextWrapping="Wrap" FontSize="12" Text="1. Set your source to the signal you will measure (SDR, HDR10, HLG or Dolby Vision) and the same level range as the series. TPGC cannot check either." />
+              <TextBlock TextWrapping="Wrap" FontSize="12" Text="2. Each request gives the code values TPGC would send and, for discs, the same patch as 8-bit video levels (16 to 235)." />
+              <TextBlock TextWrapping="Wrap" FontSize="12" Text="3. Best for greyscale and colour checks of up to about 30 patches. LUT profiling and LG AutoCal need hundreds of patches; use a generator TPGC drives for those." />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+
       <Border Classes="card" IsVisible="{Binding KindAvailable}">
         <StackPanel Spacing="10">
           <StackPanel Orientation="Horizontal" Spacing="10">

@@ -96,6 +96,29 @@
       </Grid>
     </Border>
 
+    <Border DockPanel.Dock="Top" Classes="prompt" DataContext="{Binding ManualPatchPrompt}" IsVisible="{Binding IsOpen}"
+            Background="{DynamicResource PromptBarBrush}" BorderBrush="#E0A33A" BorderThickness="0,0,0,1" Padding="14,8"
+            AutomationProperties.Name="Patch request">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <Border Width="44" Height="44" CornerRadius="4" Background="{Binding Swatch}" BorderBrush="#80FFFFFF" BorderThickness="1"
+                VerticalAlignment="Center" ToolTip.Tip="The colour asked for (approximate)" />
+        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource BannerTextBrush}" AutomationProperties.Name="Patch to show" />
+          <TextBlock Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap">
+            <Run Text="{Binding Codes}" FontFamily="Cascadia Mono, Consolas, monospace" />
+          </TextBlock>
+          <TextBlock Text="{Binding VideoLevels}" IsVisible="{Binding HasVideoLevels}" Foreground="{DynamicResource TextBrush}"
+                     FontFamily="Cascadia Mono, Consolas, monospace" />
+          <TextBlock Text="{Binding Layout}" Foreground="{DynamicResource BannerMutedBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="accent" Content="Patch is on screen" Command="{Binding ShownCommand}" HotKey="Enter"
+                  ToolTip.Tip="Measure once the patch is showing (Enter)" AutomationProperties.Name="Patch is on screen" />
+          <Button Content="Stop" Command="{Binding StopCommand}" ToolTip.Tip="Stop the measurement" AutomationProperties.Name="Stop at patch request" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
     <Border DockPanel.Dock="Bottom" Classes="statusbar">
       <DockPanel>
       <Button DockPanel.Dock="Right" Classes="status" Command="{Binding ToggleLiveInfoCommand}" ToolTip.Tip="Show or hide the Live Information panel (F9)"

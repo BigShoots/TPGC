@@ -10,6 +10,7 @@ using Tpgc.App.Services;
 using Tpgc.Core.Patterns;
 using Tpgc.Core.Settings;
 using Tpgc.Generators.MadTpg;
+using Tpgc.Generators.Manual;
 using Tpgc.Generators.PGenerator;
 using Tpgc.Lg.Patterns;
 using Tpgc.PatchGenerator;
@@ -45,6 +46,7 @@ public partial class GeneratorPageViewModel : PageViewModel
             new("pgenerator", "PGenerator", "A PGenerator on the network shows the patterns.", true),
             new("madtpg", "madTPG", "The test pattern generator of madVR shows the patterns.", true),
             new("lg", "LG TV (internal)", "The pattern generator inside the TV shows the patterns. No video connection is needed.", true),
+            new("manual", "Your own source", "You show each patch from your own disc, player or generator; TPGC says which one and waits.", true),
         ];
         SelectedKind = Kinds.FirstOrDefault(k => k.Id == _settings.Generator && k.Available) ?? Kinds[0];
         Fullscreen = _settings.BuiltInFullscreen;
@@ -67,7 +69,7 @@ public partial class GeneratorPageViewModel : PageViewModel
     public ObservableCollection<FoundDevice> FoundDevices { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBuiltIn), nameof(IsCompanion), nameof(IsPGenerator), nameof(IsMadTpg), nameof(IsLg), nameof(KindUnavailable),
+    [NotifyPropertyChangedFor(nameof(IsBuiltIn), nameof(IsCompanion), nameof(IsPGenerator), nameof(IsMadTpg), nameof(IsLg), nameof(IsManual), nameof(KindUnavailable),
         nameof(KindAvailable), nameof(HdrLabel), nameof(CanEditGeneratorSettings))]
     [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(SaveGeneratorSettingsCommand))]
     public partial GeneratorKind SelectedKind { get; set; }
@@ -166,6 +168,10 @@ public partial class GeneratorPageViewModel : PageViewModel
     public bool IsPGenerator => SelectedKind.Id == "pgenerator";
     public bool IsMadTpg => SelectedKind.Id == "madtpg";
     public bool IsLg => SelectedKind.Id == "lg";
+    public bool IsManual => SelectedKind.Id == ManualPatternGenerator.Id;
+
+    /// <summary>Where "Your own source" asks for each patch (the strip under the menu).</summary>
+    public IManualPatchPrompt? ManualPrompt { get; set; }
 
     /// <summary>The open TV connection, or a new one to the TV this computer last used.</summary>
     private async Task<Tpgc.Lg.LgSession> LgSessionAsync()
@@ -190,6 +196,7 @@ public partial class GeneratorPageViewModel : PageViewModel
         "pgenerator" => "Send as HDR (follows the PGenerator's output once it runs)",
         "madtpg" => "Send as HDR10 (madVR switches the display)",
         "lg" => "Send 10-bit codes (the TV must already be playing HDR10 or Dolby Vision video)",
+        "manual" => "Ask for HDR10 patches (your source must already output HDR10)",
         _ => "Send as HDR10 (HDR must already be on for the display)",
     };
 
@@ -271,6 +278,10 @@ public partial class GeneratorPageViewModel : PageViewModel
                     break;
                 case "lg":
                     await _generators.StartAsync(new LgTvPatternGenerator(await LgSessionAsync()));
+                    break;
+                case ManualPatternGenerator.Id:
+                    await _generators.StartAsync(new ManualPatternGenerator(ManualPrompt
+                        ?? throw new PatternGeneratorException("Your own source is not available in this window.")));
                     break;
                 default:
                     throw new PatternGeneratorException("This generator is not available yet.");
@@ -464,6 +475,10 @@ public partial class GeneratorPageViewModel : PageViewModel
             case LgTvPatternGenerator tv:
                 StatusText = tv.IsConnected ? $"Using {tv.Info.DisplayName}" : "Not connected";
                 DetailText = "The TV draws the patches itself, in whatever mode it is in.";
+                break;
+            case ManualPatternGenerator:
+                StatusText = "Using your own source";
+                DetailText = "TPGC names each patch in the strip under the menu and waits for you to show it.";
                 break;
             case MadTpgGenerator mad:
             {
