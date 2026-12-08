@@ -52,7 +52,7 @@ public sealed class ManualPatternGenerator : IPatternGenerator
         _prompt = prompt ?? throw new ArgumentNullException(nameof(prompt));
     }
 
-    public GeneratorInfo Info { get; } = new(Id, "Your own source", AllCapabilities);
+    public GeneratorInfo Info { get; } = new(Id, "Manual mode", AllCapabilities);
 
     public bool IsConnected { get; private set; }
 
@@ -72,7 +72,7 @@ public sealed class ManualPatternGenerator : IPatternGenerator
     public async Task ShowPatchAsync(PatchRequest patch, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(patch);
-        if (!IsConnected) throw new PatternGeneratorException("Start your own source in the Pattern Generator window first.");
+        if (!IsConnected) throw new PatternGeneratorException("Start manual mode in the Pattern Generator window first.");
         cancellationToken.ThrowIfCancellationRequested();
         if (_onScreen is { } shown && ManualPatchText.SameScreen(shown, patch)) return;
         _onScreen = null;

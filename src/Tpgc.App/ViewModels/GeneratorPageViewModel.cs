@@ -46,7 +46,7 @@ public partial class GeneratorPageViewModel : PageViewModel
             new("pgenerator", "PGenerator", "A PGenerator on the network shows the patterns.", true),
             new("madtpg", "madTPG", "The test pattern generator of madVR shows the patterns.", true),
             new("lg", "LG TV (internal)", "The pattern generator inside the TV shows the patterns. No video connection is needed.", true),
-            new("manual", "Your own source", "You show each patch from your own disc, player or generator; TPGC says which one and waits.", true),
+            new("manual", "Manual mode", "You show each patch from your own disc, player or generator; TPGC says which one and waits.", true),
         ];
         SelectedKind = Kinds.FirstOrDefault(k => k.Id == _settings.Generator && k.Available) ?? Kinds[0];
         Fullscreen = _settings.BuiltInFullscreen;
@@ -170,7 +170,7 @@ public partial class GeneratorPageViewModel : PageViewModel
     public bool IsLg => SelectedKind.Id == "lg";
     public bool IsManual => SelectedKind.Id == ManualPatternGenerator.Id;
 
-    /// <summary>Where "Your own source" asks for each patch (the strip under the menu).</summary>
+    /// <summary>Where "Manual mode" asks for each patch (the strip under the menu).</summary>
     public IManualPatchPrompt? ManualPrompt { get; set; }
 
     /// <summary>The open TV connection, or a new one to the TV this computer last used.</summary>
@@ -281,7 +281,7 @@ public partial class GeneratorPageViewModel : PageViewModel
                     break;
                 case ManualPatternGenerator.Id:
                     await _generators.StartAsync(new ManualPatternGenerator(ManualPrompt
-                        ?? throw new PatternGeneratorException("Your own source is not available in this window.")));
+                        ?? throw new PatternGeneratorException("Manual mode is not available in this window.")));
                     break;
                 default:
                     throw new PatternGeneratorException("This generator is not available yet.");
@@ -477,7 +477,7 @@ public partial class GeneratorPageViewModel : PageViewModel
                 DetailText = "The TV draws the patches itself, in whatever mode it is in.";
                 break;
             case ManualPatternGenerator:
-                StatusText = "Using your own source";
+                StatusText = "Using manual mode";
                 DetailText = "TPGC names each patch in the strip under the menu and waits for you to show it.";
                 break;
             case MadTpgGenerator mad:
