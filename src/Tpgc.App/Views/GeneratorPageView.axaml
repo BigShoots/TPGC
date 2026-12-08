@@ -147,7 +147,7 @@
 
       <Border Classes="card" IsVisible="{Binding IsManual}">
         <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="Your own source" />
+          <TextBlock Classes="h2" Text="Manual mode" />
           <TextBlock Classes="muted" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"
                      Text="Use a test disc, a media player, a USB stick in the TV or a hardware generator. TPGC cannot change the patch for you: before each reading it names the patch to show, and waits until you press Patch is on screen (or Enter)." />
           <Border Classes="info">

@@ -206,7 +206,7 @@ public partial class MainViewModel : ViewModelBase
         // A development run can show a meter setup step (TPGC_DEMO_METER_PROMPT names the kind) to check the strip.
         if (Enum.TryParse<Tpgc.Meters.MeterPromptKind>(Environment.GetEnvironmentVariable("TPGC_DEMO_METER_PROMPT"), out var demo))
             _ = MeterPrompt.AskAsync(new Tpgc.Meters.MeterPrompt(demo, ""), System.Threading.CancellationToken.None);
-        // A development run can show a patch request of "Your own source" (TPGC_DEMO_MANUAL_PATCH: r,g,b in 8-bit codes) to check the strip.
+        // A development run can show a patch request of manual mode (TPGC_DEMO_MANUAL_PATCH: r,g,b in 8-bit codes) to check the strip.
         if (Environment.GetEnvironmentVariable("TPGC_DEMO_MANUAL_PATCH") is { Length: > 0 } manualDemo && manualDemo.Split(',') is [var mr, var mg, var mb])
             _ = ManualPatchPrompt.AskAsync(Tpgc.Generators.Manual.ManualPatchText.Describe(new Tpgc.Core.Patterns.PatchRequest
             {
@@ -225,7 +225,7 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>The meter setup steps, shown in a strip under the menu.</summary>
     public MeterPromptViewModel MeterPrompt { get; }
 
-    /// <summary>The patch requests of "Your own source", shown in a strip under the menu.</summary>
+    /// <summary>The patch requests of manual mode, shown in a strip under the menu.</summary>
     public ManualPatchPromptViewModel ManualPatchPrompt { get; } = new();
     public LgService Lg { get; }
     public SessionStore Sessions { get; }

@@ -10,7 +10,7 @@ using Tpgc.Generators.Manual;
 namespace Tpgc.App.ViewModels;
 
 /// <summary>
-/// The patch request of "Your own source": a strip under the menu names the patch to show, with
+/// The patch request of manual mode: a strip under the menu names the patch to show, with
 /// its code values and 8-bit video levels, and waits until the operator says it is on screen.
 /// </summary>
 public partial class ManualPatchPromptViewModel : ObservableObject, IManualPatchPrompt
