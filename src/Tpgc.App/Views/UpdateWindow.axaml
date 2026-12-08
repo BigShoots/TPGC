@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Tpgc.App.ViewModels"
+        x:Class="Tpgc.App.Views.UpdateWindow"
+        x:DataType="vm:UpdateViewModel"
+        Title="Check for Updates" Width="560" SizeToContent="Height"
+        ShowInTaskbar="False" CanResize="False" WindowStartupLocation="CenterOwner">
+  <Border Classes="window-body" Padding="16">
+    <StackPanel Spacing="10">
+      <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+        <TextBlock Classes="label" Text="Installed version" />
+        <TextBlock Grid.Column="1" Text="{Binding CurrentText}" AutomationProperties.Name="Installed version" />
+        <TextBlock Grid.Row="1" Classes="label" Text="Latest release" />
+        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LatestText}" AutomationProperties.Name="Latest release" />
+      </Grid>
+      <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" AutomationProperties.Name="Update status" />
+      <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}" IsVisible="{Binding ShowProgress}" Height="6" />
+      <TextBlock Classes="error" Text="{Binding ErrorText}" IsVisible="{Binding HasError}" TextWrapping="Wrap"
+                 Foreground="{DynamicResource ErrorBrush}" AutomationProperties.Name="Update error" />
+      <StackPanel Spacing="4" IsVisible="{Binding HasNotes}">
+        <TextBlock Classes="label" Text="Release notes" />
+        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="8,6" MaxHeight="260">
+          <ScrollViewer>
+            <SelectableTextBlock Text="{Binding Notes}" TextWrapping="Wrap" Classes="small" />
+          </ScrollViewer>
+        </Border>
+      </StackPanel>
+      <CheckBox Content="Check for updates when TPGC starts" IsChecked="{Binding CheckAtStartup}" />
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <Button Content="Releases page" Command="{Binding OpenReleasesCommand}"
+                ToolTip.Tip="Opens the TPGC releases on GitHub in your browser" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+          <Button Content="Check again" Command="{Binding CheckCommand}" />
+          <Button Classes="accent" Content="Download and Install" Command="{Binding InstallCommand}"
+                  ToolTip.Tip="Downloads the new version, checks it against the published checksum, closes TPGC, installs it and starts TPGC again" />
+          <Button x:Name="CloseButton" Content="Close" IsCancel="True" MinWidth="80" />
+        </StackPanel>
+      </Grid>
+    </StackPanel>
+  </Border>
+</Window>
