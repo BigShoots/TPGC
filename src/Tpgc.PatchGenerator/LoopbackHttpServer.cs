@@ -4,8 +4,8 @@ using System.Text;
 
 namespace Tpgc.PatchGenerator;
 
-/// <summary>One request received by <see cref="LoopbackHttpServer"/>.</summary>
-public sealed record LoopbackRequest(string Method, string Path, string Query, string Body);
+/// <summary>One request received by <see cref="LoopbackHttpServer"/>, with the address it came from.</summary>
+public sealed record LoopbackRequest(string Method, string Path, string Query, string Body, string RemoteAddress = "");
 
 /// <summary>A reply from <see cref="LoopbackHttpServer"/>'s handler: JSON text, or raw bytes.</summary>
 public sealed record LoopbackReply(int Status, byte[] Body, string ContentType = "application/json")
@@ -15,20 +15,28 @@ public sealed record LoopbackReply(int Status, byte[] Body, string ContentType =
 }
 
 /// <summary>
-/// A very small HTTP server bound to the loopback address on a port chosen by the
-/// operating system. It serves the packaged patch generator only: one request per
-/// connection, JSON bodies (and ICC profile downloads), nothing reachable from outside this computer.
+/// A very small HTTP server for the patch generator: one request per connection, JSON
+/// bodies (and ICC profile downloads). By default it is bound to the loopback address on a
+/// port chosen by the operating system, so nothing outside this computer can reach it; a
+/// Patch Companion on another computer needs it bound to every address on a known port.
 /// </summary>
 public sealed class LoopbackHttpServer : IAsyncDisposable
 {
-    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly TcpListener _listener;
     private readonly Func<LoopbackRequest, CancellationToken, Task<LoopbackReply>> _handler;
     private readonly CancellationTokenSource _stop = new();
     private Task? _acceptLoop;
 
     public LoopbackHttpServer(Func<LoopbackRequest, CancellationToken, Task<LoopbackReply>> handler)
+        : this(handler, IPAddress.Loopback, 0)
+    {
+    }
+
+    /// <summary>A server on <paramref name="address"/> and <paramref name="port"/> (0 lets the operating system choose).</summary>
+    public LoopbackHttpServer(Func<LoopbackRequest, CancellationToken, Task<LoopbackReply>> handler, IPAddress address, int port)
     {
         _handler = handler;
+        _listener = new TcpListener(address, port);
     }
 
     /// <summary>The port the server listens on. Valid after <see cref="Start"/>.</summary>
@@ -71,6 +79,8 @@ public sealed class LoopbackHttpServer : IAsyncDisposable
                 var stream = client.GetStream();
                 var request = await ReadRequestAsync(stream, _stop.Token).ConfigureAwait(false);
                 if (request is null) return;
+                if (client.Client.RemoteEndPoint is IPEndPoint remote)
+                    request = request with { RemoteAddress = (remote.Address.IsIPv4MappedToIPv6 ? remote.Address.MapToIPv4() : remote.Address).ToString() };
                 var reply = await _handler(request, _stop.Token).ConfigureAwait(false);
                 var (status, payload) = (reply.Status, reply.Body);
                 var head = Encoding.ASCII.GetBytes(
