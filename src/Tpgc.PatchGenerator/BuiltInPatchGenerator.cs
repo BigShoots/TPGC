@@ -43,17 +43,22 @@ public sealed record BuiltInPatchGeneratorOptions
     public TimeSpan PatchTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// Serve a Patch Companion running on another computer instead of starting the program here:
-    /// listen on every network address of this computer on this port (0 lets the operating system
-    /// choose one). Null keeps the generator on this computer, reachable over loopback only.
+    /// The address ("host" or "host:port") of a TPGC Companion on another computer to show the
+    /// patches instead of starting the program here. Null keeps the generator on this computer.
     /// </summary>
-    public int? RemotePort { get; init; }
+    public string? CompanionAddress { get; init; }
 
-    /// <summary>The address a remote companion is served on: every address of this computer unless set (tests use loopback).</summary>
-    public System.Net.IPAddress? RemoteListenAddress { get; init; }
+    /// <summary>The token the companion gave when it paired with this TPGC, if it has.</summary>
+    public string? CompanionToken { get; init; }
 
-    /// <summary>Tokens of Patch Companions paired earlier. They connect without asking again.</summary>
-    public IReadOnlyCollection<string> PairedTokens { get; init; } = [];
+    /// <summary>The name the companion shows for this computer.</summary>
+    public string ClientName { get; init; } = Environment.MachineName;
+
+    /// <summary>
+    /// Asks the user for the code the companion shows when it is not paired yet (the text says
+    /// what to type). Null answers cancel the connection.
+    /// </summary>
+    public Func<string, CancellationToken, Task<string?>>? AskPairingCode { get; init; }
 }
 
 /// <summary>What the patch generator last reported about itself and the display.</summary>
@@ -106,19 +111,17 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         _options = options;
         _fullscreen = options.Fullscreen;
         _correction = options.Correction;
-        foreach (var token in options.PairedTokens)
-            if (IsValidToken(token)) _paired.Add(token);
         Info = new GeneratorInfo(
             IsRemote ? "companion" : "builtin",
-            IsRemote ? "Patch Companion" : "TPGC Pattern Generator",
+            IsRemote ? "TPGC Companion" : "TPGC Pattern Generator",
             GeneratorCapabilities.WindowSize | GeneratorCapabilities.ConstantApl | GeneratorCapabilities.Hdr10 |
             GeneratorCapabilities.TenBit | GeneratorCapabilities.HdrMetadata);
     }
 
     public GeneratorInfo Info { get; }
 
-    /// <summary>True when the patches are shown by a Patch Companion on another computer.</summary>
-    public bool IsRemote => _options.RemotePort is not null;
+    /// <summary>True when the patches are shown by a TPGC Companion on another computer.</summary>
+    public bool IsRemote => _options.CompanionAddress is not null;
 
     public bool IsConnected { get; private set; }
 
@@ -137,27 +140,20 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
         if (IsConnected) return;
-        _server = IsRemote
-            ? new LoopbackHttpServer(HandleAsync, _options.RemoteListenAddress ?? System.Net.IPAddress.Any, _options.RemotePort!.Value)
-            : new LoopbackHttpServer(HandleAsync);
-        try
+        if (IsRemote)
         {
+            await ConnectCompanionAsync(cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            _server = new LoopbackHttpServer(HandleAsync);
             _server.Start();
+            if (!string.IsNullOrEmpty(_options.ExecutablePath)) StartProcess();
         }
-        catch (System.Net.Sockets.SocketException error)
-        {
-            await _server.DisposeAsync().ConfigureAwait(false);
-            _server = null;
-            throw new PatternGeneratorException(error.SocketErrorCode == System.Net.Sockets.SocketError.AddressAlreadyInUse
-                ? $"Port {_options.RemotePort} is already in use on this computer. Choose another port."
-                : $"TPGC could not listen for the patch generator: {error.Message}", error);
-        }
-        if (!IsRemote && !string.IsNullOrEmpty(_options.ExecutablePath)) StartProcess();
 
         try
         {
-            // A companion on another computer is started by hand and may first need pairing, so wait until cancelled.
-            await _firstPoll.Task.WaitAsync(IsRemote ? Timeout.InfiniteTimeSpan : _options.StartTimeout, cancellationToken).ConfigureAwait(false);
+            await _firstPoll.Task.WaitAsync(_options.StartTimeout, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
@@ -165,7 +161,9 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
             await DisconnectAsync(CancellationToken.None).ConfigureAwait(false);
             throw new PatternGeneratorException(exited
                 ? "The patch generator closed before it was ready."
-                : "The patch generator did not start in time.");
+                : IsRemote
+                    ? "The patch window on the TPGC Companion's computer did not start in time. Check that computer's screen: the window may be asking which display to use."
+                    : "The patch generator did not start in time.");
         }
         catch (OperationCanceledException)
         {
@@ -234,6 +232,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
             await _server.DisposeAsync().ConfigureAwait(false);
             _server = null;
         }
+        await CloseCompanionAsync().ConfigureAwait(false);
         _firstPoll = NewSignal();
     }
 
@@ -495,11 +494,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         switch (request.Path)
         {
             case "/api/icc/companion/poll" when request.Method == "GET":
-                return (200, await PollAsync(request.Query, request.RemoteAddress, cancellationToken).ConfigureAwait(false));
-            case "/api/icc/companion/pair-request" when request.Method == "POST" && IsRemote:
-                return PairRequest(request.Body, request.RemoteAddress);
-            case "/api/icc/companion/pair-status" when request.Method == "GET" && IsRemote:
-                return (200, PairStatus(request.Query));
+                return (200, await PollAsync(request.Query, cancellationToken).ConfigureAwait(false));
             case "/api/icc/companion/ack" when request.Method == "POST":
                 return (200, Acknowledge(request.Body));
             case "/api/icc/companion/profile-install-data" when request.Method == "GET":
@@ -511,16 +506,11 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         }
     }
 
-    private async Task<string> PollAsync(string query, string remoteAddress, CancellationToken cancellationToken)
+    private async Task<string> PollAsync(string query, CancellationToken cancellationToken)
     {
         var values = ParseQuery(query);
-        if (!values.TryGetValue("token", out var token) || !Authorized(token))
-        {
-            if (IsRemote && token is { Length: > 0 } offered) NoteUnknownToken(offered, values, remoteAddress);
-            return "{\"status\":\"unauthorized\"}";
-        }
+        if (!values.TryGetValue("token", out var token) || !Authorized(token)) return "{\"status\":\"unauthorized\"}";
         RecordStatus(values);
-        if (IsRemote) lock (_gate) _remoteAddress = remoteAddress;
         _firstPoll.TrySetResult();
 
         Task waitForCommand;

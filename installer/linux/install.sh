@@ -33,6 +33,16 @@ Icon=tpgc
 Terminal=false
 Categories=Graphics;Utility;
 EOF
+cat > "$data/applications/tpgc-companion.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=TPGC Companion
+Comment=Show the patches of TPGC on another computer
+Exec=$dest/Tpgc.App --companion
+Icon=tpgc
+Terminal=false
+Categories=Graphics;Utility;
+EOF
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$data/applications" >/dev/null 2>&1 || true
 
 # Colorimeters and spectrometers are USB devices that only root may open until

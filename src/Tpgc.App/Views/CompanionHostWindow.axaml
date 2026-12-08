@@ -1,0 +1,58 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Tpgc.App.ViewModels"
+        x:Class="Tpgc.App.Views.CompanionHostWindow"
+        x:DataType="vm:CompanionHostViewModel"
+        Title="TPGC Companion" Width="640" SizeToContent="Height" MinWidth="520"
+        WindowStartupLocation="CenterScreen">
+  <Border Classes="window-body" Padding="16">
+    <StackPanel Spacing="12">
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+              <Button Classes="accent" Content="Start" Command="{Binding StartCommand}" />
+              <Button Content="Stop" Command="{Binding StopCommand}" />
+            </StackPanel>
+            <StackPanel Spacing="2">
+              <TextBlock Classes="h2" Text="{Binding StateText}" AutomationProperties.Name="Companion state" />
+              <TextBlock Classes="muted small" Text="{Binding DetailText}" TextWrapping="Wrap" />
+            </StackPanel>
+          </DockPanel>
+          <Border Classes="info" IsVisible="{Binding HasCode}">
+            <StackPanel Spacing="2" HorizontalAlignment="Center">
+              <TextBlock Classes="muted small" Text="Pairing code" HorizontalAlignment="Center" />
+              <TextBlock Text="{Binding Code}" FontSize="40" FontWeight="SemiBold" LetterSpacing="6" HorizontalAlignment="Center"
+                         FontFamily="Cascadia Mono, Consolas, monospace" AutomationProperties.Name="Pairing code" />
+            </StackPanel>
+          </Border>
+          <TextBlock Classes="error" Text="{Binding ErrorText}" TextWrapping="Wrap"
+                     IsVisible="{Binding ErrorText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </Border>
+
+      <Border Classes="card">
+        <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+          <TextBlock Grid.Row="0" Classes="label" Text="Address for TPGC" VerticalAlignment="Top" Margin="0,4,0,0" />
+          <SelectableTextBlock Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding AddressesText}" FontSize="16"
+                               FontFamily="Cascadia Mono, Consolas, monospace" Margin="0,4,0,0" AutomationProperties.Name="Addresses to type into TPGC" />
+          <TextBlock Grid.Row="1" Classes="label" Text="Display" VerticalAlignment="Center" />
+          <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Displays}" SelectedItem="{Binding SelectedDisplay}"
+                    IsEnabled="{Binding CanEdit}" HorizontalAlignment="Stretch" AutomationProperties.Name="Display to measure" />
+          <Button Grid.Row="1" Grid.Column="2" Content="Refresh" Command="{Binding RefreshDisplaysCommand}" IsEnabled="{Binding CanEdit}" />
+          <TextBlock Grid.Row="2" Classes="label" Text="Port" VerticalAlignment="Center" />
+          <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
+            <TextBox Text="{Binding Port}" Width="90" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Companion port" />
+            <TextBlock Classes="muted small" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="400"
+                       Text="Allow TPGC through the firewall when Windows asks, or the other computer cannot connect." />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Forget paired computers" Command="{Binding ForgetPairedCommand}" IsVisible="{Binding HasPaired}" />
+        <TextBlock Classes="muted small" Text="{Binding PairedText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+      </DockPanel>
+    </StackPanel>
+  </Border>
+</Window>
