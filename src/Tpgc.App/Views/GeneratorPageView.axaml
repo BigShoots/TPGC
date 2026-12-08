@@ -127,7 +127,7 @@
           <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
             <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Address" VerticalAlignment="Center" />
             <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding PGeneratorAddress}" IsEnabled="{Binding CanEditGeneratorSettings}"
-                     PlaceholderText="IP address or host name" />
+                     PlaceholderText="IP address or host name" AutomationProperties.Name="PGenerator address" />
             <Button Grid.Row="0" Grid.Column="2" Content="Find" Command="{Binding FindPGeneratorsCommand}"
                     IsEnabled="{Binding CanEditGeneratorSettings}" />
             <TextBlock Grid.Row="1" Grid.Column="0" Classes="label" Text="Found" VerticalAlignment="Center" />
@@ -198,16 +198,16 @@
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Test patch" />
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="255,255,255" ToolTip.Tip="White"><Border Background="#FFFFFF" CornerRadius="5" Width="26" Height="26" /></Button>
-            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="255,0,0" ToolTip.Tip="Red"><Border Background="#FF0000" CornerRadius="5" Width="26" Height="26" /></Button>
-            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="0,255,0" ToolTip.Tip="Green"><Border Background="#00FF00" CornerRadius="5" Width="26" Height="26" /></Button>
-            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="0,0,255" ToolTip.Tip="Blue"><Border Background="#0000FF" CornerRadius="5" Width="26" Height="26" /></Button>
-            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="0,255,255" ToolTip.Tip="Cyan"><Border Background="#00FFFF" CornerRadius="5" Width="26" Height="26" /></Button>
-            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="255,0,255" ToolTip.Tip="Magenta"><Border Background="#FF00FF" CornerRadius="5" Width="26" Height="26" /></Button>
-            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="255,255,0" ToolTip.Tip="Yellow"><Border Background="#FFFF00" CornerRadius="5" Width="26" Height="26" /></Button>
-            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="0,0,0" ToolTip.Tip="Black"><Border Background="#000000" CornerRadius="5" Width="26" Height="26" /></Button>
-            <Button Content="Clear pattern" Command="{Binding ClearPatternCommand}" IsVisible="{Binding IsLg}" VerticalAlignment="Center" Margin="10,0,0,0"
-                    ToolTip.Tip="Takes the test pattern off the TV screen. The TV stays connected." />
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="255,255,255" ToolTip.Tip="White" AutomationProperties.Name="Show white"><Border Background="#FFFFFF" CornerRadius="5" Width="26" Height="26" /></Button>
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="255,0,0" ToolTip.Tip="Red" AutomationProperties.Name="Show red"><Border Background="#FF0000" CornerRadius="5" Width="26" Height="26" /></Button>
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="0,255,0" ToolTip.Tip="Green" AutomationProperties.Name="Show green"><Border Background="#00FF00" CornerRadius="5" Width="26" Height="26" /></Button>
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="0,0,255" ToolTip.Tip="Blue" AutomationProperties.Name="Show blue"><Border Background="#0000FF" CornerRadius="5" Width="26" Height="26" /></Button>
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="0,255,255" ToolTip.Tip="Cyan" AutomationProperties.Name="Show cyan"><Border Background="#00FFFF" CornerRadius="5" Width="26" Height="26" /></Button>
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="255,0,255" ToolTip.Tip="Magenta" AutomationProperties.Name="Show magenta"><Border Background="#FF00FF" CornerRadius="5" Width="26" Height="26" /></Button>
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="255,255,0" ToolTip.Tip="Yellow" AutomationProperties.Name="Show yellow"><Border Background="#FFFF00" CornerRadius="5" Width="26" Height="26" /></Button>
+            <Button Classes="swatch" Command="{Binding ShowPatchCommand}" CommandParameter="0,0,0" ToolTip.Tip="Black" AutomationProperties.Name="Show black"><Border Background="#000000" CornerRadius="5" Width="26" Height="26" /></Button>
+            <Button Content="Clear pattern" Command="{Binding ClearPatternCommand}" VerticalAlignment="Center" Margin="10,0,0,0"
+                    ToolTip.Tip="Takes the test pattern off the screen. The generator stays connected." />
           </StackPanel>
           <Grid ColumnDefinitions="Auto,*,60,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
             <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="Grey level" VerticalAlignment="Center" />
