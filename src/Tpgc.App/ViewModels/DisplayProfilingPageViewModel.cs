@@ -56,8 +56,6 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         Library = new IccProfileLibrary(Path.Combine(dataDirectory, "icc-profiles"));
         _lutDirectory = Path.Combine(dataDirectory, "luts");
         _prefsPath = Path.Combine(dataDirectory, "display-profiler.json");
-        PatchSource = new PatchSourceChooser(generators, settings);
-        PatchSource.Prepare();
 
         _loading = true;
         LoadPrefs();
@@ -85,16 +83,24 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     /// <summary>Runs the ArgyllCMS tools; null when they are not installed. Replaceable for tests.</summary>
     public Func<IArgyllRunner?> RunnerFactory { get; set; } = () => AppPaths.ArgyllDirectory is { } folder ? new ProcessArgyllRunner(folder) : null;
 
-    /// <summary>Where the patches come from; the chosen generator is started with the run.</summary>
-    public PatchSourceChooser PatchSource { get; }
+    /// <summary>Opens the Pattern Generator window (set by the main view model), as on the Calibration tab.</summary>
+    public Action? OpenGeneratorWindow { get; set; }
+
+    [RelayCommand]
+    private void ChangePatchGenerator() => OpenGeneratorWindow?.Invoke();
+
+    /// <summary>The running pattern generator, as the Calibration tab shows it.</summary>
+    public string PatchGeneratorText => _generators.Current?.Info.DisplayName ?? "None running";
+
+    public bool PatchGeneratorMissing => _generators.Current is null;
 
     /// <summary>The Calibration tab, whose display type and meter profile apply to profiling readings too.</summary>
     public CalibrationPageViewModel? Calibration { get; set; }
 
     private void OnServicesChanged()
     {
-        if (!IsRunning) PatchSource.Prepare();
-        else PatchSource.RefreshHeading();
+        OnPropertyChanged(nameof(PatchGeneratorText));
+        OnPropertyChanged(nameof(PatchGeneratorMissing));
         OnPropertyChanged(nameof(GeneratorStatus));
         OnPropertyChanged(nameof(MeterStatus));
         OnPropertyChanged(nameof(RunSummary));
@@ -333,9 +339,9 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     // ---- 2 Patch generator ----
 
     /// <summary>The generator the patches are shown on.</summary>
-    public string GeneratorStatus => _generators.Current is { } g
-        ? $"Patches from {g.Info.DisplayName}. The {(SelectedCategory.Hdr ? "HDR10" : "SDR")} signal is sent with each patch at full range."
-        : "No pattern generator is running; the one chosen below starts with the run.";
+    public string GeneratorStatus => _generators.Current is not null
+        ? $"The {(SelectedCategory.Hdr ? "HDR10" : "SDR")} signal is sent with each patch at full range."
+        : "No pattern generator is running. Start one in Devices, Pattern Generator (Change...).";
 
     public bool HasGenerator => _generators.Current is not null;
 
@@ -651,6 +657,8 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     /// <summary>Why Start profiling is unavailable, or empty.</summary>
     public string StartBlockedReason =>
         IsRunning ? "A profiling run is in progress."
+        : _generators.Current is null ? "Start a pattern generator in Devices, Pattern Generator first."
+        : _generators.Current is Tpgc.Generators.Manual.ManualPatternGenerator ? "Manual mode is for short checks. A profile needs hundreds of patches: choose a generator TPGC drives in Devices, Pattern Generator."
         : _meters.Current is null ? "Connect the meter on the Calibration tab first."
         : ObserverProblem() is { } observer ? observer
         : CurrentPatchSettings().IsBelowMinimum ? $"Increase total patches to at least {CurrentPatchSettings().StructuredMinimum.ToString(CultureInfo.InvariantCulture)}."
@@ -892,12 +900,6 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
             ErrorText = reason;
             return;
         }
-        if (await PatchSource.EnsureAsync() is { } generatorError)
-        {
-            ErrorText = generatorError;
-            return;
-        }
-        OnPropertyChanged(nameof(GeneratorStatus));
         var builder = CreateBuilder(out var missing);
         if (builder is null)
         {

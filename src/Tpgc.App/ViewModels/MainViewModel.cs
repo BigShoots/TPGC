@@ -111,6 +111,7 @@ public partial class MainViewModel : ViewModelBase
 
         var lutPage = new LutPageViewModel(generators, Meters, Settings, Lg, AppPaths.DataDirectory);
         lutPage.ConfirmFirstAutoCalAsync = ContinueToAutoCalAsync;
+        lutPage.OpenGeneratorWindow = () => OpenWindow(GeneratorPage.Title);
         Calibration.Open3dLutAutoCal = async () =>
         {
             SelectedSection = lutPage;
@@ -157,7 +158,7 @@ public partial class MainViewModel : ViewModelBase
             if (lutPage.OpenCustomSeriesCommand.CanExecute(null)) lutPage.OpenCustomSeriesCommand.Execute(null);
             if (lutPage.NewLatticeCommand.CanExecute(null)) lutPage.NewLatticeCommand.Execute(null);
         };
-        var displayProfiling = new DisplayProfilingPageViewModel(generators, Meters, Settings, AppPaths.DataDirectory, store) { Calibration = Calibration };
+        var displayProfiling = new DisplayProfilingPageViewModel(generators, Meters, Settings, AppPaths.DataDirectory, store) { Calibration = Calibration, OpenGeneratorWindow = () => OpenWindow(GeneratorPage.Title) };
         var meterProfiling = new MeterProfilingPageViewModel(generators, Meters, Settings);
         displayProfiling.ViewInLutWorkspace = name =>
         {

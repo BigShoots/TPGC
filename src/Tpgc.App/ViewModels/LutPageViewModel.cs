@@ -56,7 +56,6 @@ public partial class LutPageViewModel : PageViewModel
         _generators = generators;
         _meters = meters;
         _settings = settings;
-        PatchSource = new PatchSourceChooser(generators, settings);
         _lg = lg;
         Library = new LutLibrary(Path.Combine(dataDirectory, "luts"));
         _customStore = new CustomSeriesStore(Path.Combine(dataDirectory, "lut-series.json"));
@@ -492,8 +491,16 @@ public partial class LutPageViewModel : PageViewModel
     public partial string BuildConfirmText { get; set; } = "";
 
 
-    /// <summary>Patches from: the build can switch the patch generator.</summary>
-    public PatchSourceChooser PatchSource { get; }
+    /// <summary>Opens the Pattern Generator window (set by the main view model), as on the Calibration tab.</summary>
+    public Action? OpenGeneratorWindow { get; set; }
+
+    [RelayCommand]
+    private void ChangePatchGenerator() => OpenGeneratorWindow?.Invoke();
+
+    /// <summary>The running pattern generator, as the Calibration tab shows it.</summary>
+    public string PatchGeneratorText => _generators.Current?.Info.DisplayName ?? "None running";
+
+    public bool PatchGeneratorMissing => _generators.Current is null;
 
     [ObservableProperty]
     public partial bool CubeSize17 { get; set; }
@@ -544,6 +551,8 @@ public partial class LutPageViewModel : PageViewModel
     public string BuildBlockedReason =>
         SelectedSeries is null ? "Select a profiling series first."
         : _meters.Current is null ? "Connect the meter on the Calibration tab first."
+        : _generators.Current is null ? "Start a pattern generator in Devices, Pattern Generator first."
+        : _generators.Current is Tpgc.Generators.Manual.ManualPatternGenerator ? "Manual mode is for short checks. A 3D LUT needs hundreds of patches: choose a generator TPGC drives in Devices, Pattern Generator."
         : "";
 
     [ObservableProperty]
@@ -555,6 +564,8 @@ public partial class LutPageViewModel : PageViewModel
     {
         BuildCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(BuildBlockedReason));
+        OnPropertyChanged(nameof(PatchGeneratorText));
+        OnPropertyChanged(nameof(PatchGeneratorMissing));
         OnPropertyChanged(nameof(CanSendToMadVr));
         foreach (var row in Luts) row.Refresh();
     }
@@ -575,7 +586,6 @@ public partial class LutPageViewModel : PageViewModel
         BuildConfirmText = $"Measure {n.ToString("N0", CultureInfo.InvariantCulture)} patches for \"{series.Name}\" ({SignalKey.ToUpperInvariant()}), then solve a corrective 3D LUT for download.\n\n"
             + "Nothing is uploaded to the display. When the solve finishes you can save a .cube or .3dl for host applications (Resolve, madVR and others). The LUT is also kept in the LUT library below.\n\n"
             + "Cube size only affects the export file, not the number of measurements. Larger cubes take longer to build after the readings finish.";
-        PatchSource.Prepare();
         int pref = _prefs.SolveCubeSize is 17 or 33 ? _prefs.SolveCubeSize : 33;
         CubeSize17 = pref == 17;
         CubeSize33 = pref != 17;
@@ -597,11 +607,9 @@ public partial class LutPageViewModel : PageViewModel
         int cubeSize = CubeSize17 ? 17 : 33;
         _prefs.SolveCubeSize = cubeSize;
         SavePrefs();
-        StatusText = "Starting the patch generator…";
-        if (await PatchSource.EnsureAsync() is { } sourceError)
+        if (BuildBlockedReason is { Length: > 0 } reason)
         {
-            ErrorText = sourceError;
-            StatusText = "";
+            ErrorText = reason;
             return;
         }
         var readings = await MeasureAsync(SelectedSeries!);
