@@ -193,22 +193,17 @@
 
         <Border Classes="card">
           <StackPanel Spacing="6">
-            <TextBlock Classes="h2" Text="Patch generator" />
-            <TextBlock Classes="small" Text="{Binding GeneratorStatus}" TextWrapping="Wrap" />
-            <StackPanel Spacing="3" DataContext="{Binding PatchSource}" x:DataType="vm:PatchSourceChooser" IsEnabled="{Binding !$parent[UserControl].((vm:DisplayProfilingPageViewModel)DataContext).IsRunning}">
-              <TextBlock Classes="label" Text="{Binding Heading}" />
-              <RadioButton GroupName="IccPatchSource" Content="{Binding CurrentLabel}" IsChecked="{Binding FromCurrent}" IsVisible="{Binding ShowCurrent}" />
-              <RadioButton GroupName="IccPatchSource" Content="{Binding BuiltInLabel}" IsChecked="{Binding FromBuiltIn}" />
-              <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,0,0,0" IsVisible="{Binding FromBuiltIn}">
-                <TextBlock Classes="label" Text="Display mode" VerticalAlignment="Center" />
-                <RadioButton GroupName="IccPatchMode" Content="Window" IsChecked="{Binding Windowed}" />
-                <RadioButton GroupName="IccPatchMode" Content="Fullscreen" IsChecked="{Binding Fullscreen}"
-                             ToolTip.Tip="Covers the whole display, so the window frame and desktop do not light the meter" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <StackPanel Spacing="3">
+                <TextBlock Classes="h2" Text="Pattern generator" />
+                <TextBlock Text="{Binding PatchGeneratorText}" TextTrimming="CharacterEllipsis"
+                           Classes.error="{Binding PatchGeneratorMissing}" AutomationProperties.Name="Active pattern generator"
+                           ToolTip.Tip="{Binding PatchGeneratorText}" />
               </StackPanel>
-              <RadioButton GroupName="IccPatchSource" Content="{Binding PGeneratorLabel}" IsChecked="{Binding FromPGenerator}" IsEnabled="{Binding PGeneratorConfigured}" />
-              <RadioButton GroupName="IccPatchSource" Content="{Binding MadTpgLabel}" IsChecked="{Binding FromMadTpg}" IsEnabled="{Binding MadTpgConfigured}"
-                           ToolTip.Tip="madTPG shows the patches with madVR's own 3D LUT switched off, so the profile measures the uncorrected display" />
-            </StackPanel>
+              <Button Grid.Column="1" Content="Change..." Command="{Binding ChangePatchGeneratorCommand}" IsEnabled="{Binding !IsRunning}"
+                      Padding="8,0" MinHeight="22" VerticalAlignment="Center" AutomationProperties.Name="Change pattern generator" />
+            </Grid>
+            <TextBlock Classes="muted small" Text="{Binding GeneratorStatus}" TextWrapping="Wrap" />
             <TextBlock Classes="muted small" Text="{Binding CorrectionNote}" TextWrapping="Wrap" />
             <Grid Classes="form" ColumnDefinitions="160,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
               <TextBlock Classes="label" Text="Patch size" />

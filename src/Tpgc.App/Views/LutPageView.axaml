@@ -270,14 +270,13 @@
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Build 3D LUT" />
           <TextBlock Text="{Binding BuildConfirmText}" TextWrapping="Wrap" />
-          <StackPanel Spacing="3" DataContext="{Binding PatchSource}" x:DataType="vm:PatchSourceChooser">
-            <TextBlock Classes="label" Text="{Binding Heading}" />
-            <RadioButton GroupName="LutPatchSource" Content="{Binding CurrentLabel}" IsChecked="{Binding FromCurrent}" IsVisible="{Binding ShowCurrent}" />
-            <RadioButton GroupName="LutPatchSource" Content="{Binding BuiltInLabel}" IsChecked="{Binding FromBuiltIn}" />
-            <RadioButton GroupName="LutPatchSource" Content="{Binding PGeneratorLabel}" IsChecked="{Binding FromPGenerator}" IsEnabled="{Binding PGeneratorConfigured}" />
-            <RadioButton GroupName="LutPatchSource" Content="{Binding MadTpgLabel}" IsChecked="{Binding FromMadTpg}" IsEnabled="{Binding MadTpgConfigured}"
-                         ToolTip.Tip="madTPG shows the patches with madVR's own 3D LUT switched off, so the profile measures the uncorrected display" />
-          </StackPanel>
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <TextBlock Classes="label" Text="Pattern generator" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding PatchGeneratorText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                       Classes.error="{Binding PatchGeneratorMissing}" AutomationProperties.Name="Active pattern generator" ToolTip.Tip="{Binding PatchGeneratorText}" />
+            <Button Grid.Column="2" Content="Change..." Command="{Binding ChangePatchGeneratorCommand}"
+                    Padding="8,0" MinHeight="22" VerticalAlignment="Center" AutomationProperties.Name="Change pattern generator" />
+          </Grid>
           <StackPanel Orientation="Horizontal" Spacing="12">
             <TextBlock Classes="label" Text="Cube size" VerticalAlignment="Center" />
             <RadioButton GroupName="LutBuildSize" Content="17³" IsChecked="{Binding CubeSize17}" />
