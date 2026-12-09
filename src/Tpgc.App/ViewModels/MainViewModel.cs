@@ -148,6 +148,7 @@ public partial class MainViewModel : ViewModelBase
             }
         };
         Calibration.OpenGeneratorWindow = () => OpenWindow(GeneratorPage.Title);
+        Calibration.MeasurementSettingsWritten = MeasurementOptionsPage.Reload;
         Calibration.RunFull3dLut = lutPage.RunWorkflowAutoCalAsync;
         Calibration.RetryFull3dUpload = lutPage.UploadWorkflowPayloadAsync;
         Calibration.FullLatticeSeries = lutPage.WorkflowLatticeChoices;
@@ -158,7 +159,7 @@ public partial class MainViewModel : ViewModelBase
             if (lutPage.OpenCustomSeriesCommand.CanExecute(null)) lutPage.OpenCustomSeriesCommand.Execute(null);
             if (lutPage.NewLatticeCommand.CanExecute(null)) lutPage.NewLatticeCommand.Execute(null);
         };
-        var displayProfiling = new DisplayProfilingPageViewModel(generators, Meters, Settings, AppPaths.DataDirectory, store) { Calibration = Calibration, OpenGeneratorWindow = () => OpenWindow(GeneratorPage.Title) };
+        var displayProfiling = new DisplayProfilingPageViewModel(generators, Meters, Settings, AppPaths.DataDirectory, store) { Calibration = Calibration, OpenGeneratorWindow = () => OpenWindow(GeneratorPage.Title), PatchTiming = MeasurementOptionsPage };
         var meterProfiling = new MeterProfilingPageViewModel(generators, Meters, Settings);
         displayProfiling.ViewInLutWorkspace = name =>
         {
@@ -289,7 +290,7 @@ public partial class MainViewModel : ViewModelBase
     private void OpenWindow(string title)
     {
         if (WindowPages.FirstOrDefault(p => p.Title == title) is not { } page) return;
-        if (page == GeneratorPage || page == MeasurementOptionsPage) MeasurementOptionsPage.ReloadPatchSize();
+        if (page == GeneratorPage || page == MeasurementOptionsPage) MeasurementOptionsPage.Reload();
         OpenWindowRequested?.Invoke(page);
     }
 

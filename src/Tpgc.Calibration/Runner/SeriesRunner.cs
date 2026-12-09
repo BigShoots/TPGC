@@ -30,10 +30,17 @@ public sealed record SeriesRunOptions
     /// </summary>
     public TimeSpan BlackInsertion { get; init; } = TimeSpan.Zero;
 
+    /// <summary>Black shown before every patch, the first included, for this long. Set from <see cref="PatternDelay"/> by the runner.</summary>
+    public TimeSpan BlackBeforePattern { get; init; } = TimeSpan.Zero;
+
     /// <summary>Removes the last patch when the run ends, however it ends.</summary>
     public bool ClearWhenDone { get; init; } = true;
 
-    /// <summary>Wait after a new patch appears, before <see cref="SettleDelay"/> starts.</summary>
+    /// <summary>
+    /// The pattern delay. On a generator that shows black first (<see cref="SeriesRunner.ShowsBlackBeforePattern"/>:
+    /// the TPGC Pattern Generator, TPGC Companion and a PGenerator) the screen goes black for this long before
+    /// each patch appears; on other generators it is a wait after the patch appears, before <see cref="SettleDelay"/>.
+    /// </summary>
     public TimeSpan PatternDelay { get; init; } = TimeSpan.Zero;
 
     /// <summary>A grey patch shown every so often, so an OLED's brightness limiter and panel temperature stay steady.</summary>
@@ -212,6 +219,19 @@ public sealed class SeriesRunner
     }
 
     /// <summary>
+    /// True for the generators whose pattern delay is black before the patch: the TPGC Pattern Generator,
+    /// TPGC Companion and a PGenerator. Others (madTPG, the LG TV, manual mode) wait after the patch appears.
+    /// </summary>
+    public static bool ShowsBlackBeforePattern(IPatternGenerator generator) =>
+        generator?.Info.Id is "builtin" or "companion" or "pgenerator-remote";
+
+    /// <summary>The run options with the pattern delay moved to black before each patch, on a generator that does that.</summary>
+    private SeriesRunOptions ForGenerator(SeriesRunOptions options) =>
+        options.PatternDelay > TimeSpan.Zero && ShowsBlackBeforePattern(_generator)
+            ? options with { PatternDelay = TimeSpan.Zero, BlackBeforePattern = options.PatternDelay }
+            : options;
+
+    /// <summary>
     /// Runs the series. Cancelling, a generator failure or a meter failure ends the run
     /// and returns the readings taken so far; nothing is thrown for those.
     /// </summary>
@@ -222,7 +242,7 @@ public sealed class SeriesRunner
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(series);
-        options ??= new SeriesRunOptions();
+        options = ForGenerator(options ?? new SeriesRunOptions());
         var readings = new List<SeriesReading>(series.Steps.Count);
         var anchors = new List<AnchorReading>();
         var started = DateTimeOffset.UtcNow;
@@ -278,11 +298,14 @@ public sealed class SeriesRunner
                     insertionBlack = await InsertAsync(run, index, step, byPatch).ConfigureAwait(false);
                 }
 
-                if (index > 0 && options.BlackInsertion > TimeSpan.Zero)
+                var blackFor = (index > 0 ? options.BlackInsertion : TimeSpan.Zero) + options.BlackBeforePattern;
+                if (blackFor > TimeSpan.Zero)
                 {
-                    var black = Black(step.Patch);
-                    await _generator.ShowPatchAsync(black, cancellationToken).ConfigureAwait(false);
-                    await _delay(options.BlackInsertion, cancellationToken).ConfigureAwait(false);
+                    // The black between patches, and the pattern delay on a generator that shows it as black.
+                    var black = InsertionBlackPatch(step.Patch);
+                    if (insertionBlack is null || insertionBlack != black)
+                        await _generator.ShowPatchAsync(black, cancellationToken).ConfigureAwait(false);
+                    await _delay(blackFor, cancellationToken).ConfigureAwait(false);
                     if (insertionBlack is not null) insertionBlack = black;
                 }
 
@@ -745,6 +768,11 @@ public sealed class SeriesRunner
             {
                 run.Token.ThrowIfCancellationRequested();
                 run.Report(SeriesPhase.Anchoring, index, step);
+                if (run.Options.BlackBeforePattern > TimeSpan.Zero)
+                {
+                    await _generator.ShowPatchAsync(InsertionBlackPatch(step.Patch), run.Token).ConfigureAwait(false);
+                    await _delay(run.Options.BlackBeforePattern, run.Token).ConfigureAwait(false);
+                }
                 await _generator.ShowPatchAsync(step.Patch, run.Token).ConfigureAwait(false);
                 var settle = run.Options.PatternDelay + run.Options.SettleDelay;
                 if (settle > TimeSpan.Zero) await _delay(settle, run.Token).ConfigureAwait(false);

@@ -340,6 +340,7 @@ public partial class CalibrationPageViewModel
             _settings.TimeInsertLevel = 25;
         }
         SaveSettingsQuietly();
+        MeasurementSettingsWritten?.Invoke();
         if (_wizardFull && !_fullConfigured)
         {
             ShowFullConfirm();

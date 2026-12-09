@@ -68,6 +68,8 @@
           </StackPanel>
         </Border>
 
+        <v:PatchTimingPanel DataContext="{Binding $parent[Window].((vm:MainViewModel)DataContext).MeasurementOptionsPage}" />
+
         <Border Classes="card">
           <StackPanel Spacing="6">
             <TextBlock Classes="h2" Text="LG TV" />

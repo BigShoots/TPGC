@@ -348,28 +348,38 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     public string CorrectionNote =>
         "Profile builds measure the uncorrected display path: for the run, TPGC sets the Correction LUT aside and the built-in generator stops applying the display's colour profile, then both are restored. Turn off any MHC2 calibration or 3D LUT outside TPGC (on a PGenerator, madVR or the TV) yourself.";
 
-    public IReadOnlyList<IccChoice> PatchSizeChoices => IccCatalog.PatchSizes;
-
-    [ObservableProperty]
-    public partial IccChoice SelectedPatchSize { get; set; } = IccCatalog.PatchSizes[2];
-
-    partial void OnSelectedPatchSizeChanged(IccChoice value)
+    /// <summary>
+    /// The measurement patch size every workspace shares (set in the Patches and timing panel), as the
+    /// profiling key: a window percentage ("10") or an APL preset ("apl_18").
+    /// </summary>
+    public IccChoice SelectedPatchSize
     {
-        if (value is null) return;
-        if (!_loading && int.TryParse(value.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var window) && (window != _settings.PatchWindowPercent || _settings.PatchAplPreset != 0))
+        get
         {
-            // The window size is shared with the Calibration tab; a plain window ends an APL preset there.
-            _settings.PatchWindowPercent = window;
-            _settings.PatchAplPreset = 0;
-            try
-            {
-                _store?.Save(_settings);
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                // The setting still applies for this session.
-            }
+            var key = _settings.PatchAplPreset > 0
+                ? "apl_" + _settings.PatchAplPreset.ToString(CultureInfo.InvariantCulture)
+                : Math.Clamp(_settings.PatchWindowPercent, 1, 100).ToString(CultureInfo.InvariantCulture);
+            return IccCatalog.PatchSizes.FirstOrDefault(c => c.Key == key) ?? new IccChoice(key, key + "% Window");
         }
+    }
+
+    /// <summary>The shared patch size, pattern delay and meter delay, shown in this workspace's side pane.</summary>
+    public MeasurementOptionsViewModel? PatchTiming
+    {
+        get => _patchTiming;
+        set
+        {
+            if (_patchTiming is not null) _patchTiming.PropertyChanged -= OnPatchTimingChanged;
+            _patchTiming = value;
+            if (_patchTiming is not null) _patchTiming.PropertyChanged += OnPatchTimingChanged;
+        }
+    }
+
+    private MeasurementOptionsViewModel? _patchTiming;
+
+    private void OnPatchTimingChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(SelectedPatchSize));
         OnPropertyChanged(nameof(RunSummary));
         RefreshReuse();
     }
@@ -1231,9 +1241,6 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         SelectedVersion = Pick(VersionChoices, p.Version);
         SelectedB2a = Pick(B2aChoices, p.B2a ?? "65");
         SetCicp(p.Cicp is { Length: 4 } c ? new Cicp(c[0], c[1], c[2], c[3]) : Cicp.DefaultFor(SelectedCategory.Key));
-        var window = _settings.PatchWindowPercent.ToString(CultureInfo.InvariantCulture);
-        SelectedPatchSize = p.PatchSize is { } size && size.StartsWith("apl_", StringComparison.Ordinal) ? Pick(PatchSizeChoices, size)
-            : PatchSizeChoices.FirstOrDefault(c => c.Key == window) ?? Pick(PatchSizeChoices, "10");
         InputDelaySeconds = Math.Clamp(p.InputDelay, 0, 300);
         var patches = (p.Patches ?? PatchSetSettings.Preset(Family, "medium")!).Clamped();
         PatchCount = patches.PatchCount;
@@ -1257,7 +1264,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     [
         nameof(ProfileName), nameof(SelectedCategory), nameof(SelectedModel), nameof(SelectedTransfer), nameof(SelectedResolution),
         nameof(Deviation), nameof(SelectedCalibration), nameof(SelectedVersion), nameof(SelectedB2a), nameof(SelectedCicpPrimaries),
-        nameof(SelectedCicpTransfer), nameof(SelectedCicpMatrix), nameof(SelectedCicpRange), nameof(SelectedPatchSize),
+        nameof(SelectedCicpTransfer), nameof(SelectedCicpMatrix), nameof(SelectedCicpRange),
         nameof(InputDelaySeconds), nameof(SelectedPreset), nameof(PatchCount), nameof(WhitePatches), nameof(BlackPatches),
         nameof(GreySteps), nameof(SingleChannelSteps), nameof(CubeSteps), nameof(CubeSurfaceSteps), nameof(BccSteps),
         nameof(NeutralEmphasisPercent), nameof(DarkEmphasisPercent), nameof(GoodOptimization), nameof(SelectedPrecondition),
@@ -1284,7 +1291,6 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         _prefs.B2a = SelectedB2a?.Key;
         var cicp = CurrentCicp();
         _prefs.Cicp = [cicp.ColourPrimaries, cicp.TransferCharacteristics, cicp.MatrixCoefficients, cicp.FullRange];
-        _prefs.PatchSize = SelectedPatchSize?.Key;
         _prefs.InputDelay = InputDelaySeconds;
         _prefs.Preset = SelectedPreset?.Key;
         _prefs.Patches = CurrentPatchSettings();

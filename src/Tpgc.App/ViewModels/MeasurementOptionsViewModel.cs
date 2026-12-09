@@ -25,6 +25,17 @@ public partial class MeasurementOptionsViewModel : PageViewModel
     {
         _store = store;
         _settings = settings;
+        Reload();
+    }
+
+    /// <summary>
+    /// Shows the saved options again, without saving: for options other pages wrote straight to the settings
+    /// (the display technology and the setup wizard on the Calibration tab, Display Profiling), so a later
+    /// change here does not save the old values back.
+    /// </summary>
+    public void Reload()
+    {
+        var settings = _settings;
         _loading = true;
         PatchWindowPercent = SavedPatchSize();
         MeterDelaySeconds = settings.SettleMilliseconds / 1000.0;
@@ -77,17 +88,6 @@ public partial class MeasurementOptionsViewModel : PageViewModel
     public bool IsCustomPatchSize => PatchWindowPercent?.Value == CustomCode;
 
     partial void OnPatchWindowPercentChanged(IntChoice? value) => OnPropertyChanged(nameof(IsCustomPatchSize));
-
-    /// <summary>
-    /// Picks up a patch size other pages wrote straight to the settings (the display technology, Display
-    /// Profiling), so a later change here does not save the old size back.
-    /// </summary>
-    public void ReloadPatchSize()
-    {
-        _loading = true;
-        PatchWindowPercent = SavedPatchSize();
-        _loading = false;
-    }
 
     public override string Title => "Measurement Options";
     public override string Icon => Icons.Gear;

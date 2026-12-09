@@ -44,10 +44,10 @@
                        Text="A window from 1 to 100 % of the screen area, on black." />
             <TextBlock Grid.Row="2" Classes="label" Text="Pattern delay (s)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding PatternDelaySeconds}" Minimum="0" Maximum="120" Increment="0.1" FormatString="0.0#" ShowButtonSpinner="False" AutomationProperties.Name="Pattern delay" />
-            <TextBlock Grid.Row="2" Grid.Column="2" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12" Text="Wait after a new patch appears, before the meter delay." />
+            <TextBlock Grid.Row="2" Grid.Column="2" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12" Text="TPGC Pattern Generator, Companion and PGenerator: black for this long before each patch. Others: a wait after the patch appears." />
             <TextBlock Grid.Row="3" Classes="label" Text="Meter delay (s)" VerticalAlignment="Center" />
             <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding MeterDelaySeconds}" Minimum="0" Maximum="30" Increment="0.1" FormatString="0.0#" ShowButtonSpinner="False" AutomationProperties.Name="Meter delay" />
-            <TextBlock Grid.Row="3" Grid.Column="2" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12" Text="Wait before each reading." />
+            <TextBlock Grid.Row="3" Grid.Column="2" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12" Text="Wait after the patch is on screen, before each reading." />
           </Grid>
           <TextBlock Classes="muted small" Text="Used by every measured series, whichever generator shows the patches. Saved as you change them." TextWrapping="Wrap" />
         </StackPanel>
