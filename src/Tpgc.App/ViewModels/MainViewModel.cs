@@ -74,7 +74,8 @@ public partial class MainViewModel : ViewModelBase
             SelectedSection = Calibration;
             return true;
         };
-        GeneratorPage = new GeneratorPageViewModel(generators, store, Settings, Lg) { ManualPrompt = ManualPatchPrompt };
+        MeasurementOptionsPage = new MeasurementOptionsViewModel(store, Settings);
+        GeneratorPage = new GeneratorPageViewModel(generators, store, Settings, Lg) { ManualPrompt = ManualPatchPrompt, PatchTiming = MeasurementOptionsPage };
         OutputPage = new OutputPageViewModel(generators, Settings, store);
         LgPage = new LgPageViewModel(Lg, store, Settings);
         GeneratorPage.OpenLgSettings = () => OpenWindow(LgPage.Title);
@@ -86,7 +87,6 @@ public partial class MainViewModel : ViewModelBase
                 await device.RestartRendererAsync();
         };
         PreferencesPage = new SettingsPageViewModel(store, Settings);
-        MeasurementOptionsPage = new MeasurementOptionsViewModel(store, Settings);
         Calibration = new CalibrationPageViewModel(generators, Meters, Settings, Sessions, SessionsPage.Refresh, store, Lg);
         Calibration.SessionOpened = SessionsPage.MarkCurrent;
         // A connected meter restarts when its refresh rate, observer or AIO option changes (once nothing measures);
@@ -287,7 +287,9 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     private void OpenWindow(string title)
     {
-        if (WindowPages.FirstOrDefault(p => p.Title == title) is { } page) OpenWindowRequested?.Invoke(page);
+        if (WindowPages.FirstOrDefault(p => p.Title == title) is not { } page) return;
+        if (page == GeneratorPage || page == MeasurementOptionsPage) MeasurementOptionsPage.ReloadPatchSize();
+        OpenWindowRequested?.Invoke(page);
     }
 
     [RelayCommand]

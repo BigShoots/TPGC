@@ -512,7 +512,7 @@
             <DockPanel>
               <Button DockPanel.Dock="Right" Content="Measurement options..." Padding="8,2" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"
                       Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenWindowCommand}" CommandParameter="Measurement Options"
-                      ToolTip.Tip="Patch size, delays, meter, pattern insertion and stabilization" AutomationProperties.Name="Measurement options" />
+                      ToolTip.Tip="Meter, pattern insertion and stabilization. Patch size and delays are in the Pattern Generator window" AutomationProperties.Name="Measurement options" />
               <TabStrip SelectedIndex="{Binding SeriesTab}" IsEnabled="{Binding !WizardLiveCharts}">
                 <TabStrip.ItemsPanel>
                   <ItemsPanelTemplate>

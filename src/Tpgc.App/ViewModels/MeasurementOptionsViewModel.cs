@@ -26,8 +26,7 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         _store = store;
         _settings = settings;
         _loading = true;
-        PatchWindowPercent = (settings.PatchAplPreset > 0 ? PatchSizeChoices.FirstOrDefault(c => c.Value == AplCode + settings.PatchAplPreset) : null)
-            ?? PatchSizeChoices.FirstOrDefault(c => c.Value == settings.PatchWindowPercent) ?? PatchSizeChoices[2];
+        PatchWindowPercent = SavedPatchSize();
         MeterDelaySeconds = settings.SettleMilliseconds / 1000.0;
         PatternDelaySeconds = settings.PatternDelayMilliseconds / 1000.0;
         // Stored as the PGenerator web page stores it: "" is Match Display (the default), "auto" the meter's own detection.
@@ -55,6 +54,38 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         StabilizationWindow = (settings.StabilizationAplPreset > 0 ? PatchSizeChoices.FirstOrDefault(c => c.Value == AplCode + settings.StabilizationAplPreset) : null)
             ?? WindowChoices.FirstOrDefault(c => c.Value == settings.StabilizationWindowPercent) ?? WindowChoices[^1];
         SeriesBeep = settings.SeriesBeep;
+        _loading = false;
+    }
+
+    // The custom size is any window from 1 to 100 % on black, typed in beside the drop-down.
+    private const int CustomCode = -1;
+
+    private IntChoice SavedPatchSize()
+    {
+        CustomPatchPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100);
+        if (_settings.PatchAplPreset > 0 && PatchSizeChoices.FirstOrDefault(c => c.Value == AplCode + _settings.PatchAplPreset) is { } apl) return apl;
+        return MeasurementPatchSizeChoices.FirstOrDefault(c => c.Value == _settings.PatchWindowPercent)
+            ?? MeasurementPatchSizeChoices.First(c => c.Value == CustomCode);
+    }
+
+    /// <summary>The measurement patch sizes: the standard windows, the APL presets and a custom window.</summary>
+    public IReadOnlyList<IntChoice> MeasurementPatchSizeChoices => field ??= [.. PatchSizeChoices, new("Custom size", CustomCode)];
+
+    /// <summary>The window, in percent of the screen, used when the patch size is Custom size.</summary>
+    [ObservableProperty] public partial int CustomPatchPercent { get; set; } = 10;
+
+    public bool IsCustomPatchSize => PatchWindowPercent?.Value == CustomCode;
+
+    partial void OnPatchWindowPercentChanged(IntChoice? value) => OnPropertyChanged(nameof(IsCustomPatchSize));
+
+    /// <summary>
+    /// Picks up a patch size other pages wrote straight to the settings (the display technology, Display
+    /// Profiling), so a later change here does not save the old size back.
+    /// </summary>
+    public void ReloadPatchSize()
+    {
+        _loading = true;
+        PatchWindowPercent = SavedPatchSize();
         _loading = false;
     }
 
@@ -139,6 +170,7 @@ public partial class MeasurementOptionsViewModel : PageViewModel
     {
         var session = (_settings.MeterRefreshRate, _settings.MeterObserver, _settings.MeterDisableAio);
         var size = PatchWindowPercent?.Value ?? 10;
+        if (size == CustomCode) size = Math.Clamp(CustomPatchPercent, 1, 100);
         _settings.PatchAplPreset = size > AplCode ? size - AplCode : 0;
         // 5 % and 10 % APL are that window on black; the grey-surround presets use a 10 % window.
         _settings.PatchWindowPercent = size > AplCode ? size - AplCode <= 10 ? size - AplCode : 10 : size;
