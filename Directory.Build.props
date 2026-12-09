@@ -3,7 +3,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Authors>TPGC</Authors>
     <!-- The sources live on a network share; keep build output on a local disk. -->
     <TpgcBuildRoot Condition="'$(TPGC_BUILD_ROOT)' != ''">$(TPGC_BUILD_ROOT)</TpgcBuildRoot>
