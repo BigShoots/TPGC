@@ -92,6 +92,28 @@ public static class DisplayTypeList
         _ => null,
     };
 
+    /// <summary>
+    /// The patch size a correction file's display measures best at, from its display, technology,
+    /// description and file name as the PGenerator+ meter card reads them: an OLED file 10 %, an LCD or
+    /// projector file full field (100 %); null when the file does not say.
+    /// </summary>
+    public static int? DefaultPatchWindow(CorrectionFile? file)
+    {
+        if (file is null) return null;
+        string meta = string.Join(' ', file.Display, file.Technology, file.Descriptor, System.IO.Path.GetFileNameWithoutExtension(file.FileName))
+            .Replace('_', ' ').Replace('-', ' ');
+        if (OledText.IsMatch(meta)) return 10;
+        if (LcdOrProjectorText.IsMatch(meta)) return 100;
+        return null;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex OledText = new(
+        @"\b(?:qd\s*oled|wrgb\s*oled|rgb\s*oled|woled|amoled|oled)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    private static readonly System.Text.RegularExpressions.Regex LcdOrProjectorText = new(
+        @"\bprojector\b|\blcd\b|\bwled\w*\b|white\s*led|mini\s*led|\bqled\b|\bccfl\w*\b|\bwgccfl\b|rgb\s*led|pfs\s*phosphor|rg\s*phosphor",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     /// <summary>"CCMX" or "CCSS".</summary>
     public static string FormatTag(CorrectionFile file)
     {

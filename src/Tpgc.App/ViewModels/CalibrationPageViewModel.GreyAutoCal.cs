@@ -19,6 +19,7 @@ using Tpgc.Lg;
 using Tpgc.Lg.Calibration;
 using Tpgc.Lg.Calibration.Greyscale;
 using Tpgc.Lg.Patterns;
+using Tpgc.Meters.Corrections;
 
 namespace Tpgc.App.ViewModels;
 
@@ -313,6 +314,17 @@ public partial class CalibrationPageViewModel
         OnPropertyChanged(nameof(WizardDisplayTypeSummary));
         if (_loadingDisplayTypes || value is null) return;
         _settings.MeterCorrection = value.Key.Length > 0 ? value.Key : null;
+        // As in PGenerator+: a correction file made for an OLED sets a 10 % window, one for an LCD or a
+        // projector full field; Auto goes back to the display type's own patch size.
+        int? window = value.Key.Length == 0
+            ? DisplayTypeList.DefaultPatchWindow(SelectedDisplayType?.Key)
+            : DisplayTypeList.DefaultPatchWindow(CorrectionCatalog.Shared.Files.FirstOrDefault(f => f.Token == value.Key));
+        if (window is { } w && (w != _settings.PatchWindowPercent || _settings.PatchAplPreset != 0))
+        {
+            _settings.PatchWindowPercent = w;
+            _settings.PatchAplPreset = 0;
+            MeasurementSettingsWritten?.Invoke();
+        }
         try
         {
             _store?.Save(_settings);
