@@ -62,6 +62,13 @@ public sealed class AppSettings
     /// <summary>The library LUT every measurement patch is passed through (Calibration card), or null.</summary>
     public string? CorrectionLut { get; set; }
 
+    /// <summary>
+    /// How the TPGC Pattern Generator and Companion treat the display's colour profile when measuring:
+    /// "system" (the operating system applies it), "none", "clut" or "matrix" (the generator applies the
+    /// active profile's cLUT or matrix itself). Null is "system".
+    /// </summary>
+    public string? ProfileHandling { get; set; }
+
     /// <summary>The last 3D LUT profiling method chosen for Full Auto Cal (hybrid3 by default).</summary>
     public string? FullAutoCalProfiling { get; set; }
 

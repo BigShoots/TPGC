@@ -366,10 +366,41 @@ public class BuiltInPatchGeneratorTests
         await generator.ClearAsync();
         Assert.Equal("none", program.Received[^1].GetProperty("correction_mode").GetString());
         Assert.True(program.Received[^1].GetProperty("settings_revision").GetInt64() > before);
-        // The profile's own cLUT is an HDR10 conversion done by the patch window.
+        // The profile's own cLUT or matrix is applied by the patch window in the signal of the patch.
         generator.SetCorrection(ProfileCorrection.Clut);
-        await generator.ClearAsync();
+        await generator.ShowPatchAsync(new PatchRequest { R = 512, G = 512, B = 512, InputMax = 1023, Signal = SignalMode.Hdr10, WindowPercent = 10 });
         Assert.Equal("clut", program.Received[^1].GetProperty("correction_mode").GetString());
+        Assert.Equal("hdr10", program.Received[^1].GetProperty("correction_signal_mode").GetString());
+        generator.SetCorrection(ProfileCorrection.Matrix);
+        await generator.ShowPatchAsync(new PatchRequest { R = 128, G = 128, B = 128, InputMax = 255, WindowPercent = 10 });
+        Assert.Equal("matrix", program.Received[^1].GetProperty("correction_mode").GetString());
+        Assert.Equal("sdr", program.Received[^1].GetProperty("correction_signal_mode").GetString());
+    }
+
+    [Fact]
+    public void A_correction_that_is_not_ready_names_the_likely_cause()
+    {
+        const string refused = "The selected ICC correction is not ready";
+        Assert.Contains("B2A cLUT", BuiltInPatchGenerator.CorrectionHint(refused, ProfileCorrection.Clut));
+        Assert.Contains("matrix", BuiltInPatchGenerator.CorrectionHint(refused, ProfileCorrection.Matrix));
+        Assert.Equal("", BuiltInPatchGenerator.CorrectionHint(refused, ProfileCorrection.System));
+        Assert.Equal("", BuiltInPatchGenerator.CorrectionHint("Invalid patch range", ProfileCorrection.Clut));
+        Assert.Equal("matrix", BuiltInPatchGenerator.WireName(ProfileCorrection.Matrix));
+    }
+
+    [Fact]
+    public async Task A_change_of_patch_signal_is_a_new_settings_revision()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        generator.SetCorrection(ProfileCorrection.Clut);
+        await generator.ShowPatchAsync(new PatchRequest { R = 128, G = 128, B = 128, InputMax = 255, WindowPercent = 10 });
+        var sdr = program.Received[^1].GetProperty("settings_revision").GetInt64();
+        await generator.ShowPatchAsync(new PatchRequest { R = 100, G = 100, B = 100, InputMax = 255, WindowPercent = 10 });
+        Assert.Equal(sdr, program.Received[^1].GetProperty("settings_revision").GetInt64());
+        await generator.ShowPatchAsync(new PatchRequest { R = 512, G = 512, B = 512, InputMax = 1023, Signal = SignalMode.Hdr10, WindowPercent = 10 });
+        Assert.True(program.Received[^1].GetProperty("settings_revision").GetInt64() > sdr);
         Assert.Equal("hdr10", program.Received[^1].GetProperty("correction_signal_mode").GetString());
     }
 

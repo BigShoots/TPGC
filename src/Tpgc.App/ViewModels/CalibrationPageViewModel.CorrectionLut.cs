@@ -108,6 +108,7 @@ public partial class CalibrationPageViewModel
         }
         _generators.SetCorrectionLut(choice.Name, cube);
         _appliedCorrectionLut = choice;
+        UpdateProfileHandlingNote();
         if (cube is not null)
             CorrectionLutStatus = "Every measurement patch goes through " + choice.Name + " (" + cube.Size + "-point) before it is shown.";
         else if (choice.Name.Length == 0 && !CorrectionLutStatus.StartsWith("Could not", StringComparison.Ordinal))

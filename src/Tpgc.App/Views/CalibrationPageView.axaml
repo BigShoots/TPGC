@@ -378,7 +378,7 @@
         </Border>
 
         <Border Classes="card">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
             <StackPanel Spacing="3">
               <TextBlock Classes="h2" Text="Pattern generator" />
               <TextBlock Text="{Binding PatchGeneratorText}" TextTrimming="CharacterEllipsis"
@@ -387,6 +387,14 @@
             </StackPanel>
             <Button Grid.Column="1" Content="Change..." Command="{Binding ChangePatchGeneratorCommand}"
                     Padding="8,0" MinHeight="22" VerticalAlignment="Center" AutomationProperties.Name="Change pattern generator" />
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Spacing="4" Margin="0,4,0,0" IsVisible="{Binding ProfileHandlingAvailable}">
+              <TextBlock Classes="label" Text="Profile handling" />
+              <ComboBox ItemsSource="{Binding ProfileHandlingChoices}" SelectedItem="{Binding SelectedProfileHandling}" HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="Profile handling"
+                        ToolTip.Tip="How the TPGC Pattern Generator or Companion treats the display's ICC profile for readings and series: let the system apply it, apply none, or apply the active profile's cLUT or matrix in the generator. Display Profiling always measures with none." />
+              <TextBlock Classes="muted small" Text="{Binding ProfileHandlingNote}" TextWrapping="Wrap"
+                         IsVisible="{Binding ProfileHandlingNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
           </Grid>
         </Border>
 

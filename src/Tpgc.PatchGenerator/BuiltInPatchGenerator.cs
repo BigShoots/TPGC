@@ -16,10 +16,15 @@ public enum ProfileCorrection
     /// <summary>Code values go to the display with no profile correction.</summary>
     None,
     /// <summary>
-    /// HDR10 code values are converted through the applied profile's B2A cLUT by the patch window
-    /// itself, with the operating system's profile stage set aside: measures the cLUT on its own.
+    /// Code values are converted through the active profile's B2A cLUT by the patch window itself.
+    /// In HDR10 the generator sets the operating system's MHC2 stage aside; in SDR the user must
+    /// turn system correction off, or the correction is applied twice.
     /// </summary>
     Clut,
+    /// <summary>
+    /// As <see cref="Clut"/>, through the active profile's matrix and tone curves instead.
+    /// </summary>
+    Matrix,
 }
 
 /// <summary>Settings for the built-in patch generator.</summary>
@@ -99,6 +104,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     private long _settingsRevision = 1;
     private bool _fullscreen;
     private ProfileCorrection _correction;
+    private string _correctionSignal = "sdr";
     private PendingPatch? _pending;
     private InstallJob? _install;
     private PatchRequest? _lastPatch;
@@ -275,7 +281,18 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         if (patch.Signal is SignalMode.DolbyVision or SignalMode.Hlg)
             throw new PatternGeneratorException("The built-in patch generator shows SDR and HDR10 patches only.");
         var command = BuildPatchCommand(patch);
-        lock (_gate) _lastPatch = patch;
+        lock (_gate)
+        {
+            _lastPatch = patch;
+            // The generator refuses a cLUT or matrix patch in a signal mode other than the
+            // correction's, so the correction follows the signal of the patch being shown.
+            var signal = patch.Signal == SignalMode.Hdr10 ? "hdr10" : "sdr";
+            if (signal != _correctionSignal)
+            {
+                _correctionSignal = signal;
+                _settingsRevision++;
+            }
+        }
         return SendAsync(command, cancellationToken);
     }
 
@@ -558,10 +575,31 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
 
     private string SettingsFragment()
     {
-        var correction = _correction switch { ProfileCorrection.None => "none", ProfileCorrection.Clut => "clut", _ => "system" };
-        var signal = _correction == ProfileCorrection.Clut ? "hdr10" : "sdr";
+        var correction = WireName(_correction);
+        var signal = _correctionSignal;
         return $"\"window_mode\":\"{(_fullscreen ? "fullscreen" : "window")}\",\"display_size\":100,\"settings_revision\":{_settingsRevision},\"correction_mode\":\"{correction}\",\"correction_signal_mode\":\"{signal}\",\"correction_lut\":\"\",\"correction_lut_id\":\"\"";
     }
+
+    /// <summary>The generator's name for a correction mode.</summary>
+    public static string WireName(ProfileCorrection correction) => correction switch
+    {
+        ProfileCorrection.None => "none",
+        ProfileCorrection.Clut => "clut",
+        ProfileCorrection.Matrix => "matrix",
+        _ => "system",
+    };
+
+    /// <summary>
+    /// The likely cause added to the generator's bare "not ready" refusal: the profile active on its
+    /// display has no B2A cLUT (a matrix profile) or no matrix, or no profile is assigned at all.
+    /// </summary>
+    public static string CorrectionHint(string message, ProfileCorrection correction) =>
+        !message.Contains("ICC correction is not ready", StringComparison.Ordinal) ? "" : correction switch
+        {
+            ProfileCorrection.Clut => ". The display's active profile needs a B2A cLUT: make a cLUT profile active, or use Active profile matrix for a matrix profile.",
+            ProfileCorrection.Matrix => ". The display's active profile needs a matrix and tone curves: make an ICC profile active on that display.",
+            _ => "",
+        };
 
     private string Acknowledge(string body)
     {
@@ -583,7 +621,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
             {
                 if (ok) pending.Completion.TrySetResult();
                 else pending.Completion.TrySetException(new PatternGeneratorException(
-                    message.Length > 0 ? message : "The patch generator could not show the patch."));
+                    message.Length > 0 ? message + CorrectionHint(message, Correction) : "The patch generator could not show the patch."));
             }
             return "{\"status\":\"ok\"}";
         }

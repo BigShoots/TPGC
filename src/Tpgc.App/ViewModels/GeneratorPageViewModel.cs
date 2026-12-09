@@ -100,8 +100,8 @@ public partial class GeneratorPageViewModel : PageViewModel
 
     /// <summary>How the built-in window shows a patch in the chosen mode.</summary>
     public string BuiltInModeNote => Fullscreen
-        ? "Borderless fullscreen on the chosen display. The patch is drawn at the window size set for the measurement (or as a constant-APL pattern) on black, with no ICC profile conversion (a video card calibration curve, if one is loaded, still applies)."
-        : "A movable window that each patch fills. Place it under the meter; the values go out with no ICC profile conversion.";
+        ? "Borderless fullscreen on the chosen display. The patch is drawn at the window size set for the measurement (or as a constant-APL pattern) on black. Profile handling on the Calibration tab sets whether the display's ICC profile applies."
+        : "A movable window that each patch fills. Place it under the meter. Profile handling on the Calibration tab sets whether the display's ICC profile applies.";
 
     [ObservableProperty]
     public partial string PGeneratorAddress { get; set; } = "";

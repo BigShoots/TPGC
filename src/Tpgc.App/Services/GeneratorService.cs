@@ -41,6 +41,31 @@ public sealed class GeneratorService : IAsyncDisposable
     {
         CorrectionLut = cube;
         CorrectionLutName = cube is null ? "" : name;
+        ApplyProfileHandling();
+    }
+
+    private int _suspended;
+
+    /// <summary>
+    /// How the TPGC Pattern Generator and Companion treat the display's colour profile for
+    /// measurements (the Calibration card's Profile handling). Other generators ignore it.
+    /// </summary>
+    public ProfileCorrection ProfileHandling { get; private set; } = ProfileCorrection.System;
+
+    /// <summary>The handling a TPGC generator uses now: the Correction LUT replaces a profile transform, as on PGenerator+.</summary>
+    public ProfileCorrection EffectiveProfileHandling => CorrectionLut is not null ? ProfileCorrection.System : ProfileHandling;
+
+    /// <summary>Sets the profile handling; it reaches the generator from the next patch.</summary>
+    public void SetProfileHandling(ProfileCorrection handling)
+    {
+        ProfileHandling = handling;
+        ApplyProfileHandling();
+    }
+
+    private void ApplyProfileHandling()
+    {
+        if (Volatile.Read(ref _suspended) == 0 && Current is BuiltInPatchGenerator builtIn)
+            builtIn.SetCorrection(EffectiveProfileHandling);
     }
 
     /// <summary>
@@ -52,16 +77,16 @@ public sealed class GeneratorService : IAsyncDisposable
     {
         var lut = CorrectionLut;
         var lutName = CorrectionLutName;
-        var builtIn = Current as BuiltInPatchGenerator;
-        var profile = builtIn?.Correction;
+        Interlocked.Increment(ref _suspended);
         CorrectionLut = null;
         CorrectionLutName = "";
-        builtIn?.SetCorrection(ProfileCorrection.None);
+        (Current as BuiltInPatchGenerator)?.SetCorrection(ProfileCorrection.None);
         return new Restore(() =>
         {
+            Interlocked.Decrement(ref _suspended);
             // A LUT chosen during the run wins over the one set aside.
             if (CorrectionLut is null) SetCorrectionLut(lutName, lut);
-            if (builtIn is not null && profile is { } p) builtIn.SetCorrection(p);
+            else ApplyProfileHandling();
         });
     }
 
@@ -110,6 +135,8 @@ public sealed class GeneratorService : IAsyncDisposable
                 throw;
             }
             Current = generator;
+            if (generator is BuiltInPatchGenerator builtIn)
+                builtIn.SetCorrection(Volatile.Read(ref _suspended) == 0 ? EffectiveProfileHandling : ProfileCorrection.None);
         }
         finally
         {

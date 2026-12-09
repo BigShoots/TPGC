@@ -71,6 +71,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         LoadTargets();
         LoadDisplayTypes();
         LoadCorrectionLuts(settings.CorrectionLut);
+        LoadProfileHandling(settings.ProfileHandling);
         HookGenerator();
         // Measurement Options changed during a run restart the meter once nothing measures.
         MeasurementActivity.Shared.Changed += () =>

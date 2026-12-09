@@ -52,6 +52,7 @@ public partial class CalibrationPageViewModel
             if (device is not null) device.PatchFormatChanged += QueuePatchFormatRefresh;
         }
         RefreshThumbnailFormat();
+        RefreshProfileHandlingGenerator();
     }
 
     private void QueuePatchFormatRefresh() => Dispatcher.UIThread.Post(RefreshThumbnailFormat);

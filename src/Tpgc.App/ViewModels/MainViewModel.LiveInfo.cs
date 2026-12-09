@@ -115,6 +115,14 @@ public partial class MainViewModel
                 Add("Presentation", s.Presentation);
                 if (s.HdrActive && s.OutputMaxLuminance > 0) Add("Display peak", $"{Num(s.OutputMaxLuminance, "0")} cd/m²");
                 Add("Renderer", s.Renderer);
+                Add("Active profile", s.ActiveProfile);
+                Add("Profile handling", builtIn.Correction switch
+                {
+                    ProfileCorrection.None => "None",
+                    ProfileCorrection.Clut => "Active profile cLUT" + (s.TransformReady ? "" : " (not ready)"),
+                    ProfileCorrection.Matrix => "Active profile matrix" + (s.TransformReady ? "" : " (not ready)"),
+                    _ => "System",
+                });
                 break;
             }
             case MadTpgGenerator mad:
