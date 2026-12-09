@@ -10,6 +10,8 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.App.Services;
+using Tpgc.Calibration.Runner;
+using Tpgc.Core.Settings;
 using Tpgc.Core.Meters;
 using Tpgc.Core.Patterns;
 using Tpgc.Meters;
@@ -523,10 +525,21 @@ public partial class MeterProfilingPageViewModel : IMeterPromptHandler
         return await CorrectionCreator.MeasureAsync(reader, ShowCreationPatchAsync, progress, token);
     }
 
+    /// <summary>
+    /// Shows a profiling patch with the shared pattern delay and meter delay: on the TPGC Pattern Generator,
+    /// TPGC Companion or a PGenerator the screen is black for the pattern delay first, as in a measured series.
+    /// </summary>
     private async Task ShowCreationPatchAsync(CreationPatch patch, CancellationToken token)
     {
+        var patternDelay = Math.Clamp(_settings.PatternDelayMilliseconds, 0, AppSettings.MaxPatternDelayMilliseconds);
+        var blackFirst = patternDelay > 0 && _generators.Current is { } current && SeriesRunner.ShowsBlackBeforePattern(current);
+        if (blackFirst)
+        {
+            await _generators.ShowPatchAsync(Patch(0, 0, 0, "Black"), token);
+            await Task.Delay(patternDelay, token);
+        }
         await _generators.ShowPatchAsync(Patch(patch.R * 255, patch.G * 255, patch.B * 255, patch.Name), token);
-        await Task.Delay(Math.Max(0, _settings.SettleMilliseconds), token);
+        await Task.Delay(Math.Max(0, _settings.SettleMilliseconds) + (blackFirst ? 0 : patternDelay), token);
     }
 
     /// <summary>

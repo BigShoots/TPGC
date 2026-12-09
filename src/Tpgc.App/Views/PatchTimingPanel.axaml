@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             x:Class="Tpgc.App.Views.PatchTimingPanel"
+             x:DataType="vm:MeasurementOptionsViewModel">
+  <!-- The shared measurement patch size, pattern delay and meter delay, for a workspace's side pane.
+       The same options as the Patches and timing card in the Pattern Generator window. -->
+  <Border Classes="card">
+    <StackPanel Spacing="6">
+      <TextBlock Classes="h2" Text="Patches and timing" />
+      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+        <TextBlock Classes="label" Text="Patch size" VerticalAlignment="Center" />
+        <ComboBox Grid.Column="1" ItemsSource="{Binding MeasurementPatchSizeChoices}" SelectedItem="{Binding PatchWindowPercent}" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="Patch size"
+                  ToolTip.Tip="Measurement patch area, used by every workspace. The APL presets keep the average picture level constant: 5 and 10 % are the window on black, 18 % and up a 10 % window on a grey surround. Custom size is a window of your own size on black" />
+        <TextBlock Grid.Row="1" Classes="label" Text="Custom size (%)" VerticalAlignment="Center" IsVisible="{Binding IsCustomPatchSize}" />
+        <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding CustomPatchPercent}" Minimum="1" Maximum="100" Increment="1" FormatString="0" ShowButtonSpinner="False"
+                       IsVisible="{Binding IsCustomPatchSize}" AutomationProperties.Name="Custom patch size"
+                       ToolTip.Tip="A window from 1 to 100 % of the screen area, on black" />
+        <TextBlock Grid.Row="2" Classes="label" Text="Pattern delay (s)" VerticalAlignment="Center" />
+        <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding PatternDelaySeconds}" Minimum="0" Maximum="120" Increment="0.1" FormatString="0.0#" ShowButtonSpinner="False"
+                       AutomationProperties.Name="Pattern delay"
+                       ToolTip.Tip="With the TPGC Pattern Generator, TPGC Companion or a PGenerator, the screen goes black for this long before each patch is shown. With other generators it is a wait after the patch appears" />
+        <TextBlock Grid.Row="3" Classes="label" Text="Meter delay (s)" VerticalAlignment="Center" />
+        <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding MeterDelaySeconds}" Minimum="0" Maximum="30" Increment="0.1" FormatString="0.0#" ShowButtonSpinner="False"
+                       AutomationProperties.Name="Meter delay"
+                       ToolTip.Tip="Wait after the patch is on screen, before each reading" />
+      </Grid>
+    </StackPanel>
+  </Border>
+</UserControl>

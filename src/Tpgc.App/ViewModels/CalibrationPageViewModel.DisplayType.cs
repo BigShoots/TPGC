@@ -128,6 +128,7 @@ public partial class CalibrationPageViewModel
         {
             _settings.PatchWindowPercent = w;
             _settings.PatchAplPreset = 0;
+            MeasurementSettingsWritten?.Invoke();
         }
         LoadCorrectionChoices("");
         try

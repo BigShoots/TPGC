@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Tpgc.App.ViewModels"
+             xmlns:v="using:Tpgc.App.Views"
              xmlns:c="using:Tpgc.App.Controls"
              xmlns:mc="using:Tpgc.Meters.Corrections"
              x:Class="Tpgc.App.Views.MeterProfilingPageView"
@@ -100,6 +101,8 @@
                        IsVisible="{Binding ImportStatusIsError}" />
           </StackPanel>
         </Border>
+
+        <v:PatchTimingPanel DataContext="{Binding $parent[Window].((vm:MainViewModel)DataContext).MeasurementOptionsPage}" />
 
         <Border Classes="card">
           <StackPanel Spacing="6">

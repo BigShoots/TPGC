@@ -18,6 +18,9 @@ public partial class CalibrationPageViewModel
     /// <summary>Opens the Pattern Generator window (set by the main view model).</summary>
     public Action? OpenGeneratorWindow { get; set; }
 
+    /// <summary>Called after this page wrote measurement options (patch size, insertion) straight to the settings.</summary>
+    public Action? MeasurementSettingsWritten { get; set; }
+
     /// <summary>Where calibration patches go, for the Calibration card.</summary>
     [ObservableProperty]
     public partial string PatchGeneratorText { get; set; } = "";

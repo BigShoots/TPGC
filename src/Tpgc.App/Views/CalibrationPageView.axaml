@@ -390,6 +390,8 @@
           </Grid>
         </Border>
 
+        <v:PatchTimingPanel DataContext="{Binding $parent[Window].((vm:MainViewModel)DataContext).MeasurementOptionsPage}" />
+
         <Border Classes="card" IsVisible="{Binding MeterSettingsExpanded}">
           <StackPanel Spacing="6">
             <TextBlock Classes="h2" Text="Targets" />

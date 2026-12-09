@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Tpgc.App.ViewModels"
+             xmlns:v="using:Tpgc.App.Views"
              xmlns:c="using:Tpgc.App.Controls"
              x:Class="Tpgc.App.Views.DisplayProfilingPageView"
              x:DataType="vm:DisplayProfilingPageViewModel">
@@ -205,15 +206,15 @@
             </Grid>
             <TextBlock Classes="muted small" Text="{Binding GeneratorStatus}" TextWrapping="Wrap" />
             <TextBlock Classes="muted small" Text="{Binding CorrectionNote}" TextWrapping="Wrap" />
-            <Grid Classes="form" ColumnDefinitions="160,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6">
-              <TextBlock Classes="label" Text="Patch size" />
-              <ComboBox Grid.Column="1" ItemsSource="{Binding PatchSizeChoices}" SelectedItem="{Binding SelectedPatchSize}" AutomationProperties.Name="Patch size" />
-              <TextBlock Grid.Row="1" Classes="label" Text="Input-switch delay (s)" />
-              <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding InputDelaySeconds}" Minimum="0" Maximum="300" Increment="1" FormatString="0"
+            <Grid Classes="form" ColumnDefinitions="160,*" ColumnSpacing="8" RowSpacing="6">
+              <TextBlock Classes="label" Text="Input-switch delay (s)" />
+              <NumericUpDown Grid.Column="1" Value="{Binding InputDelaySeconds}" Minimum="0" Maximum="300" Increment="1" FormatString="0"
                              AutomationProperties.Name="Input-switch delay in seconds" />
             </Grid>
           </StackPanel>
         </Border>
+
+        <v:PatchTimingPanel DataContext="{Binding $parent[Window].((vm:MainViewModel)DataContext).MeasurementOptionsPage}" />
 
         <Border Classes="card">
           <StackPanel Spacing="6">
