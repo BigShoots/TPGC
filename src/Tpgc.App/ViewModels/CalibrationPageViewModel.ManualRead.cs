@@ -33,13 +33,14 @@ public partial class CalibrationPageViewModel
         _greys.Any(g => g.StimulusPercent >= 100) || _colorReadings.Any(r => r.Step.IsWhiteReference);
 
     /// <summary>
-    /// Waits what is left of the settle time (pattern delay plus settle delay, or the step's own
-    /// longer settle) since the picture last changed. Nothing when the patch has been up long enough.
+    /// Waits what is left of the settle time (the meter delay, or the step's own longer settle) since the
+    /// picture last changed. Nothing when the patch has been up long enough. The pattern delay is for
+    /// measured series only, so single and continuous reads leave it out.
     /// </summary>
     private async Task SettleBeforeManualReadAsync(SeriesStep? step, CancellationToken token)
     {
-        var options = RunOptions((step?.Patch.Signal ?? _generators.LastPatch?.Signal ?? SignalMode.Sdr) != SignalMode.Sdr);
-        var settle = step is not null ? SeriesRunner.SettleFor(step, 1, options) : options.PatternDelay + options.SettleDelay;
+        var options = RunOptions((step?.Patch.Signal ?? _generators.LastPatch?.Signal ?? SignalMode.Sdr) != SignalMode.Sdr) with { PatternDelay = TimeSpan.Zero };
+        var settle = step is not null ? SeriesRunner.SettleFor(step, 1, options) : options.SettleDelay;
         var wait = ManualRead.SettleRemaining(settle, _generators.ScreenChangedAt, DateTime.UtcNow);
         if (wait > TimeSpan.Zero) await Task.Delay(wait, token);
     }
