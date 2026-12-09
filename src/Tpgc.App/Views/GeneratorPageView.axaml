@@ -28,6 +28,31 @@
         </StackPanel>
       </Border>
 
+      <Border Classes="card" DataContext="{Binding PatchTiming}" x:DataType="vm:MeasurementOptionsViewModel"
+              IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Patches and timing" />
+          <Grid ColumnDefinitions="Auto,210,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="6">
+            <TextBlock Classes="label" Text="Patch size" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding MeasurementPatchSizeChoices}" SelectedItem="{Binding PatchWindowPercent}" HorizontalAlignment="Stretch" AutomationProperties.Name="Patch size"
+                      ToolTip.Tip="Measurement patch area. The APL presets keep the average picture level of the frame constant: 5 and 10 % are the window on black, 18 % and up a 10 % window on a grey surround set for each patch. Custom size is a window of your own size on black" />
+            <TextBlock Grid.Column="2" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12" Text="Area of the screen the measurement patch covers." />
+            <TextBlock Grid.Row="1" Classes="label" Text="Custom size (%)" VerticalAlignment="Center" IsVisible="{Binding IsCustomPatchSize}" />
+            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding CustomPatchPercent}" Minimum="1" Maximum="100" Increment="1" FormatString="0" ShowButtonSpinner="False"
+                           IsVisible="{Binding IsCustomPatchSize}" AutomationProperties.Name="Custom patch size" />
+            <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12" IsVisible="{Binding IsCustomPatchSize}"
+                       Text="A window from 1 to 100 % of the screen area, on black." />
+            <TextBlock Grid.Row="2" Classes="label" Text="Pattern delay (s)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding PatternDelaySeconds}" Minimum="0" Maximum="120" Increment="0.1" FormatString="0.0#" ShowButtonSpinner="False" AutomationProperties.Name="Pattern delay" />
+            <TextBlock Grid.Row="2" Grid.Column="2" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12" Text="Wait after a new patch appears, before the meter delay." />
+            <TextBlock Grid.Row="3" Classes="label" Text="Meter delay (s)" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding MeterDelaySeconds}" Minimum="0" Maximum="30" Increment="0.1" FormatString="0.0#" ShowButtonSpinner="False" AutomationProperties.Name="Meter delay" />
+            <TextBlock Grid.Row="3" Grid.Column="2" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12" Text="Wait before each reading." />
+          </Grid>
+          <TextBlock Classes="muted small" Text="Used by every measured series, whichever generator shows the patches. Saved as you change them." TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
 
       <Border Classes="card" IsVisible="{Binding IsBuiltIn}">
         <StackPanel Spacing="8">

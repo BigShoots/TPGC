@@ -140,6 +140,9 @@ public partial class GeneratorPageViewModel : PageViewModel
     [ObservableProperty]
     public partial int WindowPercent { get; set; } = 10;
 
+    /// <summary>The measurement patch size and delays, shown on this page and saved with the other measurement options.</summary>
+    public MeasurementOptionsViewModel? PatchTiming { get; init; }
+
     [ObservableProperty]
     public partial int GreyLevel { get; set; } = 50;
 
@@ -402,7 +405,6 @@ public partial class GeneratorPageViewModel : PageViewModel
         _settings.PGeneratorAddress = PGeneratorAddress.Trim().Length > 0 ? PGeneratorAddress.Trim() : null;
         _settings.MadTpgAddress = MadTpgAddress.Trim().Length > 0 ? MadTpgAddress.Trim() : null;
         _settings.CompanionAddress = CompanionAddress.Trim().Length > 0 ? CompanionAddress.Trim() : null;
-        _settings.PatchWindowPercent = WindowPercent;
         try
         {
             _store?.Save(_settings);

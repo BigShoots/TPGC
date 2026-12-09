@@ -299,7 +299,7 @@
               </c:SearchComboBox>
             </Grid>
             <CheckBox Content="Pattern insertion" IsChecked="{Binding PatternInsertion}"
-                      ToolTip.Tip="Grey insertions by time and by patch count, with the timing and levels set in Measurement Options. Low light, pattern delay and stabilization from Measurement Options apply to profiling reads too." />
+                      ToolTip.Tip="Grey insertions by time and by patch count, with the timing and levels set in Measurement Options. Low light and stabilization from Measurement Options, and the pattern delay from the Pattern Generator window, apply to profiling reads too." />
           </StackPanel>
         </Border>
 
