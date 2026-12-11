@@ -48,6 +48,11 @@ public partial class MainWindow : Window
             if (DataContext is not MainViewModel model) return;
             model.OpenWindowRequested += OpenPage;
             model.ShowAutoCalWelcome = ShowAutoCalWelcomeAsync;
+            model.ShowPictureModeClip = (signal, peak, state) => PictureModeClipWindow.ConfirmAsync(this, signal, peak, state);
+            // A development run can show the picture mode reminder (TPGC_DEMO_PICTURE_MODE: Sdr, Hdr10, Hlg or DolbyVision).
+            if (System.Enum.TryParse<Tpgc.Core.Patterns.SignalMode>(System.Environment.GetEnvironmentVariable("TPGC_DEMO_PICTURE_MODE"), out var demoSignal))
+                Opened += (_, _) => _ = PictureModeClipWindow.ConfirmAsync(this, demoSignal, null,
+                    "The TV reports HDR video in picture mode Filmmaker Mode.");
             model.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName == nameof(MainViewModel.LiveInfoOpen)) UpdateLiveInfoPane(model.LiveInfoOpen);

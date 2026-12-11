@@ -198,7 +198,7 @@ public partial class GeneratorPageViewModel : PageViewModel
     {
         "pgenerator" => "Send as HDR (follows the PGenerator's output once it runs)",
         "madtpg" => "Send as HDR10 (madVR switches the display)",
-        "lg" => "Send 10-bit codes (the TV must already be playing HDR10 or Dolby Vision video)",
+        "lg" => "Send 10-bit codes (play the HDR10 or Dolby Vision picture mode clip on the TV first)",
         "manual" => "Ask for HDR10 patches (your source must already output HDR10)",
         _ => "Send as HDR10 (HDR must already be on for the display)",
     };

@@ -612,6 +612,7 @@ public partial class LutPageViewModel : PageViewModel
             ErrorText = reason;
             return;
         }
+        if (ConfirmTvPictureModeAsync is { } mode && !await mode(Signal, null)) return;
         var readings = await MeasureAsync(SelectedSeries!);
         if (readings is null) return;
         await SolveAndSaveAsync(readings, SelectedSeries!, cubeSize, IncludeGreyscale);

@@ -252,6 +252,7 @@ public partial class CalibrationPageViewModel
             return;
         }
         if (ConfirmFirstAutoCalAsync is { } confirm && !await confirm()) return;
+        if (!DemoAutoCal && !await TvPictureModeReadyAsync()) return;
         try
         {
             _wizardTv = DemoAutoCal ? new LgTvStatus("OLED65C2", "Demo TV", "", Signal switch { SignalMode.Hdr10 => "hdrCinema", SignalMode.DolbyVision => "dolbyVisionCinema", _ => "expert1" }, SignalToken, "HDMI 1", "hdmi1") : await _lg!.GetStatusAsync();

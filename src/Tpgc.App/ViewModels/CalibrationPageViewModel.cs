@@ -607,6 +607,15 @@ public partial class CalibrationPageViewModel : PageViewModel
     private readonly LgService? _lg;
 
     /// <summary>
+    /// With the TV's own pattern generator, reminds the user to play the picture mode clip for the
+    /// signal and choose the picture mode (signal, HDR10 mastering peak); false cancels. Set by the main window.
+    /// </summary>
+    public Func<SignalMode, double?, Task<bool>>? ConfirmTvPictureModeAsync { get; set; }
+
+    private async Task<bool> TvPictureModeReadyAsync() =>
+        ConfirmTvPictureModeAsync is not { } confirm || await confirm(Signal, IsHdr ? MasteringPeakNits : null);
+
+    /// <summary>
     /// With the TV's own generator the TV keeps the mode of what it is playing, so a series in
     /// another signal mode would be measured in the wrong mode. Returns why, or null when it fits
     /// or cannot be told.
@@ -880,6 +889,7 @@ public partial class CalibrationPageViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(CanUseMeter))]
     private async Task ReadAsync()
     {
+        if (!await TvPictureModeReadyAsync()) return;
         FollowLiveReading();
         ErrorText = "";
         IsBusy = true;
@@ -942,6 +952,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             return;
         }
         if (_meters.Current is not { } meter) return;
+        if (!await TvPictureModeReadyAsync()) return;
         if (await TvModeProblemAsync() is { } problem)
         {
             ErrorText = problem;

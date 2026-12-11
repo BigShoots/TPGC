@@ -97,6 +97,7 @@ public partial class MainViewModel : ViewModelBase
         SessionsPage.RunDeleted = Calibration.ForgetDeletedRun;
         Calibration.LgConnection = LgPage;
         Calibration.ConfirmFirstAutoCalAsync = ContinueToAutoCalAsync;
+        Calibration.ConfirmTvPictureModeAsync = ConfirmTvPictureModeAsync;
         SessionsPage.NewSessionInCalibration = name =>
         {
             if (!Calibration.StartNewSession(name)) return false;
@@ -111,6 +112,7 @@ public partial class MainViewModel : ViewModelBase
 
         var lutPage = new LutPageViewModel(generators, Meters, Settings, Lg, AppPaths.DataDirectory);
         lutPage.ConfirmFirstAutoCalAsync = ContinueToAutoCalAsync;
+        lutPage.ConfirmTvPictureModeAsync = ConfirmTvPictureModeAsync;
         lutPage.OpenGeneratorWindow = () => OpenWindow(GeneratorPage.Title);
         Calibration.Open3dLutAutoCal = async () =>
         {

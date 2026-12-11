@@ -144,6 +144,27 @@
                             SettingsCommand="{ReflectionBinding $parent.DataContext.ShowLgSettingsCommand}" />
       </Panel>
 
+      <Border Classes="card" IsVisible="{Binding IsLg}">
+        <StackPanel Spacing="8">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Copy clips to a USB stick..." Click="OnCopyModeClips"
+                    AutomationProperties.Name="Copy picture mode clips to a USB stick" />
+            <TextBlock Classes="h2" Text="Picture mode clips" VerticalAlignment="Center" />
+          </DockPanel>
+          <TextBlock Classes="muted" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"
+                     Text="The TV's pattern generator draws over whatever the TV is playing and uses its signal and picture mode. Nothing comes over HDMI, so before measuring, play the clip for the signal you are calibrating from a USB stick in the TV, on repeat, and choose the picture mode to calibrate while it plays. TPGC reminds you which clip to play when a calibration starts." />
+          <Border Classes="info">
+            <StackPanel Spacing="2">
+              <TextBlock FontSize="12" Text="1 SDR (BT.709): SDR picture modes" />
+              <TextBlock FontSize="12" Text="2 HDR10 (1000 nits) and 3 HDR10 (4000 nits): HDR10 picture modes, with that mastering peak in the metadata" />
+              <TextBlock FontSize="12" Text="4 HLG: HLG picture modes" />
+              <TextBlock FontSize="12" Text="5 Dolby Vision (profile 5), or 6 (profile 8.1) if the TV does not switch: Dolby Vision picture modes" />
+            </StackPanel>
+          </Border>
+          <TextBlock x:Name="ModeClipsStatus" Classes="muted small" TextWrapping="Wrap" IsVisible="False" />
+        </StackPanel>
+      </Border>
+
       <Border Classes="card" IsVisible="{Binding IsMadTpg}">
         <StackPanel Spacing="8">
           <DockPanel>

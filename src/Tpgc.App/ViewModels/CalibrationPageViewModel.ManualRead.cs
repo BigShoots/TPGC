@@ -181,6 +181,7 @@ public partial class CalibrationPageViewModel
     [RelayCommand(CanExecute = nameof(CanUseMeter))]
     private async Task ContinuousAsync()
     {
+        if (!await TvPictureModeReadyAsync()) return;
         FollowLiveReading();
         ErrorText = "";
         IsBusy = true;

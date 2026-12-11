@@ -197,6 +197,7 @@ public partial class CalibrationPageViewModel
             return;
         }
         if (ConfirmFirstAutoCalAsync is { } confirm && !await confirm()) return;
+        if (!await TvPictureModeReadyAsync()) return;
         IsBusy = true;
         ErrorText = "";
         bool ok;
@@ -407,6 +408,7 @@ public partial class CalibrationPageViewModel
             return;
         }
         if (ConfirmFirstAutoCalAsync is { } confirm && !await confirm()) return;
+        if (!await TvPictureModeReadyAsync()) return;
         IsBusy = true;
         ErrorText = "";
         if (await HoldStandardObserverAsync() is { } observerProblem)

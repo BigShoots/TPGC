@@ -79,6 +79,12 @@ public partial class LutPageViewModel
 
     public Func<Task<bool>>? ConfirmFirstAutoCalAsync { get; set; }
 
+    /// <summary>
+    /// With the TV's own pattern generator, reminds the user to play the picture mode clip for the
+    /// signal and choose the picture mode; false cancels. Set by the main window.
+    /// </summary>
+    public Func<SignalMode, double?, Task<bool>>? ConfirmTvPictureModeAsync { get; set; }
+
     private bool CanOpenAutoCal() => !IsBusy && _lg is not null;
 
     /// <summary>Opens the 3D LUT AutoCal start modal.</summary>
@@ -86,6 +92,7 @@ public partial class LutPageViewModel
     private async Task OpenAutoCalAsync()
     {
         if (ConfirmFirstAutoCalAsync is { } confirm && !await confirm()) return;
+        if (ConfirmTvPictureModeAsync is { } mode && !await mode(Signal, null)) return;
         ErrorText = "";
         AutoCalMethods.Clear();
         foreach (var m in AllMethods.Where(m => !HdrMatrixOnly || m.Key == "matrix")) AutoCalMethods.Add(m);
