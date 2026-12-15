@@ -187,7 +187,7 @@ public partial class CalibrationPageViewModel
         {
             "Optional before report of the current state.",
             "Reset clears the LG greyscale DDC state and the 3D LUT baseline.",
-            "Greyscale AutoCal, 26-point pass.",
+            "Greyscale AutoCal on the LG greyscale points.",
             "Colour-only 3D LUT AutoCal, with a verified upload to the TV.",
         },
     }).Select((t, i) => $"{i + 1}. {t}"));
@@ -325,7 +325,7 @@ public partial class CalibrationPageViewModel
         FullModeHint = FullPictureModes.Count == 0
             ? $"This TV has no picture mode that takes calibration data with a {signalName} signal, so Full Auto Cal cannot run in this signal mode."
             : FullModeReportable
-                ? "The calibration is saved into this picture mode. TPGC reads the TV's mode before the reset and stops if it is different."
+                ? "The calibration is saved into this picture mode. TPGC switches the TV to it when you continue."
                 : "The calibration is saved into this picture mode. This TV cannot report which mode it is in, so set the same mode on the TV with the remote.";
         FullDarkDetail = false;
         FullShadowFix = false;

@@ -117,7 +117,7 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
             _result = await _checker.CheckAsync(Current, UpdateChecker.CurrentPlatform, _work.Token);
             var latest = _result.Latest;
             LatestText = UpdateChecker.Display(latest.Version);
-            Notes = latest.Notes;
+            Notes = ReleaseNotesText.ToPlain(latest.Notes);
             if (!_result.IsNewer)
                 StatusText = $"TPGC is up to date. {latest.Name} is the latest release.";
             else if (_result.Package is null)

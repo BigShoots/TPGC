@@ -691,7 +691,7 @@
               <TextBlock Classes="label" FontWeight="SemiBold" Text="Individual steps" Margin="0,4,0,0" />
               <WrapPanel ItemSpacing="6" LineSpacing="4">
                 <Button Content="Greyscale only" Command="{Binding StartGreyAutoCalCommand}"
-                        ToolTip.Tip="Calibrate the LG white-balance points" AutomationProperties.Name="Start greyscale Auto Cal" />
+                        ToolTip.Tip="Calibrate the greyscale only, into the TV's 1D LUT" AutomationProperties.Name="Start greyscale Auto Cal" />
                 <Button Content="3D LUT only" Command="{Binding Start3dLutAutoCalCommand}"
                         IsVisible="{Binding AutoCalShows3dLut}" ToolTip.Tip="Measure, solve and upload a colour-only 3D LUT after greyscale calibration" />
                 <Button Content="DV Config" Command="{Binding SelectAutoCalChoiceCommand}" CommandParameter="dv-profile"

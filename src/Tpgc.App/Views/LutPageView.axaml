@@ -284,7 +284,7 @@
             <RadioButton GroupName="LutBuildSize" Content="17³" IsChecked="{Binding CubeSize17}" />
             <RadioButton GroupName="LutBuildSize" Content="33³" IsChecked="{Binding CubeSize33}" />
           </StackPanel>
-          <CheckBox Content="Include greyscale (keep the neutral axis as measured, no grey correction)" IsChecked="{Binding IncludeGreyscale}" />
+          <CheckBox Content="Include greyscale (correct the grey axis in the LUT; clear it to leave greys unchanged)" IsChecked="{Binding IncludeGreyscale}" />
           <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
             <Button Content="Cancel" Command="{Binding CancelBuildCommand}" />
             <Button Classes="accent" Content="Start Measurement" Command="{Binding StartMeasurementCommand}" />

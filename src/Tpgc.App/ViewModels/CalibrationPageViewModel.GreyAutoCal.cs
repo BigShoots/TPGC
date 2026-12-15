@@ -173,7 +173,7 @@ public partial class CalibrationPageViewModel
     public partial double WizardTargetDe { get; set; } = 0.5;
 
     public string WizardConfirmText => Signal == SignalMode.Sdr
-        ? "The active LG picture mode has been reset. Auto Cal will use the current 100% white luminance and selected gamma target, derive the 109% headroom reference, then calibrate the LG 26-point greyscale sequence top/body first and shadows low-to-high. 0% is read for black level. The closest result is kept when the target cannot be reached."
+        ? "The active LG picture mode has been reset. Auto Cal will use the current 100% white luminance and selected gamma target, then calibrate the LG greyscale sequence (26 points with a YCbCr Limited signal, 24 otherwise): the peak first, then 50%, 25% and 75%, then every point from the top down. 0% is read for black level. The closest result is kept when the target cannot be reached."
         : "The active LG picture mode has been reset. HDR Auto Cal will calibrate 100% first and use that measured peak as the reference, then calibrate the LG greyscale points from top to bottom. 0% is read for black level. The closest result is kept when the target cannot be reached.";
 
     [ObservableProperty]
