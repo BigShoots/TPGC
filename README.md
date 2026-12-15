@@ -66,8 +66,10 @@ dotnet build TPGC.sln
 
 [Building from source](https://github.com/BigShoots/TPGC/wiki/Building-from-Source) covers the native Windows generator, the ICC Profile Loader and the installer.
 
-## Credits
+## Credits and licence
 
 Measurements use [ArgyllCMS](https://www.argyllcms.com/). TPGC is an independent project and is not affiliated with the makers of any calibration software or display.
 
-The app is free to use. If you would like to support development: [Buy Me a Coffee](https://buymeacoffee.com/bigshoots).
+Released under the [GNU General Public License v3.0](LICENSE).
+
+If you would like to support development: [Buy Me a Coffee](https://buymeacoffee.com/bigshoots).
