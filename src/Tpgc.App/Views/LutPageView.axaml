@@ -184,7 +184,7 @@
     </Grid>
 
     <!-- Select series -->
-    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsSelectOpen}">
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsSelectOpen}">
       <Border Classes="card" Width="520">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Select 3D LUT Series" />
@@ -206,7 +206,7 @@
     </Border>
 
     <!-- Custom series manager -->
-    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsManagerOpen}">
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsManagerOpen}">
       <Border Classes="card" Width="520">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Custom Series" />
@@ -238,7 +238,7 @@
     </Border>
 
     <!-- Generate lattice -->
-    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsGeneratorOpen}">
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsGeneratorOpen}">
       <Border Classes="card" Width="460">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="{Binding GenTitle}" />
@@ -267,7 +267,7 @@
     </Border>
 
     <!-- Build confirm -->
-    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsBuildConfirmOpen}">
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsBuildConfirmOpen}">
       <Border Classes="card" Width="520">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Build 3D LUT" />
@@ -294,7 +294,7 @@
     </Border>
 
     <!-- Measuring -->
-    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsMeasuring}">
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsMeasuring}">
       <Border Classes="card" Width="560">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Measuring" />
@@ -307,7 +307,7 @@
     </Border>
 
     <!-- Solving -->
-    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsSolving}">
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsSolving}">
       <Border Classes="card" Width="460">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Solving 3D LUT" />
@@ -319,7 +319,7 @@
     </Border>
 
     <!-- Solved -->
-    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsSolvedOpen}">
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsSolvedOpen}">
       <Border Classes="card" Width="520">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="3D LUT Solved" />
@@ -336,7 +336,7 @@
     </Border>
 
     <!-- Delete -->
-    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsDeleteOpen}">
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsDeleteOpen}">
       <Border Classes="card" Width="440">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Delete LUT?" />
@@ -351,7 +351,7 @@
     </Border>
 
     <!-- 3D LUT AutoCal -->
-    <Border Grid.ColumnSpan="2" Classes="overlay" IsVisible="{Binding IsAutoCalOpen}">
+    <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsAutoCalOpen}">
       <Border Classes="card" Width="540">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="3D LUT AutoCal" />
