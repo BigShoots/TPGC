@@ -1,0 +1,39 @@
+name: Check published macOS 0.5.0
+on:
+  push:
+    branches: [macos-validation]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - name: Test original release
+        run: |
+          sw_vers
+          uname -m
+          curl -fLsS --retry 3 https://github.com/BigShoots/TPGC/releases/download/v0.5.0-macos-test/TPGC-0.5.0-macOS-arm64-TEST.zip -o original.zip
+          echo "de02ecc9972e26fbb63b9674d2666076143b566bb24e060ba237a29e5d3bc267  original.zip" | shasum -a 256 -c -
+          ditto -x -k original.zip .
+          app=TPGC.app
+          bin=$app/Contents/MacOS/Tpgc.App
+          plutil -lint "$app/Contents/Info.plist"
+          ls -l "$bin"
+          file "$bin"
+          codesign -dv --verbose=4 "$app" || true
+          codesign --verify --deep --strict --verbose=2 "$app" || echo 'Invalid signature'
+          spctl -a -vv -t exec "$app" || echo 'Gatekeeper rejected'
+          "$bin" > launch.log 2>&1 &
+          pid=$!
+          sleep 12
+          cat launch.log
+          if kill -0 "$pid"; then kill "$pid"; else
+            find ~/Library/Logs/DiagnosticReports -name 'Tpgc*ips' -exec head -c 2000 {} \;
+            exit 1
+          fi
+          codesign --verify --deep --strict "$app"
