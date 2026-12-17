@@ -8,7 +8,10 @@ namespace Tpgc.App.Services;
 public static class AppPaths
 {
     /// <summary>Folder that holds the application's own files.</summary>
-    public static string InstallDirectory => AppContext.BaseDirectory;
+    public static string InstallDirectory => OperatingSystem.IsMacOS() &&
+        File.Exists(Path.Combine(AppContext.BaseDirectory, "..", "Info.plist"))
+        ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Resources"))
+        : AppContext.BaseDirectory;
 
     /// <summary>
     /// Per-user folder for settings, sessions and history. The TPGC_DATA_DIR variable

@@ -31,7 +31,7 @@ TPGC (Test Pattern Generator and Calibration) shows test patterns, reads them wi
 
 ## Get started
 
-1. Download `TPGC-X.Y.Z-Setup-x64.exe` from the [latest release](https://github.com/BigShoots/TPGC/releases/latest) and run it. The installer includes the pattern generator, the ICC Profile Loader and ArgyllCMS. Leave the Argyll USB driver option ticked if your meter needs that driver, as the EFI ES-2000 does.
+1. Download `TPGC-X.Y.Z-Setup-x64.exe` from the [latest release](https://github.com/BigShoots/TPGC/releases/latest) and run it. The installer includes the pattern generator, the ICC Profile Loader and ArgyllCMS. Leave the Argyll USB driver option ticked if your meter needs that driver.
 2. Start **TPGC** and open **Devices > Pattern Generator...** to choose where the patches appear.
 3. On the **Calibration** tab, select and connect your meter, choose the signal and targets, then read a patch or run a series.
 
