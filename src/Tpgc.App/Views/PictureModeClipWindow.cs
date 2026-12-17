@@ -23,7 +23,7 @@ public sealed class PictureModeClipWindow : Window
     private bool _confirmed;
 
     /// <summary>The folder the clips are installed in.</summary>
-    public static string ClipFolder => Path.Combine(AppContext.BaseDirectory, "ModeClips");
+    public static string ClipFolder => Path.Combine(Tpgc.App.Services.AppPaths.InstallDirectory, "ModeClips");
 
     private PictureModeClipWindow(SignalMode signal, double? masteringPeak, string? tvState)
     {
