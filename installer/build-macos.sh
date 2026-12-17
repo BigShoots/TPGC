@@ -12,7 +12,7 @@ trap 'rm -rf "$stage"' EXIT
 app="$stage/TPGC.app"
 bin="$app/Contents/MacOS"
 mkdir -p "$bin/patchgen" "$bin/argyll" "$app/Contents/Resources"
-dotnet publish src/Tpgc.App/Tpgc.App.csproj -c Release -r osx-arm64 --self-contained true -o "$bin" -p:DebugType=None
+dotnet publish src/Tpgc.App/Tpgc.App.csproj -c Release -r osx-arm64 --self-contained true -o "$bin" -p:DebugType=None -clp:ErrorsOnly
 sed "s/@VERSION@/$version/g" installer/Info.plist.in > "$app/Contents/Info.plist"
 python3 - img/tpgc_app_icon.png "$app/Contents/Resources/tpgc.icns" <<'PY'
 from pathlib import Path
@@ -22,7 +22,7 @@ Path(sys.argv[2]).write_bytes(struct.pack(">4sI4sI", b"icns", len(png)+16, b"ic0
 PY
 
 cd "$stage"
-curl -fsSL --retry 3 https://github.com/BigShoots/Pgenerator_Plus_ICC_Tools/releases/download/v1.4.29/PGeneratorPlus-ICC-Tools-macOS-arm64.dmg -o icc.dmg
+curl --max-time 120 -fsSL --retry 3 https://github.com/BigShoots/Pgenerator_Plus_ICC_Tools/releases/download/v1.4.29/PGeneratorPlus-ICC-Tools-macOS-arm64.dmg -o icc.dmg
 echo "4a3b7563056f57124c7a78e782db765611b43aa94f4c6190a5eea5b2246d23ea  icc.dmg" | shasum -a 256 -c -
 curl -fsSL --retry 3 https://www.argyllcms.com/Argyll_V3.5.0_osx10.6_x86_64_bin.tgz -o argyll.tgz
 echo "69fcab29d555890434e90c91f7a2b86f0a21551f194dd816a8681d0f7e99a01d  argyll.tgz" | shasum -a 256 -c -
@@ -30,9 +30,10 @@ tar xzf argyll.tgz
 cp Argyll_V*/bin/{spotread,ccxxmake,oeminst,chartread,applycal} Argyll_V*/License.txt "$bin/argyll/"
 hdiutil attach -readonly -nobrowse -mountpoint "$stage/icc" icc.dmg
 trap 'hdiutil detach "$stage/icc" || true' EXIT
-cp icc/{targen,colprof,profcheck} "$bin/argyll/"
-cp icc/PGenPatchCompanion "$bin/patchgen/PGeneratorPlusPatchCompanion"
-cp icc/{libSDL3.0.dylib,SDL3-LICENSE.txt,DejaVu-LICENSE.txt,ArgyllCMS-LICENSE.txt} "$bin/patchgen/"
+tools=$(dirname "$(find icc -type f -name PGenPatchCompanion -print -quit)")
+cp "$tools"/{targen,colprof,profcheck} "$bin/argyll/"
+cp "$tools"/PGenPatchCompanion "$bin/patchgen/PGeneratorPlusPatchCompanion"
+cp "$tools"/{libSDL3.0.dylib,SDL3-LICENSE.txt,DejaVu-LICENSE.txt,ArgyllCMS-LICENSE.txt} "$bin/patchgen/"
 hdiutil detach "$stage/icc"
 trap 'rm -rf "$stage"' EXIT
 chmod 755 "$bin"/argyll/* "$bin/patchgen/PGeneratorPlusPatchCompanion" "$bin/Tpgc.App" "$bin/createdump"

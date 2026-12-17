@@ -28,5 +28,22 @@ for tool in "$bin"/argyll/*; do
 done
 open -n "$app" --stdout "$PWD/diagnostics/stdout.log" --stderr "$PWD/diagnostics/stderr.log"
 sleep 12
-pgrep -x Tpgc.App
-pkill -x Tpgc.App
+pid=$(pgrep -x Tpgc.App)
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+# A running process alone could be stuck before the main window appears.
+swift - "$pid" <<'SWIFT'
+import CoreGraphics
+import Foundation
+let pid = Int(CommandLine.arguments[1])!
+let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String:Any]] ?? []
+for window in windows where window[kCGWindowOwnerPID as String] as? Int == pid {
+    if let bounds = window[kCGWindowBounds as String] as? [String:NSNumber],
+       let width = bounds["Width"], let height = bounds["Height"],
+       width.intValue >= 800, height.intValue >= 500 {
+        print("TPGC window visible at \(width) x \(height)")
+        exit(0)
+    }
+}
+print("No visible TPGC main window")
+exit(1)
+SWIFT
