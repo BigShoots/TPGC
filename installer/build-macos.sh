@@ -12,7 +12,7 @@ trap 'rm -rf "$stage"' EXIT
 app="$stage/TPGC.app"
 bin="$app/Contents/MacOS"
 mkdir -p "$bin/patchgen" "$bin/argyll" "$app/Contents/Resources"
-dotnet publish src/Tpgc.App/Tpgc.App.csproj -c Release -r osx-arm64 --self-contained true -o "$bin" -p:DebugType=None -clp:ErrorsOnly
+dotnet publish src/Tpgc.App/Tpgc.App.csproj -c Release -r osx-arm64 --self-contained true -o "$bin" -p:PublishSingleFile=true -p:DebugType=None -p:GenerateDocumentationFile=false -clp:ErrorsOnly
 sed "s/@VERSION@/$version/g" installer/Info.plist.in > "$app/Contents/Info.plist"
 python3 - img/tpgc_app_icon.png "$app/Contents/Resources/tpgc.icns" <<'PY'
 from pathlib import Path
@@ -56,6 +56,9 @@ find "$bin" -type f -print0 | while IFS= read -r -d '' f; do
     codesign --verify --strict "$f" 2>/dev/null || sign "$f"
   fi
 done
+# MacOS is reserved for signed code. Data and helper folders are sealed as resources.
+mv "$bin"/{ModeClips,Patterns,argyll,patchgen} "$app/Contents/Resources/"
+ls -la "$bin"
 sign "$app"
 codesign --verify --deep --strict "$app"
 ditto -c -k --keepParent --norsrc "$app" "$stage/$zip"

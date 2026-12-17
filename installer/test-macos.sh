@@ -7,21 +7,24 @@ mkdir -p diagnostics
 ditto -x -k "$1"/TPGC-*.zip "$RUNNER_TEMP"
 app="$RUNNER_TEMP/TPGC.app"
 bin="$app/Contents/MacOS"
+resources="$app/Contents/Resources"
+test -d "$resources/Patterns/avs"
+test -d "$resources/ModeClips"
 plutil -lint "$app/Contents/Info.plist"
 codesign --verify --deep --strict --verbose=2 "$app"
 # Ad hoc builds are not Developer ID releases. Record the trust decision separately.
 spctl --assess --type execute -vv "$app" || echo "::warning::Gatekeeper does not trust this test build"
-for f in "$bin"/{Tpgc.App,createdump,patchgen/PGeneratorPlusPatchCompanion,argyll/{spotread,ccxxmake,chartread,applycal,oeminst,targen,colprof,profcheck}}; do
+for f in "$bin"/{Tpgc.App,createdump} "$resources"/{patchgen/PGeneratorPlusPatchCompanion,argyll/{spotread,ccxxmake,chartread,applycal,oeminst,targen,colprof,profcheck}}; do
   test -x "$f"
   file "$f"
   codesign --verify --strict "$f"
 done
-for f in "$bin"/*.dylib "$bin"/patchgen/*.dylib; do
+for f in "$bin"/*.dylib "$resources"/patchgen/*.dylib; do
   lipo "$f" -verify_arch arm64
   codesign --verify --strict "$f"
   otool -L "$f" >> diagnostics/libraries.log
 done
-for tool in "$bin"/argyll/*; do
+for tool in "$resources"/argyll/*; do
   [[ $tool == *.txt ]] && continue
   "$tool" -? > "diagnostics/$(basename "$tool").log" 2>&1 || true
   grep -i -m1 'usage' "diagnostics/$(basename "$tool").log"
