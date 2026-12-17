@@ -40,12 +40,23 @@ chmod 755 "$bin"/argyll/* "$bin/patchgen/PGeneratorPlusPatchCompanion" "$bin/Tpg
 chmod 644 "$bin/argyll/License.txt"
 
 # Sign nested native code first. Apple codesign then seals all managed resources.
+sign() {
+  # A runner clock adjustment can interrupt codesign. Retry only that error.
+  local attempt
+  for attempt in 1 2 3; do
+    if codesign --force --sign - --timestamp=none "$1" 2>sign.log; then return 0; fi
+    cat sign.log >&2
+    grep -q 'timestamps differ' sign.log || return 1
+    sleep 1
+  done
+  return 1
+}
 find "$bin" -type f -print0 | while IFS= read -r -d '' f; do
   if [[ "$f" != "$bin/Tpgc.App" ]] && file -b "$f" | grep -q Mach-O; then
-    codesign --force --sign - --timestamp=none "$f"
+    codesign --verify --strict "$f" 2>/dev/null || sign "$f"
   fi
 done
-codesign --force --sign - --timestamp=none "$app"
+sign "$app"
 codesign --verify --deep --strict "$app"
 ditto -c -k --keepParent --norsrc "$app" "$stage/$zip"
 mv "$stage/$zip" "$out/"
