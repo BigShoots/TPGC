@@ -36,7 +36,7 @@ cp "$tools"/PGenPatchCompanion "$bin/patchgen/PGeneratorPlusPatchCompanion"
 cp "$tools"/{libSDL3.0.dylib,SDL3-LICENSE.txt,DejaVu-LICENSE.txt,ArgyllCMS-LICENSE.txt} "$bin/patchgen/"
 hdiutil detach "$stage/icc"
 trap 'rm -rf "$stage"' EXIT
-chmod 755 "$bin"/argyll/* "$bin/patchgen/PGeneratorPlusPatchCompanion" "$bin/Tpgc.App" "$bin/createdump"
+chmod 755 "$bin"/argyll/* "$bin/patchgen/PGeneratorPlusPatchCompanion" "$bin/Tpgc.App"
 chmod 644 "$bin/argyll/License.txt"
 
 # Sign nested native code first. Apple codesign then seals all managed resources.
@@ -58,7 +58,7 @@ find "$bin" -type f -print0 | while IFS= read -r -d '' f; do
 done
 # MacOS is reserved for signed code. Data and helper folders are sealed as resources.
 mv "$bin"/{ModeClips,Patterns,argyll,patchgen} "$app/Contents/Resources/"
-ls -la "$bin"
+test -f "$app/Contents/Resources/argyll/spotread"
 sign "$app"
 codesign --verify --deep --strict "$app"
 ditto -c -k --keepParent --norsrc "$app" "$stage/$zip"

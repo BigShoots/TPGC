@@ -14,7 +14,7 @@ plutil -lint "$app/Contents/Info.plist"
 codesign --verify --deep --strict --verbose=2 "$app"
 # Ad hoc builds are not Developer ID releases. Record the trust decision separately.
 spctl --assess --type execute -vv "$app" || echo "::warning::Gatekeeper does not trust this test build"
-for f in "$bin"/{Tpgc.App,createdump} "$resources"/{patchgen/PGeneratorPlusPatchCompanion,argyll/{spotread,ccxxmake,chartread,applycal,oeminst,targen,colprof,profcheck}}; do
+for f in "$bin/Tpgc.App" "$resources"/{patchgen/PGeneratorPlusPatchCompanion,argyll/{spotread,ccxxmake,chartread,applycal,oeminst,targen,colprof,profcheck}}; do
   test -x "$f"
   file "$f"
   codesign --verify --strict "$f"
@@ -27,7 +27,7 @@ done
 for tool in "$resources"/argyll/*; do
   [[ $tool == *.txt ]] && continue
   "$tool" -? > "diagnostics/$(basename "$tool").log" 2>&1 || true
-  grep -i -m1 'usage' "diagnostics/$(basename "$tool").log"
+  grep -i -m1 'usage' "diagnostics/$(basename "$tool").log" || { head "diagnostics/$(basename "$tool").log"; exit 1; }
 done
 open -n "$app" --stdout "$PWD/diagnostics/stdout.log" --stderr "$PWD/diagnostics/stderr.log"
 sleep 12
