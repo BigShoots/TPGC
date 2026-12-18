@@ -311,10 +311,13 @@ public sealed partial class MeterDetector
     }
 
     private static bool IsUsbPath(string path) =>
-        path.StartsWith("usb:", StringComparison.OrdinalIgnoreCase)
+        UsbOrHidPrefix().IsMatch(path)
         || path.StartsWith("libusb0-", StringComparison.OrdinalIgnoreCase)
-        || path.StartsWith("hid:", StringComparison.OrdinalIgnoreCase)
         || path.StartsWith("/dev/bus/usb/", StringComparison.Ordinal);
+
+    // macOS numbers the transport (hid0:, usb1:) separately from the -c port.
+    [GeneratedRegex(@"^(?:usb|hid)[0-9]*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UsbOrHidPrefix();
 
     private static string? NormalizeUsbId(string? usbId)
     {

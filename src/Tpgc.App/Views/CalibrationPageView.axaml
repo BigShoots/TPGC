@@ -367,7 +367,7 @@
             <Border Classes="info" IsVisible="{Binding NoMeterFound}">
               <StackPanel Spacing="6">
                 <TextBlock TextWrapping="Wrap" FontSize="12"
-                           Text="No meter was found. Plug in a colorimeter or spectrometer and press Look for meters. ArgyllCMS must be installed (Preferences). To try the app without hardware, use the simulated meter." />
+                           Text="Connect your meter by USB, close any other app using it and select Look for meters. TPGC includes ArgyllCMS. You can also try the simulated meter." />
                 <Button Content="Use simulated meter" Command="{Binding UseSimulatedMeterCommand}" HorizontalAlignment="Left" />
               </StackPanel>
             </Border>
