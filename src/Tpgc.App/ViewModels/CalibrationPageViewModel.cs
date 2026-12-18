@@ -716,7 +716,7 @@ public partial class CalibrationPageViewModel : PageViewModel
                 NoMeterFound = found == 0;
                 MeterStatus = found switch
                 {
-                    0 => "No meter found. Plug one in and look again, or use the simulated meter.",
+                    0 => problem is null ? "No meter found." : "Meter scan failed.",
                     1 => "1 meter found.",
                     _ => $"{found} meters found.",
                 };

@@ -29,6 +29,25 @@ for tool in "$resources"/argyll/*; do
   "$tool" -? > "diagnostics/$(basename "$tool").log" 2>&1 || true
   grep -i -m1 'usage' "diagnostics/$(basename "$tool").log" || { head "diagnostics/$(basename "$tool").log"; exit 1; }
 done
+# Exercise the packaged detector with real spotread, then a known Mac listing.
+"$bin/Tpgc.App" --list-meters
+fixture=$(mktemp -d)
+cat > "$fixture/spotread" <<'SH'
+#!/bin/sh
+[ "$1" = "-?" ] || exit 1
+cat >&2 <<'PORTS'
+    1 = '/dev/cu.Bluetooth-Incoming-Port'
+    2 = 'hid0: (X-Rite i1 DisplayPro, ColorMunki Display)'
+    3 = 'usb12: (X-Rite i1 Pro 2)'
+PORTS
+exit 1
+SH
+chmod +x "$fixture/spotread"
+TPGC_ARGYLL_DIR="$fixture" "$bin/Tpgc.App" --list-meters > diagnostics/meters.log
+grep -Fx 'Meters found: 2' diagnostics/meters.log
+grep -Fx '2: X-Rite i1 DisplayPro, ColorMunki Display' diagnostics/meters.log
+grep -Fx '3: X-Rite i1 Pro 2' diagnostics/meters.log
+
 open -n "$app" --stdout "$PWD/diagnostics/stdout.log" --stderr "$PWD/diagnostics/stderr.log"
 sleep 12
 pid=$(pgrep -x Tpgc.App)
