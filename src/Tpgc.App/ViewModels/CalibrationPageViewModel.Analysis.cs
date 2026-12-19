@@ -80,7 +80,7 @@ public partial class CalibrationPageViewModel
             var gw = _settings.GrayWorld.ToString(CultureInfo.InvariantCulture);
             SelectedGrayWorld = GrayWorldChoices.FirstOrDefault(c => c.Key == gw) ?? GrayWorldChoices[0];
             SelectedGreyFormula = GreyFormulaChoices.FirstOrDefault(c => c.Key == _settings.GreyDeltaE) ?? GreyFormulaChoices[0];
-            SelectedColorFormula = ColorFormulaChoices.FirstOrDefault(c => c.Key == _settings.ColorDeltaE) ?? ColorFormulaChoices[0];
+            SelectedColorFormula = ColorFormulaChoices.FirstOrDefault(c => c.Key == _settings.ColorDeltaE) ?? ColorFormulaChoices.First(c => c.Key == "deitp");
             ColorIncludeLuminance = _settings.ColorIncludeLuminance;
             GreySeparateLuminance = _settings.GreySeparateLuminance;
             SelectedBalanceFormula = BalanceFormulaChoices.FirstOrDefault(c => c.Key == _settings.RgbBalanceFormula) ?? BalanceFormulaChoices[0];
@@ -113,7 +113,7 @@ public partial class CalibrationPageViewModel
     /// <summary>The colour scoring used for the selected series or the active profile.</summary>
     private ColorDeltaEOptions ColorOptions() => new()
     {
-        Formula = DeltaEFormulas.Parse(SelectedColorFormula?.Key, DeltaEFormula.De2000),
+        Formula = DeltaEFormulas.Parse(SelectedColorFormula?.Key, DeltaEFormula.Itp),
         IncludeLuminance = ColorIncludeLuminance || IsAutoCalColorProfile,
         TargetWhite = TargetWhitePoint,
         AbsoluteTargetScale = DiffuseScale,
@@ -125,7 +125,7 @@ public partial class CalibrationPageViewModel
         _settings.GreyReference = SelectedGreyReference?.Key ?? "relative";
         _settings.GrayWorld = double.TryParse(SelectedGrayWorld?.Key, NumberStyles.Float, CultureInfo.InvariantCulture, out var gw) ? gw : 1;
         _settings.GreyDeltaE = SelectedGreyFormula?.Key ?? "deitp";
-        _settings.ColorDeltaE = SelectedColorFormula?.Key ?? "de2000";
+        _settings.ColorDeltaE = SelectedColorFormula?.Key ?? "deitp";
         _settings.ColorIncludeLuminance = ColorIncludeLuminance;
         _settings.GreySeparateLuminance = GreySeparateLuminance;
         _settings.RgbBalanceFormula = SelectedBalanceFormula?.Key ?? "absolute";

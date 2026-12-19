@@ -592,6 +592,19 @@ public sealed class PGeneratorRemoteGeneratorTests
     }
 
     [Fact]
+    public async Task Diagnostics_have_a_separate_timeout_and_offer_stop()
+    {
+        var options = new PGeneratorRemoteOptions { Host = "localhost" };
+        Assert.Equal(TimeSpan.FromSeconds(30), options.DiagnosticTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(10), options.RequestTimeout);
+        await using var fake = new FakePGenerator();
+        await using var generator = await ConnectAsync(fake, o => o with { DiagnosticTimeout = TimeSpan.FromMilliseconds(150) });
+        fake.Override = async _ => { await Task.Delay(Timeout.Infinite, fake.Stopping); return null; };
+        var e = await Assert.ThrowsAsync<DiagnosticTimeoutException>(() => generator.ShowNamedPatternAsync("gray_ramp"));
+        Assert.Contains("Stop", e.Message);
+    }
+
+    [Fact]
     public async Task A_silent_device_gives_a_timeout_the_user_can_act_on()
     {
         await using var fake = new FakePGenerator();

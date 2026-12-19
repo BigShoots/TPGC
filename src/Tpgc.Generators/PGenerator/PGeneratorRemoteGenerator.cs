@@ -211,7 +211,7 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
         var body = new StringBuilder("{\"name\":\"").Append(name).Append('"');
         if (signal is { } mode) body.Append(",\"signal_mode\":\"").Append(SignalModeToken(mode)).Append('"');
         body.Append('}');
-        var reply = await SendAsync(HttpMethod.Post, "api/pattern", body.ToString(), $"showing the pattern {name}", cancellationToken).ConfigureAwait(false);
+        var reply = await SendAsync(HttpMethod.Post, "api/pattern", body.ToString(), $"showing the pattern {name}", cancellationToken, _options.DiagnosticTimeout).ConfigureAwait(false);
         ThrowIfRefused(reply, $"show the pattern {name}");
     }
 
@@ -300,7 +300,7 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
         if (signal is { } mode) body.Append(",\"signal_mode\":\"").Append(SignalModeToken(mode)).Append('"');
         if (maxLuminance is { } peak) body.Append(",\"max_luma\":\"").Append(peak.ToString("0.####", CultureInfo.InvariantCulture)).Append('"');
         body.Append('}');
-        var reply = await SendAsync(HttpMethod.Post, "api/pattern", body.ToString(), $"showing {fileName}", cancellationToken).ConfigureAwait(false);
+        var reply = await SendAsync(HttpMethod.Post, "api/pattern", body.ToString(), $"showing {fileName}", cancellationToken, _options.DiagnosticTimeout).ConfigureAwait(false);
         ThrowIfRefused(reply, $"show {fileName}");
     }
 
@@ -587,10 +587,11 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
             : $"The PGenerator at {_where} could not {action} and gave no reason. Check the device's web page for its state.");
     }
 
-    private async Task<JsonElement> SendAsync(HttpMethod method, string path, string? body, string doing, CancellationToken cancellationToken)
+    private async Task<JsonElement> SendAsync(HttpMethod method, string path, string? body, string doing, CancellationToken cancellationToken, TimeSpan? diagnosticTimeout = null)
     {
+        var limit = diagnosticTimeout ?? _options.RequestTimeout;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(_options.RequestTimeout);
+        timeout.CancelAfter(limit);
         try
         {
             using var request = new HttpRequestMessage(method, path);
@@ -629,8 +630,10 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            if (diagnosticTimeout.HasValue)
+                throw new DiagnosticTimeoutException($"The PGenerator did not reply within {limit.TotalSeconds:0.#} seconds. The pattern may still appear. Use Stop to clear it.");
             throw new PatternGeneratorException(
-                $"The PGenerator at {_where} did not answer within {_options.RequestTimeout.TotalSeconds:0.#} seconds while {doing}. " +
+                $"The PGenerator at {_where} did not answer within {limit.TotalSeconds:0.#} seconds while {doing}. " +
                 "Check that it is switched on and on the same network.");
         }
         catch (HttpRequestException ex)

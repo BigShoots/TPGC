@@ -16,6 +16,9 @@ public sealed record PGeneratorRemoteOptions
     /// <summary>Longest wait for the answer to one request.</summary>
     public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
+    // Generating a full-resolution diagnostic image can take longer than a measurement patch.
+    public TimeSpan DiagnosticTimeout { get; init; } = TimeSpan.FromSeconds(30);
+
     /// <summary>Longest wait for the renderer to come back after a settings change that restarts it.</summary>
     public TimeSpan RendererRestartTimeout { get; init; } = TimeSpan.FromSeconds(60);
 
@@ -237,3 +240,5 @@ public sealed record PGeneratorConfigChange
 /// <param name="Name">The name the device announces.</param>
 /// <param name="Address">The address the answer came from.</param>
 public sealed record PGeneratorDevice(string Name, IPAddress Address);
+
+public sealed class DiagnosticTimeoutException(string message) : PatternGeneratorException(message);

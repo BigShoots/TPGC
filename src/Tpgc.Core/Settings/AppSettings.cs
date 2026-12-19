@@ -129,7 +129,7 @@ public sealed class AppSettings
     public bool MeterSettingsCollapsed { get; set; }
 
     /// <summary>Colour analysis: formula key and whether the luminance error is included.</summary>
-    public string ColorDeltaE { get; set; } = "de2000";
+    public string ColorDeltaE { get; set; } = "deitp";
     public bool ColorIncludeLuminance { get; set; }
 
     /// <summary>Split each ΔE bar into a colour-only base and a luminance cap (grey with w/gamma, colour with luminance).</summary>
@@ -242,6 +242,7 @@ public sealed class AppSettings
 
     /// <summary>Beep when a measured series finishes.</summary>
     public bool SeriesBeep { get; set; }
+    public bool KeepSeriesChartData { get; set; }
 
     /// <summary>Dim the rest of each Calibration chart when one patch is selected by hand.</summary>
     public bool ChartFocus { get; set; } = true;

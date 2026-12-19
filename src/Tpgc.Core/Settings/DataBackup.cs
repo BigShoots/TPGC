@@ -5,6 +5,9 @@ using System.Text.Json.Nodes;
 
 namespace Tpgc.Core.Settings;
 
+/// <summary>Only non-identifying fields from an automatic calibration stage.</summary>
+public sealed record AutoCalDiagnostic(DateTimeOffset StartedUtc, Patterns.SignalMode Signal, bool IsGreyscale, int ReadingCount);
+
 /// <summary>What an export, import or diagnostic bundle did.</summary>
 public sealed record DataBackupResult(int Files, long Bytes, string Message);
 
@@ -118,7 +121,8 @@ public static class DataBackup
     /// Writes a diagnostic bundle: system information, the settings files and any logs, without
     /// TV pairing keys, sessions or profiles.
     /// </summary>
-    public static DataBackupResult DiagnosticBundle(string dataDirectory, string zipPath, string appVersion, IEnumerable<string>? extraLogFiles = null)
+    public static DataBackupResult DiagnosticBundle(string dataDirectory, string zipPath, string appVersion, IEnumerable<string>? extraLogFiles = null,
+        IEnumerable<AutoCalDiagnostic>? autoCal = null)
     {
         int count = 0;
         long bytes = 0;
@@ -137,6 +141,18 @@ public static class DataBackup
             var entry = zip.CreateEntry("system.json");
             using (var w = new StreamWriter(entry.Open())) w.Write(info.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             count++;
+            if (autoCal?.OrderByDescending(r => r.StartedUtc).Take(3).ToArray() is { Length: > 0 } recent)
+            {
+                var data = JsonSerializer.SerializeToUtf8Bytes(recent, new JsonSerializerOptions
+                {
+                    WriteIndented = true,
+                    Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+                });
+                using var stream = zip.CreateEntry("autocal-summary.json").Open();
+                stream.Write(data);
+                bytes += data.Length;
+                count++;
+            }
             foreach (var (full, relative) in DataFiles(dataDirectory))
             {
                 var p = relative.Replace('\\', '/');
@@ -156,7 +172,7 @@ public static class DataBackup
             }
         }
         File.Move(temp, zipPath, overwrite: true);
-        return new DataBackupResult(count, bytes, $"Saved a diagnostic bundle with {count} files ({Size(bytes)}). It holds settings and logs only: no TV keys, sessions or profiles.");
+        return new DataBackupResult(count, bytes, $"Saved a diagnostic bundle with {count} files ({Size(bytes)}). It includes settings, logs and available AutoCal summaries. TV keys, session files and profiles are excluded.");
     }
 
     private static IEnumerable<(string Full, string Relative)> DataFiles(string dataDirectory)

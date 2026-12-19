@@ -224,7 +224,7 @@ public partial class CalibrationPageViewModel
             CubeData = null;
             return;
         }
-        var measured = _colorReadings.Select(r => r.Step.Name).ToHashSet();
+        var measured = ColorPlotInputs().Select(r => r.Step.Name).ToHashSet();
         var points = nodes.Select(n => new Scatter3DPoint(n.R, n.G, n.B,
             Color.FromRgb((byte)Math.Round(n.R * 255), (byte)Math.Round(n.G * 255), (byte)Math.Round(n.B * 255)),
             measured.Contains(n.Step.Name), n.Step.Name,

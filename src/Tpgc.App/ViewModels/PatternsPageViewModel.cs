@@ -549,6 +549,11 @@ public partial class PatternsPageViewModel : PageViewModel
             }
             MarkShowing(tile.Title, tile);
         }
+        catch (DiagnosticTimeoutException error)
+        {
+            MarkShowing(tile.Title + " (unconfirmed)", tile);
+            ErrorText = error.Message;
+        }
         catch (Exception error)
         {
             ErrorText = error.Message;
@@ -578,6 +583,11 @@ public partial class PatternsPageViewModel : PageViewModel
                 window.ShowSequence(frames, TimeSpan.FromMilliseconds(DiagnosticAssets.FrameMilliseconds));
             }
             MarkShowing(video.Title + " (AVS video)", tile);
+        }
+        catch (DiagnosticTimeoutException error)
+        {
+            MarkShowing(video.Title + " (unconfirmed)", tile);
+            ErrorText = error.Message;
         }
         catch (Exception error)
         {
@@ -634,6 +644,11 @@ public partial class PatternsPageViewModel : PageViewModel
                 Info = "Your image, scaled to fill the display.";
             }
             MarkShowing(tile.Title, tile);
+        }
+        catch (DiagnosticTimeoutException error)
+        {
+            MarkShowing(tile.Title + " (unconfirmed)", tile);
+            ErrorText = error.Message;
         }
         catch (Exception error)
         {
@@ -699,6 +714,7 @@ public partial class PatternsPageViewModel : PageViewModel
         catch (Exception error)
         {
             ErrorText = error.Message;
+            return;
         }
         MarkShowing("", null);
     }

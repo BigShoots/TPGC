@@ -180,7 +180,11 @@ public static class LgDisplayControls
         var value = values[key];
         if (key == "blackLevel" && value is JsonObject map)
         {
-            return map["unknown"];
+            if (map.TryGetPropertyValue("unknown", out var active)) return active;
+            // Some sets omit the active system. Only infer it when every system agrees.
+            var first = map.FirstOrDefault().Value;
+            return first is JsonValue && map.All(pair => JsonNode.DeepEquals(first, pair.Value))
+                ? first : null;
         }
 
         return value;

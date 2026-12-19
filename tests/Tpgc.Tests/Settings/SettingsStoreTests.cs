@@ -7,6 +7,21 @@ public class SettingsStoreTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "tpgc-settings-" + Guid.NewGuid().ToString("N"));
 
+    [Fact]
+    public void Retention_is_opt_in_and_colour_defaults_to_itp_without_overwriting_choices()
+    {
+        var store = new SettingsStore(_folder);
+        var settings = store.Load();
+        Assert.False(settings.KeepSeriesChartData);
+        Assert.Equal("deitp", settings.ColorDeltaE);
+        settings.KeepSeriesChartData = true;
+        settings.ColorDeltaE = "de2000";
+        store.Save(settings);
+        var loaded = new SettingsStore(_folder).Load();
+        Assert.True(loaded.KeepSeriesChartData);
+        Assert.Equal("de2000", loaded.ColorDeltaE);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true);

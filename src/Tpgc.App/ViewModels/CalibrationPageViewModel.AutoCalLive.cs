@@ -32,6 +32,7 @@ public partial class CalibrationPageViewModel
         _autoCalSession = new SessionRunBuffer(new SessionRecord
         {
             Title = series.Title,
+            IsAutoCal = true,
             Type = color ? "colors" : "greyscale",
             Signal = series.Signal,
             Started = DateTimeOffset.Now,

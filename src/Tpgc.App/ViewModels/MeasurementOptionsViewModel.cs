@@ -65,6 +65,7 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         StabilizationWindow = (settings.StabilizationAplPreset > 0 ? PatchSizeChoices.FirstOrDefault(c => c.Value == AplCode + settings.StabilizationAplPreset) : null)
             ?? WindowChoices.FirstOrDefault(c => c.Value == settings.StabilizationWindowPercent) ?? WindowChoices[^1];
         SeriesBeep = settings.SeriesBeep;
+        KeepSeriesChartData = settings.KeepSeriesChartData;
         _loading = false;
     }
 
@@ -154,6 +155,7 @@ public partial class MeasurementOptionsViewModel : PageViewModel
     [ObservableProperty] public partial bool StabilizationMeasurementOnly { get; set; }
     [ObservableProperty] public partial IntChoice? StabilizationWindow { get; set; }
     [ObservableProperty] public partial bool SeriesBeep { get; set; }
+    [ObservableProperty] public partial bool KeepSeriesChartData { get; set; }
     [ObservableProperty] public partial string SavedText { get; set; } = "";
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
@@ -200,6 +202,7 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         _settings.StabilizationWindowPercent = stabilization > AplCode ? stabilization - AplCode <= 10 ? stabilization - AplCode : 10 : stabilization;
         _settings.StabilizationMeasurementOnly = StabilizationMeasurementOnly;
         _settings.SeriesBeep = SeriesBeep;
+        _settings.KeepSeriesChartData = KeepSeriesChartData;
         try
         {
             _store.Save(_settings);

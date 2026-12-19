@@ -106,6 +106,8 @@
       <Border Classes="card">
         <StackPanel Spacing="6">
           <TextBlock Classes="h2" Text="Notifications" />
+          <CheckBox Content="Keep chart data when reading a series" IsChecked="{Binding KeepSeriesChartData}"
+                    ToolTip.Tip="Show the previous readings until each patch is measured again. Only new readings are saved." />
           <CheckBox Content="Beep when a measured series finishes" IsChecked="{Binding SeriesBeep}" />
         </StackPanel>
       </Border>

@@ -194,7 +194,11 @@ public partial class MainWindow : Window
         if (path is null) return;
         try
         {
-            var result = await Task.Run(() => DataBackup.DiagnosticBundle(AppPaths.DataDirectory, path, Version));
+            var sessions = (DataContext as MainViewModel)?.Sessions;
+            var version = Version;
+            var result = await Task.Run(() => DataBackup.DiagnosticBundle(AppPaths.DataDirectory, path, version,
+                autoCal: sessions?.List().Where(s => s.IsAutoCal || s.Title == "LG Auto Cal greyscale")
+                    .Select(s => new AutoCalDiagnostic(s.Started.ToUniversalTime(), s.Signal, s.Type == "greyscale", s.ReadingCount))));
             await MessageWindow.ShowAsync(this, "Diagnostic bundle saved", result.Message);
         }
         catch (Exception error)

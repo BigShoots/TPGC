@@ -223,7 +223,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         if (IsColorTab && _savedColorSeries != ColorSeriesKey)
         {
             var measured = report?.Points.ToDictionary(p => p.Name, StringComparer.Ordinal);
-            var readings = _colorReadings.ToDictionary(p => p.Step.Name, StringComparer.Ordinal);
+            var readings = ColorPlotInputs().ToDictionary(p => p.Step.Name, StringComparer.Ordinal);
             var white = report?.White?.Y ?? (TargetWhiteFollowsMeasured ? null : TargetWhiteNits)
                 ?? (Signal == SignalMode.Sdr ? 100 : 1000);
             foreach (var step in _thumbSeriesSteps)
@@ -284,15 +284,17 @@ public partial class CalibrationPageViewModel : PageViewModel
         var colorSplit = report.Options.IncludeLuminance && (ColorSeparateLuminance || IsAutoCalColorProfile);
         ColorDeltaELabel = colorSplit ? report.DeltaELabel.Replace("+ Luminance)", "+ Luminance, separated)") : report.DeltaELabel;
         HasColors = report.Points.Count > 0;
-        UpdateColorCie(report);
+        var plotInputs = ColorPlotInputs();
+        var plot = _previousColorPlot is null ? report : ColorAnalysis.Analyze(plotInputs, hdr, options: ColorOptions());
+        UpdateColorCie(plot);
         BuildCube();
         ColorRows.Clear();
         ColorAverageRows.Clear();
-        var bars = report.Points.Select(p => new ChartBar(p.Name, p.DeltaE, p.DeltaE is { } e ? ChartTheme.ErrorColor(e) : ChartTheme.Axis,
+        var bars = plot.Points.Select(p => new ChartBar(p.Name, p.DeltaE, p.DeltaE is { } e ? ChartTheme.ErrorColor(e) : ChartTheme.Axis,
             Swatch(p.Target), p.MeasuredChromaticity is { } m ? Swatch(m) : null,
             colorSplit ? p.DeltaEChroma : null, colorSplit && p.DeltaEChroma is { } ce ? ChartTheme.ErrorColor(ce) : null)).ToList();
         // Black references stay out of the colour statistics, but a measured zero belongs on the chart.
-        bars.AddRange(_colorReadings.Where(r => r.Step.IsBlackReference && r.Measured == default)
+        bars.AddRange(plotInputs.Where(r => r.Step.IsBlackReference && r.Measured == default)
             .Select(r => new ChartBar(r.Step.Name, 0, ChartTheme.ErrorColor(0), Colors.Black)));
         DeltaEBars = bars.Count == 0 ? null : new BarChartData
         {
@@ -332,7 +334,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         ColorSummaryText = report.AverageDeltaE is { } average
             ? FormattableString.Invariant($"{report.Points.Count} patches, {report.DeltaEName} average {average:0.00}, highest {report.MaxDeltaE:0.00}.")
             : $"{report.Points.Count} patches. Colour errors need a white reading first.";
-        CaptureColorSnapshot(report);
+        if (_previousColorPlot is null) CaptureColorSnapshot(report);
     }
 
     /// <summary>A colour to draw a patch with: the target chromaticity shown as bright as sRGB allows.</summary>
@@ -393,11 +395,14 @@ public partial class CalibrationPageViewModel : PageViewModel
         var report = GreyscaleAnalysis.Analyze(_greys, target, ChartLevels(signal));
         _greyReport = report.Points.Count > 0 ? report : null;
         UpdateTwoPointResults(_greyReport);
+        var current = report;
+        if (_previousGreyPlot is not null)
+            report = report with { Points = SeriesPlot.Greys(_previousGreyPlot.Points, current.Points) };
         var greySplit = autoCalTarget is not null || (GreySeparateLuminance && GreyRefIncludesGamma);
         _greyHover = GreyHoverDetails(report, greySplit);
         GreyDeltaELabel = greySplit ? report.DeltaELabel.Replace(")", " + luminance split)") : report.DeltaELabel;
         var pq = target.IsPq;
-        HasCharts = report.Points.Count > 1;
+        HasCharts = current.Points.Count > 1;
         SecondChartLabel = autoCalTarget is not null && signal != SignalMode.Sdr ? "Gamma (calibration mode)"
             : signal == SignalMode.Hlg ? "Gamma (HLG-equivalent)" : signal != SignalMode.Sdr ? "Gamma (PQ-equivalent)" : "Gamma";
         GammaIsExponent = true;
@@ -569,6 +574,8 @@ public partial class CalibrationPageViewModel : PageViewModel
                 ? FormattableString.Invariant($"Min: {minimumError:0.00}  Avg: {averageError:0.00}  Max: {maximumError:0.00}  excl. 0%")
                 : "",
         };
+        UpdateEotf(report, steps, xMax, zeroLuminanceSteps);
+        report = current;
         GreyRows.Clear();
         foreach (var p in report.Points)
         {
@@ -581,8 +588,6 @@ public partial class CalibrationPageViewModel : PageViewModel
                 F(p.DeltaE, "0.00"),
                 p.DeltaE is { } de ? new SolidColorBrush(ChartTheme.ErrorColor(de)) : Brushes.Transparent, FormatResultXyz(p.Measured)));
         }
-
-        UpdateEotf(report, steps, xMax, zeroLuminanceSteps);
 
         if (report.Points.Count == 0)
         {
@@ -601,7 +606,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         if (report.AverageGamma is { } gamma) parts.Add($"average gamma {gamma:F2}");
         if (report.AverageDeltaE is { } average && report.MaxDeltaE is { } max) parts.Add($"{report.DeltaEName} average {average:F2}, highest {max:F2}");
         SummaryText = string.Join(", ", parts) + ".";
-        CaptureGreySnapshot(report, target, ChartLevels(signal));
+        if (_previousGreyPlot is null) CaptureGreySnapshot(report, target, ChartLevels(signal));
     }
 
     private readonly LgService? _lg;
@@ -940,10 +945,18 @@ public partial class CalibrationPageViewModel : PageViewModel
 
     /// <summary>Measures grey from 0 to 100 percent in steps of 10 through the selected generator.</summary>
     [RelayCommand(CanExecute = nameof(CanUseMeter))]
-    private Task MeasureGreyscaleAsync() => RunSeriesAsync(null);
+    private Task MeasureGreyscaleAsync() => RunSeriesAsync(null, _settings.KeepSeriesChartData);
+
+    // Previous readings are a drawing layer only. The runner, snapshots and tables always
+    // work from this pass, including when the user stops part way through a series.
+    private GreyscaleReport? _previousGreyPlot;
+    private ColorInput[]? _previousColorPlot;
+
+    private IReadOnlyList<ColorInput> ColorPlotInputs() => _previousColorPlot is null
+        ? _colorReadings : SeriesPlot.Colours(_previousColorPlot, _colorReadings);
 
     /// <summary>Runs the chosen series, or only the named steps of it, merged into the readings already shown.</summary>
-    private async Task RunSeriesAsync(IReadOnlyCollection<string>? only)
+    private async Task RunSeriesAsync(IReadOnlyCollection<string>? only, bool keepPlot = false)
     {
         ErrorText = "";
         if (_generators.Current is null)
@@ -965,6 +978,30 @@ public partial class CalibrationPageViewModel : PageViewModel
         IsRunningSeries = true;
         UpdateFocus();
         var readings = Readings;
+        var (seriesOptions, seriesLabel) = CurrentSeries();
+        MeasurementSeries series;
+        try
+        {
+            series = SeriesBuilder.Build(seriesOptions with { WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100), AplPercent = _settings.MeasurementAplPercent });
+        }
+        catch (ArgumentException error)
+        {
+            ErrorText = error.Message;
+            IsBusy = false;
+            IsRunningSeries = false;
+            return;
+        }
+        _run = new CancellationTokenSource();
+        var key = CurrentSeriesKey();
+        if (keepPlot && key == _runKey && _runSignal == series.Signal && SeriesPlot.Matches(series.Steps, _colorReadings))
+        {
+            if (IsColorTab) _previousColorPlot = _colorReadings.ToArray();
+            else _previousGreyPlot = _greyReport;
+        }
+        _runKey = key;
+        _runLabel = seriesLabel;
+        _runMeasured = DateTime.Now;
+        _runMeter = _meters.CurrentChoice?.Label ?? "";
         if (only is null)
         {
             ClearSavedPatches();
@@ -982,24 +1019,6 @@ public partial class CalibrationPageViewModel : PageViewModel
         }
         _savedColorSeries = null;
         _lastSeriesCompleted = false;
-        _run = new CancellationTokenSource();
-        var (seriesOptions, seriesLabel) = CurrentSeries();
-        _runKey = CurrentSeriesKey();
-        _runLabel = seriesLabel;
-        _runMeasured = DateTime.Now;
-        _runMeter = _meters.CurrentChoice?.Label ?? "";
-        MeasurementSeries series;
-        try
-        {
-            series = SeriesBuilder.Build(seriesOptions with { WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100), AplPercent = _settings.MeasurementAplPercent });
-        }
-        catch (ArgumentException error)
-        {
-            ErrorText = error.Message;
-            IsBusy = false;
-            IsRunningSeries = false;
-            return;
-        }
         _runSignal = series.Signal;
         series = series with { Title = seriesLabel };
         // Colour rows keep the order of the full series, whichever steps a run measures.
@@ -1075,8 +1094,14 @@ public partial class CalibrationPageViewModel : PageViewModel
             _run = null;
             LiveStimulus = null;
             LiveBar = null;
+            var redrawGrey = _previousGreyPlot is not null;
+            var redrawColor = _previousColorPlot is not null;
+            _previousGreyPlot = null;
+            _previousColorPlot = null;
             IsRunningSeries = false;
             IsBusy = false;
+            if (redrawGrey) UpdateCharts();
+            if (redrawColor) UpdateColorCharts();
         }
     }
 

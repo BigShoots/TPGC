@@ -117,6 +117,7 @@ public sealed record SessionRecord
     public DateTimeOffset Started { get; init; }
     public double DurationSeconds { get; init; }
     public bool Completed { get; init; }
+    public bool IsAutoCal { get; init; }
 
     /// <summary>Name of the pattern generator used.</summary>
     public string Generator { get; init; } = "";
@@ -196,10 +197,10 @@ public sealed record SessionRecord
 
 /// <summary>What the session list shows without loading every reading.</summary>
 public sealed record SessionSummary(string Id, string Title, string Type, SignalMode Signal, DateTimeOffset Started, int ReadingCount, bool Completed, string Meter, string Generator, string Session = "",
-    string? SessionName = null, string? SeriesKey = null)
+    string? SessionName = null, string? SeriesKey = null, bool IsAutoCal = false)
 {
     public static SessionSummary Of(SessionRecord record) => new(record.Id, record.Title, record.Type, record.Signal, record.Started,
-        record.Readings.Count, record.Completed, record.Meter, record.Generator, record.Session, record.SessionName, record.SeriesKey);
+        record.Readings.Count, record.Completed, record.Meter, record.Generator, record.Session, record.SessionName, record.SeriesKey, record.IsAutoCal);
 }
 
 /// <summary>
