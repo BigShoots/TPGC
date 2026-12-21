@@ -137,9 +137,10 @@ public sealed partial class MeterDetector
         }
 
         string listing;
+        bool timedOut;
         try
         {
-            listing = await RunListingAsync(spotread, cancellationToken).ConfigureAwait(false);
+            (listing, timedOut) = await RunListingAsync(spotread, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
@@ -152,7 +153,8 @@ public sealed partial class MeterDetector
             return new DetectionResult([], SpotreadAvailable: false, runtimeError);
         }
 
-        return new DetectionResult(ParseListing(listing, UsbIdResolver, ForcedKind, IncludeSerialPorts), SpotreadAvailable: true);
+        return new DetectionResult(ParseListing(listing, UsbIdResolver, ForcedKind, IncludeSerialPorts), SpotreadAvailable: true,
+            Error: timedOut ? "Meter scan timed out. The device list may be incomplete. Try Look for meters again." : null);
     }
 
     /// <summary>
@@ -350,7 +352,7 @@ public sealed partial class MeterDetector
         return null;
     }
 
-    private async Task<string> RunListingAsync(string spotread, CancellationToken cancellationToken)
+    private async Task<(string Listing, bool TimedOut)> RunListingAsync(string spotread, CancellationToken cancellationToken)
     {
         var request = new ProcessStartRequest(spotread, ["-?"])
         {
@@ -372,7 +374,7 @@ public sealed partial class MeterDetector
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                // The listing took too long; use what arrived.
+                return (text.ToString(), true);
             }
         }
         finally
@@ -381,7 +383,7 @@ public sealed partial class MeterDetector
             await process.DisposeAsync().ConfigureAwait(false);
         }
 
-        return text.ToString();
+        return (text.ToString(), false);
     }
 
     [GeneratedRegex(@"^\s*(\d+)\s*=\s*'([^']*)'", RegexOptions.CultureInvariant)]

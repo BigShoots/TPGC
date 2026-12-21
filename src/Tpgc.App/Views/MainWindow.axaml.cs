@@ -7,6 +7,7 @@ using Tpgc.Core.Settings;
 using Avalonia.Controls;
 using Avalonia.Controls.Chrome;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Tpgc.App.Services;
 using Tpgc.App.ViewModels;
 
@@ -65,7 +66,24 @@ public partial class MainWindow : Window
         {
             if (e.Key == Avalonia.Input.Key.F11) ToggleFullScreen();
         };
+        Opened += OnFirstOpen;
         Closing += OnClosing;
+    }
+
+    private void OnFirstOpen(object? sender, EventArgs e)
+    {
+        Opened -= OnFirstOpen;
+        StartupLog.Write("Main window opened");
+        // Give layout and rendering priority over starting an external process.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsVisible || DataContext is not MainViewModel model) return;
+            var calibration = model.Calibration;
+            if (calibration.Meters.Count == 0 && calibration.DetectCommand.CanExecute(null))
+                calibration.DetectCommand.Execute(null);
+            else
+                StartupLog.Write("Skipped automatic meter scan because a scan or other operation already started");
+        }, DispatcherPriority.Background);
     }
 
     private async void OnClosing(object? sender, WindowClosingEventArgs e)

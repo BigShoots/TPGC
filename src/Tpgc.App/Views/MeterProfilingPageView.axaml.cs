@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
+using Avalonia.Threading;
 using Tpgc.App.ViewModels;
 
 namespace Tpgc.App.Views;
@@ -22,14 +23,24 @@ public partial class MeterProfilingPageView : UserControl
         {
             model.PickOpenFile = PickOpenFileAsync;
             model.PickSaveFile = PickSaveFileAsync;
-            if (this.IsAttachedToVisualTree()) model.OnShown();
+            if (this.IsAttachedToVisualTree()) ScheduleScan();
         }
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        if (DataContext is MeterProfilingPageViewModel model) model.OnShown();
+        ScheduleScan();
+    }
+
+    private void ScheduleScan()
+    {
+        // The initial tab can attach while its window is still being constructed.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (IsEffectivelyVisible && this.IsAttachedToVisualTree() && DataContext is MeterProfilingPageViewModel model)
+                model.OnShown();
+        }, DispatcherPriority.Background);
     }
 
     private async Task<string?> PickOpenFileAsync(string title, string[] patterns)

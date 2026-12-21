@@ -24,6 +24,8 @@ public sealed class MeterService : IAsyncDisposable
 {
     private readonly GeneratorService _generators;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly object _scanGate = new();
+    private Task<(IReadOnlyList<MeterChoice> Choices, string? Problem)>? _scan;
 
     public MeterService(GeneratorService generators)
     {
@@ -66,19 +68,45 @@ public sealed class MeterService : IAsyncDisposable
     /// last, so the application can be tried without hardware. The second value is a
     /// problem to show the user, or null.
     /// </summary>
-    public async Task<(IReadOnlyList<MeterChoice> Choices, string? Problem)> DetectAsync(CancellationToken cancellationToken = default)
+    public Task<(IReadOnlyList<MeterChoice> Choices, string? Problem)> DetectAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        // Calibration and Meter Profiling can open together. Share the active scan,
+        // keeping synchronous file checks and Process.Start off the UI thread.
+        lock (_scanGate)
+        {
+            if (_scan is null || _scan.IsCompleted)
+                _scan = Task.Run(ScanAsync);
+            return _scan.WaitAsync(cancellationToken);
+        }
+    }
+
+    private static async Task<(IReadOnlyList<MeterChoice> Choices, string? Problem)> ScanAsync()
     {
         var choices = new List<MeterChoice>();
         string? problem = null;
+        StartupLog.Write("Locating meter tools");
         var folder = AppPaths.ArgyllDirectory;
         if (folder is null)
         {
+            StartupLog.Write("Meter scan failed: spotread missing");
             problem = "The measurement tools are missing from this installation.";
         }
         else
         {
-            var result = await new MeterDetector(new ArgyllLocator(folder)).DetectAsync(cancellationToken);
+            var detector = new MeterDetector(new ArgyllLocator(folder));
+            var source = folder == Environment.GetEnvironmentVariable("TPGC_ARGYLL_DIR") ? "override"
+                : folder == System.IO.Path.Combine(AppPaths.InstallDirectory, "argyll") ? "bundled" : "external";
+            StartupLog.Write($"Starting {source} spotread scan, listing timeout {detector.ListTimeout.TotalMilliseconds} ms");
+            var result = await detector.DetectAsync();
             problem = result.Error;
+            if (!result.SpotreadAvailable)
+                StartupLog.Write("Meter scan failed, spotread unavailable");
+            else
+            {
+                var outcome = problem is null ? "complete" : "timed out";
+                StartupLog.Write($"Meter scan {outcome}, instruments found: {result.Instruments.Count}");
+            }
             var repeatedModels = result.Instruments.GroupBy(instrument => instrument.Model)
                 .Where(group => group.Count() > 1)
                 .Select(group => group.Key)

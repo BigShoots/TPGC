@@ -12,6 +12,7 @@ public partial class App : Application
 {
     public override void Initialize()
     {
+        StartupLog.Write("Loading application resources");
         AvaloniaXamlLoader.Load(this);
     }
 
@@ -19,12 +20,17 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = desktop.Args?.Contains(CompanionHostLauncher.Argument, System.StringComparer.OrdinalIgnoreCase) == true
-                ? CompanionHostLauncher.CreateStandalone()
-                : new MainWindow
-                {
-                    DataContext = new MainViewModel(),
-                };
+            if (desktop.Args?.Contains(CompanionHostLauncher.Argument, System.StringComparer.OrdinalIgnoreCase) == true)
+                desktop.MainWindow = CompanionHostLauncher.CreateStandalone();
+            else
+            {
+                StartupLog.Write("Creating main window");
+                var window = new MainWindow();
+                StartupLog.Write("Loading settings and workspaces");
+                window.DataContext = new MainViewModel();
+                desktop.MainWindow = window;
+                StartupLog.Write("Main window ready to show");
+            }
         }
 
         base.OnFrameworkInitializationCompleted();

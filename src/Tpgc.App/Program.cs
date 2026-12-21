@@ -14,7 +14,11 @@ sealed class Program
     public static int Main(string[] args)
     {
         if (args is not ["--list-meters"])
+        {
+            if (!args.Contains(CompanionHostLauncher.Argument, StringComparer.OrdinalIgnoreCase))
+                StartupLog.Start();
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
 
         // Run the UI detector without opening a window or claiming a device.
         if (AppPaths.ArgyllDirectory is not { } folder)
