@@ -170,6 +170,11 @@ public partial class CalibrationPageViewModel
         else if (SingleSelectedThumb() is { } remaining) ShowSelectedReading(remaining.Step);
         else if (SelectedThumbCount == 0) FollowLiveReading();
         if (thumb.IsSelected) await ShowThumbAsync(thumb);
+        else if (SelectedThumbCount == 0 && !MeasurementPatchOnlyWhileRead && _generators.LastPatch == thumb.Step.Patch)
+        {
+            try { await _generators.ClearAsync(); }
+            catch (Exception error) { ErrorText = error.Message; }
+        }
     }
 
     /// <summary>

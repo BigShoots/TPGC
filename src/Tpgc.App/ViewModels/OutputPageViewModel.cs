@@ -73,7 +73,7 @@ public partial class OutputPageViewModel : PageViewModel
     public ObservableCollection<IntChoice> Formats { get; } = [];
     public ObservableCollection<IntChoice> Ranges { get; } = [];
 
-    public IReadOnlyList<IntChoice> ColorimetryChoices { get; } = [new("BT.709", 2), new("BT.2020", 9)];
+    public ObservableCollection<IntChoice> ColorimetryChoices { get; } = [];
     public IReadOnlyList<IntChoice> EotfChoices { get; } = [new("SDR Gamma", 0), new("HDR Gamma", 1), new("ST.2084 (PQ)", 2), new("HLG", 3)];
     public IReadOnlyList<IntChoice> PrimariesChoices { get; } =
         [new("Custom / BT.709", 0), new("BT.2020 / D65", 1), new("DCI-P3 / D65", 2), new("DCI-P3 / DCI", 3)];
@@ -560,7 +560,10 @@ public partial class OutputPageViewModel : PageViewModel
             SelectedSignal = Signals.FirstOrDefault(s => s.Key == _form.Signal);
             SelectedBitDepth = BitDepths.FirstOrDefault(b => b.Value == _form.BitDepth);
             SelectedFormat = Formats.FirstOrDefault(f => f.Value == _form.ColorFormat);
-            SelectedColorimetry = ColorimetryChoices.FirstOrDefault(c => c.Value == _form.Colorimetry);
+            Replace(ColorimetryChoices, !dv ? [new IntChoice("BT.709", 2), new IntChoice("BT.2020", 9)]
+                : _form.DvTransport == "lldv" || _form.StandardDvColorimetry is null ? [new IntChoice("BT.2020", 9)]
+                : [new IntChoice("Default (AVI C=0)", 0), new IntChoice("BT.2020", 9)]);
+            SelectedColorimetry = ColorimetryChoices.FirstOrDefault(c => c.Value == _form.AviColorimetry);
             SelectedRange = Ranges.FirstOrDefault(r => r.Value == _form.Range);
             SelectedEotf = EotfChoices.FirstOrDefault(e => e.Value == _form.Eotf);
             SelectedPrimaries = PrimariesChoices.FirstOrDefault(p => p.Value == _form.Primaries);
@@ -643,7 +646,16 @@ public partial class OutputPageViewModel : PageViewModel
 
     partial void OnSelectedBitDepthChanged(IntChoice? value) { if (value is not null) Edit(f => f.BitDepth = value.Value); }
     partial void OnSelectedFormatChanged(IntChoice? value) { if (value is not null) Edit(f => f.ColorFormat = value.Value); }
-    partial void OnSelectedColorimetryChanged(IntChoice? value) { if (value is not null) Edit(f => f.Colorimetry = value.Value); }
+    partial void OnSelectedColorimetryChanged(IntChoice? value)
+    {
+        if (value is null) return;
+        Edit(f =>
+        {
+            if (f.Signal != "dv") f.Colorimetry = value.Value;
+            else if (f.DvTransport == "standard" && f.StandardDvColorimetry.HasValue)
+                f.StandardDvColorimetry = value.Value;
+        });
+    }
     partial void OnSelectedRangeChanged(IntChoice? value) { if (value is not null) Edit(f => f.Range = value.Value); }
     partial void OnSelectedEotfChanged(IntChoice? value) { if (value is not null) Edit(f => f.Eotf = value.Value); }
     partial void OnSelectedPrimariesChanged(IntChoice? value) { if (value is not null) Edit(f => f.Primaries = value.Value); }

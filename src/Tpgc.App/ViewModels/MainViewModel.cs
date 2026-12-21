@@ -92,7 +92,11 @@ public partial class MainViewModel : ViewModelBase
         // A connected meter restarts when its refresh rate, observer or AIO option changes (once nothing measures);
         // with Match Display the refresh follows the PGenerator's mode, so an applied output is checked too.
         MeasurementOptionsPage.MeterSessionOptionsChanged += () => _ = Calibration.ReopenMeterIfOptionsChangedAsync();
-        OutputPage.Applied += () => _ = Calibration.ReopenMeterIfOptionsChangedAsync();
+        OutputPage.Applied += () =>
+        {
+            Calibration.RefreshThumbnailFormat();
+            _ = Calibration.ReopenMeterIfOptionsChangedAsync();
+        };
         SessionsPage.CurrentRunInCalibration = () => Calibration.CurrentRunId;
         SessionsPage.RunDeleted = Calibration.ForgetDeletedRun;
         Calibration.LgConnection = LgPage;

@@ -16,6 +16,28 @@ public sealed class PGeneratorOutputFormTests
     private static IReadOnlyDictionary<string, string> Wire(PGeneratorOutputForm form) =>
         form.ToChange().ToWireValues().ToDictionary(p => p.Key, p => p.Value);
 
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("9", 9)]
+    [InlineData(null, 9)]
+    public void Standard_dv_avi_preference_is_independent_of_the_container_and_lldv(string? stored, int avi)
+    {
+        var raw = new Dictionary<string,string> { ["is_std_dovi"] = "1", ["colorimetry"] = "9", ["dv_transport"] = "standard" };
+        if (stored != null) raw["dv_std_colorimetry"] = stored;
+        var form = PGeneratorOutputForm.FromConfig(PGeneratorConfig.FromRaw(raw));
+        form.ChangeSignal("dv", Tv);
+        Assert.Equal(avi, form.AviColorimetry);
+        Assert.Equal("9", Wire(form)["colorimetry"]);
+        Assert.Equal(stored, Wire(form).GetValueOrDefault("dv_std_colorimetry"));
+        form.DvTransport = "lldv";
+        Assert.Equal(9, form.AviColorimetry);
+        form.DvTransport = "standard";
+        Assert.Equal(avi, form.AviColorimetry);
+        var edited = form.Clone();
+        edited.StandardDvColorimetry = avi == 9 ? 0 : 9;
+        Assert.False(form.SameAs(edited));
+    }
+
     [Fact]
     public void Hdr10_switch_sets_pq_bt2020_p3_and_10_bit()
     {

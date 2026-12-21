@@ -81,6 +81,12 @@ public sealed record PGeneratorConfig
     /// <summary>The device's colorimetry code (2 is BT.709, 9 is BT.2020).</summary>
     public int Colorimetry { get; init; }
 
+    /// <summary>Standard DV uses a separate AVI flag. Earlier firmware always sent BT.2020.</summary>
+    public int? StandardDvColorimetry => Raw.TryGetValue("dv_std_colorimetry", out var v) && v is "0" or "9"
+        ? v == "9" ? 9 : 0 : null;
+    public int AviColorimetry => Signal != SignalMode.DolbyVision ? Colorimetry
+        : DolbyVisionTransport == "lldv" ? 9 : StandardDvColorimetry ?? 9;
+
     /// <summary>HDR mastering display peak luminance in cd/m2.</summary>
     public double MaxLuminance { get; init; }
 

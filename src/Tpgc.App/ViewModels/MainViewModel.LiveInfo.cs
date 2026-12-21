@@ -84,7 +84,7 @@ public partial class MainViewModel
                     Add("Signal mode", SignalText(c.Signal) + (c.Signal == SignalMode.DolbyVision && c.DolbyVisionTransport.Length > 0 ? $" ({(c.DolbyVisionTransport == "lldv" ? "low latency" : "standard")})" : ""));
                     Add("Bit depth", c.BitDepth > 0 ? $"{c.BitDepth}-bit" : "Not reported");
                     Add("Format", c.ColorFormat switch { PGeneratorColorFormat.YCbCr444 => "YCbCr 4:4:4", PGeneratorColorFormat.YCbCr422 => "YCbCr 4:2:2", _ => "RGB" });
-                    Add("Colorimetry", c.Colorimetry switch { 9 => "BT.2020", 2 => "BT.709", 0 => "Default", var n => $"Code {n}" });
+                    Add("Colorimetry", c.AviColorimetry switch { 9 => "BT.2020", 2 => "BT.709", 0 => "Default", var n => $"Code {n}" });
                     Add("Range", c.Range switch { SignalRange.Limited => "Limited (16-235)", SignalRange.Full => "Full (0-255)", _ => "Display default" });
                     if (c.Signal is SignalMode.Hdr10 or SignalMode.Hlg)
                     {

@@ -221,6 +221,14 @@ public sealed record GreyscaleReport
 /// <summary>Analyses a measured greyscale against an SDR power curve or the HDR10 PQ curve.</summary>
 public static class GreyscaleAnalysis
 {
+    /// <summary>Expand only when a channel crosses the current balance scale.</summary>
+    public static double BalanceHalfRange(double deviation)
+    {
+        if (!double.IsFinite(deviation) || deviation <= 5) return 5;
+        var step = deviation <= 30 ? 5 : deviation <= 100 ? 10 : 25;
+        return Math.Ceiling(deviation / step - 1e-9) * step;
+    }
+
     /// <summary>A step below 100 % reading at least this share of the measured white is at the panel clip.</summary>
     public const double ClipFraction = 0.98;
 

@@ -75,13 +75,14 @@ public partial class CalibrationPageViewModel
         else _run?.Cancel();
     }
 
-    private void RefreshThumbnailFormat()
+    internal void RefreshThumbnailFormat()
     {
-        if (IsBusy || _thumbnailFormat is null || _thumbnailFormat == (SeriesRange, SeriesBitDepth)) return;
+        if (IsBusy || WizardIsRunning || _thumbnailFormat is null || _thumbnailFormat == (SeriesRange, SeriesBitDepth)) return;
 
         var selected = Thumbs.Where(thumb => thumb.IsSelected).Select(thumb => thumb.Index).ToHashSet();
         int? anchor = _thumbAnchor?.Index;
-        RebuildThumbs();
+        if (_wizardChartSeries is not null) ClearAutoCalChartSeries();
+        else RebuildThumbs();
         foreach (var thumb in Thumbs)
         {
             thumb.IsSelected = selected.Contains(thumb.Index);

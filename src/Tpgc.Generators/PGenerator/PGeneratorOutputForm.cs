@@ -31,6 +31,11 @@ public sealed class PGeneratorOutputForm
     /// <summary>2 BT.709, 9 BT.2020.</summary>
     public int Colorimetry { get; set; } = 2;
 
+    // Keep the Standard preference across transport switches. Null identifies older firmware.
+    public int? StandardDvColorimetry { get; set; } = 0;
+    public int AviColorimetry => Signal != "dv" ? Colorimetry
+        : DvTransport == "lldv" ? 9 : StandardDvColorimetry ?? 9;
+
     /// <summary>0 default, 1 limited, 2 full.</summary>
     public int Range { get; set; } = 2;
 
@@ -64,7 +69,7 @@ public sealed class PGeneratorOutputForm
     /// <summary>True when every value equals the other form's.</summary>
     public bool SameAs(PGeneratorOutputForm other) =>
         ModeIndex == other.ModeIndex && Signal == other.Signal && BitDepth == other.BitDepth && ColorFormat == other.ColorFormat
-        && Colorimetry == other.Colorimetry && Range == other.Range && Eotf == other.Eotf && Primaries == other.Primaries
+        && StandardDvColorimetry == other.StandardDvColorimetry && Colorimetry == other.Colorimetry && Range == other.Range && Eotf == other.Eotf && Primaries == other.Primaries
         && Math.Abs(MaxLuma - other.MaxLuma) < 1e-9 && Math.Abs(MinLuma - other.MinLuma) < 1e-9 && MaxCll == other.MaxCll
         && MaxFall == other.MaxFall && DvTransport == other.DvTransport && DvMapMode == other.DvMapMode;
 
@@ -81,6 +86,7 @@ public sealed class PGeneratorOutputForm
             BitDepth = config.BitDepth is 8 or 10 or 12 ? config.BitDepth : 8,
             ColorFormat = (int)config.ColorFormat,
             Colorimetry = Int("colorimetry", 2),
+            StandardDvColorimetry = config.StandardDvColorimetry,
             Range = Int("rgb_quant_range", 2),
             Eotf = Int("eotf", 0),
             Primaries = Int("primaries", 0),
@@ -398,6 +404,7 @@ public sealed class PGeneratorOutputForm
                 extra["dv_transport"] = ll ? "lldv" : "standard";
                 extra["is_ll_dovi"] = ll ? "1" : "0";
                 extra["is_std_dovi"] = ll ? "0" : "1";
+                if (StandardDvColorimetry is 0 or 9) extra["dv_std_colorimetry"] = S(StandardDvColorimetry.Value);
                 extra["dv_status"] = "1";
                 extra["primaries"] = "1";
                 extra["color_format"] = ll ? "2" : "0";

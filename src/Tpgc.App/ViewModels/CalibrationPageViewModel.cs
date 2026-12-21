@@ -82,7 +82,6 @@ public partial class CalibrationPageViewModel : PageViewModel
         RebuildThumbs();
         OfferLastSession();
         CorrectionCatalog.Shared.Changed += () => Dispatcher.UIThread.Post(() => LoadCorrectionChoices(SelectedCorrection?.Key ?? ""));
-        DetectCommand.Execute(null);
     }
 
     public override string Title => "Calibration";
@@ -455,15 +454,13 @@ public partial class CalibrationPageViewModel : PageViewModel
             .Where(v => v is not null)
             .Select(v => v!.Value)
             .ToList();
-        var halfRange = 5.0;
-        if (balances.Count > 0)
-        {
-            var margin = Math.Max(1, (balances.Max() - balances.Min()) * 0.15);
-            halfRange = Math.Max(5, Math.Ceiling(Math.Max(100 - (balances.Min() - margin), balances.Max() + margin - 100)));
-            // Round the span up to 5, 10, 15 ... so the axis reads in round numbers.
-            halfRange = Math.Min(Math.Ceiling(halfRange / 5) * 5, 100);
-        }
+        var halfRange = GreyscaleAnalysis.BalanceHalfRange(balances.Select(v => Math.Abs(v - 100)).DefaultIfEmpty().Max());
         var noise = BalanceNoise(report);
+        if (noise.Bars is { Count: > 0 } bars)
+        {
+            var extent = bars.Max(b => Math.Max(b.HalfR, Math.Max(b.HalfG, b.HalfB)));
+            halfRange = Math.Max(halfRange, Math.Min(GreyscaleAnalysis.BalanceHalfRange(extent * 1.1), halfRange * 2));
+        }
         UpdateMeterNoiseStatus();
         BalanceChart = new ChartData
         {
@@ -730,6 +727,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         }
         catch (Exception error)
         {
+            StartupLog.Failure("Meter scan failed", error);
+            if (!IsConnected) MeterStatus = "Meter scan failed.";
             ErrorText = error.Message;
         }
         finally
