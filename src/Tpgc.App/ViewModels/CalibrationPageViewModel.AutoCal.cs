@@ -171,10 +171,13 @@ public partial class CalibrationPageViewModel
         Name = patch.Name,
     };
 
-    private async Task<LgCalibrationSession> AutoCalSessionAsync(string signal)
+    private async Task<LgCalibrationSession> AutoCalSessionAsync(string signal, string? selectedMode = null)
     {
         var session = _lg!.Session ?? throw new InvalidOperationException("The TV is not connected.");
         var mode = _lg.CalibrationPictureMode;
+        // An unreportable TV cannot rediscover the operator's selection at reset or upload.
+        if (mode.Length == 0 && session.Generation.PictureModeReadForbidden)
+            mode = selectedMode ?? LgConnection?.ConfirmedMode(signal) ?? "";
         return await LgCalibrationSession.ForPictureModeAsync(session, mode.Length > 0 ? mode : null, signal);
     }
 
@@ -234,7 +237,7 @@ public partial class CalibrationPageViewModel
 
     /// <summary>Measures the five DV profile patches and uploads the Dolby Vision configuration.</summary>
     private async Task<(bool Ok, string Message)> DvConfigCoreAsync(Action<string> status, CancellationToken ct,
-        Action<MeasurementSeries, SeriesProgress?>? live = null)
+        Action<MeasurementSeries, SeriesProgress?>? live = null, string? selectedMode = null)
     {
         var meter = _meters.Current ?? throw new InvalidOperationException("No meter detected");
         var readings = new Dictionary<string, LgAutoCalReading>();
@@ -316,7 +319,7 @@ public partial class CalibrationPageViewModel
             status("Uploading Dolby Vision profile...");
             var result = await _lg!.RunAsync("Uploading the Dolby Vision configuration", async _ =>
             {
-                var calibration = await AutoCalSessionAsync("dv");
+                var calibration = await AutoCalSessionAsync("dv", selectedMode);
                 return await calibration.UploadDolbyVisionConfigAsync(measurements, AutoCalStepOptions());
             });
             ok = result.Ok;

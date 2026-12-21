@@ -389,8 +389,18 @@ public sealed partial class LgTvClient
     /// Returns an empty string when the TV does not report it; some
     /// generations never do.
     /// </summary>
-    public Task<string> GetCurrentPictureModeAsync(CancellationToken cancellationToken = default)
-        => CurrentPictureModeAsync("get_calibration_picture_mode", _session.Timeout(2), cancellationToken);
+    public async Task<string> GetCurrentPictureModeAsync(CancellationToken cancellationToken = default)
+    {
+        var timeout = _session.Timeout(2);
+        // Older sets may expose the active mode only through the same read used
+        // after a bridge switch. This query does not change the picture mode.
+        if (_session.Generation.PictureModeReadForbidden)
+        {
+            var mode = await PalmPictureModeAsync("get_active_picture_mode_palm", timeout, cancellationToken).ConfigureAwait(false);
+            if (mode.Length > 0) return mode;
+        }
+        return await CurrentPictureModeAsync("get_calibration_picture_mode", timeout, cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Infers the signal type the TV is showing from its active picture mode:

@@ -84,7 +84,7 @@
               <TextBlock Grid.Row="2" Classes="label" Text="Current input" VerticalAlignment="Center" />
               <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding InputText}" Classes.warning="{Binding InputMissing}" />
               <TextBlock Grid.Row="3" Classes="label" Text="Signal" VerticalAlignment="Center" />
-              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SignalText}" />
+              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SignalText}" TextWrapping="Wrap" />
               <TextBlock Grid.Row="4" Classes="label" Text="Picture mode" VerticalAlignment="Center" />
               <ComboBox Grid.Row="4" Grid.Column="1" Width="320" ItemsSource="{Binding PictureModes}" SelectedItem="{Binding SelectedPictureMode}"
                         IsEnabled="{Binding CanChoosePictureMode}" PlaceholderText="Select mode" />
@@ -92,8 +92,13 @@
               <CheckBox Grid.Row="5" Grid.Column="1" Content="Calibration mode" IsChecked="{Binding CalibrationMode}"
                         IsEnabled="{Binding CanToggleCalibration}" />
             </Grid>
-            <TextBlock Classes="muted small" TextWrapping="Wrap"
-                       Text="Picture modes follow the signal the TV is showing. A change only counts once the TV reports the new mode back. Calibration mode applies to the current picture mode." />
+            <StackPanel IsVisible="{Binding ManualModeRequired}" Spacing="4">
+              <TextBlock TextWrapping="Wrap" Text="Choose the signal in Calibration > Targets. Use the TV remote to set the picture mode, then select the same mode above. This list does not switch the TV." />
+              <CheckBox IsChecked="{Binding ManualModeConfirmed}" IsEnabled="{Binding CanChoosePictureMode}"
+                        Content="I checked that the TV is in the selected picture mode" />
+            </StackPanel>
+            <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding !ManualModeRequired}"
+                       Text="After changing the input or signal, click Read again to refresh the available picture modes." />
           </StackPanel>
         </Border>
 

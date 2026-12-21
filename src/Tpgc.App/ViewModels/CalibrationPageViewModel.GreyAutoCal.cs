@@ -262,7 +262,18 @@ public partial class CalibrationPageViewModel
             SetAutoCalStatus("The TV did not answer: " + error.Message, true);
             return;
         }
-        if (_wizardTv.PictureMode.Length == 0)
+        if (!full && _wizardTv.PictureMode.Length == 0 && TvModeReportable() == false)
+        {
+            var confirmed = LgConnection?.ConfirmedMode(SignalToken, _wizardTv);
+            if (string.IsNullOrEmpty(confirmed))
+            {
+                SetAutoCalStatus("In Devices > LG TV, select the picture mode shown on the TV and confirm it before starting Auto Cal.", true);
+                return;
+            }
+            _wizardTv = _wizardTv with { PictureMode = confirmed };
+        }
+        // Full Auto Cal has its own mandatory on-TV confirmation for older LGs.
+        if (_wizardTv.PictureMode.Length == 0 && !(full && TvModeReportable() == false))
         {
             SetAutoCalStatus(Signal switch
             {
@@ -528,7 +539,7 @@ public partial class CalibrationPageViewModel
             });
             var result = await _lg.RunAsync("Resetting LG calibration data", async _ =>
             {
-                var calibration = await AutoCalSessionAsync(SignalToken);
+                var calibration = await AutoCalSessionAsync(SignalToken, _wizardTv?.PictureMode);
                 var start = await calibration.StartAsync(calibration.UploadSessionBlock);
                 if (!start.Ok) return start;
                 try
@@ -919,7 +930,7 @@ public partial class CalibrationPageViewModel
             }
             calibration = await _lg!.RunAsync("Entering LG calibration mode", async _ =>
             {
-                var c = await AutoCalSessionAsync(SignalToken);
+                var c = await AutoCalSessionAsync(SignalToken, _wizardTv?.PictureMode);
                 var start = await c.StartAsync(c.UploadSessionBlock, ct);
                 if (!start.Ok) throw new InvalidOperationException(start.Message);
                 // Every upload of the run keeps the session open, so the gamma stages are turned off once here.

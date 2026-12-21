@@ -58,6 +58,8 @@
         </MenuItem>
         <MenuItem Header="_Help">
           <MenuItem Header="Check for _Updates..." Click="OnCheckForUpdates" />
+          <MenuItem Header="_Submit Logs..." Click="OnSubmitLogs"
+                    ToolTip.Tip="Save a diagnostic ZIP to review and attach to a bug report. Nothing is uploaded." />
           <MenuItem Header="_About TPGC" Click="OnAbout" />
           <MenuItem Header="Buy me a _coffee" Click="OnBuyMeACoffee" />
         </MenuItem>

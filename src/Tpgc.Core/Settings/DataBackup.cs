@@ -8,6 +8,10 @@ namespace Tpgc.Core.Settings;
 /// <summary>Only non-identifying fields from an automatic calibration stage.</summary>
 public sealed record AutoCalDiagnostic(DateTimeOffset StartedUtc, Patterns.SignalMode Signal, bool IsGreyscale, int ReadingCount);
 
+/// <summary>TV mode diagnostics exclude pairing keys, network addresses and user-defined input labels.</summary>
+public sealed record LgModeDiagnostic(DateTimeOffset ReadUtc, string Model, string Firmware, string ReportedMode,
+    string ReportedSignal, string CalibrationSignal, string MenuSignal, string MenuMode, bool? ModeReadForbidden, int ModeCount);
+
 /// <summary>What an export, import or diagnostic bundle did.</summary>
 public sealed record DataBackupResult(int Files, long Bytes, string Message);
 
@@ -122,11 +126,11 @@ public static class DataBackup
     /// TV pairing keys, sessions or profiles.
     /// </summary>
     public static DataBackupResult DiagnosticBundle(string dataDirectory, string zipPath, string appVersion, IEnumerable<string>? extraLogFiles = null,
-        IEnumerable<AutoCalDiagnostic>? autoCal = null)
+        IEnumerable<AutoCalDiagnostic>? autoCal = null, LgModeDiagnostic? lg = null, bool includeSettings = true)
     {
         int count = 0;
         long bytes = 0;
-        var temp = zipPath + ".partial";
+        var temp = zipPath + "." + Guid.NewGuid().ToString("N") + ".partial";
         using (var zip = ZipFile.Open(temp, ZipArchiveMode.Create))
         {
             var info = new JsonObject
@@ -141,6 +145,14 @@ public static class DataBackup
             var entry = zip.CreateEntry("system.json");
             using (var w = new StreamWriter(entry.Open())) w.Write(info.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             count++;
+            if (lg is not null)
+            {
+                var data = JsonSerializer.SerializeToUtf8Bytes(lg, new JsonSerializerOptions { WriteIndented = true });
+                using var stream = zip.CreateEntry("lg-picture-mode.json").Open();
+                stream.Write(data);
+                bytes += data.Length;
+                count++;
+            }
             if (autoCal?.OrderByDescending(r => r.StartedUtc).Take(3).ToArray() is { Length: > 0 } recent)
             {
                 var data = JsonSerializer.SerializeToUtf8Bytes(recent, new JsonSerializerOptions
@@ -156,8 +168,10 @@ public static class DataBackup
             foreach (var (full, relative) in DataFiles(dataDirectory))
             {
                 var p = relative.Replace('\\', '/');
-                bool settings = !p.Contains('/') && p.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
+                bool settings = includeSettings && !p.Contains('/') && p.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
                 bool log = p.StartsWith("logs/", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".log", StringComparison.OrdinalIgnoreCase);
+                if (!includeSettings) log = p.StartsWith("logs/", StringComparison.OrdinalIgnoreCase)
+                    && p.EndsWith(".log", StringComparison.OrdinalIgnoreCase);
                 if (!settings && !log) continue;
                 zip.CreateEntryFromFile(full, p, CompressionLevel.Optimal);
                 bytes += new FileInfo(full).Length;
@@ -172,7 +186,8 @@ public static class DataBackup
             }
         }
         File.Move(temp, zipPath, overwrite: true);
-        return new DataBackupResult(count, bytes, $"Saved a diagnostic bundle with {count} files ({Size(bytes)}). It includes settings, logs and available AutoCal summaries. TV keys, session files and profiles are excluded.");
+        var contents = includeSettings ? "system information, settings and logs" : "system information and logs";
+        return new DataBackupResult(count, bytes, $"Saved {count} files ({Size(bytes)}) with {contents} and available LG and AutoCal summaries. TV keys, session files and profiles are excluded.");
     }
 
     private static IEnumerable<(string Full, string Relative)> DataFiles(string dataDirectory)

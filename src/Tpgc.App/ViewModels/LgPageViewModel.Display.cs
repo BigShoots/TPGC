@@ -42,7 +42,8 @@ public partial class LgPageViewModel
     private bool CanRunModeAction() => IsConnected && !DisplayPending && !IsBusy && !PictureModePending && !CalibrationPending;
 
     [RelayCommand(CanExecute = nameof(CanRefreshSettings))]
-    private Task RefreshSettingsAsync() => RefreshDisplayControlsAsync();
+    // Read the active input and picture mode before scoping a refresh to the TV settings.
+    private Task RefreshSettingsAsync() => RefreshStatusAsync();
 
     private void ClearDisplayControls()
     {
@@ -79,10 +80,10 @@ public partial class LgPageViewModel
         {
             var snapshot = await _lg.ReadDisplayControlsAsync(CurrentScope());
             _snapshot = snapshot;
-            if (LgJson.TextIfSet(snapshot.Values, "pictureMode") is { Length: > 0 } mode && _lg.CanonicalPictureMode(mode, Signal) != PictureModeValue)
-            {
+            // A scoped reply can describe a different input. Keep the unscoped status
+            // authoritative, using the secondary read only when the first was empty.
+            if (PictureModeValue.Length == 0 && LgJson.TextIfSet(snapshot.Values, "pictureMode") is { Length: > 0 } mode)
                 ShowPictureMode(mode);
-            }
 
             ShowGrid(true);
             DisplayLoaded = true;

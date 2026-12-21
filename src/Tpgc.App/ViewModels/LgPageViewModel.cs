@@ -158,6 +158,7 @@ public partial class LgPageViewModel : PageViewModel
     public partial bool PictureModePending { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanToggleCalibration), nameof(CanChoosePictureMode))]
     public partial bool CalibrationMode { get; set; }
 
     [ObservableProperty]
@@ -172,9 +173,40 @@ public partial class LgPageViewModel : PageViewModel
 
     public bool IsDisconnected => !IsConnected;
 
-    public bool CanChoosePictureMode => IsConnected && !PictureModePending && !CalibrationPending && !IsBusy && !DisplayPending;
+    public bool CanChoosePictureMode => IsConnected && !(ManualModeRequired && CalibrationMode)
+        && !PictureModePending && !CalibrationPending && !IsBusy && !DisplayPending;
 
-    public bool CanToggleCalibration => IsConnected && !CalibrationPending && !PictureModePending && !IsBusy;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanToggleCalibration), nameof(CanChoosePictureMode))]
+    public partial bool ManualModeRequired { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanToggleCalibration))]
+    public partial bool ManualModeConfirmed { get; set; }
+
+    public bool CanToggleCalibration => IsConnected && !CalibrationPending && !PictureModePending && !IsBusy
+        && (CalibrationMode || !ManualModeRequired || ManualModeConfirmed);
+
+    internal void RefreshManualSignal()
+    {
+        if (ManualModeRequired && !CalibrationMode && Signal != _settings.CalibrationSignal)
+            ShowPictureMode("");
+    }
+
+    internal string ConfirmedMode(string signal, LgTvStatus? current = null)
+    {
+        if (!ManualModeRequired || !ManualModeConfirmed || Signal != signal || !IsConnected) return "";
+        if (current is not null && (current.Model != LastStatus?.Model || current.InputKey != InputKey
+            || current.InputAppId != LastStatus?.InputAppId)) return "";
+        return PictureModeValue;
+    }
+
+    partial void OnManualModeConfirmedChanged(bool value)
+    {
+        if (!ManualModeRequired) return;
+        if (value && SelectedPictureMode is null) { ManualModeConfirmed = false; return; }
+        PictureModeValue = value ? SelectedPictureMode!.Value : "";
+    }
 
     public bool HasCommandBanner => CommandBanner.Length > 0;
 
@@ -420,6 +452,9 @@ public partial class LgPageViewModel : PageViewModel
 
     private void ClearTvState()
     {
+        ManualModeConfirmed = ManualModeRequired = false;
+        LastStatus = null;
+        Signal = InputKey = "";
         ModelText = SoftwareText = SignalText = InputText = PictureModeValue = "";
         InputMissing = false;
         _suppressModeChange = true;
@@ -492,16 +527,10 @@ public partial class LgPageViewModel : PageViewModel
     private async Task ReadStatusAsync()
     {
         var status = await _lg.GetStatusAsync();
+        LastStatus = status;
+        StatusTime = DateTimeOffset.UtcNow;
         ModelText = status.Name.Length > 0 && status.Name != status.Model ? $"{status.Model} ({status.Name})" : status.Model;
         SoftwareText = status.Software;
-        Signal = status.Signal.Length > 0 ? status.Signal : "sdr";
-        SignalText = status.Signal switch
-        {
-            "dv" => "Dolby Vision",
-            "hdr10" => "HDR10 or HLG",
-            "sdr" => "SDR",
-            _ => "Unknown",
-        };
         InputKey = status.InputKey;
         InputMissing = status.Input.Length == 0;
         InputText = InputMissing ? "Not reported by TV" : status.Input;
@@ -510,14 +539,32 @@ public partial class LgPageViewModel : PageViewModel
         await RefreshDisplayControlsAsync();
     }
 
+    private LgTvStatus? LastStatus { get; set; }
+    private DateTimeOffset StatusTime { get; set; }
+
+    internal LgModeDiagnostic? ModeDiagnostic() => LastStatus is { } tv
+        ? new(StatusTime, tv.Model, tv.Software, tv.PictureMode, tv.Signal, _settings.CalibrationSignal,
+            Signal, PictureModeValue, _lg.Session?.Generation.PictureModeReadForbidden, PictureModes.Count)
+        : null;
+
     private void ShowPictureMode(string reported)
     {
+        ManualModeConfirmed = false;
+        ManualModeRequired = reported.Length == 0 && _lg.Session?.Generation.PictureModeReadForbidden == true;
+        Signal = LgPictureModeMenu.MenuSignal(reported, _settings.CalibrationSignal);
+        var label = Signal switch { "dv" => "Dolby Vision", "hdr10" => "HDR10 or HLG", "hlg" => "HLG", _ => "SDR" };
+        SignalText = reported.Length > 0 ? label : $"TV did not report a mode. Showing {label} from Calibration > Targets.";
         PictureModeValue = _lg.CanonicalPictureMode(reported, Signal);
         _suppressModeChange = true;
         try
         {
             PictureModes.Clear();
-            foreach (var option in _lg.PictureModeOptions(Signal, PictureModeValue)) PictureModes.Add(option);
+            foreach (var option in _lg.PictureModeOptions(Signal, PictureModeValue))
+            {
+                if (ManualModeRequired && LgPictureModes.CalibrationMode(option.Value, _lg.Session?.Capabilities, Signal).Length == 0)
+                    continue;
+                PictureModes.Add(option);
+            }
             SelectedPictureMode = PictureModes.FirstOrDefault(o => o.Value == PictureModeValue);
         }
         finally
@@ -528,7 +575,13 @@ public partial class LgPageViewModel : PageViewModel
 
     partial void OnSelectedPictureModeChanged(LgPictureModeOption? value)
     {
-        if (_suppressModeChange || value is null || value.Value == PictureModeValue) return;
+        if (_suppressModeChange) return;
+        if (ManualModeRequired)
+        {
+            ManualModeConfirmed = false;
+            return;
+        }
+        if (value is null || value.Value == PictureModeValue) return;
         _ = ChangePictureModeAsync(value);
     }
 
@@ -630,6 +683,7 @@ public partial class LgPageViewModel : PageViewModel
         finally
         {
             CalibrationPending = false;
+            RefreshManualSignal();
         }
     }
 

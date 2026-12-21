@@ -291,6 +291,17 @@ public partial class CalibrationPageViewModel
         return null;
     }
 
+    private bool? TvModeReportable()
+    {
+        if (DemoAutoCal || _lg?.Session is not { } session) return true;
+        bool? profile = session.Capabilities.Data["runtime"] is System.Text.Json.Nodes.JsonObject runtime && runtime["picturemode_readable"] is not null
+            ? session.Capabilities.PictureModeReadable(session.Generation)
+            : session.Generation.PictureModeReadForbidden ? false : null;
+        return PictureModeReportable(session.ModelName, profile);
+    }
+
+    partial void OnFullPictureModeChanged(LgPictureModeOption? value) => FullModeConfirmed = false;
+
     private void ShowFullConfirm()
     {
         FullPictureModes.Clear();
@@ -310,10 +321,7 @@ public partial class CalibrationPageViewModel
         else
         {
             options = _lg.PictureModeOptions(SignalToken, current);
-            bool? profile = session.Capabilities.Data["runtime"] is System.Text.Json.Nodes.JsonObject runtime && runtime["picturemode_readable"] is not null
-                ? session.Capabilities.PictureModeReadable(session.Generation)
-                : session.Generation.PictureModeReadForbidden ? false : null;
-            reportable = PictureModeReportable(session.ModelName, profile);
+            reportable = TvModeReportable();
         }
         foreach (var o in options.Where(o => CalibratableMode.IsMatch(o.Value))) FullPictureModes.Add(o);
         var canonical = DemoAutoCal || _lg is null ? current : _lg.CanonicalPictureMode(current, SignalToken);
@@ -364,7 +372,8 @@ public partial class CalibrationPageViewModel
         var current = _wizardTv?.PictureMode ?? "";
         bool same = string.Equals(mode.Value, current, StringComparison.OrdinalIgnoreCase)
             || (!DemoAutoCal && _lg is not null && string.Equals(mode.Value, _lg.CanonicalPictureMode(current, SignalToken), StringComparison.OrdinalIgnoreCase));
-        if (!same && !DemoAutoCal && _lg is not null)
+        // When no readback is available the operator has already confirmed the mode on the TV.
+        if (!same && (FullModeReportable || current.Length > 0) && !DemoAutoCal && _lg is not null)
         {
             SetWizardStatus($"Switching the TV to {mode.Label}...");
             try
@@ -637,7 +646,7 @@ public partial class CalibrationPageViewModel
             }
             else
             {
-                (ok, stageText) = await DvConfigCoreAsync(m => SetWizardStatus(m), ct, OnAutoCalProfileProgress);
+                (ok, stageText) = await DvConfigCoreAsync(m => SetWizardStatus(m), ct, OnAutoCalProfileProgress, _wizardTv?.PictureMode);
             }
             if (ok && !demo) ArchiveCalibration("full", grey.Dpg, grey.WhiteReference, null, "Full Auto Cal (Dolby Vision)");
             stageText = ok ? "Full Auto Cal complete: greyscale and Dolby Vision profile finished. " + stageText : "The Dolby Vision profile stage failed: " + stageText;
@@ -753,7 +762,7 @@ public partial class CalibrationPageViewModel
         {
             var result = await _lg!.RunAsync("Smoothing the low end of the tone curve", async _ =>
             {
-                var calibration = await AutoCalSessionAsync(SignalToken);
+                var calibration = await AutoCalSessionAsync(SignalToken, _wizardTv?.PictureMode);
                 return await calibration.Upload1dLutAsync(smoothed.Select(v => (double)v).ToArray(), CurveBindOptions());
             });
             if (!result.Ok) return " The smoothed tone curve was not accepted, so the unsmoothed curve stays: " + result.Message;
@@ -774,7 +783,7 @@ public partial class CalibrationPageViewModel
             var dpg = grey.Dpg.Select(v => (double)v).ToArray();
             var result = await _lg!.RunAsync("Uploading the HDR tone map", async _ =>
             {
-                var calibration = await AutoCalSessionAsync("hdr10");
+                var calibration = await AutoCalSessionAsync("hdr10", _wizardTv?.PictureMode);
                 // The tone map belongs to the session the 3D LUT upload held open; a second
                 // CAL_START would close it. Open one only when nothing is held.
                 if (_lg.CalibrationModeActive != true)

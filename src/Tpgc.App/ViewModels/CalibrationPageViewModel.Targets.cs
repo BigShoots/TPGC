@@ -360,6 +360,7 @@ public partial class CalibrationPageViewModel
     {
         if (_loadingTargets) return;
         _settings.CalibrationSignal = SelectedSignal?.Key ?? "sdr";
+        LgConnection?.RefreshManualSignal();
         _settings.TargetGamut = SelectedGamut?.Key ?? "auto";
         _settings.TargetEotf = SelectedEotf?.Key ?? "";
         _settings.GreyscaleSeries = SelectedGreyscale?.Key ?? "21";

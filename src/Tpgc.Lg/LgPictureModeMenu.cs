@@ -22,6 +22,20 @@ public sealed record LgPictureModeOption(string Value, string Label)
 /// </summary>
 public static partial class LgPictureModeMenu
 {
+    /// <summary>Choose a menu family without treating an unreported TV mode as a verified signal.</summary>
+    public static string MenuSignal(string? reportedMode, string? calibrationSignal)
+    {
+        var detected = LgPictureModes.SignalFor(reportedMode);
+        if (detected.Length > 0) return detected;
+        return LgSignal.Normalize(calibrationSignal) switch
+        {
+            "dv" => "dv",
+            "hdr10" => "hdr10",
+            "hlg" => "hlg",
+            _ => "sdr",
+        };
+    }
+
     private static readonly Dictionary<string, LgPictureModeOption[]> Current = new(StringComparer.Ordinal)
     {
         ["sdr"] =

@@ -206,18 +206,26 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnDiagnosticBundle(object? sender, RoutedEventArgs e)
+    private async void OnDiagnosticBundle(object? sender, RoutedEventArgs e) => await SaveDiagnosticsAsync(false);
+
+    private async void OnSubmitLogs(object? sender, RoutedEventArgs e) => await SaveDiagnosticsAsync(true);
+
+    private async Task SaveDiagnosticsAsync(bool forSharing)
     {
         var path = await PickSaveAsync("Save diagnostic bundle", $"tpgc-diagnostics-{DateTime.Now:yyyy-MM-dd-HHmm}", ".zip", "Zip archive");
         if (path is null) return;
         try
         {
-            var sessions = (DataContext as MainViewModel)?.Sessions;
+            var model = DataContext as MainViewModel;
+            var sessions = model?.Sessions;
+            var lg = model?.LgPage.ModeDiagnostic();
             var version = Version;
             var result = await Task.Run(() => DataBackup.DiagnosticBundle(AppPaths.DataDirectory, path, version,
+                lg: lg, includeSettings: !forSharing,
                 autoCal: sessions?.List().Where(s => s.IsAutoCal || s.Title == "LG Auto Cal greyscale")
                     .Select(s => new AutoCalDiagnostic(s.Started.ToUniversalTime(), s.Signal, s.Type == "greyscale", s.ReadingCount))));
-            await MessageWindow.ShowAsync(this, "Diagnostic bundle saved", result.Message);
+            await MessageWindow.ShowAsync(this, "Diagnostic bundle saved", result.Message +
+                "\n\nNothing was uploaded. Review the ZIP before attaching it to your TPGC bug report on GitHub.");
         }
         catch (Exception error)
         {
