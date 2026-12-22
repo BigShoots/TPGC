@@ -264,6 +264,8 @@ public partial class MeterProfilingPageViewModel : IMeterPromptHandler
         SelectedTarget = TargetChoices.FirstOrDefault(i => i.Instrument.DevicePath == keep) ?? TargetChoices.FirstOrDefault();
     }
 
+    internal Action<string>? WhiteDisplayCreated { get; set; }
+
     private void SyncHighResolution()
     {
         bool ccss = !IsCcmx;
@@ -271,7 +273,7 @@ public partial class MeterProfilingPageViewModel : IMeterPromptHandler
         bool supported = ccss && meter is not null
             && CorrectionCreator.SupportsHighResolution(meter.Instrument.Model, meter.Instrument.UsbId, meter.IsSpectrometer);
         HighResolutionAvailable = supported && !IsCreating;
-        if (!supported) HighResolution = false;
+        if (!supported && (IsSuppliedMatrix || meter is not null)) HighResolution = false;
         HighResolutionHelp = IsSuppliedMatrix
             ? "High-resolution sampling is not used when a CCMX is made from a supplied matrix."
             : !ccss
@@ -433,6 +435,7 @@ public partial class MeterProfilingPageViewModel : IMeterPromptHandler
             _requestedKey = "custom_" + saved;
             _catalog.Refresh();
             SelectFile(saved);
+            if (!IsCcmx) WhiteDisplayCreated?.Invoke(_requestedKey);
             _catalog.RequestUse(_requestedKey, IsCcmx && !IsSuppliedMatrix ? SelectedTarget?.Instrument.DevicePath : null);
             CreateStatus = $"{(IsCcmx ? "CCMX" : "CCSS")} profile {saved} created and selected for the Calibration page.";
         }

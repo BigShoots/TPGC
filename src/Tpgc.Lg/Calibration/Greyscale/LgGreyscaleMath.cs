@@ -151,6 +151,17 @@ public static class LgGreyscaleMath
     /// <summary>Linear Display P3 RGB of a reading.</summary>
     public static double[] RgbP3(CieXyz xyz) => Apply(MP3Inverse, xyz);
 
+    public static double[] PeakRgb(CieXyz xyz, LgGreyscaleOptions options, bool p3)
+    {
+        var rgb = p3 ? RgbP3(xyz) : Rgb709(xyz);
+        if (options.WhiteX == .3127 && options.WhiteY == .329) return rgb;
+        var white = TargetXyz(options.WhiteX, options.WhiteY, 1);
+        var scale = p3 ? RgbP3(white) : Rgb709(white);
+        if (scale.All(v => v > 0))
+            for (int i = 0; i < 3; i++) rgb[i] /= scale[i];
+        return rgb;
+    }
+
     private static double[] Apply(double[,] m, CieXyz v) =>
     [
         m[0, 0] * v.X + m[0, 1] * v.Y + m[0, 2] * v.Z,

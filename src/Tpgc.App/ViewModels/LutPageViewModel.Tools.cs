@@ -301,7 +301,7 @@ public partial class LutPageViewModel
     public LutChoice[] PreviewGamuts { get; } =
     [
         new("BT.709", "bt709"),
-        new("DCI-P3 D65", "p3d65"),
+        new("P3-D65", "p3d65"),
         new("DCI-P3 DCI", "p3dci"),
         new("BT.2020", "bt2020"),
     ];

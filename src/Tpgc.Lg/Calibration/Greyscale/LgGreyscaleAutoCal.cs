@@ -653,7 +653,7 @@ public sealed class LgGreyscaleAutoCal
             double[] g3;
             if (isPeak)
             {
-                var rgb = LgGreyscaleMath.Rgb709(reading);
+                var rgb = LgGreyscaleMath.PeakRgb(reading, _options, false);
                 int lk;
                 if (lockIdx is { } held) lk = held;
                 else
@@ -975,7 +975,7 @@ public sealed class LgGreyscaleAutoCal
             double[] g3;
             if (isWhite)
             {
-                var rgb = LgGreyscaleMath.RgbP3(reading);
+                var rgb = LgGreyscaleMath.PeakRgb(reading, _options, true);
                 var dpgNow = DpgAt(idx);
                 k ??= [gamma, gamma, gamma];
                 // Learn each channel's response: observed light ratio over commanded DPG ratio.

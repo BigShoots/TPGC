@@ -174,6 +174,16 @@ public partial class MainViewModel : ViewModelBase
             lutPage.ViewSolved(name);
         };
         Calibration.OpenMeterProfiler = () => SelectedSection = meterProfiling;
+        Calibration.OpenWhiteProfiler = () =>
+        {
+            meterProfiling.SelectedProfileType = meterProfiling.ProfileTypes[0];
+            SelectedSection = meterProfiling;
+            meterProfiling.WhiteDisplayCreated = token =>
+            {
+                Calibration.SelectWhiteDisplay(token);
+                SelectedSection = Calibration;
+            };
+        };
         Sections =
         [
             Calibration,
@@ -258,6 +268,11 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial PageViewModel SelectedSection { get; set; }
+
+    partial void OnSelectedSectionChanged(PageViewModel oldValue, PageViewModel newValue)
+    {
+        if (oldValue is MeterProfilingPageViewModel profiler) profiler.WhiteDisplayCreated = null;
+    }
 
     [ObservableProperty]
     public partial string GeneratorStatus { get; set; } = "";

@@ -403,6 +403,11 @@ public partial class CalibrationPageViewModel
             return;
         }
         _fullConfigured = true;
+        GoToUseCase();
+    }
+
+    private void ShowPreCalChoices()
+    {
         WizardTitle = "Pre-Cal Report Measurements";
         var savedPreCal = SavedPreCal();
         FullHasSavedPreCal = savedPreCal is not null;
@@ -437,7 +442,7 @@ public partial class CalibrationPageViewModel
         }
         GreyWizardOpen = true;
         SetWizardStatus("Pre-Cal measurements saved.");
-        GoToUseCase();
+        WizardOptionsContinue();
     }
 
     [RelayCommand]
@@ -446,7 +451,7 @@ public partial class CalibrationPageViewModel
         _fullPreCalSkipped = true;
         _fullUseSavedPreCal = false;
         _fullPreSnapshots.Clear();
-        GoToUseCase();
+        WizardOptionsContinue();
     }
 
     /// <summary>Use saved Pre-Cal: the before side of the report is rebuilt from the saved runs at report time.</summary>
@@ -462,7 +467,7 @@ public partial class CalibrationPageViewModel
         _fullPreCalSkipped = false;
         _fullUseSavedPreCal = true;
         _fullPreSnapshots.Clear();
-        GoToUseCase();
+        WizardOptionsContinue();
     }
 
     private void StopFullFromWizard(string message)

@@ -20,6 +20,18 @@ public sealed class RgbColorSpace
         UsesTabulatedMatrices = tabulated;
     }
 
+    /// <summary>Rescale the existing matrix pair, preserving the tabulated primary ratios.</summary>
+    public RgbColorSpace WithWhite(Chromaticity white)
+    {
+        if (White == white || !white.IsValid) return this;
+        var xyz = white.ToUnitXyz();
+        var (r, g, b) = XyzToRgb.Transform(xyz.X, 1, xyz.Z);
+        if (Math.Min(r, Math.Min(g, b)) <= 1e-6) return this;
+        var scale = new Matrix3(r, 0, 0, 0, g, 0, 0, 0, b);
+        var inverse = new Matrix3(1/r, 0, 0, 0, 1/g, 0, 0, 0, 1/b);
+        return new RgbColorSpace(Key, Label, Red, Green, Blue, white, RgbToXyz * scale, inverse * XyzToRgb, false);
+    }
+
     /// <summary>Short identifier, for example "bt709".</summary>
     public string Key { get; }
 

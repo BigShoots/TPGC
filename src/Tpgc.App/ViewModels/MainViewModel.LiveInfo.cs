@@ -91,7 +91,7 @@ public partial class MainViewModel
                         rows.Add(new("Metadata", ""));
                         Add("EOTF", c.Signal == SignalMode.Hlg ? "HLG" : "ST.2084 (PQ)");
                         var primaries = c.Raw.TryGetValue("primaries", out var p) ? p : "";
-                        Add("Primaries", primaries switch { "1" => "BT.2020 / D65", "2" => "DCI-P3 / D65", "3" => "DCI-P3 / DCI", "0" => "BT.709 / custom", _ => "" });
+                        Add("Primaries", primaries switch { "1" => "BT.2020 / D65", "2" => "P3-D65", "3" => "DCI-P3", "0" => "BT.709 / custom", _ => "" });
                         Add("Mastering peak", $"{Num(c.MaxLuminance, "0")} cd/m²");
                         Add("Mastering min", $"{Num(c.MinLuminance, "0.####")} cd/m²");
                         Add("MaxCLL", $"{c.MaxCll} cd/m²");

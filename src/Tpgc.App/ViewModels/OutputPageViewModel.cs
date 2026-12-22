@@ -76,7 +76,7 @@ public partial class OutputPageViewModel : PageViewModel
     public ObservableCollection<IntChoice> ColorimetryChoices { get; } = [];
     public IReadOnlyList<IntChoice> EotfChoices { get; } = [new("SDR Gamma", 0), new("HDR Gamma", 1), new("ST.2084 (PQ)", 2), new("HLG", 3)];
     public IReadOnlyList<IntChoice> PrimariesChoices { get; } =
-        [new("Custom / BT.709", 0), new("BT.2020 / D65", 1), new("DCI-P3 / D65", 2), new("DCI-P3 / DCI", 3)];
+        [new("Custom / BT.709", 0), new("BT.2020 / D65", 1), new("P3-D65", 2), new("DCI-P3", 3)];
     public IReadOnlyList<KeyChoice> TransportChoices { get; } =
         [new("Standard (RGB 8-bit tunnel)", "standard"), new("Low Latency (YCbCr 4:2:2 12-bit)", "lldv")];
     public IReadOnlyList<IntChoice> MapModeChoices { get; } = [new("Relative (Calibration)", 2), new("Absolute (Mastering)", 1)];

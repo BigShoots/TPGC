@@ -96,7 +96,15 @@ public sealed class AppSettings
     /// <summary>Target EOTF: bt1886, 2.2, 2.4, srgb, st2084 or hlg; empty follows the signal.</summary>
     public string TargetEotf { get; set; } = "";
 
-    /// <summary>Use <see cref="CustomWhiteX"/> and <see cref="CustomWhiteY"/> as the target white point.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Tpgc.Core.Color.Chromaticity? SelectedWhite =>
+        CustomWhiteEnabled && CustomWhiteX is double x && CustomWhiteY is double y
+        && new Tpgc.Core.Color.Chromaticity(x, y).IsValid ? new(x, y) : null;
+
+    public string WhiteSource { get; set; } = "";
+    public string WhiteObserver { get; set; } = "2015_2";
+    public string WhiteDisplay { get; set; } = "";
+    public string WhiteReference { get; set; } = "";
     public bool CustomWhiteEnabled { get; set; }
     public double? CustomWhiteX { get; set; }
     public double? CustomWhiteY { get; set; }

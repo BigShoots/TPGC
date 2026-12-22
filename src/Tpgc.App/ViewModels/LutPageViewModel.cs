@@ -652,6 +652,8 @@ public partial class LutPageViewModel : PageViewModel
         MeasurePercent = 0;
         MeasureCounter = $"Connecting to meter · patch 0 of {series.Steps.Count}";
         var space = RgbColorSpace.FromKey(LutSolveRequest.SanitizeTargetGamut(_settings.TargetGamut, SignalKey)) ?? RgbColorSpace.Bt709;
+        if (_settings.SelectedWhite is { } white && space.Key != "p3dci")
+            space = space.WithWhite(white);
         var points = new List<CiePoint>();
         MeasureCie = CieFor(space, points);
         _run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -754,6 +756,7 @@ public partial class LutPageViewModel : PageViewModel
         {
             Readings = readings,
             SignalMode = SignalKey,
+            TargetWhite = _settings.SelectedWhite,
             TargetGamut = _settings.TargetGamut ?? "auto",
             TargetGamma = _settings.TargetEotf ?? "",
             DisplayType = _settings.MeterDisplayType ?? "",

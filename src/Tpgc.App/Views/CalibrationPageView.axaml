@@ -7,6 +7,34 @@
              x:Class="Tpgc.App.Views.CalibrationPageView"
              x:DataType="vm:CalibrationPageViewModel">
   <UserControl.Resources>
+    <DataTemplate x:Key="WhiteSelector" x:DataType="vm:CalibrationPageViewModel">
+      <StackPanel Spacing="5" MaxWidth="450" HorizontalAlignment="Stretch">
+        <TextBlock Classes="label" Text="White point" />
+        <ComboBox ItemsSource="{Binding WhiteSources}" SelectedItem="{Binding WhiteSource}" HorizontalAlignment="Stretch" IsEnabled="{Binding !IsBusy}" />
+        <StackPanel IsVisible="{Binding IsAlternativeWhite}" Spacing="4">
+          <TextBlock Classes="label" Text="Display spectrum" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+            <ComboBox ItemsSource="{Binding WhiteDisplays}" SelectedItem="{Binding WhiteDisplay}" HorizontalAlignment="Stretch" />
+            <Button Grid.Column="1" Content="+" Command="{Binding CreateWhiteDisplayCommand}" ToolTip.Tip="Measure a display in Meter Profiling" />
+          </Grid>
+          <TextBlock Classes="label" Text="Match to" />
+          <ComboBox ItemsSource="{Binding WhiteReferences}" SelectedItem="{Binding WhiteReference}" HorizontalAlignment="Stretch" />
+          <TextBlock Classes="label" Text="Observer" />
+          <ComboBox ItemsSource="{Binding WhiteObservers}" SelectedItem="{Binding WhiteObserver}" HorizontalAlignment="Stretch" />
+        </StackPanel>
+        <Button IsVisible="{Binding IsMeasuredWhite}" Content="Measure white" Command="{Binding ReadWhitePointCommand}" />
+        <TextBlock Text="{Binding WhiteError}" TextWrapping="Wrap" IsVisible="{Binding WhiteError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="6" IsVisible="{Binding CustomWhiteEnabled}">
+              <TextBlock Classes="label" Text="x" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Column="1" Value="{Binding CustomWhiteX}" Minimum="0.001" Maximum="0.999" Increment="0.0001" FormatString="0.0000"
+                             PlaceholderText="0.3127" IsEnabled="{Binding IsManualWhite}" ShowButtonSpinner="False" />
+              <TextBlock Grid.Column="2" Classes="label" Text="y" VerticalAlignment="Center" />
+              <NumericUpDown Grid.Column="3" Value="{Binding CustomWhiteY}" Minimum="0.001" Maximum="0.999" Increment="0.0001" FormatString="0.0000"
+                             PlaceholderText="0.3290" IsEnabled="{Binding IsManualWhite}" ShowButtonSpinner="False" />
+            </Grid>
+      </StackPanel>
+    </DataTemplate>
+
     <DataTemplate x:Key="LiveReadingTemplate" x:DataType="vm:CalibrationPageViewModel">
       <Border Classes="live" IsVisible="{Binding Live, Converter={x:Static ObjectConverters.IsNotNull}}">
         <c:PatchReadingLayout MinimumBarsWidth="{Binding Live.MinimumBarWidth}">
@@ -421,16 +449,7 @@
             </Grid>
             <TextBlock Classes="muted small" Text="{Binding CorrectionLutStatus}" TextWrapping="Wrap"
                        IsVisible="{Binding CorrectionLutStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <CheckBox Content="Custom white point" IsChecked="{Binding CustomWhiteEnabled}" />
-            <Grid ColumnDefinitions="Auto,*,Auto,*,Auto" ColumnSpacing="6">
-              <TextBlock Classes="label" Text="x" VerticalAlignment="Center" />
-              <NumericUpDown Grid.Column="1" Value="{Binding CustomWhiteX}" Minimum="0.001" Maximum="0.999" Increment="0.0001" FormatString="0.0000"
-                             PlaceholderText="0.3127" IsEnabled="{Binding CustomWhiteEnabled}" ShowButtonSpinner="False" />
-              <TextBlock Grid.Column="2" Classes="label" Text="y" VerticalAlignment="Center" />
-              <NumericUpDown Grid.Column="3" Value="{Binding CustomWhiteY}" Minimum="0.001" Maximum="0.999" Increment="0.0001" FormatString="0.0000"
-                             PlaceholderText="0.3290" IsEnabled="{Binding CustomWhiteEnabled}" ShowButtonSpinner="False" />
-              <Button Grid.Column="4" Content="Use measured" Command="{Binding UseMeasuredWhitePointCommand}" />
-            </Grid>
+            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource WhiteSelector}" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" IsVisible="{Binding IsPqTarget}">
               <CheckBox Content="HDR roll-off (BT.2390), mastering peak" IsChecked="{Binding HdrRollOff}" />
               <NumericUpDown Grid.Column="1" Value="{Binding MasteringPeakNits}" Minimum="100" Maximum="10000" Increment="100" FormatString="0"
@@ -510,6 +529,7 @@
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <StackPanel Spacing="4">
               <TextBlock Classes="label" Text="{Binding WizardTitle}" />
+              <TextBlock Classes="muted small" Text="{Binding WhiteSummary}" TextWrapping="Wrap" />
               <TextBlock Classes="muted small" Text="{Binding WizardStatus}" TextWrapping="Wrap" />
               <ProgressBar Minimum="0" Maximum="100" Value="{Binding WizardProgress}" Height="4" />
             </StackPanel>
@@ -1268,7 +1288,9 @@
               </StackPanel>
               <!-- Use case -->
               <StackPanel Spacing="6" IsVisible="{Binding WizardIsUseCase}">
+            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource WhiteSelector}" />
                 <TextBlock FontWeight="SemiBold" Text="What will this display be used for?" />
+                <StackPanel IsVisible="{Binding WizardCanSetOutput}" Spacing="6">
                 <TextBlock TextWrapping="Wrap" Classes="small muted" Text="This sets the HDMI output format the calibration will be built on. Pick the one that matches how the display is normally fed." />
                 <RadioButton GroupName="WizUseCase" Content="PC Monitor (RGB, Full range 0-255, 10-bit)"
                              IsChecked="{Binding WizardUseCase, Converter={x:Static vm:KeyEquals.Instance}, ConverterParameter=pc}" />
@@ -1281,6 +1303,7 @@
                 <TextBlock Classes="small muted" Text="{Binding WizardOutputText}" TextWrapping="Wrap" />
                 <TextBlock Classes="small muted" TextWrapping="Wrap" IsVisible="{Binding WizardHdrUseCaseNote}"
                            Text="HDR10 note: YCbCr 4:4:4 Limited is the panel's native HDR signalling mode and the recommended choice. RGB modes are supported for PC and console sources. The HDR gamma target is fixed and not part of this wizard." />
+                </StackPanel>
               </StackPanel>
               <!-- Gamma -->
               <StackPanel Spacing="6" IsVisible="{Binding WizardIsGamma}">

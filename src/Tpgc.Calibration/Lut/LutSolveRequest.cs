@@ -19,6 +19,7 @@ public sealed record LutSolveRequest
     public string SignalMode { get; init; } = "sdr";
 
     /// <summary>"bt709", "bt2020", "p3d65", "p3dci", or "auto"/null to follow the signal.</summary>
+    public Tpgc.Core.Color.Chromaticity? TargetWhite { get; init; }
     public string? TargetGamut { get; init; }
 
     /// <summary>"bt1886", "2.2", "2.4", "srgb", "st2084", or empty for the signal's default.</summary>

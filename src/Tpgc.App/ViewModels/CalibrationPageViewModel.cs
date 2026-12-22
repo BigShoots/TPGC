@@ -70,6 +70,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         WatchResultRows();
         LoadTargets();
         LoadDisplayTypes();
+        LoadWhiteChoices();
         LoadCorrectionLuts(settings.CorrectionLut);
         LoadProfileHandling(settings.ProfileHandling);
         HookGenerator();
@@ -81,7 +82,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         };
         RebuildThumbs();
         OfferLastSession();
-        CorrectionCatalog.Shared.Changed += () => Dispatcher.UIThread.Post(() => LoadCorrectionChoices(SelectedCorrection?.Key ?? ""));
+        CorrectionCatalog.Shared.Changed += () => Dispatcher.UIThread.Post(() => { LoadCorrectionChoices(SelectedCorrection?.Key ?? ""); LoadWhiteChoices(); });
     }
 
     public override string Title => "Calibration";
@@ -114,11 +115,11 @@ public partial class CalibrationPageViewModel : PageViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDisconnected))]
-    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(ReadCommand), nameof(MeasureGreyscaleCommand), nameof(MeasureTargetWhiteCommand), nameof(MeasureTargetBlackCommand), nameof(ContinuousCommand), nameof(ReadSelectionCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(ReadCommand), nameof(MeasureGreyscaleCommand), nameof(ReadWhitePointCommand), nameof(MeasureTargetWhiteCommand), nameof(MeasureTargetBlackCommand), nameof(ContinuousCommand), nameof(ReadSelectionCommand))]
     public partial bool IsConnected { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(ReadCommand), nameof(MeasureGreyscaleCommand), nameof(MeasureTargetWhiteCommand), nameof(MeasureTargetBlackCommand), nameof(DetectCommand), nameof(UseSimulatedMeterCommand), nameof(StopRunCommand), nameof(ContinuousCommand), nameof(ClearChartDataCommand), nameof(ExportCsvCommand), nameof(ReadSelectionCommand), nameof(GenerateReportCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(DisconnectCommand), nameof(ReadCommand), nameof(MeasureGreyscaleCommand), nameof(ReadWhitePointCommand), nameof(MeasureTargetWhiteCommand), nameof(MeasureTargetBlackCommand), nameof(DetectCommand), nameof(UseSimulatedMeterCommand), nameof(StopRunCommand), nameof(ContinuousCommand), nameof(ClearChartDataCommand), nameof(ExportCsvCommand), nameof(ReadSelectionCommand), nameof(GenerateReportCommand))]
     public partial bool IsBusy { get; set; }
 
     [ObservableProperty]

@@ -102,16 +102,16 @@ public static class LutMath
     /// RGB to XYZ matrix of a named gamut (white Y = 1), derived from its primaries and white.
     /// Unknown names give BT.709.
     /// </summary>
-    public static double[][] GamutRgbToXyz(string name)
+    public static double[][] GamutRgbToXyz(string name, Tpgc.Core.Color.Chromaticity? white = null)
     {
         lock (GamutLock)
         {
-            if (GamutCache.TryGetValue(name, out var cached)) return cached;
+            if (white is null && GamutCache.TryGetValue(name, out var cached)) return cached;
             var p = GamutPrimaries(name) ?? GamutPrimaries("bt709")!.Value;
             var r = XyToXyzUnit(p.R[0], p.R[1]);
             var g = XyToXyzUnit(p.G[0], p.G[1]);
             var b = XyToXyzUnit(p.B[0], p.B[1]);
-            var w = XyToXyzUnit(p.W[0], p.W[1]);
+            var w = XyToXyzUnit(white?.X ?? p.W[0], white?.Y ?? p.W[1]);
             double[][] baseMatrix = [[r[0], g[0], b[0]], [1, 1, 1], [r[2], g[2], b[2]]];
             var inverse = Inverse(baseMatrix);
             var s = inverse is null ? [1.0, 1, 1] : Multiply(inverse, w);
@@ -121,7 +121,7 @@ public static class LutMath
                 [s[0], s[1], s[2]],
                 [baseMatrix[2][0] * s[0], baseMatrix[2][1] * s[1], baseMatrix[2][2] * s[2]],
             ];
-            GamutCache[name] = m;
+            if (white is null) GamutCache[name] = m;
             return m;
         }
     }

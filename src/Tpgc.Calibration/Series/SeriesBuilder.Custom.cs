@@ -118,7 +118,7 @@ public static partial class SeriesBuilder
         double Signal(double code) => span > 0 ? Clamp01((code - min) / span) : 0;
 
         // HDR signals travel in the BT.2020 container; SDR codes are read in the target gamut.
-        var space = c.Mode == SignalMode.Sdr ? gamuts.Target : RgbColorSpace.Bt2020;
+        var space = c.Mode == SignalMode.Sdr ? gamuts.Target : c.PqCoded || c.Mode == SignalMode.Hlg ? gamuts.Solve : RgbColorSpace.Bt2020;
         double referenceWhite = c.PqWhiteReference;
         CieXyz chroma, light;
         double relative;
@@ -134,7 +134,7 @@ public static partial class SeriesBuilder
         {
             // HLG applies the system gamma to the luminance of the whole triplet.
             var display = TransferFunctions.HlgDisplayRgbRelative(new LinearRgb(signal[0], signal[1], signal[2]), c.MaxLuminance, 0);
-            chroma = light = RgbColorSpace.Bt2020.ToXyz(display);
+            chroma = light = space.ToXyz(display);
             relative = light.Y;
         }
         else

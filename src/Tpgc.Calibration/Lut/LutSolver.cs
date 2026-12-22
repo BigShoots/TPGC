@@ -190,6 +190,8 @@ public static class LutSolver
         public double ChromaLumaStrength;
         public bool MidSatBlend;
         public double MidSatStrength;
+        public required double[][] TargetMatrix;
+        public bool RetargetWhite;
         public bool NeutralAxisIdentity;
         public bool NeutralNeighborhood;
         public ForwardModel? ForwardModel;
@@ -207,7 +209,9 @@ public static class LutSolver
 
         var black = corners.TryGetValue("black", out var k) ? k : [0, 0, 0];
         double blackY = black[1];
-        var fallbackWhite = RgbToXyz(gamut, 1, 1, 1, 100);
+        var custom = gamut != "p3dci" && request.TargetWhite is { IsValid: true } ? request.TargetWhite : null;
+        var targetMatrix = GamutRgbToXyz(gamut, custom);
+        var fallbackWhite = RgbToXyz(targetMatrix, 1, 1, 1, 100);
         var profileWhite = corners.TryGetValue("white", out var w) ? w : fallbackWhite;
         double profileWhiteY = profileWhite[1] != 0 ? profileWhite[1] : 100;
         if (request.TargetWhiteLuminance is > 0) profileWhiteY = request.TargetWhiteLuminance.Value;
@@ -284,6 +288,19 @@ public static class LutSolver
             && (request.ChromaLumaCompensation ?? volumeMethod);
         bool midSat = volumeMethod && (request.MidSatMatrixBlend ?? true);
 
+        // LG uses a separate 1D LUT. Only standalone cubes that own greyscale
+        // should compensate the panel white and reserve headroom for that correction.
+        bool retarget = request.SolveOnly && request.IncludeGreyscale != false && gamut != "p3dci";
+        var drive = BuildGamutDriveMatrix(contrib, targetMatrix, signal, gamma,
+            retarget ? Sub(white100, black) : null, out double factor);
+        if (factor > 0)
+        {
+            var unit = Multiply(targetMatrix, [1, 1, 1]);
+            foreach (int level in whiteAxis.Keys.ToArray())
+                if (level > 0) whiteAxis[level] = Add(black, Scale(unit, Math.Max(0, whiteAxis[level][1] - black[1]) * factor));
+            whiteY = black[1] + (whiteY - black[1]) * factor;
+            chromaticWhiteY *= factor;
+        }
         return new Model
         {
             Method = method,
@@ -298,7 +315,9 @@ public static class LutSolver
             ChromaticWhiteY = chromaticWhiteY,
             PeakInverse = peakInverse,
             PeakY = peakY,
-            GamutDriveMatrix = BuildGamutDriveMatrix(contrib, gamut, signal, gamma),
+            TargetMatrix = targetMatrix,
+            RetargetWhite = factor > 0,
+            GamutDriveMatrix = drive,
             ChromaLumaComp = chromaComp,
             ChromaLumaStrength = request.ChromaLumaCompensationStrength is > 0 ? request.ChromaLumaCompensationStrength.Value : 0.8,
             MidSatBlend = midSat,
@@ -308,10 +327,9 @@ public static class LutSolver
         };
     }
 
-    private static double[] RgbToXyz(string gamut, double r, double g, double b, double whiteY)
+    private static double[] RgbToXyz(double[][] m, double r, double g, double b, double whiteY)
     {
         if (!(whiteY > 0)) whiteY = 100;
-        var m = GamutRgbToXyz(gamut);
         return
         [
             (m[0][0] * r + m[0][1] * g + m[0][2] * b) * whiteY,
@@ -339,13 +357,12 @@ public static class LutSolver
 
     // A white-preserving 3x3 that maps the target primaries onto the measured native primaries,
     // applied in the calibration gamma domain.
-    private static double[][]? BuildGamutDriveMatrix(Dictionary<string, Dictionary<int, double[]>> contrib, string gamut, string mode, string gamma)
+    private static double[][]? BuildGamutDriveMatrix(Dictionary<string, Dictionary<int, double[]>> contrib, double[][] target, string mode, string gamma,
+        double[]? measured, out double factor)
     {
-        if (mode == "sdr")
-        {
-            if (gamma is not ("bt1886" or "2.2" or "2.4")) return null;
-        }
-        else if (gamma is not ("2.2" or "2.4")) return null;
+        factor = 0;
+        bool useMatrix = gamma is "2.2" or "2.4" || (mode == "sdr" && gamma == "bt1886");
+        if (!useMatrix && measured is null) return null;
         var r = NativeColumn(contrib["red"][100]);
         var g = NativeColumn(contrib["green"][100]);
         var b = NativeColumn(contrib["blue"][100]);
@@ -353,11 +370,29 @@ public static class LutSolver
         var m = FromColumns(r, g, b);
         var inv = Inverse(m);
         if (inv is null) return null;
-        var s = Multiply(inv, XyToXyzUnit(0.3127, 0.3290));
+        var white = Multiply(target, [1, 1, 1]);
+        if (measured is not null && measured[1] > 0)
+        {
+            var gains = Multiply(inv, Scale(measured, 1 / measured[1]));
+            var targetGains = Multiply(inv, white);
+            if (gains.Min() > 0 && targetGains.Min() > 0)
+            {
+                var ratios = targetGains.Zip(gains, (a, b) => a / b);
+                factor = 1 / ratios.Max();
+                var panel = FromColumns(Scale(r, gains[0]), Scale(g, gains[1]), Scale(b, gains[2]));
+                if (!useMatrix) return null;
+                double factorCopy = factor;
+                if (Inverse(panel) is { } inverse)
+                    return Multiply(inverse, target).Select(row => Scale(row, factorCopy)).ToArray();
+                factor = 0;
+            }
+        }
+        if (!useMatrix) return null;
+        var s = Multiply(inv, white);
         var native = FromColumns(Scale(r, s[0]), Scale(g, s[1]), Scale(b, s[2]));
         var invNative = Inverse(native);
         if (invNative is null) return null;
-        return Multiply(invNative, GamutRgbToXyz(gamut));
+        return Multiply(invNative, target);
     }
 
     private static double[] InterpolateByLevel(SortedDictionary<int, double[]> samples, double level)
@@ -400,9 +435,9 @@ public static class LutSolver
             double lr = TargetRelativeLuminance(gamma, r, whiteY, blackY);
             double lg = TargetRelativeLuminance(gamma, g, whiteY, blackY);
             double lb = TargetRelativeLuminance(gamma, b, whiteY, blackY);
-            return Add(black, RgbToXyz(model.TargetGamut, lr, lg, lb, range));
+            return Add(black, RgbToXyz(model.TargetMatrix, lr, lg, lb, range));
         }
-        return RgbToXyz(model.TargetGamut, TargetLinear(gamma, r), TargetLinear(gamma, g), TargetLinear(gamma, b), whiteY);
+        return RgbToXyz(model.TargetMatrix, TargetLinear(gamma, r), TargetLinear(gamma, g), TargetLinear(gamma, b), whiteY);
     }
 
     // ---- Prepared per-size state ----
@@ -488,9 +523,9 @@ public static class LutSolver
         {
             double range = whiteY - model.Black[1];
             if (range <= 1e-9) range = whiteY;
-            return Add(model.Black, RgbToXyz(model.TargetGamut, grid[ri], grid[gi], grid[bi], range));
+            return Add(model.Black, RgbToXyz(model.TargetMatrix, grid[ri], grid[gi], grid[bi], range));
         }
-        return RgbToXyz(model.TargetGamut, grid[ri], grid[gi], grid[bi], whiteY);
+        return RgbToXyz(model.TargetMatrix, grid[ri], grid[gi], grid[bi], whiteY);
     }
 
     private static double[] SolveOutputRgb(Model model, double[] target, int ri, int gi, int bi, Prepared state)
@@ -829,7 +864,7 @@ public static class LutSolver
     private static double[] BaselineDrivePct(Model model, double fr, double fg, double fb)
     {
         fr = Clamp(fr, 0, 1); fg = Clamp(fg, 0, 1); fb = Clamp(fb, 0, 1);
-        if (Math.Abs(fr - fg) < 1e-6 && Math.Abs(fg - fb) < 1e-6) return [fr * 100, fg * 100, fb * 100];
+        if (!model.RetargetWhite && Math.Abs(fr - fg) < 1e-6 && Math.Abs(fg - fb) < 1e-6) return [fr * 100, fg * 100, fb * 100];
         if (model.GamutDriveMatrix is { } m)
         {
             double gexp = GammaExponent(model.TargetGamma);

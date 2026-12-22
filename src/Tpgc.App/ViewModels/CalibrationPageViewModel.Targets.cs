@@ -37,8 +37,8 @@ public partial class CalibrationPageViewModel
         new("Auto (match signal)", "auto"),
         new("BT.709", "bt709"),
         new("BT.2020", "bt2020"),
-        new("DCI-P3 / D65", "p3d65"),
-        new("DCI-P3 / DCI", "p3dci"),
+        new("P3-D65", "p3d65"),
+        new("DCI-P3", "p3dci"),
     ];
 
     public IReadOnlyList<KeyChoice> EotfChoices { get; } =
@@ -179,6 +179,8 @@ public partial class CalibrationPageViewModel
 
     /// <summary>The target white chromaticity: the custom one when enabled and valid, else the colour space white.</summary>
     public Chromaticity TargetWhitePoint => CustomWhiteOverride ?? TargetSpace.White;
+
+    public string WhiteSummary => FormattableString.Invariant($"Target white   x {TargetWhitePoint.X:F6}   y {TargetWhitePoint.Y:F6}");
 
     private Chromaticity? CustomWhiteOverride =>
         CustomWhiteEnabled && CustomWhiteX is > 0 and < 1 && CustomWhiteY is > 0 and < 1 &&
@@ -351,6 +353,7 @@ public partial class CalibrationPageViewModel
     {
         if (_loadingTargets) return;
         SaveTargets();
+        OnPropertyChanged(nameof(WhiteSummary));
         if (rebuildColorSeries && IsColorTab) RebuildThumbs();
         UpdateCharts();
         if (IsColorTab || _colorReadings.Count > 0) UpdateColorCharts();
@@ -485,22 +488,7 @@ public partial class CalibrationPageViewModel
     });
 
     /// <summary>Copies the chromaticity of the last reading into the custom white point.</summary>
-    [RelayCommand]
-    private void UseMeasuredWhitePoint()
-    {
-        if (_lastXyz is not { } xyz || !(xyz.X + xyz.Y + xyz.Z > 0))
-        {
-            TargetStatus = "Take a reading of white first.";
-            return;
-        }
-        var c = xyz.ToChromaticity();
-        CustomWhiteEnabled = true;
-        CustomWhiteX = Math.Round(c.X, 4);
-        CustomWhiteY = Math.Round(c.Y, 4);
-        TargetStatus = string.Create(CultureInfo.InvariantCulture, $"Target white set to x {c.X:0.0000}, y {c.Y:0.0000}.");
-    }
-
-    private async Task MeasureLevelAsync(double percent, Action<double> keep)
+    private async Task MeasureLevelAsync(double percent, Action<double> keep, Action? afterRead = null)
     {
         ErrorText = "";
         if (_generators.Current is null)
@@ -520,6 +508,7 @@ public partial class CalibrationPageViewModel
             var reading = await meter.ReadAsync();
             Show(reading);
             keep(reading.Y);
+            afterRead?.Invoke();
             TargetStatus = string.Create(CultureInfo.InvariantCulture, $"{(percent > 0 ? "White" : "Black")} measured: {reading.Y:0.####} cd/m².");
         }
         catch (Exception error)

@@ -296,7 +296,7 @@ public static partial class SeriesBuilder
             var xyz = RgbColorSpace.Bt709.RgbToXyz.Transform(Math.Pow(source[0], 2.22), Math.Pow(source[1], 2.22),
                 Math.Pow(source[2], 2.22));
             double scale = pq ? HcfrPqReferenceNits / 10000 : 1;
-            var container = RgbColorSpace.Bt2020.XyzToRgb.Transform(xyz.A, xyz.B, xyz.C);
+            var container = w.Gamuts.Solve.XyzToRgb.Transform(xyz.A, xyz.B, xyz.C);
             double[] linear = [Clamp01(container.A * scale), Clamp01(container.B * scale), Clamp01(container.C * scale)];
             var codes = new double[3];
             var decoded = new double[3];
@@ -307,7 +307,7 @@ public static partial class SeriesBuilder
                 codes[i] = w.ToCode(quantised);
                 decoded[i] = pq ? TransferFunctions.PqDecodeNormalized(quantised) : TransferFunctions.HlgInverseOetf(quantised);
             }
-            var t = RgbColorSpace.Bt2020.RgbToXyz.Transform(decoded[0], decoded[1], decoded[2]);
+            var t = w.Gamuts.Solve.RgbToXyz.Transform(decoded[0], decoded[1], decoded[2]);
             double sum = t.A + t.B + t.C;
             var target = sum > 0 ? new Chromaticity(t.A / sum, t.B / sum) : white;
             double relative = t.B;

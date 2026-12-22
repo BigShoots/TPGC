@@ -110,6 +110,7 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial string WizardOutputText { get; set; } = "";
 
+    public bool WizardCanSetOutput => Signal != SignalMode.DolbyVision;
     public bool WizardHdrUseCaseNote => Signal == SignalMode.Hdr10;
 
     // Gamma target.
@@ -314,6 +315,7 @@ public partial class CalibrationPageViewModel
         WizardTitle = "Display Type";
         SetWizardStatus("Select the panel type and meter profile.");
         OnPropertyChanged(nameof(WizardDisplayTypeSummary));
+        OnPropertyChanged(nameof(WizardCanSetOutput));
         OnPropertyChanged(nameof(WizardHdrUseCaseNote));
         OnPropertyChanged(nameof(WizardOptionsText));
         OnPropertyChanged(nameof(WizardConfirmText));
@@ -323,6 +325,7 @@ public partial class CalibrationPageViewModel
 
     partial void OnSelectedCorrectionChanged(CorrectionChoice? value)
     {
+        if (WhiteDisplay?.Key == "" && !_loadingDisplayTypes) ResolveAlternative();
         OnPropertyChanged(nameof(WizardDisplayTypeSummary));
         if (_loadingDisplayTypes || value is null) return;
         _settings.MeterCorrection = value.Key.Length > 0 ? value.Key : null;
@@ -377,7 +380,9 @@ public partial class CalibrationPageViewModel
     {
         if (Signal == SignalMode.DolbyVision)
         {
-            GoToOptions();
+            WizardTitle = "Dolby Vision targets";
+            SetWizardStatus("Select the white point for this calibration.");
+            WizardPhase = "usecase";
             return;
         }
         WizardOutputText = _wizardOutput is { } o
@@ -398,7 +403,12 @@ public partial class CalibrationPageViewModel
     [RelayCommand]
     private async Task WizardUseCaseContinueAsync()
     {
-        if (WizardUseCase != "keep")
+        if (WhiteError.Length > 0 || (CustomWhiteEnabled && CustomWhiteOverride is null))
+        {
+            SetWizardStatus(WhiteError.Length > 0 ? WhiteError : "Enter a valid target white point.", true);
+            return;
+        }
+        if (WizardCanSetOutput && WizardUseCase != "keep")
         {
             var (format, range) = WizardUseCase == "tv"
                 ? (PGeneratorColorFormat.YCbCr444, SignalRange.Limited)
@@ -449,7 +459,7 @@ public partial class CalibrationPageViewModel
         // Full Auto Cal has no options step: Dark Detail comes from its confirm dialog.
         if (_wizardFull)
         {
-            WizardOptionsContinue();
+            ShowPreCalChoices();
             return;
         }
         WizardTitle = "Greyscale Auto Cal options";

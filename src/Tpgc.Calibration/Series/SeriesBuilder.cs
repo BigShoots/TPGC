@@ -331,6 +331,8 @@ public static partial class SeriesBuilder
                 ? w : null;
             TargetWhite = custom is not null && AcceptsCustomWhite(Target) ? custom.Value : Target.White;
             SolveWhite = custom is not null && AcceptsCustomWhite(Solve) ? TargetWhite : Solve.White;
+            Target = Target.WithWhite(TargetWhite);
+            Solve = Solve.WithWhite(SolveWhite);
         }
 
         /// <summary>The gamut patches are scored against.</summary>
@@ -366,13 +368,14 @@ public static partial class SeriesBuilder
     {
         var range = ResolveChromaRange(c);
         if (!(range.Span > 0)) return;
+        var container = new GamutSetup(c).Solve;
         foreach (var d in drafts)
         {
             if (d.RelativeLuminance is null) continue;
             var signal = new LinearRgb((d.R - range.Min) / range.Span, (d.G - range.Min) / range.Span,
                 (d.B - range.Min) / range.Span);
             var display = TransferFunctions.HlgDisplayRgbRelative(signal, c.MaxLuminance, 0);
-            var xyz = RgbColorSpace.Bt2020.ToXyz(display);
+            var xyz = container.ToXyz(display);
             d.RelativeLuminance = xyz.Y > 0 ? xyz.Y : 0;
             double sum = xyz.X + xyz.Y + xyz.Z;
             if (sum > 0 && !d.IsNeutral) d.Target = new Chromaticity(xyz.X / sum, xyz.Y / sum);
