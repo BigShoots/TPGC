@@ -60,6 +60,8 @@ public sealed record FineTuneColorReading
 /// <summary>A fine-tune pass: the profile to tune and the readings taken through it.</summary>
 public sealed record FineTuneRequest
 {
+    public Tpgc.Core.Color.Chromaticity? TargetWhite { get; init; }
+
     /// <summary>Full path of the profile the readings were taken through. It is never modified.</summary>
     public required string ParentPath { get; init; }
 

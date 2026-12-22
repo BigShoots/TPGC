@@ -194,6 +194,8 @@ public static partial class WindowsHdrMhc2
         if (expectCalibration)
         {
             var residual = MatMul(physical, MatMul(MatInv(wire), matrix));
+            if (ProfileWhite.XY != Tpgc.Core.Color.Illuminants.D65)
+                residual = MatMul(residual, MatInv(ProfileWhite.Rows(profileType is "windows-hdr" or "kde-hdr")));
             scale = profileType is "windows-sdr" or "windows-hdr" ? (residual[0][0] + residual[1][1] + residual[2][2]) / 3.0 : 1.0;
             if (scale <= 0.0 || scale > 1.002) throw new IccProfileException("MHC2 correction matrix has an invalid round-trip scale");
             for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) maximumResidual = Math.Max(maximumResidual, Math.Abs(residual[r][c] - (r == c ? scale : 0.0)));

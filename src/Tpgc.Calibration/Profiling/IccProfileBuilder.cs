@@ -183,6 +183,7 @@ public sealed partial class IccProfileBuilder
     /// <param name="cancellationToken">Stops the tools.</param>
     public async Task<IccBuildResult> BuildAsync(IccBuildConfig config, IReadOnlyList<ProfileReading> readings, IProgress<string>? status = null, CancellationToken cancellationToken = default)
     {
+        using var targetWhite = new ProfileWhite(config.TargetWhite);
         if (Unsupported(config) is { } problem) throw new IccProfileException(problem);
         Require("colprof");
         Require("profcheck");
@@ -219,6 +220,11 @@ public sealed partial class IccProfileBuilder
                 // The same uninvertible response would make the MHC2 curves just as wrong: keep the
                 // white-point matrix and leave its curves at identity.
                 if (calibration.FellBackToIdentity) mhc2 = mhc2 with { Curves = DisplayCalibration.Identity(mhc2.Curves[0].Length) };
+                if (config.CalibrationMode == "vcgt")
+                {
+                    var matrix = Enumerable.Range(0, 3).Select(i => new[] { mhc2.Matrix[i, 0], mhc2.Matrix[i, 1], mhc2.Matrix[i, 2] }).ToArray();
+                    curves = WindowsHdrMhc2.VcgtFromMhc2(matrix, mhc2.Curves, WindowsHdrMhc2.WireMatrix(false), curves[0].Length, hdr: false);
+                }
             }
             else if (config.CalibrationMode == "vcgt") fitRows = DisplayCalibration.ApplyToRows(rows, curves);
         }

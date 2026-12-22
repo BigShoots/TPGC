@@ -168,6 +168,7 @@
                         AutomationProperties.Name="Calibration" />
             </Grid>
             <TextBlock Classes="muted small" Text="{Binding CalibrationNote}" TextWrapping="Wrap" />
+            <TextBlock Classes="muted small" Text="{Binding Calibration.WhiteSummary}" TextWrapping="Wrap" />
             <Expander Header="ICC format and CICP" IsExpanded="{Binding IsIccFormatOpen}" HorizontalAlignment="Stretch" Padding="8,6">
               <StackPanel Spacing="6">
                 <Grid Classes="form" ColumnDefinitions="160,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
@@ -681,7 +682,7 @@
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
                   <TextBlock Classes="muted small" TextWrapping="Wrap"
-                             Text="Each row is measured through the profile applied at the start of that pass; dE ITP against absolute PQ in range, against D65 balance inside the rolloff." />
+                             Text="Each row is measured through the profile applied at the start of that pass; dE ITP against absolute PQ in range, against the target white inside the rolloff." />
                 </StackPanel>
                 <TextBlock Text="{Binding FineTuneKeptText}" TextWrapping="Wrap" IsVisible="{Binding FineTuneKeptText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <StackPanel Spacing="4" IsVisible="{Binding HasFineTuneColours}">

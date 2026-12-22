@@ -364,7 +364,7 @@ public static partial class WindowsHdrMhc2
         const double step = 2.0 / 1023.0;
         var curves = new double[3][];
         for (int c = 0; c < 3; c++) curves[c] = new double[entries];
-        double[] d65 = [0.3127 / 0.329, 1.0, (1.0 - 0.3127 - 0.329) / 0.329];
+        var unitWhite = TargetUnit;
         double additiveFull = peak * 0.005;
         double additiveEnd = peak * 0.0125;
         for (int index = 0; index < entries; index++)
@@ -388,7 +388,7 @@ public static partial class WindowsHdrMhc2
             var jacobian = new double[9];
             for (int axis = 0; axis < 3; axis++) for (int channel = 0; channel < 3; channel++) jacobian[axis * 3 + channel] = columns[channel][axis];
             var measuredXyz = MeasuredXyzAtCode(@base);
-            double[] targetXyz = [targetNits * d65[0], targetNits * d65[1], targetNits * d65[2]];
+            double[] targetXyz = [targetNits * unitWhite[0], targetNits * unitWhite[1], targetNits * unitWhite[2]];
             var offsets = new[] { targetXyz[0] - blackXyz[0], targetXyz[1] - blackXyz[1], targetXyz[2] - blackXyz[2] };
             var axisRgb = new double[3];
             for (int channel = 0; channel < 3; channel++)

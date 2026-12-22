@@ -281,7 +281,7 @@ public static partial class WindowsHdrMhc2
             if (row.Xyz is not { Length: > 0 } || row.Rgb is not { Length: 3 }) continue;
             double total = row.Xyz.Sum();
             if (total <= 1e-9) continue;
-            double error = Hypot(row.Xyz[0] / total - 0.3127, row.Xyz[1] / total - 0.3290);
+            double error = Hypot(row.Xyz[0] / total - ProfileWhite.XY.X, row.Xyz[1] / total - ProfileWhite.XY.Y);
             if (best is null || error < best.Value.Item1) best = (error, row.Rgb.Select(Clamp01).ToArray());
         }
         return best;
@@ -597,7 +597,7 @@ public static partial class WindowsHdrMhc2
     private static double[] UpperTarget(ShadowJacobian built, double sourceCode)
     {
         double targetY = PqToNits(sourceCode);
-        var delta = MatVec(MatInv(built.Jacobian), [targetY * D65[0] - built.CenterXyz[0], targetY * D65[1] - built.CenterXyz[1], targetY * D65[2] - built.CenterXyz[2]]);
+        var delta = MatVec(MatInv(built.Jacobian), [targetY * TargetUnit[0] - built.CenterXyz[0], targetY * TargetUnit[1] - built.CenterXyz[1], targetY * TargetUnit[2] - built.CenterXyz[2]]);
         return Enumerable.Range(0, 3).Select(c => Math.Max(built.CenterCode[c] - 0.03, Math.Min(built.CenterCode[c] + 0.03, built.CenterCode[c] + delta[c]))).ToArray();
     }
 

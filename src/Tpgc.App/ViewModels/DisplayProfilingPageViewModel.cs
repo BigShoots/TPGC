@@ -704,6 +704,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
         var preset = SelectedPreset?.Key ?? "custom";
         return new IccBuildConfig
         {
+            TargetWhite = _settings.SelectedWhite,
             Name = ProfileName.Trim(),
             ProfileType = SelectedCategory.Key,
             ProfileModel = ModelOrDefault.Key,

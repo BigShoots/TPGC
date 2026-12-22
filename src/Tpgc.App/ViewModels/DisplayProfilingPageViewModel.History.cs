@@ -487,7 +487,7 @@ public partial class DisplayProfilingPageViewModel
     }
 
     private void UpdateMeasurementGamut() =>
-        GamutChart = BuildGamutChart(_measurementChartHdr,
+        GamutChart = BuildGamutChart(_measurementChartHdr, _settings.SelectedWhite,
             ProfileData.ExactAnchor(_measurementChartRows, 1, 0, 0),
             ProfileData.ExactAnchor(_measurementChartRows, 0, 1, 0),
             ProfileData.ExactAnchor(_measurementChartRows, 0, 0, 1),
@@ -533,7 +533,7 @@ public partial class DisplayProfilingPageViewModel
         }
         WorstChart = report?.Validation is { } w ? BuildWorstChart(w) : null;
         CumulativeChart = report?.Validation is { } c ? BuildCumulativeChart(c) : null;
-        GamutChart = report is null ? null : BuildGamutChart(report.Hdr,
+        GamutChart = report is null ? null : BuildGamutChart(report.Hdr, report.Measurements?.BuildConfig?.TargetWhite,
             report.Summary?.Red, report.Summary?.Green, report.Summary?.Blue, report.Summary?.White);
         ResponseChart = report is null ? null : BuildResponseChart(report);
         ResponseChartTitle = report is null ? "Grey response"
@@ -594,7 +594,7 @@ public partial class DisplayProfilingPageViewModel
         };
     }
 
-    private static CieChartData BuildGamutChart(bool hdr, ProfileRow? red, ProfileRow? green, ProfileRow? blue, ProfileRow? white)
+    private static CieChartData BuildGamutChart(bool hdr, Chromaticity? selected, ProfileRow? red, ProfileRow? green, ProfileRow? blue, ProfileRow? white)
     {
         var space = hdr ? RgbColorSpace.Bt2020 : RgbColorSpace.Bt709;
         var points = new List<CiePoint>();
@@ -607,12 +607,13 @@ public partial class DisplayProfilingPageViewModel
         Add("Red", space.Red, red, ChartTheme.Red);
         Add("Green", space.Green, green, ChartTheme.Green);
         Add("Blue", space.Blue, blue, ChartTheme.Blue);
-        Add("White", space.White, white, ChartTheme.Measured);
+        var targetWhite = selected ?? space.White;
+        Add("White", targetWhite, white, ChartTheme.Measured);
         return new CieChartData
         {
             Gamut = [new Point(space.Red.X, space.Red.Y), new Point(space.Green.X, space.Green.Y), new Point(space.Blue.X, space.Blue.Y)],
             GamutName = hdr ? "BT.2020" : "BT.709 / sRGB",
-            WhitePoint = new Point(space.White.X, space.White.Y),
+            WhitePoint = new Point(targetWhite.X, targetWhite.Y),
             Points = points,
         };
     }

@@ -13,7 +13,7 @@ public sealed record CalibrationCurves
     /// <summary>True when the measured response gave unusable curves and identity curves were kept.</summary>
     public bool FellBackToIdentity { get; init; }
 
-    /// <summary>Gain of each channel on the neutral axis that brings white to D65.</summary>
+    /// <summary>Gain of each channel on the neutral axis that brings white to the target white.</summary>
     public required double[] NeutralGains { get; init; }
 
     /// <summary>Luminance of the calibrated white in cd/m2.</summary>
@@ -24,7 +24,7 @@ public sealed record CalibrationCurves
 public sealed record Mhc2Correction(double[,] Matrix, double[][] Curves, double MinLuminance, double PeakLuminance);
 
 /// <summary>
-/// Builds the calibration that VCGT, applycal and MHC2 carry: a white-point correction to D65 from the
+/// Builds the calibration that VCGT, applycal and MHC2 carry: a white-point correction to the target white from the
 /// measured primaries, and per-channel curves that give the neutral axis the target response.
 /// </summary>
 public static class DisplayCalibration
@@ -72,7 +72,7 @@ public static class DisplayCalibration
     {
         var wire = WireMatrix(hdr);
         var physical = PhysicalMatrix(s);
-        var adjustment = wire * Inverse(physical);
+        var adjustment = wire * Inverse(physical) * ProfileWhite.Adaptation(hdr);
         var g = Inverse(wire).Multiply(adjustment).Multiply(wire).Transform(1, 1, 1);
         var gains = new[] { g.A, g.B, g.C };
         double max = gains.Max();
@@ -203,7 +203,7 @@ public static class DisplayCalibration
 
     /// <summary>
     /// SDR calibration curves for VCGT or applycal: on the neutral axis each channel is driven so grey
-    /// lands on D65 with the target response. Curves that stray far from identity in the mid tones
+    /// lands on the target white with the target response. Curves that stray far from identity in the mid tones
     /// (more than 0.08) mean the readings could not be inverted, and identity curves are kept instead.
     /// </summary>
     public static CalibrationCurves SdrCurves(IReadOnlyList<ProfileRow> rows, MeasurementSummary s, string transfer, int entries = VcgtEntries)

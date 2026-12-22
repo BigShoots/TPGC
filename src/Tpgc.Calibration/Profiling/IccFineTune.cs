@@ -465,7 +465,7 @@ public static partial class IccFineTune
     /// fitted chromaticity-normalised with a weak identity prior, D65 is kept invariant and the move
     /// per pass is bounded. Null when there are too few samples or the ΔE2000 gain is negligible.
     /// </summary>
-    private static Matrix3? Mhc2ResidualMatrix(List<(double[] Measured, double[] Target)> samples, double damping)
+    private static Matrix3? Mhc2ResidualMatrix(List<(double[] Measured, double[] Target)> samples, double damping, double[] white)
     {
         if (samples.Count < 6) return null;
         var gram = new double[3, 3];
@@ -492,7 +492,6 @@ public static partial class IccFineTune
         }
         if (Inverse(ToMatrix(gram)) is not { } inverse) return null;
         var fitted = ToArray(ToMatrix(cross) * inverse);
-        var white = D65Xyz(1.0);
         double whiteNorm = white.Sum(v => v * v);
         // Project onto C * D65 = D65 so colour reads cannot fight the neutral ladder.
         var fittedWhite = Apply(ToMatrix(fitted), white);
@@ -808,6 +807,8 @@ public static partial class IccFineTune
 
         double SdrTarget(double code) => SdrTargetFor(transfer, code);
 
+        var whiteTarget = request.TargetWhite is { IsValid: true } xy ? xy : Illuminants.D65;
+        double[] Neutral(double y) => [y * whiteTarget.X / whiteTarget.Y, y, y * (1 - whiteTarget.X - whiteTarget.Y) / whiteTarget.Y];
         double mastering = 1000.0;
         foreach (var row in request.Readings)
         {
@@ -857,7 +858,7 @@ public static partial class IccFineTune
                 De2000 = R3(De2000(measured, target)),
                 Gains = Round(gains, 4),
             });
-            bool chromatic = Math.Abs(tx - D65X) > 0.002 || Math.Abs(ty - D65Y) > 0.002;
+            bool chromatic = Math.Abs(tx - whiteTarget.X) > 0.002 || Math.Abs(ty - whiteTarget.Y) > 0.002;
             if (chromatic && targetY >= 0.5) colorSamples.Add(new ColorSample { Measured = measured, Target = target, LevelIndex = colorLevels.Count - 1 });
         }
 
@@ -885,14 +886,14 @@ public static partial class IccFineTune
             if (inRolloff)
             {
                 // The panel pins the luminance here; correct only the balance.
-                gains = ChannelGains([x, y, z], D65Xyz(y));
+                gains = ChannelGains([x, y, z], Neutral(y));
                 double top = gains.Max();
                 gains = gains.Select(g => g / top).ToArray();
             }
-            else gains = ChannelGains([x, y, z], D65Xyz(target));
-            // Convergence is judged against the absolute target below the rolloff and against D65
+            else gains = ChannelGains([x, y, z], Neutral(target));
+            // Convergence is judged against the absolute target below the rolloff and against the selected white
             // at the achieved luminance inside it.
-            var reference = inRolloff ? D65Xyz(y) : D65Xyz(target);
+            var reference = inRolloff ? Neutral(y) : Neutral(target);
             neutralSamples.Add(new NeutralSample
             {
                 Code = code, Request = request0, Target = target, MeasuredY = y, Measured = [x, y, z],
@@ -1094,7 +1095,7 @@ public static partial class IccFineTune
                 S15(data, off + matrixOffset + 32), S15(data, off + matrixOffset + 36), S15(data, off + matrixOffset + 40));
             var originalMatrix = currentMatrix;
             var matrixSamples = colorSamples.Select(s => (s.Measured, s.Target)).ToList();
-            matrixCorrection = Mhc2ResidualMatrix(matrixSamples, damping);
+            matrixCorrection = Mhc2ResidualMatrix(matrixSamples, damping, Neutral(1));
             if (matrixCorrection is { } correction)
             {
                 // The builder's MHC2 direction is physical * inverse(wire) * matrix; a correction
@@ -1127,7 +1128,8 @@ public static partial class IccFineTune
             }
             // MHC2's matrix precedes its curves, so a neutral source enters the three curves at
             // different post-matrix PQ positions; map each curve input back to the source code.
-            var mhc2NeutralGains = Apply(XyzToRgb2020, Apply(currentMatrix, D65Xyz(1.0)));
+            var inverseWire = isHdr ? XyzToRgb2020 : RgbColorSpace.Bt709.XyzToRgb;
+            var mhc2NeutralGains = Apply(inverseWire, Apply(currentMatrix, D65Xyz(1.0)));
             if (mhc2NeutralGains.Min() <= 1e-6) mhc2NeutralGains = [1.0, 1.0, 1.0];
             var updatedLuts = new List<double[]>();
             var endpointSample = neutralSamples.FirstOrDefault(s => s.Mhc2Endpoint);
@@ -1150,7 +1152,7 @@ public static partial class IccFineTune
                     }
                     else
                     {
-                        curveRequest = SdrTarget(position);
+                        curveRequest = SdrTarget(TransferFunctions.SrgbEncodeBounded(TransferFunctions.SrgbDecodeBounded(position) / mhc2NeutralGains[ch]));
                         eff = ResidualGains(Math.Min(curveRequest, 0.995 * ymax))[ch];
                     }
                     if (curveRequest < 0.02) continue;

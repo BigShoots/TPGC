@@ -89,7 +89,7 @@ public static partial class WindowsHdrMhc2
     /// <summary>Largest per-channel spread of the pair means inside one probe block.</summary>
     public const double ActiveProbeSpreadLimit = 0.10;
 
-    private static readonly double[] D65 = [0.3127 / 0.3290, 1.0, (1.0 - 0.3127 - 0.3290) / 0.3290];
+    private static double[] TargetUnit => ProfileWhite.Unit;
 
     // ---- Scalar maths (the reference's shared colour maths) ----
 
@@ -189,7 +189,7 @@ public static partial class WindowsHdrMhc2
     {
         double total = xyz[0] + xyz[1] + xyz[2];
         if (total <= 1e-9) return double.PositiveInfinity;
-        return Hypot(xyz[0] / total - 0.3127, xyz[1] / total - 0.3290);
+        return Hypot(xyz[0] / total - ProfileWhite.XY.X, xyz[1] / total - ProfileWhite.XY.Y);
     }
 
     // ---- Measurement summary and matrices ----
@@ -277,7 +277,7 @@ public static partial class WindowsHdrMhc2
     // ---- Calibration curves ----
 
     /// <summary>MHC2's neutral-axis behaviour as per-channel curves (VCGT form), non-decreasing.</summary>
-    public static double[][] VcgtFromMhc2(double[][] matrix, double[][]? adjustmentLuts, double[][] wire, int entries = VcgtEntries)
+    public static double[][] VcgtFromMhc2(double[][] matrix, double[][]? adjustmentLuts, double[][] wire, int entries = VcgtEntries, bool hdr = true)
     {
         var inverseWire = MatInv(wire);
         var curves = new double[3][];
@@ -285,11 +285,12 @@ public static partial class WindowsHdrMhc2
         for (int index = 0; index < entries; index++)
         {
             double position = index / (double)(entries - 1);
-            double linear = PqToNits(position) / 10000.0;
+            double linear = hdr ? PqToNits(position) / 10000.0 : Tpgc.Core.Color.TransferFunctions.SrgbDecodeBounded(position);
             var target = MatVec(inverseWire, MatVec(matrix, MatVec(wire, [linear, linear, linear])));
             for (int channel = 0; channel < 3; channel++)
             {
-                double encoded = NitsToPq(Math.Max(0.0, target[channel]) * 10000.0);
+                double encoded = hdr ? NitsToPq(Math.Max(0.0, target[channel]) * 10000.0)
+                    : Tpgc.Core.Color.TransferFunctions.SrgbEncodeBounded(target[channel]);
                 if (adjustmentLuts is { Length: > 0 })
                 {
                     var table = adjustmentLuts[channel];
@@ -699,6 +700,8 @@ public static partial class WindowsHdrMhc2
         var white = s.White.Xyz;
         var wire = WireMatrix(hdr: true);
         var adjustment = applyCalibration ? MatMul(wire, MatInv(MeasuredPrimaryMatrix(s))) : Identity3();
+        if (applyCalibration && ProfileWhite.XY != Tpgc.Core.Color.Illuminants.D65)
+            adjustment = MatMul(adjustment, ProfileWhite.Rows(true));
         double calibratedPeak = Math.Max(white[1], black[1] + 0.0001);
         var gains = NeutralGains(adjustment, wire);
         if (applyCalibration)

@@ -55,7 +55,7 @@ public static partial class WindowsHdrMhc2
             if (xyz[1] <= 0.0 || responses.Min() <= 1e-8) gains = [1.0, 1.0, 1.0];
             else
             {
-                var target = MatVec(inverseAxes, [xyz[1] * D65[0] - blackXyz[0], xyz[1] * D65[1] - blackXyz[1], xyz[1] * D65[2] - blackXyz[2]]);
+                var target = MatVec(inverseAxes, [xyz[1] * TargetUnit[0] - blackXyz[0], xyz[1] * TargetUnit[1] - blackXyz[1], xyz[1] * TargetUnit[2] - blackXyz[2]]);
                 if (target.Min() <= 0.0) gains = [1.0, 1.0, 1.0];
                 else
                 {
@@ -174,7 +174,7 @@ public static partial class WindowsHdrMhc2
         double whiteSum = white[0] + white[1] + white[2];
         if (whiteSum <= 1e-9) return null;
         (double X, double Y) whiteXy = (white[0] / whiteSum, white[1] / whiteSum);
-        if (Hypot(whiteXy.X - 0.3127, whiteXy.Y - 0.3290) < 0.0015) return null;
+        if (Hypot(whiteXy.X - ProfileWhite.XY.X, whiteXy.Y - ProfileWhite.XY.Y) < 0.0015) return null;
         var neutral = rows.Where(r => r.IsNeutral).Select(r => (Code: r.Code, Y: r.Xyz[1])).OrderBy(p => p.Code).ThenBy(p => p.Y).ToList();
         if (neutral.Count < 9) return null;
         double measuredPeak = neutral.Max(p => p.Y);
@@ -190,7 +190,7 @@ public static partial class WindowsHdrMhc2
         }
         var blackXyz = s.Black.Xyz;
         var inverseAxes = MatInv(AxesOf(s.Black, s.Primaries));
-        var responsePerNit = MatVec(inverseAxes, D65);
+        var responsePerNit = MatVec(inverseAxes, TargetUnit);
         var blackResponse = MatVec(inverseAxes, [-blackXyz[0], -blackXyz[1], -blackXyz[2]]);
         var safeResponses = channelSamples.Select(samples => SampleChannelResponse(samples, safeCode)).ToArray();
         var limits = new double[3];
@@ -208,7 +208,7 @@ public static partial class WindowsHdrMhc2
         if (candidates.Count > 0)
         {
             var best = candidates.MinBy(r => ChromaError(r.Xyz))!;
-            if (ChromaError(best.Xyz) < Hypot(whiteXy.X - 0.3127, whiteXy.Y - 0.3290))
+            if (ChromaError(best.Xyz) < Hypot(whiteXy.X - ProfileWhite.XY.X, whiteXy.Y - ProfileWhite.XY.Y))
             {
                 balancedPeak = best.Xyz[1];
                 targetCodes = best.Rgb.ToArray();
@@ -349,7 +349,7 @@ public static partial class WindowsHdrMhc2
 
     // ---- Shadow probes ----
 
-    /// <summary>The "ICC MHC2 Shadow Jacobian code C±" rows grouped by code (the last row of a name wins).</summary>
+    /// <summary>The "ICC MHC2 Shadow Jacobian code CÂ±" rows grouped by code (the last row of a name wins).</summary>
     public static Dictionary<int, Dictionary<string, Mhc2Row>> ShadowProbeGroups(IReadOnlyList<Mhc2Row> rows, string label = "ICC MHC2 Shadow")
     {
         var pattern = label == "ICC MHC2 Shadow" ? ShadowProbe : new Regex("^" + Regex.Escape(label) + @" Jacobian (\d+) ([RGB])([+-])$", RegexOptions.CultureInvariant);
@@ -417,9 +417,9 @@ public static partial class WindowsHdrMhc2
         if (centerY <= 1e-9) return null;
         double total = centerXyz[0] + centerXyz[1] + centerXyz[2];
         if (total <= 1e-9) return null;
-        double error = Hypot(centerXyz[0] / total - 0.3127, centerXyz[1] / total - 0.3290);
+        double error = Hypot(centerXyz[0] / total - ProfileWhite.XY.X, centerXyz[1] / total - ProfileWhite.XY.Y);
         if (error <= ShadowChromaDeadband) return null;
-        var delta = MatVec(MatInv(jacobian), [centerY * D65[0] - centerXyz[0], centerY * D65[1] - centerXyz[1], centerY * D65[2] - centerXyz[2]]);
+        var delta = MatVec(MatInv(jacobian), [centerY * TargetUnit[0] - centerXyz[0], centerY * TargetUnit[1] - centerXyz[1], centerY * TargetUnit[2] - centerXyz[2]]);
         if (!AllFinite(delta)) return null;
         var targetCodes = Enumerable.Range(0, 3).Select(c => Math.Max(centerCode[c] - 0.03, Math.Min(centerCode[c] + 0.03, centerCode[c] + delta[c]))).ToArray();
         double sourceNits = PqToNits(sourceCode);
@@ -610,7 +610,7 @@ public static partial class WindowsHdrMhc2
             double source = code / (double)probes["R+"].InputMax;
             double targetY = Math.Min(PqToNits(source), calibratedPeak);
             var measured = feedback[code].Xyz;
-            var delta = MatVec(inverse, [targetY * D65[0] - measured[0], targetY * D65[1] - measured[1], targetY * D65[2] - measured[2]]);
+            var delta = MatVec(inverse, [targetY * TargetUnit[0] - measured[0], targetY * TargetUnit[1] - measured[1], targetY * TargetUnit[2] - measured[2]]);
             anchors.Add((source, delta.Select(v => Math.Max(-0.02, Math.Min(0.02, v * damping))).ToArray()));
         }
         if (anchors.Count == 0) return false;
@@ -646,7 +646,7 @@ public static partial class WindowsHdrMhc2
     public sealed record CurveFeedbackDiagnostic(bool Needed, bool Accepted, double PredictedChromaError);
 
     /// <summary>
-    /// Bounded corrections chosen inside the measured response hull of the "label Base/R±/G±/B± code"
+    /// Bounded corrections chosen inside the measured response hull of the "label Base/RÂ±/GÂ±/BÂ± code"
     /// profile-variant readings (a convex combination of Base and the six signed probes).
     /// </summary>
     public static List<(double Source, double[] Delta)> CurveFeedbackAnchors(IReadOnlyList<Mhc2Row> rows, string label, double calibratedPeak,
@@ -662,7 +662,7 @@ public static partial class WindowsHdrMhc2
         {
             double total = xyz[0] + xyz[1] + xyz[2];
             if (total <= 1e-9 || xyz[1] <= 1e-9 || targetY <= 1e-9) return double.PositiveInfinity;
-            double chroma = Hypot(xyz[0] / total - 0.3127, xyz[1] / total - 0.3290) / 0.0015;
+            double chroma = Hypot(xyz[0] / total - ProfileWhite.XY.X, xyz[1] / total - ProfileWhite.XY.Y) / 0.0015;
             double luminance = Math.Abs(Math.Log(xyz[1] / targetY)) / 0.04;
             return chroma + luminance;
         }
@@ -680,7 +680,7 @@ public static partial class WindowsHdrMhc2
             if (!AllFinite(@base) || @base[1] < targetY * 0.50 || @base[1] > targetY * 1.60) continue;
             double baseTotal = @base[0] + @base[1] + @base[2];
             if (baseTotal <= 1e-9) continue;
-            double chromaError = Hypot(@base[0] / baseTotal - 0.3127, @base[1] / baseTotal - 0.3290);
+            double chromaError = Hypot(@base[0] / baseTotal - ProfileWhite.XY.X, @base[1] / baseTotal - ProfileWhite.XY.Y);
             double luminanceError = Math.Abs(@base[1] / targetY - 1.0);
             if (chromaError < 0.0007 && luminanceError < 0.02)
             {
@@ -746,7 +746,7 @@ public static partial class WindowsHdrMhc2
             {
                 var p = best.Value.Predicted;
                 double total = p[0] + p[1] + p[2];
-                if (total > 1e-9) predictedChroma = Hypot(p[0] / total - 0.3127, p[1] / total - 0.3290);
+                if (total > 1e-9) predictedChroma = Hypot(p[0] / total - ProfileWhite.XY.X, p[1] / total - ProfileWhite.XY.Y);
             }
             diagnostics[code] = new CurveFeedbackDiagnostic(true, accepted, predictedChroma);
             if (accepted) anchors.Add((source, best!.Value.Delta));
@@ -825,7 +825,7 @@ public static partial class WindowsHdrMhc2
         double baseTotal = @base[0] + @base[1] + @base[2];
         if (baseTotal <= 1e-9) return false;
         (double X, double Y) baseXy = (@base[0] / baseTotal, @base[1] / baseTotal);
-        if (Hypot(baseXy.X - 0.3127, baseXy.Y - 0.3290) < 0.0005) return false;
+        if (Hypot(baseXy.X - ProfileWhite.XY.X, baseXy.Y - ProfileWhite.XY.Y) < 0.0005) return false;
         foreach (var channel in new[] { "R", "G", "B" })
         {
             var probe = measured[channel].Xyz;
@@ -840,7 +840,7 @@ public static partial class WindowsHdrMhc2
         for (int a = 0; a < 3; a++) jacobian[a] = [columns[0][a], columns[1][a], columns[2][a]];
         var inverse = TryInverse(jacobian, 1e-9);
         if (inverse is null) return false;
-        var delta = MatVec(inverse, [@base[1] * D65[0] - @base[0], @base[1] * D65[1] - @base[1], @base[1] * D65[2] - @base[2]]);
+        var delta = MatVec(inverse, [@base[1] * TargetUnit[0] - @base[0], @base[1] * TargetUnit[1] - @base[1], @base[1] * TargetUnit[2] - @base[2]]);
         if (!AllFinite(delta)) return false;
         double weakest = delta.Min();
         delta = delta.Select(v => Math.Max(0.0, (v - weakest) * 0.9)).ToArray();
@@ -854,8 +854,8 @@ public static partial class WindowsHdrMhc2
         var predicted = Enumerable.Range(0, 3).Select(a => @base[a] + (jacobian[a][0] * delta[0] + jacobian[a][1] * delta[1] + jacobian[a][2] * delta[2])).ToArray();
         double predictedTotal = predicted[0] + predicted[1] + predicted[2];
         if (predictedTotal <= 1e-9 || predicted[1] <= 1e-9) return false;
-        double currentDistance = Hypot(baseXy.X - 0.3127, baseXy.Y - 0.3290);
-        double predictedDistance = Hypot(predicted[0] / predictedTotal - 0.3127, predicted[1] / predictedTotal - 0.3290);
+        double currentDistance = Hypot(baseXy.X - ProfileWhite.XY.X, baseXy.Y - ProfileWhite.XY.Y);
+        double predictedDistance = Hypot(predicted[0] / predictedTotal - ProfileWhite.XY.X, predicted[1] / predictedTotal - ProfileWhite.XY.Y);
         if (predictedDistance >= currentDistance * 0.92 || predicted[1] < @base[1] * 0.95 || predicted[1] > @base[1] * 1.05) return false;
 
         var neutral = rows.Where(r => r.IsNeutral).Select(r => (Code: r.Code, Y: r.Xyz[1])).OrderBy(p => p.Code).ThenBy(p => p.Y).ToList();
@@ -919,7 +919,7 @@ public static partial class WindowsHdrMhc2
         if (inverseChad is null) return false;
         var raw = MatVec(inverseChad, actual);
         if (raw[1] <= 1e-9) return false;
-        var target = MatVec(chad, D65.Select(c => raw[1] * c).ToArray());
+        var target = MatVec(chad, TargetUnit.Select(c => raw[1] * c).ToArray());
         const double step = 2.0 / 1023.0;
         var jacobian = new double[3][];
         for (int a = 0; a < 3; a++) jacobian[a] = new double[3];

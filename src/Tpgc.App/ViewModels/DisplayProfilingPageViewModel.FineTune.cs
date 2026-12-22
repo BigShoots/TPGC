@@ -308,6 +308,9 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
             ErrorText = item.Name + " has no stage a fine-tune can edit.";
             return;
         }
+        // A null target in a saved configuration means the original default white.
+        var savedConfig = Library.ReadMeasurements(item.Name)?.BuildConfig;
+        var targetWhite = savedConfig is null ? _settings.SelectedWhite : savedConfig.TargetWhite;
         bool hdr = capability.TuneMode != "sdr";
         ErrorText = "";
         IsFineTuning = true;
@@ -322,12 +325,12 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
         var correction = capability.MeasuresThroughOwnClut ? ProfileCorrection.Clut : ProfileCorrection.System;
         generator.SetCorrection(correction);
         if (capability.HasMhc2) generator.SetFullscreen(true);
-        var host = new FineTuneHost(generator, meter, correction, hdr, SelectedPatchSize.Key, ProfilingRunOptions(hdr),
+        var host = new FineTuneHost(generator, targetWhite, meter, correction, hdr, SelectedPatchSize.Key, ProfilingRunOptions(hdr),
             CalibrationTargetContext.ParseTargetGamma(_settings.TargetEotf) ?? TargetGamma.Bt1886,
             _settings.TargetGamut is { Length: > 0 } gamut && gamut != "auto" ? gamut : null);
         var check = RunnerFactory() is { } runner ? IccFineTune.ArgyllProfileCheck(runner) : null;
         var loop = new IccFineTuneLoop(host, this, Library.Directory, check,
-            tune: (request, ct) => Task.Run(() => IccFineTune.RunAsync(request, Library.Directory, check, ct), ct));
+            tune: (request, ct) => Task.Run(() => IccFineTune.RunAsync(request with { TargetWhite = targetWhite }, Library.Directory, check, ct), ct));
         FineTuneLoopResult result;
         try
         {
@@ -360,7 +363,7 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
     }
 
     /// <summary>Applies profiles and measures through them with the built-in patch generator.</summary>
-    private sealed class FineTuneHost(BuiltInPatchGenerator generator, IMeter meter, ProfileCorrection correction, bool hdr, string patchSize, SeriesRunOptions runOptions, TargetGamma sdrGamma, string? targetGamut) : IFineTuneHost
+    private sealed class FineTuneHost(BuiltInPatchGenerator generator, Tpgc.Core.Color.Chromaticity? targetWhite, IMeter meter, ProfileCorrection correction, bool hdr, string patchSize, SeriesRunOptions runOptions, TargetGamma sdrGamma, string? targetGamut) : IFineTuneHost
     {
         private const double MasterNits = 1000;
         private MeasurementSeries? _colours;
@@ -439,6 +442,7 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
             var (window, apl) = Window();
             _colours = SeriesBuilder.Build(new SeriesOptions
             {
+                CustomWhite = targetWhite,
                 Type = SeriesType.Colors,
                 Colors = ColorSet.ColorCheckerClassic,
                 ColorPrimaries = true,

@@ -8,6 +8,8 @@ namespace Tpgc.Calibration.Profiling;
 /// <summary>The settings a profile was built with; saved with its measurements so a later run can rebuild it.</summary>
 public sealed record IccBuildConfig
 {
+    public Tpgc.Core.Color.Chromaticity? TargetWhite { get; init; }
+
     public string Name { get; init; } = "";
     public string ProfileType { get; init; } = "sdr";
     public string ProfileModel { get; init; } = "clut";
