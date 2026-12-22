@@ -737,7 +737,7 @@ public partial class LutPageViewModel : PageViewModel
         string[] names = ["Drift anchor W", "Drift anchor R", "Drift anchor G", "Drift anchor B"];
         return new DriftAnchorSchedule(
             anchors.Steps.Select((s, i) => s with { Name = names[i], IsWhiteReference = false, IsBlackReference = false }).ToList(),
-            TimeSpan.FromSeconds(VolumeDrift.IntervalSeconds), VolumeDrift.IntervalPatches);
+            TimeSpan.FromSeconds(VolumeDrift.IntervalSeconds), VolumeDrift.IntervalPatches) { VerifyWrgb = true };
     }
 
     private static CieChartData CieFor(RgbColorSpace space, List<CiePoint> points) => new()

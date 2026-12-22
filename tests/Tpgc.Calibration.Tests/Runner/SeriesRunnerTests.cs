@@ -465,7 +465,7 @@ public class SeriesRunnerTests
             Type = "greyscale",
             Steps =
             [
-                new SeriesStep { Name = "0%", Kind = SeriesStepKind.Greyscale, StimulusPercent = 0, TargetRelativeLuminance = 0, Patch = new PatchRequest { R = 16, G = 16, B = 16 } },
+                new SeriesStep { Name = "0%", Kind = SeriesStepKind.Greyscale, StimulusPercent = 0, TargetRelativeLuminance = 0, Patch = new PatchRequest { R = 16, G = 16, B = 16, Range = SignalRange.Limited } },
                 new SeriesStep { Name = "50%", Kind = SeriesStepKind.Greyscale, StimulusPercent = 50, TargetRelativeLuminance = 0.2, Patch = new PatchRequest { R = 126, G = 126, B = 126 } },
             ],
         };
@@ -493,6 +493,8 @@ public class SeriesRunnerTests
 
         var step = new SeriesStep { Name = "Black", Patch = new PatchRequest { R = 0, G = 0, B = 0 }, TargetRelativeLuminance = 0 };
         Assert.True(SeriesRunner.IsOledBlackStep(step));
+        Assert.False(SeriesRunner.IsOledBlackStep(step with { Patch = step.Patch with { R = 255 } }));
+        Assert.False(SeriesRunner.IsOledBlackStep(step with { Patch = step.Patch with { B = 1 } }));
         Assert.True(SeriesRunner.IsOledBlackStep(step with { Name = "0", StimulusPercent = 0, TargetRelativeLuminance = null }));
         Assert.False(SeriesRunner.IsOledBlackStep(step with { TargetRelativeLuminance = 0.031 }));
         Assert.False(SeriesRunner.IsOledBlackStep(step with { Kind = SeriesStepKind.Reference }));
@@ -688,11 +690,28 @@ public class SeriesRunnerTests
         Assert.Equal(2, result.Readings.Count);
     }
 
-    [Fact]
-    public async Task A_dolby_vision_black_after_an_insert_is_the_limited_black_code()
+    [Theory]
+    [InlineData(false, DvMapMode.Relative, 256, 3760)]
+    [InlineData(true, DvMapMode.Relative, 0, 4095)]
+    [InlineData(true, DvMapMode.Absolute, 256, 3760)]
+    public void Dv_series_range_is_independent_of_link_depth(bool full, DvMapMode mode, int black, int white)
+    {
+        var series = SeriesBuilder.Build(new SeriesOptions
+        {
+            Signal = SignalMode.DolbyVision, DvMapMode = mode, DvFullRange = full, BitDepth = 8
+        });
+        Assert.Equal(black, series.Steps.Min(s => s.Patch.R));
+        Assert.Equal(white, series.Steps.Max(s => s.Patch.R));
+        Assert.All(series.Steps, s => Assert.Equal(4095, s.Patch.InputMax));
+    }
+
+    [Theory]
+    [InlineData(SignalRange.Full,0)]
+    [InlineData(SignalRange.Limited,256)]
+    public async Task Dv_insertion_follows_range(SignalRange range, int code)
     {
         var (runner, generator, _, _) = Create();
-        var dv = new PatchRequest { R = 0, G = 0, B = 0, InputMax = 4095, Signal = SignalMode.DolbyVision, Range = SignalRange.Full };
+        var dv = new PatchRequest { R = 0, G = 0, B = 0, InputMax = 4095, Signal = SignalMode.DolbyVision, Range = range };
         var series = new MeasurementSeries
         {
             Type = "colors",
@@ -700,7 +719,7 @@ public class SeriesRunnerTests
             Steps = [new SeriesStep { Name = "a", Patch = dv with { R = 3000, G = 3000, B = 3000 } }, new SeriesStep { Name = "b", Patch = dv with { R = 2000, G = 0, B = 0 } }],
         };
         await runner.RunAsync(series, Quick with { PatchInsertion = new PatchInsertion(TimeSpan.Zero, 1, TimeSpan.Zero, 0) });
-        Assert.Contains("show 256,256,256", generator.Log);
+        Assert.Contains($"show {code},{code},{code}", generator.Log);
     }
 
     [Fact]
@@ -911,6 +930,22 @@ public class SeriesRunnerTests
         Assert.Equal(64, SeriesRunner.Grey(limited10, 0).R);
         Assert.Equal(940, SeriesRunner.Grey(limited10, 100).R);
         Assert.Equal(255, SeriesRunner.Grey(new PatchRequest { R = 0, G = 0, B = 0 }, 100).R);
+    }
+
+    [Fact]
+    public async Task Verified_anchor_rejects_stale_first_read_and_aborts_if_unstable()
+    {
+        var (runner, _, meter, _) = Create();
+        var options = Quick with { Anchors = AnchorSteps(5) with { VerifyWrgb = true } };
+        int count = 0;
+        meter.Respond = r => new Measurement(r, ++count == 1 ? 10 : r, r);
+        var result = await runner.RunAsync(Greys(1,2), options);
+        Assert.True(result.Completed);
+        Assert.Equal(900, result.Anchors[0].Readings[0].Y);
+        meter.Respond = r => new Measurement(r, 0, r);
+        result = await runner.RunAsync(Greys(1,2), options);
+        Assert.False(result.Completed);
+        Assert.Empty(result.Readings);
     }
 
     private static DriftAnchorSchedule AnchorSteps(int everyPatches) => new(

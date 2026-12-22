@@ -109,7 +109,10 @@ public sealed record SeriesRunOptions
 /// <param name="Steps">The anchor patches, read in this order each time.</param>
 /// <param name="Every">An anchor is due when this long has passed since the last one.</param>
 /// <param name="EveryPatches">An anchor is due after this many measured patches since the last one.</param>
-public sealed record DriftAnchorSchedule(IReadOnlyList<SeriesStep> Steps, TimeSpan Every, int EveryPatches);
+public sealed record DriftAnchorSchedule(IReadOnlyList<SeriesStep> Steps, TimeSpan Every, int EveryPatches)
+{
+    public bool VerifyWrgb { get; init; }
+}
 
 /// <summary>One drift anchor: the readings of the anchor patches and when they were taken.</summary>
 /// <param name="Label">"start", "mid" or "end".</param>
@@ -265,7 +268,7 @@ public sealed class SeriesRunner
             var lastAnchorIndex = -1;
             async Task AnchorAsync(string label, int index)
             {
-                if (await ReadAnchorAsync(run, schedule!, label, index).ConfigureAwait(false) is { } anchor)
+                if (await ReadAnchorAsync(run, schedule!, label, index, anchors.LastOrDefault()).ConfigureAwait(false) is { } anchor)
                     anchors.Add(anchor);
                 lastAnchorAt = clock.Elapsed;
                 lastAnchorIndex = index;
@@ -485,6 +488,9 @@ public sealed class SeriesRunner
     {
         ArgumentNullException.ThrowIfNull(step);
         if (step.Kind == SeriesStepKind.Reference) return false;
+        var patch = step.Patch;
+        double black = patch.Range == SignalRange.Limited ? (patch.InputMax + 1) / 16.0 : 0;
+        if (Math.Max(patch.R, Math.Max(patch.G, patch.B)) > black) return false;
         var name = step.Name.Trim();
         var zero = name.Equals("0%", StringComparison.OrdinalIgnoreCase) || name.Equals("black", StringComparison.OrdinalIgnoreCase)
             || (step.StimulusPercent is { } s && Math.Abs(s) < 0.05) || (step.NominalPercent is { } n && Math.Abs(n) < 0.05);
@@ -755,33 +761,58 @@ public sealed class SeriesRunner
     private Task<Measurement> ReadOnceAsync(TimeSpan timeout, CancellationToken cancellationToken) =>
         _meter is ISeriesMeter control ? control.ReadAsync(timeout, cancellationToken) : _meter.ReadAsync(cancellationToken);
 
-    /// <summary>
-    /// Reads one drift anchor. A failed anchor is skipped rather than ending the run (the
-    /// correction then works from the anchors that were read); cancelling still ends it.
-    /// </summary>
-    private async Task<AnchorReading?> ReadAnchorAsync(Run run, DriftAnchorSchedule schedule, string label, int index)
+    private static bool Agree(Measurement a, Measurement b, double toleranceY, double toleranceXy)
     {
+        double sa = a.X + a.Y + a.Z, sb = b.X + b.Y + b.Z;
+        if (!(sa > 0 && sb > 0 && a.Y > 0 && b.Y > 0)) return false;
+        double dx = a.X / sa - b.X / sb, dy = a.Y / sa - b.Y / sb;
+        return Math.Abs(a.Y - b.Y) <= toleranceY * Math.Max(a.Y, b.Y)
+            && dx * dx + dy * dy <= toleranceXy * toleranceXy;
+    }
+
+    private async Task<AnchorReading?> ReadAnchorAsync(Run run, DriftAnchorSchedule schedule, string label, int index, AnchorReading? previous)
+    {
+        async Task<Measurement> Read(SeriesStep step)
+        {
+            run.Token.ThrowIfCancellationRequested();
+            run.Report(SeriesPhase.Anchoring, index, step);
+            if (run.Options.BlackBeforePattern > TimeSpan.Zero)
+            {
+                await _generator.ShowPatchAsync(InsertionBlackPatch(step.Patch), run.Token).ConfigureAwait(false);
+                await _delay(run.Options.BlackBeforePattern, run.Token).ConfigureAwait(false);
+            }
+            await _generator.ShowPatchAsync(step.Patch, run.Token).ConfigureAwait(false);
+            var settle = run.Options.PatternDelay + run.Options.SettleDelay;
+            if (settle > TimeSpan.Zero) await _delay(settle, run.Token).ConfigureAwait(false);
+            return await ReadOnceAsync(ReadTimeout(step, run.Series), run.Token).ConfigureAwait(false);
+        }
+
         var values = new List<Measurement>(schedule.Steps.Count);
         try
         {
-            foreach (var step in schedule.Steps)
-            {
-                run.Token.ThrowIfCancellationRequested();
-                run.Report(SeriesPhase.Anchoring, index, step);
-                if (run.Options.BlackBeforePattern > TimeSpan.Zero)
-                {
-                    await _generator.ShowPatchAsync(InsertionBlackPatch(step.Patch), run.Token).ConfigureAwait(false);
-                    await _delay(run.Options.BlackBeforePattern, run.Token).ConfigureAwait(false);
-                }
-                await _generator.ShowPatchAsync(step.Patch, run.Token).ConfigureAwait(false);
-                var settle = run.Options.PatternDelay + run.Options.SettleDelay;
-                if (settle > TimeSpan.Zero) await _delay(settle, run.Token).ConfigureAwait(false);
-                values.Add(await ReadOnceAsync(ReadTimeout(step, run.Series), run.Token).ConfigureAwait(false));
-            }
+            foreach (var step in schedule.Steps) values.Add(await Read(step).ConfigureAwait(false));
         }
-        catch (Exception problem) when (problem is PatternGeneratorException or MeterException && !run.Token.IsCancellationRequested)
+        catch (Exception problem) when (!schedule.VerifyWrgb && problem is (PatternGeneratorException or MeterException) && !run.Token.IsCancellationRequested)
         {
             return null;
+        }
+
+        // First confirm each channel independently. A repeatable change from the
+        // previous anchor is valid drift, even if it exceeds the single-read limit.
+        for (int i = 0; schedule.VerifyWrgb && i < values.Count; i++)
+        {
+            var prior = previous?.Readings[i];
+            var attempts = new List<Measurement>();
+            var sample = values[i];
+            while (!(prior is not null && Agree(sample, prior, .12, .010))
+                && !attempts.Any(earlier => Agree(sample, earlier, .05, .005)))
+            {
+                if (attempts.Count == 3)
+                    throw new MeterException($"Unstable drift anchor {schedule.Steps[i].Name} after four reads. Check meter placement and connection.");
+                attempts.Add(sample);
+                sample = await Read(schedule.Steps[i]).ConfigureAwait(false);
+            }
+            values[i] = sample;
         }
         return new AnchorReading(label, run.Clock.Elapsed, values);
     }
@@ -789,9 +820,9 @@ public sealed class SeriesRunner
     // The black code of the patch's range (16 in 8-bit limited), not code 0, which is below black in limited range.
     private static PatchRequest Black(PatchRequest like) => Grey(like, 0) with { Name = "Black" };
 
-    /// <summary>The black after an insert: code 0, or the limited-range black of a Dolby Vision signal (256 of 4095).</summary>
+    /// <summary>Black follows the patch range, including full-range Dolby Vision.</summary>
     public static PatchRequest InsertionBlackPatch(PatchRequest like) =>
-        like.Signal == SignalMode.DolbyVision ? Grey(like with { Range = SignalRange.Limited }, 0) with { Range = like.Range, Name = "Black" } : Black(like);
+        Black(like);
 
     /// <summary>
     /// A neutral patch at a percentage of the code range of <paramref name="like"/>: 0 is the
