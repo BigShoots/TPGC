@@ -39,7 +39,13 @@ public sealed record PGeneratorRemoteOptions
 /// <param name="Model">Board identifier (pi4, pi5, pi400, pi500 or other); empty when not reported.</param>
 /// <param name="Resolution">Current output mode, for example <c>3840x2160@60Hz</c>, or "No display".</param>
 /// <param name="UiBuild">Build identifier of the device's web interface, from the liveness probe.</param>
-public sealed record PGeneratorDeviceInfo(string Hostname, string Version, string Model, string Resolution, string UiBuild);
+public sealed record PGeneratorDeviceInfo(string Hostname, string Version, string Model, string Resolution, string UiBuild)
+{
+    /// <summary>IPv4 addresses by interface. One interface can have multiple addresses.</summary>
+    public IReadOnlyDictionary<string, string> Interfaces { get; init; } = new Dictionary<string, string>();
+    /// <summary>connected, unplugged, absent, or empty for older firmware.</summary>
+    public string Ethernet { get; init; } = "";
+}
 
 /// <summary>What the device's own update check found: its version, the latest release and whether that is newer.</summary>
 public sealed record PGeneratorUpdateInfo(string Current, string Latest, bool Available, string Published);

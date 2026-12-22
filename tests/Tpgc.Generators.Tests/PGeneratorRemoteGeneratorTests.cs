@@ -29,6 +29,33 @@ public sealed class PGeneratorRemoteGeneratorTests
         return generator;
     }
 
+    [Theory]
+    [InlineData("connected")]
+    [InlineData("unplugged")]
+    [InlineData("absent")]
+    public async Task Refresh_keeps_multiple_addresses_and_replaces_stale_interfaces(string ethernet)
+    {
+        await using var fake = new FakePGenerator();
+        await using var generator = await ConnectAsync(fake);
+        var config = generator.CurrentConfig;
+        var response = JsonSerializer.Serialize(new
+        {
+            ethernet,
+            interfaces = new { wlan0 = "192.0.2.11, 192.0.2.12", ap0 = "192.0.2.1", usb0 = "192.0.2.13", lo = "127.0.0.1" }
+        });
+        fake.Override = request => Task.FromResult<FakeResponse?>(request.Path == "/api/info" ? new(200, response) : null);
+        await generator.RefreshDeviceAsync();
+        var info = generator.Device!;
+        Assert.Equal(ethernet, info.Ethernet);
+        Assert.Equal("192.0.2.11, 192.0.2.12", info.Interfaces["wlan0"]);
+        Assert.Equal("192.0.2.1", info.Interfaces["ap0"]);
+        Assert.Equal("192.0.2.13", info.Interfaces["usb0"]);
+        Assert.Equal(3, info.Interfaces.Count);
+        Assert.Equal("3f9c1e7a", info.UiBuild);
+        Assert.Same(config, generator.CurrentConfig);
+        Assert.Equal(["/api/ping", "/api/info", "/api/config", "/api/info"], fake.Requests.Select(r => r.Path));
+    }
+
     private static int FreePort()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -48,7 +75,11 @@ public sealed class PGeneratorRemoteGeneratorTests
         await generator.ConnectAsync();
 
         Assert.True(generator.IsConnected);
-        Assert.Equal(new PGeneratorDeviceInfo("PGenerator-Plus", "2.16.1", "pi5", "3840x2160@60Hz", "3f9c1e7a"), generator.Device);
+        var info = Assert.IsType<PGeneratorDeviceInfo>(generator.Device);
+        Assert.Equal(("PGenerator-Plus", "2.16.1", "pi5", "3840x2160@60Hz", "3f9c1e7a"),
+            (info.Hostname, info.Version, info.Model, info.Resolution, info.UiBuild));
+        Assert.Equal("192.0.2.10", info.Interfaces["eth0"]);
+        Assert.Empty(info.Ethernet);
         Assert.Equal(SignalMode.Sdr, generator.CurrentConfig!.Signal);
         Assert.Contains("PGenerator-Plus", generator.Info.DisplayName);
         Assert.Equal(["/api/ping", "/api/info", "/api/config"], fake.Requests.Select(r => r.Path));

@@ -70,12 +70,12 @@ public partial class GeneratorPageViewModel : PageViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBuiltIn), nameof(IsCompanion), nameof(IsPGenerator), nameof(IsMadTpg), nameof(IsLg), nameof(IsManual), nameof(KindUnavailable),
-        nameof(KindAvailable), nameof(HdrLabel), nameof(CanEditGeneratorSettings))]
+        nameof(KindAvailable), nameof(HdrLabel), nameof(CanEditGeneratorSettings), nameof(PGeneratorRunning))]
     [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(SaveGeneratorSettingsCommand))]
     public partial GeneratorKind SelectedKind { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HdrLabel), nameof(CanEditGeneratorSettings))]
+    [NotifyPropertyChangedFor(nameof(HdrLabel), nameof(CanEditGeneratorSettings), nameof(PGeneratorRunning))]
     [NotifyCanExecuteChangedFor(nameof(MadTpgFullscreenCommand), nameof(MadTpgWindowCommand), nameof(SaveGeneratorSettingsCommand))]
     public partial GeneratorKind? ActiveKind { get; set; }
 
@@ -417,6 +417,43 @@ public partial class GeneratorPageViewModel : PageViewModel
         }
     }
 
+    [ObservableProperty] public partial string NetworkDetails { get; set; } = "";
+    [ObservableProperty] public partial string NetworkError { get; set; } = "";
+    public bool PGeneratorRunning => ActiveKind?.Id == "pgenerator";
+    private PGeneratorDeviceInfo? _lastDeviceInfo;
+
+    [RelayCommand]
+    private async Task RefreshNetworkAsync()
+    {
+        if (_generators.Current is not PGeneratorRemoteGenerator device) return;
+        try
+        {
+            await device.RefreshDeviceAsync();
+            RefreshStatus();
+        }
+        catch (Exception error)
+        {
+            if (ReferenceEquals(_generators.Current, device))
+                NetworkError = "Could not refresh the last known addresses. " + error.Message;
+        }
+    }
+
+    private static string NetworkSummary(PGeneratorDeviceInfo info)
+    {
+        static string Label(string name) => name switch
+        {
+            "eth0" => "Ethernet", "wlan0" => "Wi-Fi", "ap0" => "Wi-Fi hotspot",
+            "pan0" => "Bluetooth PAN", "usb0" => "USB Ethernet", _ => name
+        };
+        var rows = info.Interfaces.Select(pair => $"{Label(pair.Key)}   {pair.Value}").ToList();
+        if (!info.Interfaces.ContainsKey("eth0"))
+        {
+            if (info.Ethernet == "connected") rows.Insert(0, "Ethernet   No IP address");
+            if (info.Ethernet == "unplugged") rows.Insert(0, "Ethernet   Not connected");
+        }
+        return rows.Count == 0 ? "No network addresses reported." : string.Join(Environment.NewLine, rows);
+    }
+
     private void RefreshStatus()
     {
         var current = _generators.Current;
@@ -464,6 +501,12 @@ public partial class GeneratorPageViewModel : PageViewModel
             {
                 StatusText = device.IsConnected ? $"Connected to {device.Info.DisplayName}" : "Not connected";
                 var info = device.Device;
+                if (info is not null && !ReferenceEquals(info, _lastDeviceInfo))
+                {
+                    _lastDeviceInfo = info;
+                    NetworkDetails = NetworkSummary(info);
+                    NetworkError = "";
+                }
                 var config = device.CurrentConfig;
                 var parts = new[]
                 {

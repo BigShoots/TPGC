@@ -136,6 +136,14 @@
                       IsEnabled="{Binding CanEditGeneratorSettings}" HorizontalAlignment="Stretch" />
             <TextBlock Grid.Row="1" Grid.Column="2" Classes="muted small" Text="{Binding SearchText}" VerticalAlignment="Center" />
           </Grid>
+          <Grid IsVisible="{Binding PGeneratorRunning}" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel Spacing="3">
+              <TextBlock Text="{Binding NetworkDetails}" TextWrapping="Wrap" />
+              <TextBlock Classes="small error" Text="{Binding NetworkError}" TextWrapping="Wrap"
+                         IsVisible="{Binding NetworkError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="Refresh addresses" Command="{Binding RefreshNetworkCommand}" />
+          </Grid>
         </StackPanel>
       </Border>
 

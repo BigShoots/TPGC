@@ -86,14 +86,40 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
         if (!IsTruthy(ping, "ok"))
             throw new PatternGeneratorException($"The device at {_where} answered, but not like a PGenerator. Check the address.");
 
-        var info = await SendAsync(HttpMethod.Get, "api/info", null, "reading the device information", cancellationToken).ConfigureAwait(false);
-        var model = info.ValueKind == JsonValueKind.Object && info.TryGetProperty("hdmi_port", out var port) ? Text(port, "board") : "";
-        Device = new PGeneratorDeviceInfo(Text(info, "hostname"), Text(info, "version"), model, Text(info, "resolution"), Text(ping, "ui_build"));
-
+        Device = await ReadDeviceAsync(Text(ping, "ui_build"), cancellationToken).ConfigureAwait(false);
         _config = await ReadConfigAsync(cancellationToken).ConfigureAwait(false);
         var label = Device.Hostname.Length > 0 ? Device.Hostname : "PGenerator";
         Info = Info with { DisplayName = $"{label} ({_where})" };
         IsConnected = true;
+    }
+
+    /// <summary>Fetches current interface addresses without restarting the renderer or changing the output.</summary>
+    public async Task RefreshDeviceAsync(CancellationToken cancellationToken = default)
+    {
+        if (!IsConnected) throw new PatternGeneratorException("Connect to the PGenerator first.");
+        Device = await ReadDeviceAsync(Device?.UiBuild ?? "", cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<PGeneratorDeviceInfo> ReadDeviceAsync(string build, CancellationToken cancellationToken)
+    {
+        var info = await SendAsync(HttpMethod.Get, "api/info", null, "reading the device information", cancellationToken).ConfigureAwait(false);
+        var model = info.ValueKind == JsonValueKind.Object && info.TryGetProperty("hdmi_port", out var port) ? Text(port, "board") : "";
+        var addresses = new Dictionary<string, string>();
+        if (info.ValueKind == JsonValueKind.Object && info.TryGetProperty("interfaces", out var interfaces)
+            && interfaces.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var entry in interfaces.EnumerateObject())
+            {
+                if (entry.Name == "lo" || entry.Value.ValueKind != JsonValueKind.String) continue;
+                var value = entry.Value.GetString()?.Trim();
+                if (!string.IsNullOrEmpty(value)) addresses[entry.Name] = value;
+            }
+        }
+        return new PGeneratorDeviceInfo(Text(info, "hostname"), Text(info, "version"), model, Text(info, "resolution"), build)
+        {
+            Interfaces = addresses,
+            Ethernet = Text(info, "ethernet"),
+        };
     }
 
     /// <summary>The web page of the device, where its updates are installed.</summary>
@@ -312,7 +338,9 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
         var current = await ReadConfigAsync(cancellationToken).ConfigureAwait(false);
         _config = current;
         if (previous is not null &&
-            (previous.Signal, previous.Range, previous.BitDepth) != (current.Signal, current.Range, current.BitDepth))
+            ((previous.Signal, previous.Range, previous.BitDepth) != (current.Signal, current.Range, current.BitDepth)
+             || (current.Signal == SignalMode.DolbyVision &&
+                 previous.Raw.GetValueOrDefault("dv_map_mode") != current.Raw.GetValueOrDefault("dv_map_mode"))))
         {
             PatchFormatChanged?.Invoke();
         }
