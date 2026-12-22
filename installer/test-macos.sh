@@ -24,7 +24,13 @@ for f in "$bin"/*.dylib "$resources"/patchgen/*.dylib; do
   codesign --verify --strict "$f"
   otool -L "$f" >> diagnostics/libraries.log
 done
+for model in C6 G6; do
+  profiles=("$resources"/argyll/ccss/LG_"$model"_*.ccss)
+  test -s "${profiles[0]}"
+  grep -q '^CCSS' "${profiles[0]}"
+done
 for tool in "$resources"/argyll/*; do
+  [[ -d $tool ]] && continue
   [[ $tool == *.txt ]] && continue
   "$tool" -? > "diagnostics/$(basename "$tool").log" 2>&1 || true
   grep -i -m1 'usage' "diagnostics/$(basename "$tool").log" || { head "diagnostics/$(basename "$tool").log"; exit 1; }
