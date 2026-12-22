@@ -128,7 +128,7 @@ public static partial class SeriesBuilder
             Hdr20UseLimited = lgHdr,
             Hdr20Full = lgHdr && !limited,
             DvSeriesCodeBits = dv ? 12 : null,
-            DvSeriesFullRange = false,
+            DvSeriesFullRange = dv && o.DvFullRange && o.DvMapMode != DvMapMode.Absolute,
             DvInterface = o.DvInterface == DvInterface.None ? DvInterface.Standard : o.DvInterface,
         }) ?? throw new ArgumentException("The signal settings do not give a greyscale code range.");
         int inputMax = policy.InputMax;

@@ -9,6 +9,12 @@
   <UserControl.Resources>
     <DataTemplate x:Key="WhiteSelector" x:DataType="vm:CalibrationPageViewModel">
       <StackPanel Spacing="5" MaxWidth="450" HorizontalAlignment="Stretch">
+        <StackPanel Spacing="4" IsVisible="{Binding AutoCalShowsDv}">
+          <TextBlock Classes="label" Text="Dolby Vision calibration patch range" />
+          <ComboBox ItemsSource="{Binding DvRangeChoices}" SelectedItem="{Binding SelectedDvRange}" IsEnabled="{Binding !IsBusy}" HorizontalAlignment="Stretch" />
+          <TextBlock Classes="muted small" TextWrapping="Wrap" Text="Auto checks the TV during calibration. Manual readings use the last check or the TV model. Absolute mapping always uses legal range." />
+          <TextBlock Classes="small" TextWrapping="Wrap" Text="{Binding DvRangeSummary}" />
+        </StackPanel>
         <TextBlock Classes="label" Text="White point" />
         <ComboBox ItemsSource="{Binding WhiteSources}" SelectedItem="{Binding WhiteSource}" HorizontalAlignment="Stretch" IsEnabled="{Binding !IsBusy}" />
         <StackPanel IsVisible="{Binding IsAlternativeWhite}" Spacing="4">
@@ -1187,6 +1193,7 @@
             <Button Classes="accent" Content="{Binding FullPostReportText}" Command="{Binding FullGeneratePostReportCommand}" IsVisible="{Binding FullResultsOpen}"
                     IsEnabled="{Binding !FullPostReportBusy}" AutomationProperties.Name="Generate Post-Cal Report" />
             <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardUseCaseContinueCommand}" IsVisible="{Binding WizardIsUseCase}" />
+            <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardUseCaseContinueCommand}" IsVisible="{Binding WizardIsTargets}" />
             <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardGammaContinueCommand}" IsVisible="{Binding WizardIsGamma}" />
             <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardOptionsContinueCommand}" IsVisible="{Binding WizardIsOptions}" />
             <Button Classes="accent" Content="▶ Continue" Command="{Binding WizardResetContinueCommand}" IsVisible="{Binding WizardShowsResetContinue}" />
@@ -1287,8 +1294,8 @@
                 </Border>
               </StackPanel>
               <!-- Use case -->
+              <ContentControl IsVisible="{Binding WizardIsTargets}" Content="{Binding}" ContentTemplate="{StaticResource WhiteSelector}" />
               <StackPanel Spacing="6" IsVisible="{Binding WizardIsUseCase}">
-            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource WhiteSelector}" />
                 <TextBlock FontWeight="SemiBold" Text="What will this display be used for?" />
                 <StackPanel IsVisible="{Binding WizardCanSetOutput}" Spacing="6">
                 <TextBlock TextWrapping="Wrap" Classes="small muted" Text="This sets the HDMI output format the calibration will be built on. Pick the one that matches how the display is normally fed." />

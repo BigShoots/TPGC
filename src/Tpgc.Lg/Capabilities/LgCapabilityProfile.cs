@@ -72,20 +72,10 @@ public sealed partial record LgCapabilityIdentity
 
         if (year == 0)
         {
-            var seriesYear = SeriesYearRegex().Match(series);
-            if (seriesYear.Success)
-            {
-                year = seriesYear.Groups[1].Value switch
-                {
-                    "X" => 2020,
-                    "1" => 2021,
-                    "2" => 2022,
-                    "3" => 2023,
-                    "4" => 2024,
-                    "5" => 2025,
-                    _ => 0,
-                };
-            }
+            // The capability catalog starts at 2020. Keep older retail-only
+            // sets on the legacy fallback when no platform token is available.
+            int retailYear = LgGeneration.RetailYear(series, generation.WebOsMajor);
+            if (retailYear >= 2020) year = retailYear;
         }
 
         return new LgCapabilityIdentity
@@ -116,14 +106,13 @@ public sealed partial record LgCapabilityIdentity
     [GeneratedRegex(@"\b(W\d{2}[A-Za-z])\b")]
     private static partial Regex BareTokenRegex();
 
-    [GeneratedRegex(@"^OLED\d{2,3}([A-Z][X1-5])(?:[A-Z0-9]*)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^OLED\d{2,3}([A-Z][X1-6])(?:[A-Z0-9]*)$", RegexOptions.IgnoreCase)]
     private static partial Regex RetailSeriesRegex();
 
     [GeneratedRegex(@"^W(\d{2})[A-Z]$")]
     private static partial Regex TokenYearRegex();
 
-    [GeneratedRegex(@"^[A-Z]([X1-5])$")]
-    private static partial Regex SeriesYearRegex();
+
 }
 
 /// <summary>Whether the database says an operation is available on a TV.</summary>

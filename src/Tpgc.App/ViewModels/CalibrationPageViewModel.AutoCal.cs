@@ -157,6 +157,104 @@ public partial class CalibrationPageViewModel
         _ = ReleaseStandardObserverAsync();
     }
 
+    public IReadOnlyList<KeyChoice> DvRangeChoices { get; } =
+    [
+        new("Auto", "auto"), new("Legal (256-3760)", "legal"), new("Full (0-4095)", "full")
+    ];
+
+    [ObservableProperty] public partial KeyChoice? SelectedDvRange { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DvRangeSummary))]
+    public partial string DvRangeStatus { get; set; } = "";
+
+    public string DvRangeSummary
+    {
+        get
+        {
+            if (_settings.DvPatchRange != "auto") return "";
+            if (DvRangeStatus.Length > 0) return DvRangeStatus;
+            bool saved = DvTvKey.Length > 0 && _settings.DvMeasuredRanges.ContainsKey(DvTvKey);
+            return (saved ? "Last check" : "Default") + (ResolveDvFull() ? " full (0-4095)" : " legal (256-3760)");
+        }
+    }
+
+    partial void OnSelectedDvRangeChanged(KeyChoice? value)
+    {
+        if (value is null || _settings.DvPatchRange == value.Key) return;
+        _settings.DvPatchRange = value.Key;
+        SaveSettingsQuietly();
+        DvRangeStatus = "";
+        OnPropertyChanged(nameof(DvRangeSummary));
+        if (AutoCalShowsDv) RebuildThumbs();
+    }
+
+    private bool DvAbsoluteOutput => AutoCalShowsDv && (_fullSeriesRunning
+        || (_generators.Current is PGeneratorRemoteGenerator { CurrentConfig: { } config }
+            && config.Raw.TryGetValue("dv_map_mode", out var mode) && mode == "1"));
+    private bool ManualDvFull => AutoCalShowsDv && !DvAbsoluteOutput && ResolveDvFull();
+    private string DvTvKey
+    {
+        get
+        {
+            if (_lg?.Session?.Generation is not { } tv) return "";
+            var device = !string.IsNullOrEmpty(tv.DeviceUuid) ? tv.DeviceUuid : tv.ModelName;
+            return string.IsNullOrEmpty(device) ? "" : $"{device}|{tv.SoftwareVersion}";
+        }
+    }
+
+    private bool ResolveDvFull() => _settings.DvPatchRange switch
+    {
+        "full" => true,
+        "legal" => false,
+        _ => DvTvKey.Length > 0 && _settings.DvMeasuredRanges.TryGetValue(DvTvKey, out var full)
+            ? full : LgDvPatchRange.DefaultFull(_lg?.Session?.Generation)
+    };
+
+    private async Task<bool> ProbeDvRangeAsync(Action<string> status, CancellationToken ct)
+    {
+        if (_settings.DvPatchRange is "legal" or "full") return ResolveDvFull();
+        var meter = _meters.Current ?? throw new InvalidOperationException("No meter detected");
+        var key = DvTvKey;
+        var settings = MeasurementRunOptions.From(_settings, hdr: true);
+        var insertion = new ReadInsertion(settings.TimeInsertion, settings.PatchInsertion);
+        // Send raw source codes with a zero surround. Read directly so OLED
+        // black normalisation cannot erase the lift at code 256.
+        async Task<double> Read(int code)
+        {
+            ct.ThrowIfCancellationRequested();
+            status($"Checking Dolby Vision patch range at code {code}...");
+            var patch = AutoCalPatch(new("DV range check", "probe", code, code, code, 4095, 100.0 * code / 4095), SignalMode.DolbyVision)
+                with { Range = SignalRange.Full, AplPercent = 0 };
+            bool inserted = await insertion.RunAsync((frame, token) => _generators.ShowPatchAsync(frame, token), patch, ct, settleBeforePatch: false);
+            await _generators.ShowPatchAsync(patch, ct);
+            if (inserted) await Task.Delay(SeriesRunner.AfterInsertion, ct);
+            await Task.Delay(Math.Max(code == 3760 ? 3000 : 1000, SettleMilliseconds), ct);
+            return (await meter.ReadAsync(ct)).Y;
+        }
+
+        bool? measured = null;
+        try
+        {
+            measured = LgDvPatchRange.Probe(await Read(0), await Read(256), await Read(3760));
+        }
+        catch (Tpgc.Core.Meters.MeterException) when (!ct.IsCancellationRequested && meter.IsOpen)
+        {
+            // An isolated failed sample leaves the saved or model-based choice intact.
+        }
+        ct.ThrowIfCancellationRequested();
+        if (key != DvTvKey) throw new InvalidOperationException("The connected TV changed during the range check.");
+        if (measured.HasValue && key.Length > 0)
+        {
+            _settings.DvMeasuredRanges[key] = measured.Value;
+            SaveSettingsQuietly();
+        }
+        bool full = measured ?? ResolveDvFull();
+        DvRangeStatus = (measured.HasValue ? "Measured" : "Check inconclusive. Using fallback")
+            + (full ? " full range (0-4095)." : " legal range (256-3760).");
+        status(DvRangeStatus);
+        return full;
+    }
+
     private PatchRequest AutoCalPatch(LgAutoCalPatch patch, SignalMode signal) => new()
     {
         R = patch.R,
@@ -257,14 +355,17 @@ public partial class CalibrationPageViewModel
         try
         {
             int index = 0;
+            bool full = selectedMode is not null && _wizardOptions is { Signal: Tpgc.Lg.Calibration.Greyscale.LgGreyscaleSignal.DolbyVision } grey
+                ? !grey.Limited : await ProbeDvRangeAsync(status, ct);
+            var patches = full ? LgAutoCalPatches.DvFullProfile : LgAutoCalPatches.DvProfile;
             var profile = new MeasurementSeries
             {
                 Title = "Dolby Vision profile", Type = "colors", Signal = SignalMode.DolbyVision,
-                Steps = LgAutoCalPatches.DvProfile.Select(p => new SeriesStep
+                Steps = patches.Select(p => new SeriesStep
                 {
                     Name = p.Name,
                     Kind = SeriesStepKind.Custom,
-                    Patch = AutoCalPatch(p, SignalMode.DolbyVision),
+                    Patch = AutoCalPatch(p, SignalMode.DolbyVision) with { Range = full ? SignalRange.Full : SignalRange.Limited },
                     IsBlackReference = p.Kind == "black",
                     IsWhiteReference = p.Kind == "white",
                 }).ToList(),
@@ -273,10 +374,10 @@ public partial class CalibrationPageViewModel
             // Pattern insertion before each read, as the reference's DV profile worker does.
             var run = MeasurementRunOptions.From(_settings, hdr: true);
             var insertion = new ReadInsertion(run.TimeInsertion, run.PatchInsertion);
-            foreach (var patch in LgAutoCalPatches.DvProfile)
+            foreach (var patch in patches)
             {
                 index++;
-                status($"Measuring Dolby Vision profile: {patch.Name} ({index} of {LgAutoCalPatches.DvProfile.Count})");
+                status($"Measuring Dolby Vision profile: {patch.Name} ({index} of {patches.Count})");
                 var step = profile.Steps[index - 1];
                 var request = step.Patch;
                 var inserted = await insertion.RunAsync((frame, token) =>

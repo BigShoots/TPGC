@@ -150,25 +150,8 @@ public sealed partial record LgGeneration
             }
         }
 
-        var seriesYear = 0;
-        var seriesYearMatch = SeriesYearRegex().Match(series);
-        if (seriesYearMatch.Success)
-        {
-            seriesYear = seriesYearMatch.Groups[1].Value switch
-            {
-                "6" => 2016,
-                "7" => 2017,
-                "8" => 2018,
-                "9" => 2019,
-                "X" => 2020,
-                "1" => 2021,
-                "2" => 2022,
-                "3" => 2023,
-                "4" => 2024,
-                "5" => 2025,
-                _ => 0,
-            };
-        }
+        // The internal Wxx platform token takes precedence over recycled retail names.
+        var seriesYear = platformYear == 0 ? RetailYear(series, webOsMajor) : 0;
 
         var ddcOnly = (platformYear != 0 && platformYear <= 2021)
             || (seriesYear != 0 && seriesYear <= 2021)
@@ -244,8 +227,19 @@ public sealed partial record LgGeneration
     [GeneratedRegex(@"^(\d+)")]
     private static partial Regex LeadingNumberRegex();
 
-    [GeneratedRegex(@"^[A-Z](6|7|8|9|X|1|2|3|4|5)$")]
-    private static partial Regex SeriesYearRegex();
+    internal static int RetailYear(string series, int webOsMajor)
+    {
+        if (series.Length != 2 || series[0] is < 'A' or > 'Z') return 0;
+        return series[1] switch
+        {
+            // LG reused C6/G6 in 2026. No 2016 set runs webOS above 6.
+            '6' => webOsMajor > 6 ? 2026 : 2016,
+            '7' or '8' or '9' => 2010 + (series[1] - '0'),
+            'X' => 2020,
+            >= '1' and <= '5' => 2020 + (series[1] - '0'),
+            _ => 0,
+        };
+    }
 }
 
 /// <summary>Reads a TV's name, model and firmware version out of its replies.</summary>

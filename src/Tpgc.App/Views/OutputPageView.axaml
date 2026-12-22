@@ -32,7 +32,7 @@
                       AutomationProperties.Name="Signal Mode" />
             <TextBlock Grid.Row="2" Classes="label" Text="Bit depth" VerticalAlignment="Center" />
             <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding BitDepths}" SelectedItem="{Binding SelectedBitDepth}" MinWidth="260"
-                      AutomationProperties.Name="Bit Depth" />
+                      IsEnabled="{Binding !IsDv}" AutomationProperties.Name="Bit Depth" />
             <TextBlock Grid.Row="3" Classes="label" Text="Color format" VerticalAlignment="Center" />
             <ComboBox Grid.Row="3" Grid.Column="1" ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat}" MinWidth="260"
                       AutomationProperties.Name="Color Format" />

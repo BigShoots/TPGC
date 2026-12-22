@@ -237,7 +237,7 @@ public sealed class PGeneratorOutputForm
         {
             DvTransport = "standard";
             ColorFormat = 0;
-            BitDepth = BitDepth == 10 ? 10 : 8;
+            BitDepth = 8;
             Range = 2;
         }
     }
@@ -276,7 +276,7 @@ public sealed class PGeneratorOutputForm
 
     /// <summary>The bit depths offered for the current choices.</summary>
     public IReadOnlyList<int> OfferedBitDepths(PGeneratorCapabilities caps, int clockKhz) =>
-        Signal != "dv" ? ValidBitDepths(caps, clockKhz) : DvTransport == "lldv" ? [12] : [8, 10];
+        Signal != "dv" ? ValidBitDepths(caps, clockKhz) : DvTransport == "lldv" ? [12] : [8];
 
     /// <summary>The pixel encodings offered for the current choices.</summary>
     public IReadOnlyList<int> OfferedFormats(PGeneratorCapabilities caps, int clockKhz) =>
@@ -409,7 +409,7 @@ public sealed class PGeneratorOutputForm
                 extra["primaries"] = "1";
                 extra["color_format"] = ll ? "2" : "0";
                 extra["colorimetry"] = "9";
-                extra["max_bpc"] = ll ? "12" : BitDepth == 10 ? "10" : "8";
+                extra["max_bpc"] = ll ? "12" : "8";
                 extra["rgb_quant_range"] = ll ? "1" : "2";
                 extra["eotf"] = "2";
                 extra["dv_interface"] = ll ? "1" : "0";

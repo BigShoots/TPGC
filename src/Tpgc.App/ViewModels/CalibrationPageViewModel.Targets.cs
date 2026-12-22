@@ -404,7 +404,7 @@ public partial class CalibrationPageViewModel
         && config.Signal == Signal ? config : null;
 
     /// <summary>Code range of the series: the PGenerator's applied range, else Full for SDR and Limited for HDR.</summary>
-    private SignalRange SeriesRange => OutputConfig?.Range ?? (IsHdr ? SignalRange.Limited : SignalRange.Full);
+    private SignalRange SeriesRange => Signal == SignalMode.DolbyVision ? (ManualDvFull ? SignalRange.Full : SignalRange.Limited) : OutputConfig?.Range ?? (IsHdr ? SignalRange.Limited : SignalRange.Full);
 
     /// <summary>Code depth of the series: the PGenerator's max bpc (12 is sent as 10-bit codes, as the
     /// PGenerator+ meter does), else 8-bit SDR and 10-bit HDR.</summary>
@@ -422,6 +422,8 @@ public partial class CalibrationPageViewModel
         Gamma = Eotf,
         Range = SeriesRange,
         BitDepth = SeriesBitDepth,
+        DvFullRange = ManualDvFull,
+        DvMapMode = DvAbsoluteOutput ? DvMapMode.Absolute : DvMapMode.Relative,
         MaxLuminance = MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000,
         TargetGamut = SelectedGamut?.Key is { } key && key != "auto" ? key : null,
         CustomWhite = CustomWhiteOverride,

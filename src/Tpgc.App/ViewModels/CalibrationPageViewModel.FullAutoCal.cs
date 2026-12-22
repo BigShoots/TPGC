@@ -230,6 +230,7 @@ public partial class CalibrationPageViewModel
         "displaytype" => "Full Auto Cal · Display type",
         "fullconfirm" => "Full Auto Cal · Workflow",
         "precal" => "Full Auto Cal · Pre-Cal report",
+        "targets" => "Full Auto Cal · Calibration targets",
         "usecase" => "Full Auto Cal · Use case",
         "gamma" => "Full Auto Cal · Gamma target",
         "reset" => "Full Auto Cal · Picture mode reset",
@@ -281,7 +282,7 @@ public partial class CalibrationPageViewModel
 
     /// <summary>
     /// Whether the TV reports its picture mode: the reviewed profile's answer, else by model
-    /// (2016-2021 OLEDs cannot, 2022-2025 can).
+    /// (2016-2021 OLEDs cannot, 2022 and newer can).
     /// </summary>
     internal static bool? PictureModeReportable(string model, bool? profile)
     {
@@ -296,7 +297,8 @@ public partial class CalibrationPageViewModel
         if (DemoAutoCal || _lg?.Session is not { } session) return true;
         bool? profile = session.Capabilities.Data["runtime"] is System.Text.Json.Nodes.JsonObject runtime && runtime["picturemode_readable"] is not null
             ? session.Capabilities.PictureModeReadable(session.Generation)
-            : session.Generation.PictureModeReadForbidden ? false : null;
+            : session.Generation.PictureModeReadForbidden ? false
+            : session.Generation.GenerationId == "lg2022plus_oled" ? true : null;
         return PictureModeReportable(session.ModelName, profile);
     }
 
@@ -403,7 +405,7 @@ public partial class CalibrationPageViewModel
             return;
         }
         _fullConfigured = true;
-        GoToUseCase();
+        ShowCalibrationTargets();
     }
 
     private void ShowPreCalChoices()

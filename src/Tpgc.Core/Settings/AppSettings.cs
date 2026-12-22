@@ -101,6 +101,9 @@ public sealed class AppSettings
         CustomWhiteEnabled && CustomWhiteX is double x && CustomWhiteY is double y
         && new Tpgc.Core.Color.Chromaticity(x, y).IsValid ? new(x, y) : null;
 
+    public string DvPatchRange { get; set; } = "auto";
+    public Dictionary<string, bool> DvMeasuredRanges { get; set; } = [];
+
     public string WhiteSource { get; set; } = "";
     public string WhiteObserver { get; set; } = "2015_2";
     public string WhiteDisplay { get; set; } = "";

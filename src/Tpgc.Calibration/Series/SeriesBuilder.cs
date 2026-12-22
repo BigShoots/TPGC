@@ -290,7 +290,7 @@ public static partial class SeriesBuilder
             MaxBpc = o.BitDepth >= 10 ? 10 : 8,
             Strategy = dv ? CodeStrategy.DvSeries : CodeStrategy.Standard,
             DvSeriesCodeBits = dv ? 12 : null,
-            DvSeriesFullRange = false,
+            DvSeriesFullRange = dv && o.DvFullRange && o.DvMapMode != DvMapMode.Absolute,
             DvInterface = o.DvInterface == DvInterface.None ? DvInterface.Standard : o.DvInterface,
         }) ?? throw new ArgumentException("The signal settings do not give a code range.");
         return new ChromaRange(policy.LegalMin, policy.NominalWhiteCode - policy.LegalMin, policy.NominalWhiteCode,

@@ -13,7 +13,7 @@ public partial class CalibrationPageViewModel
 {
     private bool _generatorHooked;
     private PGeneratorRemoteGenerator? _patchFormatDevice;
-    private (SignalRange Range, int BitDepth)? _thumbnailFormat;
+    private (SignalRange Range, int BitDepth, bool Absolute)? _thumbnailFormat;
 
     /// <summary>Opens the Pattern Generator window (set by the main view model).</summary>
     public Action? OpenGeneratorWindow { get; set; }
@@ -32,6 +32,14 @@ public partial class CalibrationPageViewModel
     {
         if (_generatorHooked) return;
         _generatorHooked = true;
+        if (_lg is not null)
+            _lg.Changed += () => Dispatcher.UIThread.Post(() =>
+            {
+                if (!AutoCalShowsDv) return;
+                DvRangeStatus = "";
+                OnPropertyChanged(nameof(DvRangeSummary));
+                RefreshThumbnailFormat();
+            });
         _generators.Changed += () => Dispatcher.UIThread.Post(UpdatePatchGenerator);
         UpdatePatchGenerator();
     }
@@ -77,7 +85,7 @@ public partial class CalibrationPageViewModel
 
     internal void RefreshThumbnailFormat()
     {
-        if (IsBusy || WizardIsRunning || _thumbnailFormat is null || _thumbnailFormat == (SeriesRange, SeriesBitDepth)) return;
+        if (IsBusy || WizardIsRunning || _thumbnailFormat is null || _thumbnailFormat == (SeriesRange, SeriesBitDepth, DvAbsoluteOutput)) return;
 
         var selected = Thumbs.Where(thumb => thumb.IsSelected).Select(thumb => thumb.Index).ToHashSet();
         int? anchor = _thumbAnchor?.Index;

@@ -71,6 +71,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         LoadTargets();
         LoadDisplayTypes();
         LoadWhiteChoices();
+        SelectedDvRange = DvRangeChoices.FirstOrDefault(c => c.Key == _settings.DvPatchRange) ?? DvRangeChoices[0];
         LoadCorrectionLuts(settings.CorrectionLut);
         LoadProfileHandling(settings.ProfileHandling);
         HookGenerator();

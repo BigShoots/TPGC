@@ -89,7 +89,7 @@ public static partial class SeriesBuilder
         {
             // Dolby Vision uses the tunnel's legal white for a generated reference,
             // even when the imported patch list spans the full code domain.
-            double whiteCode = c.Mode == SignalMode.DolbyVision ? 235 * scale : min + span;
+            double whiteCode = c.Mode == SignalMode.DolbyVision ? (c.DvRelative && c.Options.DvFullRange ? inputMax : 235 * scale) : min + span;
             drafts.Insert(0, new Draft
             {
                 Name = "White Ref",
@@ -97,7 +97,7 @@ public static partial class SeriesBuilder
                 G = whiteCode,
                 B = whiteCode,
                 InputMax = inputMax,
-                Range = c.Mode == SignalMode.DolbyVision ? SignalRange.Limited : range,
+                Range = c.Mode == SignalMode.DolbyVision ? (c.DvRelative && c.Options.DvFullRange ? SignalRange.Full : SignalRange.Limited) : range,
                 Kind = SeriesStepKind.Reference,
                 Stimulus = 100,
                 Target = gamuts!.TargetWhite,

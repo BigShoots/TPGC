@@ -191,6 +191,8 @@ public sealed record SeriesOptions
     /// </summary>
     public TargetGamma Gamma { get; init; } = TargetGamma.Bt1886;
 
+    public bool DvFullRange { get; init; }
+
     /// <summary>Dolby Vision mapping. <see cref="DvMapMode.None"/> is read as relative.</summary>
     public DvMapMode DvMapMode { get; init; } = DvMapMode.Relative;
 

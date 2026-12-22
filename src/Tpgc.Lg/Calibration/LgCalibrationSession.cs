@@ -774,7 +774,9 @@ public sealed partial class LgCalibrationSession
             await _session.RequestAsync("dv_profile_preflight_" + key, "settings/setSystemSettings", new JsonObject { ["category"] = "picture", ["settings"] = new JsonObject { [key] = "off" } }, _session.Timeout(3), cancellationToken).ConfigureAwait(false);
         }
 
-        var descriptor = LgDolbyVisionConfig.Descriptor(measurements.ModelInfo.Length != 0 ? measurements : measurements with { ModelInfo = _session.Generation.ModelName });
+        var descriptor = LgDolbyVisionConfig.Descriptor(
+            measurements.ModelInfo.Length != 0 ? measurements : measurements with { ModelInfo = _session.Generation.ModelName },
+            CalibrationMode);
         var block = LgCalibrationData.ZeroSessionBlock();
         var begin = await BeginAsync("dv_profile_upload", block, active, true, "LG TV did not confirm calibration mode start before the Dolby Vision profile upload.", LgCalibrationCommands.DolbyVisionConfig, cancellationToken).ConfigureAwait(false);
         if (begin.Failure is not null)

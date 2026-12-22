@@ -402,6 +402,34 @@ public sealed partial class LgTvClient
         return await CurrentPictureModeAsync("get_calibration_picture_mode", timeout, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>After an HDMI restart, allow the same TV and input to return to the selected mode.</summary>
+    public async Task WaitForSignalLockAsync(string signal, string pictureMode, string input, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(35));
+        try
+        {
+            while (true)
+            {
+                var actual = await GetCurrentPictureModeAsync(limit.Token).ConfigureAwait(false);
+                if (actual.Length == 0) throw new LgException("The TV did not report its current picture mode.");
+                if (input.Length > 0)
+                {
+                    var source = await GetCurrentInputAsync(limit.Token).ConfigureAwait(false);
+                    if (!string.Equals(input, source.Input, StringComparison.OrdinalIgnoreCase))
+                        throw new LgException("The TV input changed or could not be verified. Check the input before continuing.");
+                }
+                if (LgPictureModes.SignalCompatible(actual, signal)
+                    && LgPictureModes.TokensAgree(pictureMode, actual, signal, Session.Capabilities)) return;
+                await Task.Delay(TimeSpan.FromSeconds(2), limit.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && limit.IsCancellationRequested)
+        {
+            throw new LgException($"The TV did not return to {pictureMode} within 35 seconds. Check the signal and picture mode.");
+        }
+    }
+
     /// <summary>
     /// Infers the signal type the TV is showing from its active picture mode:
     /// "dv", "hdr10" (HDR10 or HLG) or "sdr". Empty when the mode is unknown.

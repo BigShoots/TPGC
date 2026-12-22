@@ -164,7 +164,7 @@ public static class LgGreyscaleLadder
     public static LgGreyscaleStep Black(LgGreyscaleOptions options)
     {
         int max = InputMax(options);
-        int code = options.Signal == LgGreyscaleSignal.DolbyVision ? 256
+        int code = options.Signal == LgGreyscaleSignal.DolbyVision ? (options.Limited ? 256 : 0)
             : !options.Limited ? 0
             : options.EffectiveBits == 10 ? 64 : 16;
         return new LgGreyscaleStep { Ire = 0, TargetStimulus = 0, Code = code, InputMax = max, DpgIndex = 0, IsBlack = true };
@@ -310,7 +310,7 @@ public static class LgGreyscaleLadder
         {
             int k = Array.FindIndex(HdrLabels, l => Math.Abs(l - ire) < 0.001);
             int code;
-            if (dv) code = PerlInt(256 + ire / 100.0 * 3504.0 + 0.5);
+            if (dv) code = PerlInt((options.Limited ? 256 + ire / 100.0 * 3504 : ire / 100.0 * 4095) + 0.5);
             else if (options.Limited && bits == 10) code = k >= 0 ? HdrLimitedCodes[k] : PerlInt(64 + ire / 100.0 * 876.0 + 0.5);
             else if (options.Limited) code = PerlInt(16 + ire / 100.0 * 219.0 + 0.5);
             else code = PerlInt(ire / 100.0 * max + 0.5);

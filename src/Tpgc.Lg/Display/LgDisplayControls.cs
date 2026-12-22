@@ -100,8 +100,8 @@ public static class LgDisplayControls
         new("sharpness", "Sharpness", LgDisplayControlKind.Number, 0, 50),
         new("hSharpness", "H Sharpness", LgDisplayControlKind.Number, 0, 50),
         new("vSharpness", "V Sharpness", LgDisplayControlKind.Number, 0, 50),
-        new("gamma", "Gamma", LgDisplayControlKind.Select, Options: ["1.9", "2.2", "2.4", "bt1886", "BT.1886"]),
-        new("colorTemperature", "Colour Temperature", LgDisplayControlKind.Select, Options: ["cool", "medium", "warm", "warm1", "warm2", "warm3", "expert1", "expert2"]),
+        new("gamma", "Gamma", LgDisplayControlKind.Select, Options: ["low", "medium", "high1", "high2"]),
+        new("colorTemperature", "Colour Temperature", LgDisplayControlKind.Number, -50, 50),
         new("colorGamut", "Colour Gamut", LgDisplayControlKind.Select, Options: ["auto", "native", "extended", "wide"]),
         new("energySaving", "Energy Saving", LgDisplayControlKind.Select, Options: ["off", "minimum", "medium", "maximum", "auto", "screenOff"]),
         new("dynamicContrast", "Dynamic Contrast", LgDisplayControlKind.Select, Options: ["off", "low", "medium", "high"]),
@@ -316,7 +316,7 @@ public static class LgDisplayControls
         var schema = contract.ValueSchema;
         var type = contract.SchemaType;
         var numericValue = value is JsonValue && double.TryParse(LgJson.Text(value), NumberStyles.Float, CultureInfo.InvariantCulture, out _);
-        if (type is "integer" or "integer_or_string_integer" || (type == "integer_or_enum" && numericValue))
+        if (type is "integer" or "integer_or_string_integer" || (type == "integer_or_enum" && (numericValue || (item.Key == "colorTemperature" && value is null))))
         {
             kind = LgDisplayControlKind.Number;
             if (LgJson.TryNumber(schema["minimum"], out var min))

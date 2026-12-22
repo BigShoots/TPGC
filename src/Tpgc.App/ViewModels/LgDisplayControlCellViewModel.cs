@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Tpgc.Lg.Display;
@@ -46,7 +47,12 @@ public partial class LgDisplayControlCellViewModel : ViewModelBase
 
     public double Maximum => Cell.Maximum;
 
-    public IReadOnlyList<string> Options => Cell.Options;
+    private string OptionLabel(string value) => Key == "gamma" ? value switch
+    {
+        "low" => "1.9", "medium" => "2.2", "high1" => "2.4", "high2" => "BT.1886", _ => value
+    } : value;
+
+    public IReadOnlyList<string> Options => Cell.Options.Select(OptionLabel).Distinct().ToArray();
 
     public bool HasReason => Cell.Reason.Length > 0;
 
@@ -72,9 +78,9 @@ public partial class LgDisplayControlCellViewModel : ViewModelBase
         {
             _settle.Stop();
             Cell = cell;
-            DisplayValue = cell.DisplayValue;
+            DisplayValue = OptionLabel(cell.DisplayValue);
             NumberValue = cell.NumberValue;
-            SelectedOption = cell.Supported && cell.DisplayValue != "--" ? cell.DisplayValue : null;
+            SelectedOption = cell.Supported && cell.DisplayValue != "--" ? DisplayValue : null;
             IsEnabled = cell.Supported;
             OnPropertyChanged(nameof(Options));
             OnPropertyChanged(nameof(Reason));
@@ -103,8 +109,8 @@ public partial class LgDisplayControlCellViewModel : ViewModelBase
 
     partial void OnSelectedOptionChanged(string? value)
     {
-        if (_loading || !IsSelect || value is null || value == Cell.DisplayValue) return;
+        if (_loading || !IsSelect || value is null || value == OptionLabel(Cell.DisplayValue)) return;
         DisplayValue = value;
-        _commit(this, value);
+        _commit(this, Cell.Options.FirstOrDefault(option => OptionLabel(option) == value) ?? value);
     }
 }

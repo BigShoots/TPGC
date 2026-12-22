@@ -81,7 +81,7 @@ public partial class CalibrationPageViewModel
         var order = LgGreyscaleLadder.Order(options, LgGreyscaleLadder.Anchors(options));
         var steps = order.Prepend(LgGreyscaleLadder.Black(options)).DistinctBy(s => s.Ire)
             .Select(s => AutoCalGreyStep(s, options)).ToList();
-        BeginAutoCalCharts(new MeasurementSeries { Type = "greyscale", Signal = Signal, Title = "LG Auto Cal greyscale", Steps = steps }, false);
+        BeginAutoCalCharts(new MeasurementSeries { Type = "greyscale", Signal = Signal, Title = $"{SignalName(Signal)} Auto Cal greyscale", Steps = steps }, false);
     }
 
     private SeriesStep AutoCalGreyStep(LgGreyscaleStep step, LgGreyscaleOptions options)

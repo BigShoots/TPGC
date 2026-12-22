@@ -70,6 +70,8 @@ public sealed class PGeneratorOutputFormTests
         Assert.True(form.ChangeSignal("dv", Tv));
         Assert.Equal(813, form.MaxLuma);
         Assert.Equal(0.0008, form.MinLuma, 6);
+        Assert.Equal([8], form.OfferedBitDepths(Tv, 594000));
+        form.BitDepth = 10; // stale preference from an earlier release
         var wire = Wire(form);
         Assert.Equal("1", wire["is_std_dovi"]);
         Assert.Equal("0", wire["color_format"]);

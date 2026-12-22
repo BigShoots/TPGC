@@ -37,13 +37,14 @@ public partial class CalibrationPageViewModel
 
     /// <summary>displaytype, usecase, gamma, options, reset, luminance, confirm, running or results.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WizardIsDisplayType), nameof(WizardIsUseCase), nameof(WizardIsGamma), nameof(WizardIsOptions),
+    [NotifyPropertyChangedFor(nameof(WizardIsDisplayType), nameof(WizardIsTargets), nameof(WizardIsUseCase), nameof(WizardIsGamma), nameof(WizardIsOptions),
         nameof(WizardIsReset), nameof(WizardIsLuminance), nameof(WizardIsConfirm), nameof(WizardIsRunning), nameof(WizardIsResults),
         nameof(WizardShowsBack), nameof(WizardStepText), nameof(WizardShowsResetContinue), nameof(WizardIsFullConfirm), nameof(WizardIsPreCal),
         nameof(WizardShowsGreyResults), nameof(WizardLiveCharts), nameof(WizardOverlayVisible), nameof(ShowManualMeasurementControls))]
     public partial string WizardPhase { get; set; } = "";
 
     public bool WizardIsDisplayType => WizardPhase == "displaytype";
+    public bool WizardIsTargets => WizardPhase == "targets";
     public bool WizardIsUseCase => WizardPhase == "usecase";
     public bool WizardIsGamma => WizardPhase == "gamma";
     public bool WizardIsOptions => WizardPhase == "options";
@@ -71,6 +72,7 @@ public partial class CalibrationPageViewModel
     public string WizardStepText => _wizardFull ? FullStepText() : WizardPhase switch
     {
         "displaytype" => "Step 1 · Display type",
+        "targets" => "Step 2 · Calibration targets",
         "usecase" => "Step 2 · Use case",
         "gamma" => "Step 3 · Gamma target",
         "options" => "Step 4 · Options",
@@ -373,18 +375,18 @@ public partial class CalibrationPageViewModel
             ShowFullConfirm();
             return;
         }
-        GoToUseCase();
+        ShowCalibrationTargets();
     }
 
-    private void GoToUseCase()
+    private void ShowCalibrationTargets()
     {
-        if (Signal == SignalMode.DolbyVision)
-        {
-            WizardTitle = "Dolby Vision targets";
-            SetWizardStatus("Select the white point for this calibration.");
-            WizardPhase = "usecase";
-            return;
-        }
+        WizardTitle = "Calibration targets";
+        SetWizardStatus("Choose the white point for this calibration.");
+        WizardPhase = "targets";
+    }
+
+    private void ShowUseCase()
+    {
         WizardOutputText = _wizardOutput is { } o
             ? $"The PGenerator sends {FormatName(o.ColorFormat)}, {(o.Range == SignalRange.Limited ? "Limited" : "Full")} range, {o.BitDepth}-bit."
             : "This output is set outside TPGC; Keep current output settings uses it as it is.";
@@ -401,11 +403,16 @@ public partial class CalibrationPageViewModel
     };
 
     [RelayCommand]
-    private async Task WizardUseCaseContinueAsync()
+    private async Task WizardUseCaseContinueAsync(CancellationToken cancellationToken)
     {
         if (WhiteError.Length > 0 || (CustomWhiteEnabled && CustomWhiteOverride is null))
         {
             SetWizardStatus(WhiteError.Length > 0 ? WhiteError : "Enter a valid target white point.", true);
+            return;
+        }
+        if (WizardIsTargets && WizardCanSetOutput)
+        {
+            ShowUseCase();
             return;
         }
         if (WizardCanSetOutput && WizardUseCase != "keep")
@@ -424,12 +431,29 @@ public partial class CalibrationPageViewModel
                 SetWizardStatus("Applying output settings and restarting the signal…");
                 try
                 {
-                    _wizardOutput = await device.SetConfigAsync(new PGeneratorConfigChange { ColorFormat = format, Range = range, BitDepth = 10 });
-                    await Task.Delay(TimeSpan.FromSeconds(8));
+                    var client = _lg?.Client;
+                    var output = await device.SetConfigAsync(new PGeneratorConfigChange { ColorFormat = format, Range = range, BitDepth = 10 }, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!DemoAutoCal && client is not null && _wizardTv is { PictureMode.Length: > 0 } tv && TvModeReportable() == true)
+                    {
+                        SetWizardStatus($"Waiting for the TV to return to {SignalName(Signal)} (up to 35 seconds)...");
+                        await client.WaitForSignalLockAsync(SignalToken, tv.PictureMode, tv.InputKey, cancellationToken);
+                    }
+                    else
+                    {
+                        // Older sets cannot confirm the mode. Keep the normal settling delay.
+                        await Task.Delay(TimeSpan.FromSeconds(8), cancellationToken);
+                    }
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (client != _lg?.Client || device != _generators.Current)
+                        throw new InvalidOperationException("The TV or generator changed. Restart Auto Cal.");
+                    _wizardOutput = output;
                 }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
                 catch (Exception error)
                 {
-                    SetWizardStatus("Failed to apply output settings. Check the Output page and try again. " + error.Message, true);
+                    if (!cancellationToken.IsCancellationRequested)
+                        SetWizardStatus("Could not confirm the output settings. " + error.Message, true);
                     return;
                 }
                 SetWizardStatus("Output settings applied.");
@@ -843,7 +867,7 @@ public partial class CalibrationPageViewModel
         if (Signal == SignalMode.DolbyVision)
         {
             bits = 10;
-            limited = true;
+            limited = !ResolveDvFull();
             ycc = true;
         }
         return new LgGreyscaleOptions
@@ -899,21 +923,25 @@ public partial class CalibrationPageViewModel
         var options = _wizardOptions;
         WizardRows.Clear();
         WizardProgress = 0;
-        WizardTitle = "LG Auto Cal";
+        WizardTitle = $"{SignalName(Signal)} greyscale Auto Cal";
         WizardPhase = "running";
         _wizardRunStarted = DateTime.UtcNow;
         SetWizardStatus("Entering LG calibration mode...");
         IsBusy = true;
-        BeginAutoCalGreyscale(options);
+        if (DemoAutoCal || Signal != SignalMode.DolbyVision) BeginAutoCalGreyscale(options);
         ErrorText = "";
         _wizardCts = new CancellationTokenSource();
         var ct = _wizardCts.Token;
+        var progress = new Progress<LgGreyscaleProgress>(p =>
+        {
+            if (_wizardCts?.Token == ct && WizardIsRunning) OnGreyProgress(p);
+        });
         LgCalibrationSession? calibration = null;
         if (DemoAutoCal)
         {
             try
             {
-                var demo = new LgGreyscaleAutoCal(options, new DemoPanel(this)) { Progress = new Progress<LgGreyscaleProgress>(OnGreyProgress), RetryDelayUnit = TimeSpan.Zero };
+                var demo = new LgGreyscaleAutoCal(options, new DemoPanel(this)) { Progress = progress, RetryDelayUnit = TimeSpan.Zero };
                 var result = await Task.Run(() => demo.RunAsync(ct), CancellationToken.None);
                 await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
                 _wizardResult = result;
@@ -947,10 +975,16 @@ public partial class CalibrationPageViewModel
                 await c.DisableGammaStagesAsync(ct);
                 return c;
             }, ct);
+            if (Signal == SignalMode.DolbyVision)
+            {
+                bool full = await ProbeDvRangeAsync(m => SetWizardStatus(m), ct);
+                options = _wizardOptions = options with { Limited = !full };
+                BeginAutoCalGreyscale(options);
+            }
             var device = new WizardDevice(this, calibration, options);
             var run = new LgGreyscaleAutoCal(options, device)
             {
-                Progress = new Progress<LgGreyscaleProgress>(OnGreyProgress),
+                Progress = progress,
             };
             var result = await Task.Run(() => run.RunAsync(ct), CancellationToken.None);
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
@@ -1008,7 +1042,7 @@ public partial class CalibrationPageViewModel
                     // Reported below; the TV may need a restart.
                 }
             }
-            WizardTitle = "LG Auto Cal failed";
+            WizardTitle = $"{SignalName(Signal)} greyscale Auto Cal failed";
             SetWizardStatus(error.Message, true);
             WizardResultSummary = error.Message;
             WizardPhase = "results";
@@ -1073,7 +1107,8 @@ public partial class CalibrationPageViewModel
                 $"Average ΔE ITP {body.Average(a => a.DeltaE):0.00}, max {body.Max(a => a.DeltaE):0.00} at {body.MaxBy(a => a.DeltaE)!.Step.Label}. White {result.WhiteReference:0.0} cd/m², black {result.BlackLuminance:0.0000} cd/m².")
             : "";
         WizardResultSummary = $"{result.Message} {stats} {commit}".Trim();
-        WizardTitle = result.Completed ? "LG Auto Cal complete" : result.ExitReason == "cancelled" ? "LG Auto Cal stopped" : "LG Auto Cal did not finish";
+        var outcome = result.Completed ? "complete" : result.ExitReason == "cancelled" ? "stopped" : "did not finish";
+        WizardTitle = $"{SignalName(Signal)} greyscale Auto Cal {outcome}";
         SetWizardStatus(result.Completed ? $"{result.Anchors.Count} points in {result.Iterations} attempts, {RunTime(DateTime.UtcNow - _wizardRunStarted)}." : result.Message, !result.Completed && result.ExitReason != "cancelled");
         WizardToneMapOffered = result.Completed && Signal == SignalMode.Hdr10;
         WizardToneMapText = string.Create(CultureInfo.InvariantCulture,
@@ -1108,6 +1143,7 @@ public partial class CalibrationPageViewModel
     [RelayCommand]
     private void WizardStop()
     {
+        WizardUseCaseContinueCommand.Cancel();
         _luminanceCts?.Cancel();
         if (_fullSeriesRunning)
         {

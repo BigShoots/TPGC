@@ -29,6 +29,13 @@ public static class LgAutoCalPatches
         new("Blue", "blue", DvBlackCode, DvBlackCode, DvWhiteCode, 4095, 0),
     ];
 
+    public static IReadOnlyList<LgAutoCalPatch> DvFullProfile { get; } = DvProfile.Select(p => p with
+    {
+        R = p.R == DvBlackCode ? 0 : p.InputMax,
+        G = p.G == DvBlackCode ? 0 : p.InputMax,
+        B = p.B == DvBlackCode ? 0 : p.InputMax,
+    }).ToArray();
+
     /// <summary>The settle before the white read of the profile: at least 3 s so the panel reaches its level.</summary>
     public static int DvWhiteDelayMilliseconds(int delayMilliseconds) => Math.Max(delayMilliseconds, 3000);
 
