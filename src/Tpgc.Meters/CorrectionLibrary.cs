@@ -172,16 +172,20 @@ public sealed partial class CorrectionLibrary
     ];
 
     private readonly string _bundledDirectory;
+    private readonly string? _extraDirectory;
     private readonly string? _userDirectory;
     private readonly string _legacyUserDirectory;
 
     /// <summary>Creates a library over two folders.</summary>
     /// <param name="bundledDirectory">Folder of correction files shipped with the application.</param>
     /// <param name="userDirectory">Folder of correction files added by the user, or null for none.</param>
-    public CorrectionLibrary(string bundledDirectory, string? userDirectory = null)
+    /// <param name="extraDirectory">Profiles distributed with TPGC when using an external Argyll installation.</param>
+    public CorrectionLibrary(string bundledDirectory, string? userDirectory = null, string? extraDirectory = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(bundledDirectory);
         _bundledDirectory = bundledDirectory;
+        if (extraDirectory is not null && !Path.GetFullPath(extraDirectory).Equals(Path.GetFullPath(bundledDirectory), StringComparison.OrdinalIgnoreCase))
+            _extraDirectory = extraDirectory;
         _userDirectory = string.IsNullOrWhiteSpace(userDirectory) ? null : userDirectory;
         _legacyUserDirectory = System.IO.Path.Combine(bundledDirectory, "custom");
     }
@@ -194,6 +198,12 @@ public sealed partial class CorrectionLibrary
     {
         var files = new List<CorrectionFile>();
         AddFrom(_bundledDirectory, CorrectionSource.Bundled, files);
+        if (_extraDirectory is not null)
+        {
+            var extra = new List<CorrectionFile>();
+            AddFrom(_extraDirectory, CorrectionSource.Bundled, extra);
+            files.AddRange(extra.ExceptBy(files.Select(f => f.FileName).ToArray(), f => f.FileName, StringComparer.OrdinalIgnoreCase));
+        }
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var user = new List<CorrectionFile>();
         if (_userDirectory is not null)
@@ -444,7 +454,7 @@ public sealed partial class CorrectionLibrary
             Match match = HeaderLineRegex().Match(line);
             if (match.Success && !match.Groups[1].Value.Equals("KEYWORD", StringComparison.OrdinalIgnoreCase))
             {
-                fields.TryAdd(match.Groups[1].Value, match.Groups[2].Value);
+                fields.TryAdd(match.Groups[1].Value, match.Groups[2].Value.Replace("\"\"", "\""));
             }
         }
 
@@ -633,6 +643,12 @@ public sealed partial class CorrectionLibrary
             return bundled;
         }
 
+        if (_extraDirectory is not null)
+        {
+            string extra = Path.Combine(_extraDirectory, fileName);
+            if (File.Exists(extra)) return extra;
+        }
+
         foreach (string? directory in new[] { _userDirectory, _legacyUserDirectory })
         {
             if (directory is null)
@@ -699,7 +715,7 @@ public sealed partial class CorrectionLibrary
     [GeneratedRegex(@"^(?:BEGIN_DATA_FORMAT|BEGIN_DATA)\b", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex DataStartAnywhereRegex();
 
-    [GeneratedRegex(@"^([A-Z_][A-Z0-9_]*)\s+""([^""]*)""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^([A-Z_][A-Z0-9_]*)\s+""((?:[^""]|"""")*)""\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex HeaderLineRegex();
 
     [GeneratedRegex(@"^KEYWORD\s+""([^""]+)""", RegexOptions.CultureInvariant)]

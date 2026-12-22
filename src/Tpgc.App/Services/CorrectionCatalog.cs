@@ -20,7 +20,8 @@ public sealed class CorrectionCatalog
         return new CorrectionCatalog(
             tools is null ? null : Path.Combine(tools, "ccss"),
             Path.Combine(AppPaths.DataDirectory, "corrections"),
-            tools is null ? null : new ArgyllToolRunner(new ArgyllLocator(tools)));
+            tools is null ? null : new ArgyllToolRunner(new ArgyllLocator(tools)),
+            Path.Combine(AppPaths.InstallDirectory, "argyll", "ccss"));
     });
 
     private readonly object _gate = new();
@@ -32,12 +33,13 @@ public sealed class CorrectionCatalog
     /// <param name="bundledDirectory">Folder of the shipped corrections, or null when the tools are missing.</param>
     /// <param name="userDirectory">Folder of the user's corrections.</param>
     /// <param name="tools">Runs ccxxmake and oeminst; null when the tools are missing.</param>
-    public CorrectionCatalog(string? bundledDirectory, string userDirectory, IArgyllToolRunner? tools)
+    /// <param name="extraDirectory">Additional display spectra bundled alongside the app.</param>
+    public CorrectionCatalog(string? bundledDirectory, string userDirectory, IArgyllToolRunner? tools, string? extraDirectory = null)
     {
         BundledDirectory = bundledDirectory;
         UserDirectory = userDirectory;
         Tools = tools;
-        Library = new CorrectionLibrary(bundledDirectory ?? Path.Combine(userDirectory, "no-bundled-corrections"), userDirectory);
+        Library = new CorrectionLibrary(bundledDirectory ?? Path.Combine(userDirectory, "no-bundled-corrections"), userDirectory, extraDirectory);
         Store = new CorrectionStore(userDirectory, tools);
         Refresh(notify: false);
     }

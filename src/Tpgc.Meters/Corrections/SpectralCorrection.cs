@@ -95,7 +95,7 @@ public sealed partial class SpectralCorrection
                 Match field = HeaderFieldRegex().Match(line);
                 if (field.Success && !field.Groups[1].Value.Equals("KEYWORD", StringComparison.OrdinalIgnoreCase))
                 {
-                    header.TryAdd(field.Groups[1].Value, field.Groups[2].Value);
+                    header.TryAdd(field.Groups[1].Value, field.Groups[2].Value.Replace("\"\"", "\""));
                 }
 
                 if (BeginFormatRegex().IsMatch(line))
@@ -439,7 +439,7 @@ public sealed partial class SpectralCorrection
         return match.Success ? Number(match.Value) : 0;
     }
 
-    [GeneratedRegex(@"^([A-Z_][A-Z0-9_]*)\s+""([^""]*)""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^([A-Z_][A-Z0-9_]*)\s+""((?:[^""]|"""")*)""\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex HeaderFieldRegex();
 
     [GeneratedRegex(@"^BEGIN_DATA_FORMAT\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

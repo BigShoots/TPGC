@@ -15,6 +15,7 @@
     <!-- AVS HD 709 test videos as frame sequences (full range), played by the local pattern window. -->
     <Content Include="Patterns/avs/**/*.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Picture mode clips for the TV's own pattern generator (tools/mode-clips/build-mode-clips.ps1). -->
+    <Content Include="Spectra/*.ccss" Link="argyll/ccss/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ModeClips/*.mp4" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
