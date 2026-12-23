@@ -39,6 +39,7 @@ fallback="$script_dir/windows10-profile.patch"
 if ! git -C "$work" apply --reverse --check "$fallback" 2>/dev/null; then
     git -C "$work" apply "$fallback"
 fi
+git -C "$work" apply "$script_dir/loader-diagnostics.patch"
 sed -i 's@<description>PGenerator+ Patch Companion</description>@<description>TPGC Pattern Generator</description>@' "$work/Windows/pgen-icc-companion.manifest"
 sed -i 's@<description>PGenerator+ Profile Loader</description>@<description>TPGC ICC Profile Loader</description>@' "$work/Windows/pgen-profile-loader.manifest"
 

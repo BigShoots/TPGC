@@ -299,7 +299,7 @@ public partial class MainViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool DisplayReady { get; set; }
 
-    public string Version => typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "";
+    public string Version => AppPaths.DisplayVersion;
 
     /// <summary>This build's version, for the update check.</summary>
     public Version CurrentVersion => typeof(MainViewModel).Assembly.GetName().Version ?? new Version(0, 0, 0);

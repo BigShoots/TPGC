@@ -1,0 +1,85 @@
+--- a/Common/pgen-icc-companion.c
++++ b/Common/pgen-icc-companion.c
+@@ -1680,3 +1680,19 @@
+ #ifdef _WIN32
++/* Only fixed event names and numeric details go to the parent. Never emit
++ * the command line, profile, monitor path or result file contents. */
++static bool loader_event(bool isolate, const char *event, DWORD detail, Uint64 started)
++{
++    HANDLE pipe = GetStdHandle(STD_OUTPUT_HANDLE);
++    if (pipe && pipe != INVALID_HANDLE_VALUE && GetFileType(pipe) == FILE_TYPE_PIPE) {
++        char line[160];
++        DWORD written;
++        int n = SDL_snprintf(line, sizeof(line), "TPGC-LOADER %s %s %lu %llu\n",
++                             isolate ? "isolate" : "restore", event, (unsigned long)detail,
++                             (unsigned long long)(SDL_GetTicks() - started));
++        if (n > 0 && n < (int)sizeof(line)) WriteFile(pipe, line, (DWORD)n, &written, NULL);
++    }
++    return false;
++}
++
+ /* Explicit none/cLUT/matrix output must not run underneath Windows' per-user
+  * MHC2 calibration. The Profile Loader switches only the selected monitor's
+@@ -1689,20 +1705,23 @@
+     char profile_utf8[32768] = "", result_path[1500];
+     STARTUPINFOA startup;
++    Uint64 started = SDL_GetTicks();
+     PROCESS_INFORMATION process;
+     FILE *result;
++    bool received = false;
+     bool accepted = false;
+     const char *directory;
+     if (!force && app.windows_correction_isolated == isolate) return true;
+-    if (!app.windows_monitor_path[0] ||
+-        (isolate && !app.correction_profile_path[0]) ||
+-        !companion_tool_path("PGenProfileLoader", loader, sizeof(loader)))
+-        return false;
++    loader_event(isolate, "requested", 0, started);
++    if (!app.windows_monitor_path[0]) return loader_event(isolate, "missing-monitor", 0, started);
++    if (isolate && !app.correction_profile_path[0]) return loader_event(isolate, "missing-profile", 0, started);
++    if (!companion_tool_path("PGenProfileLoader", loader, sizeof(loader)))
++        return loader_event(isolate, "missing-loader", 0, started);
+     if (!WideCharToMultiByte(CP_UTF8, 0, app.windows_monitor_path, -1,
+                              monitor_utf8, sizeof(monitor_utf8), NULL, NULL) ||
+         !WideCharToMultiByte(CP_UTF8, 0, app.correction_profile_path, -1,
+                              profile_utf8, sizeof(profile_utf8), NULL, NULL))
+-        return false;
++        return loader_event(isolate, "conversion-failed", GetLastError(), started);
+     directory = SDL_GetPrefPath("PGeneratorPlus", "profiles");
+-    if (!directory) return false;
++    if (!directory) return loader_event(isolate, "missing-directory", 0, started);
+     SDL_snprintf(result_path, sizeof(result_path), "%scorrection-stage.result",
+                  directory);
+@@ -1720,18 +1739,30 @@
+     if (!CreateProcessA(NULL, command, NULL, NULL, FALSE, 0, NULL, NULL,
+                         &startup, &process))
+-        return false;
++        return loader_event(isolate, "launch-failed", GetLastError(), started);
++    loader_event(isolate, "launched", process.dwProcessId, started);
+     CloseHandle(process.hThread);
+-    CloseHandle(process.hProcess);
++    bool exited = false;
+     for (int attempt = 0; attempt < 480; attempt++) {
+         result = fopen(result_path, "rb");
++        int open_error = errno;
+         if (result) {
+             char text[16] = "";
+             fread(text, 1, sizeof(text) - 1, result);
+             fclose(result);
++            received = true;
+             accepted = !strncmp(text, "ok", 2);
+             break;
+         }
++        if (!exited && WaitForSingleObject(process.hProcess, 0) == WAIT_OBJECT_0) {
++            DWORD code = 0;
++            if (GetExitCodeProcess(process.hProcess, &code))
++                loader_event(isolate, "child-exited", code, started);
++            exited = true; /* An existing tray process may still handle the request. */
++        }
++        if (attempt == 20) loader_event(isolate, "waiting", (DWORD)open_error, started);
+         SDL_Delay(250);
+     }
++    CloseHandle(process.hProcess);
++    loader_event(isolate, !received ? "timeout" : accepted ? "accepted" : "rejected", 0, started);
+     remove(result_path);
+     if (!accepted) return false;

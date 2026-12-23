@@ -7,6 +7,9 @@ namespace Tpgc.App.Services;
 /// <summary>Where the packaged tools and the user's data live.</summary>
 public static class AppPaths
 {
+    public static string DisplayVersion => typeof(AppPaths).Assembly.GetName().Version is { } v
+        ? v.ToString(v.Revision > 0 ? 4 : 3) : "";
+
     /// <summary>Folder that holds the application's own files.</summary>
     public static string InstallDirectory => OperatingSystem.IsMacOS() &&
         File.Exists(Path.Combine(AppContext.BaseDirectory, "..", "Info.plist"))

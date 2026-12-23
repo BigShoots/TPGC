@@ -93,6 +93,7 @@ public partial class GeneratorPageViewModel
         {
             ExecutablePath = "",
             CompanionAddress = address,
+            Diagnostic = StartupLog.Write,
             CompanionToken = known?.Token,
             Fullscreen = Fullscreen,
             AskPairingCode = AskCompanionCodeAsync,

@@ -133,6 +133,27 @@ public class BuiltInPatchGeneratorTests
     }
 
     [Fact]
+    public async Task Diagnostics_distinguish_a_stalled_poll_from_a_missing_ack_without_secrets()
+    {
+        var lines = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        await using var generator = new BuiltInPatchGenerator(new BuiltInPatchGeneratorOptions
+        {
+            ExecutablePath = "", Diagnostic = lines.Enqueue, PatchTimeout = TimeSpan.FromMilliseconds(350),
+        });
+        var connect = generator.ConnectAsync();
+        await using var program = new FakePatchProgram(generator.Port, generator.Token) { Confirm = false };
+        await program.PollOnceAsync();
+        await connect;
+        await Assert.ThrowsAsync<PatternGeneratorException>(() => generator.ShowAlignmentAsync());
+        program.Start();
+        await Assert.ThrowsAsync<PatternGeneratorException>(() => generator.ShowAlignmentAsync());
+        Assert.Contains(lines, s => s.Contains("responsePrepared=False"));
+        Assert.Contains(lines, s => s.Contains("responsePrepared=True"));
+        Assert.Single(lines, s => s.Contains("Poll #"));
+        Assert.DoesNotContain(lines, s => s.Contains(generator.Token) || s.Contains("Test Display"));
+    }
+
+    [Fact]
     public async Task Connect_fails_when_nothing_polls()
     {
         var generator = new BuiltInPatchGenerator(new BuiltInPatchGeneratorOptions { ExecutablePath = "", StartTimeout = TimeSpan.FromMilliseconds(200) });
