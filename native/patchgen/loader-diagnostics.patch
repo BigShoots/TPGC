@@ -1,6 +1,7 @@
 --- a/Common/pgen-icc-companion.c
 +++ b/Common/pgen-icc-companion.c
-@@ -1680,3 +1680,19 @@
+@@ -1734,4 +1734,20 @@
+
  #ifdef _WIN32
 +/* Only fixed event names and numeric details go to the parent. Never emit
 + * the command line, profile, monitor path or result file contents. */
@@ -20,9 +21,9 @@
 +
  /* Explicit none/cLUT/matrix output must not run underneath Windows' per-user
   * MHC2 calibration. The Profile Loader switches only the selected monitor's
-@@ -1689,20 +1705,23 @@
+@@ -1743,20 +1759,23 @@
+     char loader[1200], command[5000], monitor_utf8[1024] = "";
      char profile_utf8[32768] = "", result_path[1500];
-     STARTUPINFOA startup;
 +    Uint64 started = SDL_GetTicks();
      PROCESS_INFORMATION process;
      FILE *result;
@@ -50,9 +51,9 @@
 +    if (!directory) return loader_event(isolate, "missing-directory", 0, started);
      SDL_snprintf(result_path, sizeof(result_path), "%scorrection-stage.result",
                   directory);
-@@ -1720,18 +1739,30 @@
-     if (!CreateProcessA(NULL, command, NULL, NULL, FALSE, 0, NULL, NULL,
-                         &startup, &process))
+@@ -1771,18 +1790,30 @@
+     ZeroMemory(&process, sizeof(process));
+     if (!windows_launch_loader(loader, command, &process))
 -        return false;
 +        return loader_event(isolate, "launch-failed", GetLastError(), started);
 +    loader_event(isolate, "launched", process.dwProcessId, started);
@@ -60,7 +61,7 @@
 -    CloseHandle(process.hProcess);
 +    bool exited = false;
      for (int attempt = 0; attempt < 480; attempt++) {
-         result = fopen(result_path, "rb");
+         result = companion_open(result_path, "rb");
 +        int open_error = errno;
          if (result) {
              char text[16] = "";
@@ -81,5 +82,5 @@
      }
 +    CloseHandle(process.hProcess);
 +    loader_event(isolate, !received ? "timeout" : accepted ? "accepted" : "rejected", 0, started);
-     remove(result_path);
+     companion_remove(result_path);
      if (!accepted) return false;

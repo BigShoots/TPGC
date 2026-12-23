@@ -48,11 +48,11 @@ index cd895be..20dd785 100644
       * Retry here where the CPU work lives instead of falling back to the Pi
 @@ -4164,7 +4165,7 @@ static void companion_run_targen(const char *poll_response)
      for (attempt = 1; attempt <= 3 && !built; attempt++) {
-         remove(ti1_path);
+         companion_remove(ti1_path);
          if (attempt > 1)
 -            queue_status("PGenerator+ Patch Companion | Retrying ICC chart optimization...");
 +            queue_status(PGEN_GENERATOR_NAME " | Retrying ICC chart optimization...");
-         status = system(command);
+         status = companion_system(command);
          (void)status;
 
 @@ -4330,7 +4331,7 @@ static void companion_run_build(const char *poll_response)
@@ -61,10 +61,10 @@ index cd895be..20dd785 100644
      }
 -    queue_status("PGenerator+ Patch Companion | Building ICC profile...");
 +    queue_status(PGEN_GENERATOR_NAME " | Building ICC profile...");
-     status = system(command);
+     status = companion_system(command);
      (void)status;
  #ifdef _WIN32
-@@ -4441,14 +4442,14 @@ static void companion_run_install(const char *poll_response)
+@@ -4441,13 +4442,13 @@ static void companion_run_install(const char *poll_response)
          return;
      }
      SDL_free(profile);
@@ -73,7 +73,6 @@ index cd895be..20dd785 100644
  #ifdef _WIN32
      {
          char loader[1200], command[5000], monitor_utf8[1024] = "", result_path[1500];
-         STARTUPINFOA startup;
          PROCESS_INFORMATION process;
          if (!companion_tool_path("PGenProfileLoader", loader, sizeof(loader))) {
 -            companion_report_install(job, false, "PGenerator+ Profile Loader is not installed beside Patch Companion");
