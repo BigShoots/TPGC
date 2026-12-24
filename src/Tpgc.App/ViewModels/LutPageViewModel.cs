@@ -21,6 +21,7 @@ using Tpgc.Core.Color;
 using Tpgc.Core.Meters;
 using Tpgc.Core.Patterns;
 using Tpgc.Core.Settings;
+using Tpgc.PatchGenerator;
 
 namespace Tpgc.App.ViewModels;
 
@@ -681,6 +682,7 @@ public partial class LutPageViewModel : PageViewModel
         });
         try
         {
+            using var cover = _generators.Cover.Begin(PatchCoverage.Cover, () => _run?.Cancel());
             var runner = new SeriesRunner(_generators.Selected, meter);
             var schedule = driftAnchors && VolumeDrift.AppliesTo(profile.Method) ? AnchorSchedule() : null;
             // The Measurement Options apply here too: pattern delay, insertion rests, low-light averaging.

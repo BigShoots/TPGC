@@ -321,10 +321,9 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
         // applies the display profile (an HDR cLUT-only profile goes through the patch window's own
         // cLUT instead). Windows MHC2 is graded on a fullscreen HDR swapchain.
         var suspended = _generators.SuspendCorrections();
-        bool wasFullscreen = generator.IsFullscreen;
         var correction = capability.MeasuresThroughOwnClut ? ProfileCorrection.Clut : ProfileCorrection.System;
         generator.SetCorrection(correction);
-        if (capability.HasMhc2) generator.SetFullscreen(true);
+        var cover = _generators.Cover.Begin(capability.HasMhc2 ? PatchCoverage.Require : PatchCoverage.Cover, CancelFineTune);
         var host = new FineTuneHost(generator, targetWhite, meter, correction, hdr, SelectedPatchSize.Key, ProfilingRunOptions(hdr),
             CalibrationTargetContext.ParseTargetGamma(_settings.TargetEotf) ?? TargetGamma.Bt1886,
             _settings.TargetGamut is { Length: > 0 } gamut && gamut != "auto" ? gamut : null);
@@ -338,7 +337,7 @@ public partial class DisplayProfilingPageViewModel : IFineTuneObserver
         }
         finally
         {
-            generator.SetFullscreen(wasFullscreen);
+            cover.Dispose();
             suspended.Dispose();
             _fineTuneCancel.Dispose();
             _fineTuneCancel = null;

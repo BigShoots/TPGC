@@ -12,6 +12,7 @@ using Tpgc.Calibration.Sessions;
 using Tpgc.Core.Color;
 using Tpgc.Core.Meters;
 using Tpgc.Core.Patterns;
+using Tpgc.PatchGenerator;
 
 namespace Tpgc.App.ViewModels;
 
@@ -189,6 +190,8 @@ public partial class CalibrationPageViewModel
         IsContinuous = true;
         _run = new CancellationTokenSource();
         var token = _run.Token;
+        // The strip and charts are used during a continuous read, so TPGC is not covered.
+        using var cover = _generators.Cover.Begin(PatchCoverage.Shared, () => _run?.Cancel());
         var count = 0;
         var dropped = 0;
         ProgressText = "Starting continuous measurement…";

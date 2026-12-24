@@ -19,9 +19,10 @@ public sealed partial class BuiltInPatchGenerator
     {
         _run = Guid.NewGuid().ToString("N")[..8];
         _polls = 0;
+        _escapes = 0;
         _lastReport = "";
         _loaderState = "unknown";
-        Log($"Starting remote={IsRemote} fullscreen={_fullscreen} correction={_correction} " +
+        Log($"Starting remote={IsRemote} fullscreen={_fullscreen} onTop={_onTop} correction={_correction} " +
             $"startTimeout={_options.StartTimeout.TotalMilliseconds:F0} ms patchTimeout={_options.PatchTimeout.TotalMilliseconds:F0} ms");
         if (IsRemote || !OperatingSystem.IsWindows() || _options.Diagnostic is null) return;
         try

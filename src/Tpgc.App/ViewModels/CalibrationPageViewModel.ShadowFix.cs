@@ -14,6 +14,7 @@ using Tpgc.Core.Color;
 using Tpgc.Core.Patterns;
 using Tpgc.Lg.Calibration;
 using Tpgc.Lg.Calibration.Greyscale;
+using Tpgc.PatchGenerator;
 
 namespace Tpgc.App.ViewModels;
 
@@ -519,6 +520,7 @@ public partial class CalibrationPageViewModel
         var (dpg, peak, lut) = pending;
         IsBusy = true;
         _shadowCts = new CancellationTokenSource();
+        using var cover = _generators.Cover.Begin(PatchCoverage.Cover, () => _shadowCts?.Cancel());
         SetAutoCalStatus("Starting the shadow fix...");
         var observerProblem = await HoldStandardObserverAsync();
         try

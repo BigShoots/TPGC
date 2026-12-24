@@ -16,6 +16,7 @@ using Tpgc.Core.Meters;
 using Tpgc.Core.Patterns;
 using Tpgc.Meters;
 using Tpgc.Meters.Corrections;
+using Tpgc.PatchGenerator;
 
 namespace Tpgc.App.ViewModels;
 
@@ -525,6 +526,7 @@ public partial class MeterProfilingPageViewModel : IMeterPromptHandler
         };
         await using SpotreadPatchReader reader = await SpotreadPatchReader.OpenAsync(options, displayTypeFlag, highResolution, cancellationToken: token);
         await AskStepAsync($"Aim the {instrument.Model} at the patch area of the screen, then press Continue.", token);
+        using var cover = _generators.Cover.Begin(PatchCoverage.Cover, Stop);
         return await CorrectionCreator.MeasureAsync(reader, ShowCreationPatchAsync, progress, token);
     }
 
@@ -581,7 +583,8 @@ public partial class MeterProfilingPageViewModel : IMeterPromptHandler
             return;
         }
 
-        await Dispatcher.UIThread.InvokeAsync(() => AskStepAsync(prompt.Message, cancellationToken));
+        await Dispatcher.UIThread.InvokeAsync(() => _generators.AskUncoveredAsync(() => AskStepAsync(prompt.Message, cancellationToken),
+            TimeSpan.FromMilliseconds(Math.Max(300, _settings.SettleMilliseconds)), cancellationToken));
     }
 
     private Task AskStepAsync(string message, CancellationToken token)

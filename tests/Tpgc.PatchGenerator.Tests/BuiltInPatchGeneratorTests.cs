@@ -29,6 +29,7 @@ internal sealed class FakePatchProgram : IAsyncDisposable
     public string ActiveProfile { get; set; } = "";
     public bool TransformReady { get; set; }
     public string Presentation { get; set; } = "";
+    public int Escapes { get; set; }
 
     /// <summary>Null reports success; otherwise the loader's failure message.</summary>
     public string? InstallFailure { get; set; }
@@ -43,7 +44,7 @@ internal sealed class FakePatchProgram : IAsyncDisposable
 
     public async Task<string> PollOnceAsync(string? token = null) =>
         await _http.GetStringAsync($"{_base}/api/icc/companion/poll?token={token ?? _token}&client=test&version=9.9.9&platform=windows&renderer=direct3d11&hdr=1&display_hex={Convert.ToHexString(Encoding.UTF8.GetBytes("Test Display"))}&output_max=812.500&output_bits=10"
-            + $"&profile_hex={Convert.ToHexString(Encoding.UTF8.GetBytes(ActiveProfile))}&transform_ready={(TransformReady ? 1 : 0)}&presentation={Presentation}");
+            + $"&profile_hex={Convert.ToHexString(Encoding.UTF8.GetBytes(ActiveProfile))}&transform_ready={(TransformReady ? 1 : 0)}&presentation={Presentation}&escapes={Escapes}");
 
     private async Task RunAsync()
     {
@@ -524,5 +525,90 @@ public class BuiltInPatchGeneratorTests
         await Assert.ThrowsAsync<PatternGeneratorException>(() =>
             generator.ShowPatchAsync(new PatchRequest { R = 1, G = 1, B = 1, Signal = SignalMode.DolbyVision }));
         Assert.Empty(program.Received);
+    }
+
+    [Fact]
+    public async Task A_window_can_stay_above_others_and_give_way_to_fullscreen()
+    {
+        var (generator, program) = await ConnectedAsync(fullscreen: false);
+        await using var _ = generator;
+        await using var __ = program;
+        await generator.ShowPatchAsync(new PatchRequest { R = 255, G = 0, B = 0 });
+        Assert.Equal(0, program.Received[^1].GetProperty("window_on_top").GetInt32());
+        generator.SetWindow(false, true);
+        await generator.ReshowAsync();
+        Assert.Equal("window", program.Received[^1].GetProperty("window_mode").GetString());
+        Assert.Equal(1, program.Received[^1].GetProperty("window_on_top").GetInt32());
+        Assert.Equal(255, program.Received[^1].GetProperty("r").GetDouble());
+        var revision = program.Received[^1].GetProperty("settings_revision").GetInt64();
+        generator.SetWindow(false, true);
+        await generator.ReshowAsync();
+        Assert.Equal(revision, program.Received[^1].GetProperty("settings_revision").GetInt64());
+        generator.SetWindow(true, true);
+        await generator.ReshowAsync();
+        Assert.Equal("fullscreen", program.Received[^1].GetProperty("window_mode").GetString());
+    }
+
+    [Fact]
+    public async Task Esc_leaves_fullscreen_is_reported_once_and_keeps_the_generator_running()
+    {
+        var (generator, program) = await ConnectedAsync();
+        await using var _ = generator;
+        await using var __ = program;
+        var pressed = 0;
+        generator.EscapePressed += () => Interlocked.Increment(ref pressed);
+        program.Escapes = 1;
+        for (var i = 0; i < 100 && Volatile.Read(ref pressed) == 0; i++) await Task.Delay(20);
+        await generator.ShowPatchAsync(new PatchRequest { R = 1, G = 1, B = 1 });
+        await generator.ShowPatchAsync(new PatchRequest { R = 2, G = 2, B = 2 });
+        Assert.Equal(1, pressed);
+        Assert.False(generator.IsFullscreen);
+        Assert.True(generator.IsConnected);
+        Assert.Equal("window", program.Received[^1].GetProperty("window_mode").GetString());
+    }
+
+    [Theory]
+    [InlineData(true, false, true, false)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, false, true)]
+    [InlineData(false, true, false, true)]
+    public void An_idle_window_never_covers_the_display_tpgc_is_on(bool wanted, bool shared, bool fullscreen, bool onTop) =>
+        Assert.Equal((fullscreen, onTop), new PatchWindowCover(() => shared, (_, _) => { }) { Wanted = wanted }.Current());
+
+    [Fact]
+    public void A_shared_display_is_covered_only_while_a_measurement_runs()
+    {
+        var applied = new List<(bool, bool)>();
+        var cover = new PatchWindowCover(() => true, (f, t) => applied.Add((f, t)));
+        var outer = cover.Begin(PatchCoverage.Cover, () => { });
+        var inner = cover.Begin(PatchCoverage.Shared, () => { });
+        using (cover.Uncover()) Assert.False(cover.Current().Fullscreen);
+        Assert.True(cover.Current().Fullscreen);
+        inner.Dispose();
+        Assert.True(cover.Current().Fullscreen);
+        outer.Dispose();
+        outer.Dispose();
+        Assert.False(cover.IsMeasuring);
+        Assert.Equal((false, true), applied[^1]);
+        // Continuous reads leave TPGC in reach; the user's choice of a window is kept unless MHC2 needs fullscreen.
+        using (cover.Begin(PatchCoverage.Shared, () => { })) Assert.False(cover.Current().Fullscreen);
+        cover.Wanted = false;
+        using (cover.Begin(PatchCoverage.Cover, () => { })) Assert.False(cover.Current().Fullscreen);
+        using (cover.Begin(PatchCoverage.Require, () => { })) Assert.True(cover.Current().Fullscreen);
+    }
+
+    [Fact]
+    public void Another_display_stays_covered_during_questions_and_until_esc()
+    {
+        var stopped = 0;
+        var cover = new PatchWindowCover(() => false, (_, _) => { });
+        using (cover.Uncover()) Assert.True(cover.Current().Fullscreen);
+        var run = cover.Begin(PatchCoverage.Cover, () => stopped++);
+        Assert.True(cover.Escape());
+        Assert.Equal(1, stopped);
+        run.Dispose();
+        Assert.False(cover.Current().Fullscreen);
+        Assert.False(cover.Escape());
+        using (cover.Begin(PatchCoverage.Cover, () => { })) Assert.True(cover.Current().Fullscreen);
     }
 }

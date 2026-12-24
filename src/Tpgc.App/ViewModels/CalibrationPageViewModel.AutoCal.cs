@@ -13,6 +13,7 @@ using Tpgc.Core.Color;
 using Tpgc.Core.Patterns;
 using Tpgc.Generators.PGenerator;
 using Tpgc.Lg.Calibration;
+using Tpgc.PatchGenerator;
 
 namespace Tpgc.App.ViewModels;
 
@@ -482,6 +483,8 @@ public partial class CalibrationPageViewModel
     private async Task<double> MeasureHdrPeakAsync()
     {
         var meter = _meters.Current ?? throw new InvalidOperationException("No meter detected.");
+        // One short reading: there is nothing to stop.
+        using var cover = _generators.Cover.Begin(PatchCoverage.Cover, () => { });
         try
         {
             await _generators.ShowPatchAsync(AutoCalPatch(LgAutoCalPatches.HdrPeakWhite(limited: true), SignalMode.Hdr10));

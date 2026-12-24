@@ -1080,6 +1080,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
                 AddMeasurementReading(IccMeasurement.ToReading(reading.Step, m.X, m.Y, m.Z));
             }
         });
+        using var cover = _generators.Cover.Begin(PatchCoverage.Cover, () => _run?.Cancel());
         var runner = new SeriesRunner(_generators.Selected, meter);
         var options = ProfilingRunOptions(category.Hdr);
         var result = await Task.Run(() => runner.RunAsync(series, options, progress, token), token);
