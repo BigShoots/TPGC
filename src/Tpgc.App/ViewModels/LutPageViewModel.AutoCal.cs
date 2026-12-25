@@ -33,8 +33,28 @@ public partial class LutPageViewModel
     public ObservableCollection<LutChoice> AutoCalCubes { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AutoCalIsLattice), nameof(AutoCalIsImported), nameof(AutoCalExplanation), nameof(AutoCalCount))]
+    [NotifyPropertyChangedFor(nameof(AutoCalIsLattice), nameof(AutoCalIsImported), nameof(AutoCalExplanation), nameof(AutoCalCount), nameof(AutoCalCanTuneAfter))]
     public partial LutChoice? AutoCalMethod { get; set; }
+
+    /// <summary>Fast, Standard and Thorough choose the method; Advanced lists them all.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AutoCalIsAdvanced), nameof(AutoCalIsLattice), nameof(AutoCalCanTuneAfter))]
+    public partial KeyChoice? AutoCalLevel { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<KeyChoice> AutoCalLevels { get; set; } = [];
+
+    public bool AutoCalIsAdvanced => AutoCalLevel?.Key == CalibrationLevels.Advanced;
+
+    partial void OnAutoCalLevelChanged(KeyChoice? value)
+    {
+        if (value is null) return;
+        var key = CalibrationLevels.For(Signal, value.Key)?.Lut ?? _prefs.LastAutoCalMethod ?? "finetune";
+        AutoCalMethod = AutoCalMethods.FirstOrDefault(m => m.Key == key) ?? AutoCalMethods.FirstOrDefault();
+    }
+
+    public bool AutoCalCanTuneAfter => AutoCalIsAdvanced && CalibrationLevels.CanTuneAfter(AutoCalMethod?.Key);
+    private CalibrationLevels.LutPlan AutoCalPlan => CalibrationLevels.Plan(AutoCalMethod?.Key, AutoFineTune);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(AutoCalCount), nameof(AutoCalExplanation))]
@@ -53,12 +73,12 @@ public partial class LutPageViewModel
 
     public bool AutoCalIsImported => AutoCalMethod?.Key == "imported";
 
-    private ProfilingSeries? AutoCalSeries() => AutoCalMethod is { Key: not "imported" } m ? SeriesForKey(m.Key, AutoCalLattice?.Key) : null;
+    private ProfilingSeries? AutoCalSeries() => AutoCalMethod is { Key: not "imported" } m ? SeriesForKey(AutoCalPlan.Method, AutoCalLattice?.Key) : null;
 
     public string AutoCalExplanation => AutoCalIsImported
         ? "Uploads the chosen .cube to the TV's 3D LUT for the current picture mode. Nothing is measured. The cube is resampled to the TV's grid when its size differs."
         : (AutoCalSeries() is { } s
-            ? "Resets the TV's 3D LUT to unity, measures the series, solves a LUT and uploads it to the current picture mode. The LUT is also saved to the library.\n\n" + (s.Method == "matrix" ? "Matrix (5-point): white, red, green, blue and black." : s.Explanation)
+            ? "Resets the TV's 3D LUT to unity, measures the series, solves a LUT and uploads it to the current picture mode. The LUT is also saved to the library.\n\n" + (s.Method == "matrix" ? CalibrationLevels.DescribeLut(Signal, AutoCalMethod?.Key) : s.Explanation)
             : "");
 
     public string AutoCalCount
@@ -68,7 +88,8 @@ public partial class LutPageViewModel
             int grid = _lg?.Session?.Capabilities.LutGrid ?? 0;
             string output = grid is 17 or 33 ? $" · Output: full {grid}³ LUT upload" : "";
             if (AutoCalIsImported) return "Profile measurements: none" + output;
-            return AutoCalSeries() is { } s ? $"Profile measurements: {s.PatchCount.ToString("N0", CultureInfo.InvariantCulture)} patches" + output : "";
+            string tune = AutoCalPlan.Tune ? $" · Fine tune: {LutFineTune.ColourCount(HdrMatrixOnly, AutoCalPlan.IsThorough)} colours" : "";
+            return AutoCalSeries() is { } s ? $"Profile measurements: {s.PatchCount.ToString("N0", CultureInfo.InvariantCulture)} patches" + tune + output : "";
         }
     }
 
@@ -86,13 +107,14 @@ public partial class LutPageViewModel
     /// </summary>
     public Func<SignalMode, double?, Task<bool>>? ConfirmTvPictureModeAsync { get; set; }
 
+    /// <summary>Fine tune after one of the larger profiles; the matrix choices say so themselves.</summary>
     [ObservableProperty]
-    public partial bool AutoFineTune { get; set; } = true;
-
-    public string TuneLabel => HdrMatrixOnly ? "Hybrid (free-form) — fine tune the HDR10 matrix" : "Fine tune after upload";
-    public string TuneEstimate => HdrMatrixOnly ? "Matrix alone uses 5 readings. Hybrid adds up to 52 readings per pass, about 2–5 minutes each." : "Measure 36 colours and white per pass. Allow about 2–4 minutes per pass.";
+    [NotifyPropertyChangedFor(nameof(AutoCalCount))]
+    public partial bool AutoFineTune { get; set; }
 
     public Func<string, string>? ConfirmedManualMode { get; set; }
+
+    private bool IsOledDisplay => _settings.MeterDisplayType?.Contains("oled", StringComparison.OrdinalIgnoreCase) == true;
 
     public async Task<string> TuneHistoryAsync(LgCalibrationRecord record, Action<string> status)
     {
@@ -103,7 +125,7 @@ public partial class LutPageViewModel
     }
 
     public async Task<LutWorkflowResult> TuneAsync(ushort[] payload, Action<string>? report, CancellationToken ct,
-        LgCalibrationRecord? saved = null)
+        LgCalibrationRecord? saved = null, bool thorough = false)
     {
         if (IsBusy || (saved != null && MeasurementActivity.Shared.IsMeasuring) || _lg?.Session is not { } session || _meters.Current is not { } meter || _generators.Current is null)
             return LutWorkflowResult.Fail("Connect the LG TV, generator and meter and finish any other measurement first.");
@@ -178,9 +200,11 @@ public partial class LutPageViewModel
                 await Upload(payload);
             }
             await Task.Delay(1100,stop.Token);
-            var engine = new LutFineTune(signal=="hdr10",gamut,gamma,white,session.Generation.LegacyNeutralGuard, inferWhite: saved is { TargetWhite: null });
-            var best = await engine.RunAsync(payload,session.Capabilities.LutGrid,Read,Upload,Status,stop.Token);
+            var engine = new LutFineTune(signal=="hdr10",gamut,gamma,white,session.Generation.LegacyNeutralGuard, inferWhite: saved is { TargetWhite: null }, thorough: thorough);
+            var best = await engine.RunAsync(payload,session.Capabilities.LutGrid,Read,Upload,Status,stop.Token,StartupLog.Write);
             string summary = $"Fine tune kept {(best.Round==0 ? "the original LUT" : "pass "+best.Round)}. Mean ΔE00 {best.Before.Mean:F2} → {best.After.Mean:F2}, highest {best.Before.Max:F2} → {best.After.Max:F2}.";
+            // The readings leave an OLED warm, which is easy to mistake for a greyscale error.
+            if (signal == "hdr10" && IsOledDisplay) summary += " Give the panel about 3 minutes to settle before you measure dark greys.";
             if (best.Round>0)
             {
                 Lut3dUploaded?.Invoke(best.Payload,signal,summary,mode,engine.TargetWhite,gamut,gamma);
@@ -222,7 +246,7 @@ public partial class LutPageViewModel
         if (ConfirmTvPictureModeAsync is { } mode && !await mode(Signal, null)) return;
         ErrorText = "";
         AutoCalMethods.Clear();
-        foreach (var m in AllMethods.Where(m => !HdrMatrixOnly || m.Key == "matrix")) AutoCalMethods.Add(m);
+        foreach (var m in CalibrationPageViewModel.LutChoices(HdrMatrixOnly)) AutoCalMethods.Add(m);
         AutoCalMethods.Add(new LutChoice("Imported .cube (upload only, no measuring)", "imported"));
         var keepLattice = AutoCalLattice?.Key;
         FillLatticeChoices(AutoCalLattices);
@@ -230,13 +254,12 @@ public partial class LutPageViewModel
         AutoCalCubes.Clear();
         foreach (var e in Library.List(includeMadVr: false)) AutoCalCubes.Add(new LutChoice(e.Name, e.Name));
         AutoCalCube = AutoCalCubes.FirstOrDefault();
-        var last = HdrMatrixOnly ? "matrix" : _prefs.LastAutoCalMethod ?? "matrix";
-        AutoCalMethod = AutoCalMethods.FirstOrDefault(m => m.Key == last) ?? AutoCalMethods[0];
+        AutoCalLevels = [.. CalibrationLevels.For(Signal).Select(l => new KeyChoice(l.Label, l.Key))];
+        AutoCalLevel = null;
+        AutoCalLevel = AutoCalLevels.First(l => l.Key == CalibrationLevels.Normalize(_settings.AutoCalLevel, Signal));
         AutoCalSize17 = _prefs.AutoCalCubeSize != 33;
         AutoCalSize33 = _prefs.AutoCalCubeSize == 33;
         OnPropertyChanged(nameof(AutoCalTvText));
-        OnPropertyChanged(nameof(TuneLabel));
-        OnPropertyChanged(nameof(TuneEstimate));
         IsAutoCalOpen = true;
     }
 
@@ -263,7 +286,8 @@ public partial class LutPageViewModel
             ErrorText = unsupported;
             return;
         }
-        _prefs.LastAutoCalMethod = AutoCalMethod?.Key;
+        if (AutoCalIsAdvanced) _prefs.LastAutoCalMethod = AutoCalMethod?.Key;
+        if (AutoCalLevel is { } level) _settings.AutoCalLevel = level.Key;
         _prefs.AutoCalCubeSize = AutoCalSize33 ? 33 : 17;
         SavePrefs();
         IsAutoCalOpen = false;
@@ -530,10 +554,10 @@ public partial class LutPageViewModel
                 StatusText = result.ReadbackUnavailable ? "3D LUT accepted. Readback unavailable." : "3D LUT uploaded to the TV" + (result.Verified ? " and verified." : ".");
                 StartupLog.Write($"3D LUT mode={pictureMode} nodes={payload.Length/3} accepted={result.WriteAccepted} verification={result.VerifyContract} attempts={result.Passes}");
                 Lut3dUploaded?.Invoke(payload, SignalKey, label, pictureMode, _settings.SelectedWhite ?? new(.3127,.3290), _settings.TargetGamut, _settings.TargetEotf);
-                if (!AutoCalIsImported && AutoFineTune && result.Verified)
+                if (AutoCalPlan is { Tune: true } plan && result.Verified)
                 {
                     IsBusy = false;
-                    var tune = await TuneAsync(payload,null,CancellationToken.None);
+                    var tune = await TuneAsync(payload, null, CancellationToken.None, thorough: plan.IsThorough);
                     if (!tune.Ok) ErrorText = tune.Message;
                 }
                 if (!AutoCalIsImported && ErrorText.Length == 0)

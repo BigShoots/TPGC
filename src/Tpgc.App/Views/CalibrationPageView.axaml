@@ -1238,19 +1238,25 @@
                              Text="If the TV is in any other picture mode, the calibration is written to the selected mode and will not change what you see." />
                 </StackPanel>
                 <TextBlock FontWeight="SemiBold" Text="Options" Margin="0,4,0,0" />
-                <CheckBox Content="Dark Detail" IsChecked="{Binding FullDarkDetail}" AutomationProperties.Name="Full Dark Detail" />
-                <TextBlock Classes="small muted" TextWrapping="Wrap" Margin="26,-6,0,0"
-                           Text="Calibrates additional patches between the standard points, concentrated in the dark end. Adds roughly 20 minutes." />
+                <Grid ColumnDefinitions="140,*" ColumnSpacing="8">
+                  <TextBlock Classes="label" Text="Calibration level" VerticalAlignment="Center" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding FullLevels}" SelectedItem="{Binding FullLevel}" HorizontalAlignment="Stretch"
+                            AutomationProperties.Name="Calibration level" />
+                </Grid>
+                <TextBlock Classes="small muted" TextWrapping="Wrap" Text="{Binding FullLevelHint}" />
+                <StackPanel Spacing="2" IsVisible="{Binding FullIsAdvanced}">
+                  <CheckBox Content="Dark Detail" IsChecked="{Binding FullDarkDetail}" AutomationProperties.Name="Full Dark Detail" />
+                  <TextBlock Classes="small muted" TextWrapping="Wrap" Margin="26,0,0,0"
+                             Text="Calibrates additional patches between the standard points, concentrated in the dark end. Adds roughly 20 minutes." />
+                </StackPanel>
                 <StackPanel Spacing="2" IsVisible="{Binding FullShowsShadowFix}">
-                  <CheckBox Content="Hybrid (free-form) — fine tune the HDR10 matrix" IsChecked="{Binding FullFineTune}" />
-                  <TextBlock Classes="small muted" TextWrapping="Wrap" Text="Clear Hybrid for the five-reading matrix alone. Fine tuning adds about 2–5 minutes per pass." />
                   <CheckBox Content="Tone Mapping Shadow Fix" IsChecked="{Binding FullShadowFix}" AutomationProperties.Name="Tone Mapping Shadow Fix" />
                   <TextBlock Classes="small muted" TextWrapping="Wrap" Margin="26,0,0,0"
-                             Text="Measures greys from 5% to the HDR roll-off and adjusts the curve in either direction. If the panel does not follow the curve, the longer shadow test runs." />
+                             Text="Measures greys from 5% to the HDR roll-off and adjusts the curve in either direction. If the panel does not follow the curve, the longer shadow test runs. Adds about 5 minutes." />
                 </StackPanel>
                 <StackPanel Spacing="4" IsVisible="{Binding FullShowsProfiling}">
                   <Grid ColumnDefinitions="140,*" ColumnSpacing="8">
-                    <TextBlock Classes="label" Text="3D LUT profiling" VerticalAlignment="Center" />
+                    <TextBlock Classes="label" Text="{Binding FullProfilingLabel}" VerticalAlignment="Center" />
                     <ComboBox Grid.Column="1" ItemsSource="{Binding FullProfilingChoices}" SelectedItem="{Binding FullProfiling}" HorizontalAlignment="Stretch"
                               AutomationProperties.Name="3D LUT profiling">
                       <ComboBox.ItemTemplate>
@@ -1270,7 +1276,8 @@
                       </ComboBox.ItemTemplate>
                     </ComboBox>
                   </Grid>
-                  <CheckBox Content="Fine tune after upload (about 2–4 minutes per pass)" IsChecked="{Binding FullFineTune}" />
+                  <CheckBox Content="Fine tune after profiling" IsChecked="{Binding FullTuneAfter}" IsVisible="{Binding FullCanTuneAfter}"
+                            ToolTip.Tip="Measures 36 colours through the finished LUT on the TV and corrects each part of it. Adds about 5 minutes." />
                   <TextBlock Classes="small muted" TextWrapping="Wrap" Text="{Binding FullProfilingHint}" />
                 </StackPanel>
               </StackPanel>

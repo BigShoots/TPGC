@@ -63,6 +63,12 @@ public enum ColorSet
     /// <summary>The skin tones of the ColorChecker SG (up to 19 patches with white and black).</summary>
     ColorCheckerSgSkin,
 
+    /// <summary>Colours of real HDR pictures at the brightness they have there (up to 50 patches; PQ signals).</summary>
+    HdrContent,
+
+    /// <summary>The same with greys, more skin tones and light and dark surface hues (up to 120 patches).</summary>
+    HdrContentExtended,
+
     /// <summary>
     /// A MacLeod-Boynton equal-luminance hue circle: the gamut's mid neutral and 36 directions
     /// 10° apart, with the 2754/4099 threshold-scaled radii, scaled to stay inside the gamut.

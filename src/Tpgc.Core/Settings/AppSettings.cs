@@ -69,8 +69,16 @@ public sealed class AppSettings
     /// </summary>
     public string? ProfileHandling { get; set; }
 
-    /// <summary>The last 3D LUT profiling method chosen for Full Auto Cal (hybrid3 by default).</summary>
+    /// <summary>The last 3D LUT choice made by hand for Full Auto Cal (matrix with a fine tune by default).</summary>
     public string? FullAutoCalProfiling { get; set; }
+
+    /// <summary>The last calibration level: "fast", "standard" (null), "thorough" or "advanced".</summary>
+    public string? AutoCalLevel { get; set; }
+
+    /// <summary>The options last chosen by hand on the Advanced level.</summary>
+    public bool FullAutoCalDarkDetail { get; set; }
+    public bool FullAutoCalShadowFix { get; set; }
+    public bool FullAutoCalTuneAfter { get; set; }
 
     /// <summary>
     /// The APL patch preset (PGenerator+ apl_N): 0 for a plain window; 5 and 10 are that window on

@@ -91,6 +91,12 @@ public static partial class SeriesBuilder
             return steps;
         }
 
+        if (c.Options.Colors is ColorSet.HdrContent or ColorSet.HdrContentExtended)
+        {
+            BuildHdrContent(w, steps, c.Options.Colors == ColorSet.HdrContentExtended);
+            return steps;
+        }
+
         if (w.Hcfr)
         {
             var top = SolveFixedRgb(w, 100, 100, 100);
@@ -164,6 +170,36 @@ public static partial class SeriesBuilder
         }
     }
 
+    // White and black, the greys of the extended set, then each colour that lies inside the target
+    // gamut, sent at its own luminance.
+    private static void BuildHdrContent(ColorWork w, List<Draft> steps, bool extended)
+    {
+        const SeriesStepKind kind = SeriesStepKind.ColorChecker;
+        const double reference = HdrContentPatches.ReferenceNits;
+        var white = w.Gamuts.TargetWhite;
+        var whiteStep = w.Step("White", w.Range.Max, w.Range.Max, w.Range.Max, kind, white, 1);
+        whiteStep.IsWhite = true;
+        var blackStep = w.Step("Black", w.Range.Min, w.Range.Min, w.Range.Min, kind, white, 0);
+        blackStep.IsBlack = true;
+        steps.Add(whiteStep);
+        steps.Add(blackStep);
+        if (extended)
+            foreach (double nits in HdrContentPatches.Greys)
+            {
+                double code = w.EncodeLinear(nits / reference, reference);
+                double relative = w.C.PqCoded && w.C.PqWhiteReference > 0 ? nits / w.C.PqWhiteReference : nits / reference;
+                steps.Add(w.Step(FormattableString.Invariant($"Grey {nits} nits"), code, code, code, kind, white, relative));
+            }
+        foreach (var patch in extended ? HdrContentPatches.Colors.Concat(HdrContentPatches.Extra) : HdrContentPatches.Colors)
+        {
+            double y = patch.Luminance / reference;
+            var xy = patch.Chromaticity;
+            if (!SgFitsTargetGamut(w, new CieXyz(xy.X / xy.Y * y, y, (1 - xy.X - xy.Y) / xy.Y * y))) continue;
+            var s = SolveReferenceColor(w, xy, y, reference);
+            steps.Add(w.Step(patch.Name, s.R, s.G, s.B, kind, s.Target, s.RelativeLuminance));
+        }
+    }
+
     private static bool SgFitsTargetGamut(ColorWork w, CieXyz d65)
     {
         var adapted = ChromaticAdaptation.Adapt(d65, ColorCheckerPatches.ReferenceWhite, w.Gamuts.TargetWhite);
@@ -175,7 +211,8 @@ public static partial class SeriesBuilder
     // Turns a D65 reference colour into codes for the signal in use. The reference is adapted to
     // the target white, expressed in the gamut the signal is sent in, and scaled down when it would
     // exceed the range. The adapted chromaticity is the target the patch is scored against.
-    private static SolvedColor SolveReferenceColor(ColorWork w, Chromaticity xy, double luminance)
+    private static SolvedColor SolveReferenceColor(ColorWork w, Chromaticity xy, double luminance,
+        double referenceNits = ColorCheckerReferenceNits)
     {
         var c = w.C;
         double x = xy.X, y = xy.Y;
@@ -190,13 +227,14 @@ public static partial class SeriesBuilder
             y = sum > 0 ? adapted.Y / sum : white.Y;
             yn = adapted.Y > 0 ? adapted.Y : 0;
         }
-        return SolveEmitted(w, x, y, yn);
+        return SolveEmitted(w, x, y, yn, referenceNits);
     }
 
     // Codes for a colour already expressed against the target white: chromaticity x, y and
     // relative luminance yn. It is expressed in the gamut the signal is sent in and scaled down
     // when it would exceed the range.
-    private static SolvedColor SolveEmitted(ColorWork w, double x, double y, double yn)
+    private static SolvedColor SolveEmitted(ColorWork w, double x, double y, double yn,
+        double referenceNits = ColorCheckerReferenceNits)
     {
         var c = w.C;
         var emit = CompressForDvRelative(w, new Chromaticity(x, y));
@@ -223,11 +261,11 @@ public static partial class SeriesBuilder
         {
             // Chromatic patches are authored at a fixed diffuse white; the target is that
             // luminance as a fraction of display white.
-            r = w.EncodeLinear(rl, ColorCheckerReferenceNits);
-            g = w.EncodeLinear(gl, ColorCheckerReferenceNits);
-            b = w.EncodeLinear(bl, ColorCheckerReferenceNits);
+            r = w.EncodeLinear(rl, referenceNits);
+            g = w.EncodeLinear(gl, referenceNits);
+            b = w.EncodeLinear(bl, referenceNits);
             double displayWhite = c.PqWhiteReference;
-            target = displayWhite > 0 ? scaled * ColorCheckerReferenceNits / displayWhite : 0;
+            target = displayWhite > 0 ? scaled * referenceNits / displayWhite : 0;
         }
         else
         {

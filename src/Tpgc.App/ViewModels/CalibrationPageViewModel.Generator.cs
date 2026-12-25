@@ -86,6 +86,7 @@ public partial class CalibrationPageViewModel
     internal void RefreshThumbnailFormat()
     {
         if (IsBusy || WizardIsRunning || _thumbnailFormat is null || _thumbnailFormat == (SeriesRange, SeriesBitDepth, DvAbsoluteOutput)) return;
+        if (Signal == SignalMode.DolbyVision) RefreshColorChoices();
 
         var selected = Thumbs.Where(thumb => thumb.IsSelected).Select(thumb => thumb.Index).ToHashSet();
         int? anchor = _thumbAnchor?.Index;

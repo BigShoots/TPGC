@@ -93,7 +93,7 @@ public sealed record MeasurementSeries
     /// <summary>
     /// The patch set the series was built from, independent of its title: the greyscale point set
     /// ("2", "11", "21", "30", "101", "lg26"), the colour set ("classic", "classic24", "hcfr",
-    /// "hcfr24", "sg96", "sgskin", "mbhue", "mbfocal", "mbosa") or the saturation set ("sat",
+    /// "hcfr24", "sg96", "sgskin", "hdrcontent", "hdrcontent120", "mbhue", "mbfocal", "mbosa") or the saturation set ("sat",
     /// "satcl"). Empty for lattice and custom series.
     /// </summary>
     public string Key { get; init; } = "";

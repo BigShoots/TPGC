@@ -357,7 +357,11 @@
           <TextBlock Classes="h2" Text="3D LUT AutoCal" />
           <TextBlock TextWrapping="Wrap" Text="Calibrate the greyscale (1D) first. The TV takes a 17³ or 33³ 12-bit 3D LUT, set by its model." />
           <TextBlock Classes="muted" Text="{Binding AutoCalTvText}" TextWrapping="Wrap" />
-          <Grid Classes="form" ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
+          <Grid Classes="form" ColumnDefinitions="110,*" ColumnSpacing="8">
+            <TextBlock Classes="label" Text="Calibration level" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding AutoCalLevels}" SelectedItem="{Binding AutoCalLevel}" AutomationProperties.Name="3D LUT calibration level" />
+          </Grid>
+          <Grid Classes="form" ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6" IsVisible="{Binding AutoCalIsAdvanced}">
             <TextBlock Classes="label" Text="Method" />
             <ComboBox Grid.Column="1" ItemsSource="{Binding AutoCalMethods}" SelectedItem="{Binding AutoCalMethod}" AutomationProperties.Name="AutoCal method" />
             <TextBlock Grid.Row="1" Classes="label" Text="Lattice" IsVisible="{Binding AutoCalIsLattice}" />
@@ -368,10 +372,8 @@
                       IsVisible="{Binding AutoCalIsImported}" AutomationProperties.Name="Cube to upload" />
           </Grid>
           <TextBlock Text="{Binding AutoCalExplanation}" TextWrapping="Wrap" />
-          <StackPanel IsVisible="{Binding !AutoCalIsImported}">
-            <CheckBox Content="{Binding TuneLabel}" IsChecked="{Binding AutoFineTune}" />
-            <TextBlock Classes="small muted" Text="{Binding TuneEstimate}" TextWrapping="Wrap" />
-          </StackPanel>
+          <CheckBox Content="Fine tune after profiling" IsChecked="{Binding AutoFineTune}" IsVisible="{Binding AutoCalCanTuneAfter}"
+                    ToolTip.Tip="Measures 36 colours through the finished LUT on the TV and corrects each part of it. Adds about 5 minutes." />
           <TextBlock Classes="muted" Text="{Binding AutoCalCount}" />
           <StackPanel Orientation="Horizontal" Spacing="12">
             <TextBlock Classes="label" Text="Export cube size" VerticalAlignment="Center" />

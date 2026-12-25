@@ -95,6 +95,8 @@ public static partial class SeriesBuilder
                 ColorSet.HcfrGcdClassic => options.ColorPrimaries ? "hcfr" : "hcfr24",
                 ColorSet.ColorCheckerSg => "sg96",
                 ColorSet.ColorCheckerSgSkin => "sgskin",
+                ColorSet.HdrContent => "hdrcontent",
+                ColorSet.HdrContentExtended => "hdrcontent120",
                 ColorSet.MbHueCircle => "mbhue",
                 ColorSet.MbFocal => "mbfocal",
                 ColorSet.MbOsaUcs => "mbosa",

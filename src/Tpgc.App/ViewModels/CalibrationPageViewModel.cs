@@ -215,7 +215,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         return found;
     }
 
-    internal bool IsColorCheckerSeries => SelectedColor?.Key is "classic" or "classic24" or "hcfr" or "hcfr24" or "sg96" or "sgskin";
+    internal bool IsColorCheckerSeries => SelectedColor?.Key is "classic" or "classic24" or "hcfr" or "hcfr24" or "sg96" or "sgskin" or "hdrcontent" or "hdrcontent120";
 
     /// <summary>Plots the selected series targets and overlays any matching measurements.</summary>
     private void UpdateColorCie(ColorReport? report)

@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Tpgc.Calibration.Lut;
 using Tpgc.Calibration.Reports;
 using Tpgc.Calibration.Runner;
 using Tpgc.Calibration.Series;
@@ -125,16 +126,56 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial bool FullShadowFix { get; set; }
 
-    public Func<ushort[], Action<string>, CancellationToken, Task<LutWorkflowResult>>? TuneFullLut { get; set; }
+    /// <summary>Fine tunes the LUT that is on the TV; the flag asks for the thorough set.</summary>
+    public Func<ushort[], bool, Action<string>, CancellationToken, Task<LutWorkflowResult>>? TuneFullLut { get; set; }
+
+    /// <summary>One choice that sets Dark Detail, the shadow fix and the 3D LUT; Advanced shows them.</summary>
     [ObservableProperty]
-    public partial bool FullFineTune { get; set; } = true;
+    [NotifyPropertyChangedFor(nameof(FullIsAdvanced), nameof(FullLevelHint), nameof(FullShowsShadowFix), nameof(FullShowsProfiling), nameof(FullIsLattice), nameof(FullCanTuneAfter))]
+    public partial KeyChoice? FullLevel { get; set; }
 
-    public bool FullShowsShadowFix => Signal == SignalMode.Hdr10;
-    public bool FullShowsProfiling => Signal == SignalMode.Sdr;
+    [ObservableProperty]
+    public partial IReadOnlyList<KeyChoice> FullLevels { get; set; } = [];
 
-    public IReadOnlyList<LutChoice> FullProfilingChoices { get; } =
+    public bool FullIsAdvanced => FullLevel?.Key == CalibrationLevels.Advanced;
+    public string FullLevelHint => CalibrationLevels.Describe(Signal, FullLevel?.Key ?? "");
+
+    /// <summary>Fine tune after one of the larger profiles.</summary>
+    [ObservableProperty]
+    public partial bool FullTuneAfter { get; set; }
+
+    public bool FullCanTuneAfter => FullShowsProfiling && CalibrationLevels.CanTuneAfter(FullProfiling?.Key);
+
+    private CalibrationLevels.LutPlan FullPlan => Signal == SignalMode.DolbyVision
+        ? new("", false, false) : CalibrationLevels.Plan(FullProfiling?.Key, FullTuneAfter);
+
+    // A level only sets the options, so the run has one source. Advanced puts the last hand-picked ones back.
+    partial void OnFullLevelChanged(KeyChoice? value)
+    {
+        if (value is null) return;
+        var preset = CalibrationLevels.For(Signal, value.Key);
+        FullDarkDetail = preset?.DarkDetail ?? _settings.FullAutoCalDarkDetail;
+        FullShadowFix = preset?.ShadowFix ?? _settings.FullAutoCalShadowFix;
+        FullTuneAfter = preset is null && _settings.FullAutoCalTuneAfter;
+        var lut = preset?.Lut ?? _settings.FullAutoCalProfiling ?? "finetune";
+        FullProfiling = FullProfilingChoices.FirstOrDefault(c => c.Key == lut) ?? FullProfilingChoices[0];
+    }
+
+    public bool FullShowsShadowFix => FullIsAdvanced && Signal == SignalMode.Hdr10;
+    public bool FullShowsProfiling => FullIsAdvanced && Signal is SignalMode.Sdr or SignalMode.Hdr10;
+    public string FullProfilingLabel => Signal == SignalMode.Hdr10 ? "3D LUT builder" : "3D LUT profiling";
+
+    [ObservableProperty]
+    public partial IReadOnlyList<LutChoice> FullProfilingChoices { get; set; } = LutChoices(false);
+
+    /// <summary>The ways to make a 3D LUT. HDR10 takes the matrix ones only.</summary>
+    internal static IReadOnlyList<LutChoice> LutChoices(bool matrixOnly) => matrixOnly ? AllLutChoices[..3] : AllLutChoices;
+
+    private static readonly LutChoice[] AllLutChoices =
     [
-        new("Matrix (5 patches)", "matrix"),
+        new("Matrix + Fine tune (recommended)", "finetune"),
+        new("Matrix + Thorough fine tune", "thorough"),
+        new("Matrix only (5 patches)", "matrix"),
         new("Skeleton WRGB (45 patches)", "skeleton"),
         new("Hybrid 3³ (63 patches)", "hybrid3"),
         new("Hybrid 5³ (161 patches)", "hybrid5"),
@@ -143,7 +184,7 @@ public partial class CalibrationPageViewModel
     ];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FullIsLattice))]
+    [NotifyPropertyChangedFor(nameof(FullIsLattice), nameof(FullCanTuneAfter), nameof(FullProfilingHint))]
     public partial LutChoice? FullProfiling { get; set; }
 
     public bool FullIsLattice => FullShowsProfiling && FullProfiling?.Key == "lattice";
@@ -159,7 +200,8 @@ public partial class CalibrationPageViewModel
         {
             int grid = _lg?.Session?.Capabilities.LutGrid ?? 0;
             var size = grid is 17 or 33 ? $"{grid}³" : "17³ or 33³ (set by the TV model)";
-            return $"Matrix = W/R/G/B/K. Skeleton = multi-level WRGB ramps. Hybrid = skeleton + volume cube, deduped. Lattice = N³ only. All produce a {size} upload.";
+            if (CalibrationLevels.DescribeLut(Signal, FullProfiling?.Key) is { Length: > 0 } hint) return $"{hint} The upload is {size}.";
+            return $"Skeleton = multi-level WRGB ramps. Hybrid = skeleton + volume cube, deduped. Lattice = N³ only. All produce a {size} upload.";
         }
     }
 
@@ -184,8 +226,9 @@ public partial class CalibrationPageViewModel
             "Optional before report of the current HDR state.",
             "Reset clears the LG greyscale DDC state and the 3D LUT baseline.",
             "HDR greyscale AutoCal.",
-            "HDR10 matrix 3D LUT AutoCal, with a verified upload to the TV.",
-            "Optional Tone Mapping Shadow Fix, after the 3D LUT.",
+            "HDR10 3D LUT AutoCal, with a verified upload to the TV.",
+            "Tone map and optional Tone Mapping Shadow Fix.",
+            "Optional fine tune of the 3D LUT.",
         },
         _ => new[]
         {
@@ -193,6 +236,7 @@ public partial class CalibrationPageViewModel
             "Reset clears the LG greyscale DDC state and the 3D LUT baseline.",
             "Greyscale AutoCal on the LG greyscale points.",
             "Colour-only 3D LUT AutoCal, with a verified upload to the TV.",
+            "Optional fine tune of the 3D LUT.",
         },
     }).Select((t, i) => $"{i + 1}. {t}"));
 
@@ -341,14 +385,15 @@ public partial class CalibrationPageViewModel
             : FullModeReportable
                 ? "The calibration is saved into this picture mode. TPGC switches the TV to it when you continue."
                 : "The calibration is saved into this picture mode. This TV cannot report which mode it is in, so set the same mode on the TV with the remote.";
-        FullDarkDetail = false;
-        FullShadowFix = false;
         FullLatticeChoices.Clear();
         if (FullLatticeSeries is { } lattices)
             foreach (var l in lattices()) FullLatticeChoices.Add(l);
         FullLattice = FullLatticeChoices.FirstOrDefault(c => c.Key == "cube5") ?? FullLatticeChoices.FirstOrDefault();
-        var last = _settings.FullAutoCalProfiling ?? "matrix";
-        FullProfiling = FullProfilingChoices.FirstOrDefault(c => c.Key == last) ?? FullProfilingChoices[0];
+        FullProfilingChoices = LutChoices(Signal == SignalMode.Hdr10);
+        FullLevels = [.. CalibrationLevels.For(Signal).Select(l => new KeyChoice(l.Label, l.Key))];
+        FullLevel = null;
+        FullLevel = FullLevels.First(l => l.Key == CalibrationLevels.Normalize(_settings.AutoCalLevel, Signal));
+        OnPropertyChanged(nameof(FullProfilingLabel));
         OnPropertyChanged(nameof(FullNeedsModeConfirm));
         OnPropertyChanged(nameof(FullShowsShadowFix));
         OnPropertyChanged(nameof(FullShowsProfiling));
@@ -370,11 +415,16 @@ public partial class CalibrationPageViewModel
             SetWizardStatus(FullPictureModes.Count == 0 ? FullModeHint : "Select the picture mode and confirm the TV is in it before continuing", true);
             return;
         }
-        if (FullProfiling is { } method)
+        if (FullLevel is { } level) _settings.AutoCalLevel = level.Key;
+        if (FullIsAdvanced)
         {
-            _settings.FullAutoCalProfiling = method.Key;
-            SaveSettingsQuietly();
+            // HDR10 and Dolby Vision do not offer every option; the others keep their last choice.
+            _settings.FullAutoCalDarkDetail = FullDarkDetail;
+            if (Signal == SignalMode.Hdr10) _settings.FullAutoCalShadowFix = FullShadowFix;
+            if (FullCanTuneAfter) _settings.FullAutoCalTuneAfter = FullTuneAfter;
+            if (FullProfiling is { } method) _settings.FullAutoCalProfiling = method.Key;
         }
+        SaveSettingsQuietly();
         var current = _wizardTv?.PictureMode ?? "";
         bool same = string.Equals(mode.Value, current, StringComparison.OrdinalIgnoreCase)
             || (!DemoAutoCal && _lg is not null && string.Equals(mode.Value, _lg.CanonicalPictureMode(current, SignalToken), StringComparison.OrdinalIgnoreCase));
@@ -546,7 +596,7 @@ public partial class CalibrationPageViewModel
                 {
                     var opts = WizardGreyOptions();
                     await _generators.ShowPatchAsync(GreyPatch(Tpgc.Lg.Calibration.Greyscale.LgGreyscaleLadder.Black(opts), opts));
-                    for (int remaining = i == 0 ? 20 : 25; remaining > 0; remaining--)
+                    for (int remaining = i == 0 ? CalibrationLevels.RestSeconds(Signal, FullPlan) : 25; remaining > 0; remaining--)
                     {
                         if (_fullStopRequested) return false;
                         SetAutoCalStatus($"Resting the OLED on black before {ReportSeries[i].Item3} · {remaining} s");
@@ -677,7 +727,7 @@ public partial class CalibrationPageViewModel
         else
         {
             WizardTitle = "Full Auto Cal: 3D LUT";
-            var method = Signal == SignalMode.Hdr10 ? "matrix" : FullProfiling?.Key ?? "matrix";
+            var method = FullPlan.Method;
             SetWizardStatus("Starting 3D LUT AutoCal");
             LutWorkflowResult lut;
             if (demo || RunFull3dLut is null)
@@ -749,7 +799,7 @@ public partial class CalibrationPageViewModel
                 SetWizardStatus("Smoothing the low end of the tone curve...");
                 stageText += await FullSmoothCurveAsync(grey, lut.Payload, demo);
             }
-            if (ok && !demo && FullFineTune && lut.Verified && lut.Payload is { } original && TuneFullLut != null)
+            if (ok && !demo && FullPlan.Tune && lut.Verified && lut.Payload is { } original && TuneFullLut != null)
             {
                 string exit = await EndHeldSessionAsync();
                 if (exit.Length > 0) stageText += exit + " Fine tune skipped.";
@@ -757,7 +807,7 @@ public partial class CalibrationPageViewModel
                 {
                     WizardProgress = 85;
                     WizardTitle = "Full Auto Cal · Fine tune";
-                    var tuned = await TuneFullLut(original, m => SetWizardStatus(m), ct);
+                    var tuned = await TuneFullLut(original, FullPlan.IsThorough, m => SetWizardStatus(m), ct);
                     stageText += " " + tuned.Message;
                     ct.ThrowIfCancellationRequested();
                 }

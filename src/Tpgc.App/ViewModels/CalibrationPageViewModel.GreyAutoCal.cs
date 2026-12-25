@@ -195,7 +195,7 @@ public partial class CalibrationPageViewModel
             var steps = new List<(string Label, int At)> { ("Greyscale", 0) };
             steps.Add(Signal == SignalMode.DolbyVision ? ("Dolby Vision", 55) : ("3D LUT", 55));
             if (Signal == SignalMode.Hdr10) steps.Add(("Tone mapping", 75));
-            if (FullFineTune && Signal != SignalMode.DolbyVision) steps.Add(("Fine tune", 85));
+            if (FullPlan.Tune) steps.Add(("Fine tune", 85));
             int current = steps.FindLastIndex(s => WizardProgress >= s.At);
             return string.Join("    ", steps.Select((s,i) => (i < current ? "✓ " : i == current ? "▶ " : "") + s.Label));
         }

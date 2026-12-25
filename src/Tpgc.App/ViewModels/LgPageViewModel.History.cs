@@ -105,7 +105,7 @@ public partial class LgPageViewModel
     private void FineTuneHistory(LgHistoryRow? row)
     {
         if (row?.CanTune != true || TuneHistory is not { } tune) return;
-        Ask("Fine tune 3D LUT", $"Replace the current LUT with {row.Detail}, then measure and correct it? Select the matching signal and picture mode first. Allow about 2–5 minutes per pass.",
+        Ask("Fine tune 3D LUT", $"Replace the current LUT with {row.Detail}, then measure and correct it? Select the matching signal and picture mode first. It usually takes 5 to 20 minutes in SDR and 15 to 25 minutes in HDR10.",
             "Fine tune", async () =>
             {
                 IsBusy = true;

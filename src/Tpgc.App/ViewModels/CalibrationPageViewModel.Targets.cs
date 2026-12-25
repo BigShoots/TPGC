@@ -65,6 +65,8 @@ public partial class CalibrationPageViewModel
         new("HCFR GCD Classic (24)", "hcfr24"),
         new("ColorChecker SG (up to 96)", "sg96"),
         new("SG skin tones (up to 19)", "sgskin"),
+        new("HDR content colours (up to 50)", "hdrcontent"),
+        new("HDR content colours extended (up to 120)", "hdrcontent120"),
         new("Saturation sweep (24)", "sat"),
         new("HCFR constant luminance saturation sweep (30)", "satcl"),
         new("MacLeod-Boynton hue circle (37)", "mbhue"),
@@ -244,12 +246,16 @@ public partial class CalibrationPageViewModel
         SelectedGreyscale = GreyscaleChoices.FirstOrDefault(c => c.Key == keep) ?? GreyscaleChoices.First(c => c.Key == "21");
     }
 
+    // The HDR content colours have absolute light levels, which only a PQ signal can carry.
+    private bool SendsPq => Signal == SignalMode.Hdr10 || (Signal == SignalMode.DolbyVision && DvAbsoluteOutput);
+
     private void RefreshColorChoices(string? keep = null)
     {
         keep ??= SelectedColor?.Key;
         ColorChoices.Clear();
         AddCustomChoices(ColorChoices, CustomSeriesCategory.Color, keep);
-        foreach (var choice in BuiltInColorChoices) ColorChoices.Add(choice);
+        foreach (var choice in BuiltInColorChoices)
+            if (!choice.Key.StartsWith("hdrcontent", StringComparison.Ordinal) || SendsPq) ColorChoices.Add(choice);
         SelectedColor = ColorChoices.FirstOrDefault(c => c.Key == keep) ?? ColorChoices.First(c => c.Key == "classic");
     }
 
@@ -448,6 +454,8 @@ public partial class CalibrationPageViewModel
                 "hcfr24" => options with { Type = SeriesType.Colors, Colors = ColorSet.HcfrGcdClassic, ColorPrimaries = false },
                 "sg96" => options with { Type = SeriesType.Colors, Colors = ColorSet.ColorCheckerSg },
                 "sgskin" => options with { Type = SeriesType.Colors, Colors = ColorSet.ColorCheckerSgSkin },
+                "hdrcontent" => options with { Type = SeriesType.Colors, Colors = ColorSet.HdrContent },
+                "hdrcontent120" => options with { Type = SeriesType.Colors, Colors = ColorSet.HdrContentExtended },
                 "sat" => options with { Type = SeriesType.Saturations, Saturations = SaturationSet.Sweep },
                 "satcl" => options with { Type = SeriesType.Saturations, Saturations = SaturationSet.ConstantLuminance },
                 "mbhue" => options with { Type = SeriesType.Colors, Colors = ColorSet.MbHueCircle, ConeTenDegree = CieDiagram == "mb10" },
