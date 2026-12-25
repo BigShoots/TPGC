@@ -221,6 +221,7 @@ public partial class CalibrationPageViewModel : PageViewModel
     private void UpdateColorCie(ColorReport? report)
     {
         var points = new List<CiePoint>();
+        RgbColorSpace? runGamut = null;
         if (IsColorTab && _savedColorSeries != ColorSeriesKey)
         {
             var measured = report?.Points.ToDictionary(p => p.Name, StringComparer.Ordinal);
@@ -253,9 +254,10 @@ public partial class CalibrationPageViewModel : PageViewModel
         else if (report is not null)
         {
             points.AddRange(report.Points.Select(p => CieMark(p.Name, p.Target, p.TargetLuminance, p)));
+            runGamut = GamutOf(points);
         }
 
-        var gamut = IsColorTab && _wizardChartSeries?.Signal == SignalMode.Hdr10 ? RgbColorSpace.Bt2020 : TargetSpace;
+        var gamut = IsColorTab && _wizardChartSeries?.Signal == SignalMode.Hdr10 ? RgbColorSpace.Bt2020 : runGamut ?? TargetSpace;
         var measuredNames = points.Where(p => p.MeasuredX is not null).Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
         var latest = _colorReadings.LastOrDefault(r => measuredNames.Contains(r.Step.Name));
         CieData = new CieChartData

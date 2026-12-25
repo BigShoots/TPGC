@@ -675,6 +675,7 @@ public partial class CalibrationPageViewModel
             // would be drawn as targets without any.
             if (eotf is not null) SelectedEotf = eotf;
             if (gamut is not null) SelectedGamut = gamut;
+            KeepRunOnCharts();
             if (observerHeld) await ReleaseStandardObserverAsync();
             if (restoreMapMode is not null)
             {

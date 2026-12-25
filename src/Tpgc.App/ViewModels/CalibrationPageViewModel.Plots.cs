@@ -30,6 +30,22 @@ public partial class CalibrationPageViewModel
         _plottedRuns[color ? 1 : 0] = null;
     }
 
+    /// <summary>
+    /// The page's own signal and targets are back after a run made with others. The readings would match none of
+    /// the targets of the page, so the diagram keeps those of the run, as for a saved run, until another series is chosen.
+    /// </summary>
+    private void KeepRunOnCharts()
+    {
+        if (_colorReadings.Count == 0) return;
+        _savedColorSeries = ColorSeriesKey;
+        UpdateColorCie(_colorReport);
+    }
+
+    /// <summary>The gamut whose three corners a run has targets for, or null.</summary>
+    private static Tpgc.Core.Color.RgbColorSpace? GamutOf(IReadOnlyList<Controls.CiePoint> points) =>
+        Tpgc.Core.Color.RgbColorSpace.Standard.FirstOrDefault(space => new[] { space.Red, space.Green, space.Blue }
+            .All(c => points.Any(p => Math.Abs(p.TargetX - c.X) < 0.002 && Math.Abs(p.TargetY - c.Y) < 0.002)));
+
     private void ForgetPlottedRuns() => Array.Clear(_plottedRuns);
 
     private void ShowPlottedRun(int tab)

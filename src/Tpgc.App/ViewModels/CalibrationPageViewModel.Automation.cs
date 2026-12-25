@@ -664,9 +664,11 @@ public partial class CalibrationPageViewModel : IAutomationHost
         SelectedEotf = EotfChoices.FirstOrDefault(c => c.Key == t.Eotf) ?? SelectedEotf;
         SelectedGamut = GamutChoices.FirstOrDefault(c => c.Key == t.Gamut) ?? SelectedGamut;
         SetWhiteTarget(t.White, t.CustomWhite, t.X, t.Y);
-        SelectedGreyscale = GreyscaleChoices.FirstOrDefault(c => c.Key == t.Grey) ?? SelectedGreyscale;
-        SelectedColor = ColorChoices.FirstOrDefault(c => c.Key == t.Color) ?? SelectedColor;
+        // The series that were read stay selected, as the charts still hold their readings.
+        if (_greys.Count == 0) SelectedGreyscale = GreyscaleChoices.FirstOrDefault(c => c.Key == t.Grey) ?? SelectedGreyscale;
+        if (_colorReadings.Count == 0) SelectedColor = ColorChoices.FirstOrDefault(c => c.Key == t.Color) ?? SelectedColor;
         SeriesTab = t.Tab == 2 && !AutoCalAvailable ? 0 : t.Tab;
+        KeepRunOnCharts();
     }
 
     private async Task RestoreMeasurementAsync(MeasurementSetup s)
