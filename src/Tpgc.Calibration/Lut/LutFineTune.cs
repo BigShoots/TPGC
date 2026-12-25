@@ -34,6 +34,30 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
 
     /// <summary>What the colours are being read for, for the status line: the first check, or which correction is on the TV.</summary>
     public string Stage { get; private set; } = "";
+
+    private readonly Dictionary<int, double> _liveScales = [];
+    private double _livePeak, _liveScale;
+    private double[] _liveWhite = [1, 1, 1];
+
+    /// <summary>Where a colour lies in the LUT, 0..1 per channel. In HDR10 the LUT sits behind the TV's tone curve.</summary>
+    public double[] Position(Patch patch) => hdr && patch.Light.Length > 0 && _livePeak > 0
+        ? Map(patch.Light, x => Math.Pow(Math.Clamp(x / _livePeak, 0, 1), 1 / 2.2)) : patch.Signal;
+
+    /// <summary>
+    /// The ΔE 2000 of a reading as it comes in, for a live view; null for the greys and white. Each level's
+    /// grey is read before its colours, so this is the error the check ends up with.
+    /// </summary>
+    public double? LiveError(Patch patch, double[] measured)
+    {
+        if (patch.Light.Length == 0 || !(measured[1] > 0)) return null;
+        if (patch.Reference)
+        {
+            _liveScales[patch.LevelIndex] = measured[1] / patch.Light[0];
+            return null;
+        }
+        if (!(_liveScale > 0)) return null;
+        return LutCorrection.DeltaE(measured, Scale(Multiply(matrix, patch.Light), _liveScales.GetValueOrDefault(patch.LevelIndex, _liveScale)), _liveWhite);
+    }
     private double[][] matrix = GamutRgbToXyz(hdr ? "bt2020" : gamut, white);
     private readonly double exponent = hdr || gamma is "2.2" or "srgb" ? 2.2 : 2.4;
     private static readonly double Middle = PqDecodeNormalized(.5) * 10000;
@@ -188,6 +212,9 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
             patches ??= Patches(peak);
             double scale = hdr ? grey[1] / Middle : anchors[0][1];
             var w = Scale(XyToXyzUnit(white.X, white.Y), anchors[0][1]);
+
+            (_livePeak, _liveScale, _liveWhite) = (peak, scale, w);
+            _liveScales.Clear();
 
             // A level's grey is only needed when a colour of that level is read.
             var levels = patches.Where(p => !p.Reference && !kept.ContainsKey(p.Name)).Select(p => p.LevelIndex).ToHashSet();

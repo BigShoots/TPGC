@@ -300,7 +300,10 @@
           <TextBlock Classes="h2" Text="Measuring" />
           <TextBlock Text="{Binding MeasureCounter}" TextWrapping="Wrap" />
           <ProgressBar Minimum="0" Maximum="100" Value="{Binding MeasurePercent}" Height="6" />
-          <c:CieChart Data="{Binding MeasureCie}" Height="320" />
+          <Panel Height="340">
+            <c:CieChart Data="{Binding MeasureCie}" IsVisible="{Binding !LiveCube.IsVisible}" />
+            <v:LutBuildPanel DataContext="{Binding LiveCube}" />
+          </Panel>
           <Button HorizontalAlignment="Right" Content="Cancel" Command="{Binding StopMeasureCommand}" />
         </StackPanel>
       </Border>

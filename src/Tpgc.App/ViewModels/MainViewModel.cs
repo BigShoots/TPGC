@@ -161,6 +161,7 @@ public partial class MainViewModel : ViewModelBase
         Calibration.OpenGeneratorWindow = () => OpenWindow(GeneratorPage.Title);
         Calibration.MeasurementSettingsWritten = MeasurementOptionsPage.Reload;
         Calibration.RunFull3dLut = lutPage.RunWorkflowAutoCalAsync;
+        Calibration.LutBuild = lutPage.LiveCube;
         Calibration.RetryFull3dUpload = lutPage.UploadWorkflowPayloadAsync;
         Calibration.FullLatticeSeries = lutPage.WorkflowLatticeChoices;
         lutPage.LoadIntoCalibration = Calibration.LoadLutSeries;

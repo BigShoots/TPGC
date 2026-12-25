@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             xmlns:v="using:Tpgc.App.Views"
+             x:Class="Tpgc.App.Views.LutBuildPanel"
+             x:DataType="vm:LutBuild">
+  <DockPanel IsVisible="{Binding IsVisible}" Background="{DynamicResource SurfaceBrush}">
+    <TextBlock DockPanel.Dock="Top" Classes="label" Margin="0,0,0,4" Text="{Binding Caption}" TextWrapping="Wrap" AutomationProperties.Name="3D LUT progress" />
+    <v:LutBuildView Grid="{Binding Grid}" Points="{Binding Points}" AutomationProperties.Name="3D LUT being built"
+                    ToolTip.Tip="Rings are measured colours: green under 1 ΔE 2000, orange under 3, red above. Small dots are the grid of the LUT, and lines show how far it moves them. Drag to rotate, double click to reset" />
+  </DockPanel>
+</UserControl>

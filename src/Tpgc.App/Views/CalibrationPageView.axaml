@@ -964,6 +964,7 @@
                           ShowAutomaticInset="True" PointClicked="OnChartLabel" IsVisible="{Binding Cie2D}"
                           ShowTargets="{Binding CieShowTargets}" ShowGamut="{Binding CieShowGamut}" ShowLocus="{Binding CieShowLocus}"
                           Diagram="{Binding CieDiagram}" LuminanceRings="{Binding CieRingsActive}" />
+              <v:LutBuildPanel DataContext="{Binding LutBuild}" />
             </Panel>
           </DockPanel>
         </Border>

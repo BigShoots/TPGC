@@ -410,8 +410,9 @@
               <c:BarChart x:Name="SideGreyError" Data="{Binding Calibration.ErrorChart}" LiveLabel="{Binding Calibration.LiveBar}" Height="140" AutomationProperties.Name="Live greyscale ΔE" />
             </StackPanel>
             <StackPanel IsVisible="{Binding LiveIsColor}" Spacing="4">
-              <TextBlock Classes="label" Text="{Binding Calibration.CieChartLabel}" />
-              <c:CieChart x:Name="SideCie" Data="{Binding Calibration.CieData}" LiveName="{Binding Calibration.LiveBar}" Height="240" AutomationProperties.Name="Live chromaticity" />
+              <v:LutBuildPanel x:Name="SideCube" DataContext="{Binding Calibration.LutBuild}" Height="240" IsVisible="{Binding IsVisible}" />
+              <TextBlock Classes="label" Text="{Binding Calibration.CieChartLabel}" IsVisible="{Binding !Calibration.LutBuild.IsVisible}" />
+              <c:CieChart x:Name="SideCie" IsVisible="{Binding !Calibration.LutBuild.IsVisible}" Data="{Binding Calibration.CieData}" LiveName="{Binding Calibration.LiveBar}" Height="240" AutomationProperties.Name="Live chromaticity" />
               <TextBlock Classes="label" Text="{Binding Calibration.ColorDeltaELabel}" TextWrapping="Wrap" />
               <WrapPanel ItemSpacing="12">
                 <CheckBox Content="Include luminance error" FontSize="12" MinHeight="22" IsChecked="{Binding Calibration.ColorIncludeLuminance}"

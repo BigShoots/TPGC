@@ -79,7 +79,7 @@ public partial class AutomationPageView : UserControl
         SideGreyError.Height = Math.Round(140 * scale);
         // The diagram takes the height first; the error bars get what it leaves.
         double cie = Math.Max(240, Math.Min(0.85 * width, room - 140));
-        SideCie.Height = Math.Round(cie);
+        SideCie.Height = SideCube.Height = Math.Round(cie);
         SideColorError.Height = Math.Round(Math.Clamp(room - cie, 140, 220));
     }
 

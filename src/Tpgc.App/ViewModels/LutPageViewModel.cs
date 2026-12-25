@@ -526,6 +526,9 @@ public partial class LutPageViewModel : PageViewModel
     [ObservableProperty]
     public partial CieChartData? MeasureCie { get; set; }
 
+    /// <summary>The live cube of an Auto Cal's 3D LUT.</summary>
+    public LutBuild LiveCube { get; } = new();
+
     [ObservableProperty]
     public partial bool IsSolving { get; set; }
 
@@ -661,8 +664,19 @@ public partial class LutPageViewModel : PageViewModel
         MeasureCie = CieFor(space, points);
         _run = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         live?.Invoke(series, null);
+        if (autoCal)
+        {
+            LiveCube.Begin("Measuring the colours of the panel");
+            LiveCube.Expect(series.Steps.Where(s => LutSolveRequest.TryParseTriplet(s.Name, out _, out _, out _)).DistinctBy(s => s.Name).Select(s =>
+            {
+                LutSolveRequest.TryParseTriplet(s.Name, out var r, out var g, out var b);
+                return new LutBuildPoint(s.Name, r, g, b, false, false, null);
+            }));
+        }
         var progress = new Progress<SeriesProgress>(update =>
         {
+            if (autoCal && update.Phase is SeriesPhase.ShowingPatch) LiveCube.Reading(update.Step.Name);
+            if (autoCal && update.Reading is { } read) LiveCube.Done(read.Step.Name, null);
             int current = update.Index + (update.Phase == SeriesPhase.StepDone ? 1 : 0);
             MeasurePercent = 100.0 * current / update.Count;
             MeasureCounter = update.Phase == SeriesPhase.Inserting

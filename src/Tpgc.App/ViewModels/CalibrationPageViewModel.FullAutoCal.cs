@@ -149,6 +149,9 @@ public partial class CalibrationPageViewModel
     /// <summary>Fine tunes the LUT that is on the TV; the flag asks for the thorough set.</summary>
     public Func<ushort[], bool, Action<string>, CancellationToken, Task<LutWorkflowResult>>? TuneFullLut { get; set; }
 
+    /// <summary>The live cube of the 3D LUT stage and the fine tune.</summary>
+    public LutBuild LutBuild { get; set; } = new();
+
     /// <summary>One choice that sets Dark Detail, the shadow fix and the 3D LUT; Advanced shows them.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FullIsAdvanced), nameof(FullLevelHint), nameof(FullShowsShadowFix), nameof(FullShowsProfiling), nameof(FullIsLattice), nameof(FullCanTuneAfter))]

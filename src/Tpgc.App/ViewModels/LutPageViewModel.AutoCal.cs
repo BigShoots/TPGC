@@ -155,6 +155,7 @@ public partial class LutPageViewModel
         async Task Upload(ushort[] data)
         {
             CheckMode();
+            if (LiveCube.IsVisible) LiveCube.Move(data, StatusText);
             var result = await _lg.RunAsync("Loading the 3D LUT", async _ =>
             {
                 var calibration = await TvCalibrationAsync();
@@ -173,9 +174,14 @@ public partial class LutPageViewModel
             var series = SeriesBuilder.BuildPoints(options, patches.Select(p=>(p.Signal[0],p.Signal[1],p.Signal[2])), "3D LUT fine tune");
             var runner = new SeriesRunner(_generators.Selected,meter);
             var run = ForAutoCal(MeasurementRunOptions.From(_settings,signal=="hdr10",_meters.CurrentSettings?.CorrectionFile));
+            LiveCube.Caption = engine.Stage;
+            LiveCube.Expect(patches.Select(p => new LutBuildPoint(p.Name, engine.Position(p)[0], engine.Position(p)[1], engine.Position(p)[2], false, false, null)));
             var progress = new Progress<SeriesProgress>(p=>
             {
                 if (p.Index >= patches.Count || !IsMeasuring) return;
+                var patch = patches[p.Index];
+                if (p.Phase is SeriesPhase.ShowingPatch) LiveCube.Reading(patch.Name);
+                if (p.Reading?.Measurement is { } m) LiveCube.Done(patch.Name, engine.LiveError(patch, [m.X, m.Y, m.Z]));
                 MeasurePercent = 100.0*p.Index/patches.Count;
                 MeasureCounter = $"{engine.Stage}, {p.Index+1} of {patches.Count} · {patches[p.Index].Name}";
                 Status(MeasureCounter);
@@ -204,6 +210,7 @@ public partial class LutPageViewModel
                     return LutWorkflowResult.Fail("Select and confirm the saved picture mode first.");
                 await Upload(payload);
             }
+            LiveCube.Begin("Measuring colours through the LUT", payload);
             await Task.Delay(1100,stop.Token);
             engine = new LutFineTune(signal=="hdr10",gamut,gamma,white,session.Generation.LegacyNeutralGuard, inferWhite: saved is { TargetWhite: null }, thorough: thorough);
             var best = await engine.RunAsync(payload,session.Capabilities.LutGrid,Read,Upload,Status,stop.Token,StartupLog.Write);
@@ -235,6 +242,7 @@ public partial class LutPageViewModel
             try { if (held) await _meters.StandardObserver.ReleaseAsync(); }
             finally
             {
+                LiveCube.End();
                 _run = null;
                 IsMeasuring = IsBusy = false;
             }
@@ -339,6 +347,18 @@ public partial class LutPageViewModel
             ErrorText = _meters.Current is null ? "Connect the meter on the Calibration tab first." : "Start a pattern generator first.";
             return;
         }
+        try
+        {
+            await MeasureAndUploadAsync(profile, grid);
+        }
+        finally
+        {
+            LiveCube.End();
+        }
+    }
+
+    private async Task MeasureAndUploadAsync(ProfilingSeries profile, int grid)
+    {
         // The display must be measured without a LUT of its own in the way.
         if (!await ResetTvLutAsync()) return;
         if (await HoldStandardObserverAsync() is { } observerProblem)
@@ -363,7 +383,8 @@ public partial class LutPageViewModel
         try
         {
             lut = await Task.Run(() => LutSolver.GenerateLgPayload(result, grid));
-            var export = Library.Export(result, _lg.CalibrationPictureMode is { Length: > 0 } mode ? mode : null, null, lut);
+            LiveCube.Move(lut, "Loading the 3D LUT on the TV");
+            var export = Library.Export(result, _lg!.CalibrationPictureMode is { Length: > 0 } mode ? mode : null, null, lut);
             RefreshLibrary();
             ViewSolved(export.CubeName);
             SolvedName = export.CubeName;
@@ -383,6 +404,19 @@ public partial class LutPageViewModel
     /// start modal. HDR10 always uses the matrix method.
     /// </summary>
     public async Task<LutWorkflowResult> RunWorkflowAutoCalAsync(string methodKey, string? latticeKey, Action<string>? status,
+        Action<MeasurementSeries, SeriesProgress?>? live, CancellationToken ct)
+    {
+        try
+        {
+            return await RunWorkflowCoreAsync(methodKey, latticeKey, status, live, ct);
+        }
+        finally
+        {
+            LiveCube.End();
+        }
+    }
+
+    private async Task<LutWorkflowResult> RunWorkflowCoreAsync(string methodKey, string? latticeKey, Action<string>? status,
         Action<MeasurementSeries, SeriesProgress?>? live, CancellationToken ct)
     {
         if (_lg is null || _lg.Session is not { } session) return LutWorkflowResult.Fail("Connect the LG TV first.");
@@ -423,6 +457,7 @@ public partial class LutPageViewModel
         try
         {
             lut = await Task.Run(() => LutSolver.GenerateLgPayload(result, grid), CancellationToken.None);
+            LiveCube.Move(lut, "Loading the 3D LUT on the TV");
             var export = Library.Export(result, _lg.CalibrationPictureMode is { Length: > 0 } mode ? mode : null, null, lut);
             RefreshLibrary();
             ViewSolved(export.CubeName);
