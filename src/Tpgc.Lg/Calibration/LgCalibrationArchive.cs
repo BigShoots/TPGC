@@ -126,12 +126,20 @@ public sealed class LgCalibrationArchive(string dataDirectory)
         dpg_data = record.Dpg ?? [],
     }, new JsonSerializerOptions { WriteIndented = true });
 
-    /// <summary>The newest record of a picture mode and signal that has a DPG (and a 3D LUT when asked).</summary>
-    public LgCalibrationRecord? Latest(string pictureMode, string signal, bool needLut3d = false) =>
+    /// <summary>The newest record of a picture mode and signal that has a DPG.</summary>
+    public LgCalibrationRecord? Latest(string pictureMode, string signal) =>
         List().FirstOrDefault(r => string.Equals(r.PictureMode, pictureMode, StringComparison.OrdinalIgnoreCase)
             && string.Equals(r.Signal, signal, StringComparison.OrdinalIgnoreCase)
-            && r.Dpg is { Length: 3072 }
-            && (!needLut3d || r.Lut3d is { Length: > 0 }));
+            && r.Dpg is { Length: 3072 });
+
+    /// <summary>
+    /// The newest 3D LUT of a picture mode and signal, with or without a DPG in its record: a fine tune
+    /// or a 3D LUT made on its own is saved without one, and it is what the TV holds.
+    /// </summary>
+    public ushort[]? Latest3dLut(string pictureMode, string signal) =>
+        List().FirstOrDefault(r => string.Equals(r.PictureMode, pictureMode, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(r.Signal, signal, StringComparison.OrdinalIgnoreCase)
+            && r.Lut3d is { Length: > 0 })?.Lut3d;
 
     private static string Safe(string text)
     {

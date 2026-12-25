@@ -487,7 +487,7 @@ public partial class CalibrationPageViewModel
             SetAutoCalStatus($"No saved HDR tone curve was found for picture mode {mode}. Run a greyscale or Full Auto Cal on it first.", true);
             return;
         }
-        var lut = LgArchive?.Latest(mode, "hdr10", needLut3d: true)?.Lut3d;
+        var lut = LgArchive?.Latest3dLut(mode, "hdr10");
         if (lut is null)
         {
             SetAutoCalStatus($"No saved HDR 3D LUT was found for picture mode {mode}. Run a 3D LUT or Full Auto Cal on it first.", true);
