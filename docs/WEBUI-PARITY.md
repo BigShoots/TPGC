@@ -16,7 +16,7 @@ Each table row is one control or display:
   - **Done in TPGC**: the TPGC interface offers it.
   - **Partial**: TPGC offers a reduced version (fewer options, fixed values, different place).
   - **Missing**: not in the TPGC interface. "engine exists" in Notes means a TPGC library (`Tpgc.Lg`, `Tpgc.Calibration`, `Tpgc.Meters`, `Tpgc.Generators`) already implements it and only the UI is missing.
-  - **N/A (not planned)**: deliberately left out of TPGC (the Automation workspace only; LG Auto Cal is in scope).
+  - **N/A (not planned)**: deliberately left out of TPGC.
   - **N/A (Pi only)**: belongs to the Raspberry Pi itself (Wi-Fi, access point, Bluetooth, Pi HDMI DRM properties, boot config, fan, GPU memory, OS updates, web layout). "Remote PGenerator" in Notes means TPGC could still offer it as a setting of a PGenerator it drives over the network.
 - **Notes**: TPGC page it belongs on, engine status, design differences.
 
@@ -24,7 +24,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 - TPGC has no Pi. Output signal settings apply to the selected generator: a remote PGenerator (full control through POST /api/config), the built-in generator (the operating system owns resolution, bit depth, format, range and infoframes, so these are read-only there), madTPG, or the LG internal generator (the TV's mode comes from the content it is playing).
 - The Patch Companion pairing used by the WebUI is not needed: TPGC runs the patch generator locally.
-- TPGC has no Automation workspace. Batch automation (queues) stays on the PGenerator and is not planned for the Windows application.
+- The Automation page runs its batches in TPGC itself, with TPGC's meter and generator. It, the Auto Cal tab and the 3D LUT AutoCal card show only while an LG TV is connected; a running batch keeps its page.
 
 ## Workspace map
 
@@ -33,7 +33,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 | Output | Generator | Generator choice, start/stop and a test-patch panel; no output signal settings |
 | Patterns | Patterns | Placeholder |
 | Calibration | Calibration | Meter connect, single read, nine fixed series, four greyscale charts, readings table |
-| Automation | Calibration and LG Display | None |
+| Automation | Automation (LG TV connected) | Queues, recipes, readiness check, live run, history |
 | 3D LUT | 3D LUT | Placeholder |
 | Display Profiler | Display Profiler | Placeholder |
 | Meter Profiler | Meter Profiling | Correction library list, spectral and matrix viewer, import, export, rename, delete and profile creation; feeds the Calibration display types |
@@ -45,7 +45,7 @@ TPGC differs from the WebUI in ways that change how some items map:
 
 ## Status summary
 
-Rows per status: **Done in TPGC 606**, **Partial 0**, **Missing 0**, **N/A 255** (861 rows).
+Rows per status: **Done in TPGC 753**, **Partial 0**, **Missing 0**, **N/A 108** (861 rows).
 
 | Section | Done in TPGC | Partial | Missing | N/A |
 |---|---|---|---|---|
@@ -53,7 +53,7 @@ Rows per status: **Done in TPGC 606**, **Partial 0**, **Missing 0**, **N/A 255**
 | 1. Output | 23 | 0 | 0 | 6 |
 | 2. Patterns | 19 | 0 | 0 | 0 |
 | 3. Calibration | 248 | 0 | 0 | 8 |
-| 4. Automation | 0 | 0 | 0 | 165 |
+| 4. Automation | 147 | 0 | 0 | 18 |
 | 5. 3D LUT | 72 | 0 | 0 | 1 |
 | 6. Display Profiler | 91 | 0 | 0 | 7 |
 | 7. Meter Profiler | 33 | 0 | 0 | 0 |
@@ -631,211 +631,211 @@ The Automation workspace (card `#automationCard`, desktop workspace "automation"
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Automation state badge (`pgAutomationState`) | Status badge | Idle (default); Checking; Starting; Running; Paused; Stopping; Completing; Interrupted; Complete; Complete with warnings; Stopped; Failed; Blocked | Shows the run status from the `GET /api/automation/runs/current` poll (about every 2 s). Colours: green = complete; accent = active; orange = paused, interrupted or complete with warnings; red = failed or blocked | N/A (not planned) | Calibration page. TPGC shows only a series status line |
-| Intro text | Static text | "Configure each TV setup, then run the batch in order. Every item keeps its own results." | Static | N/A (not planned) | Calibration page |
-| Notice banner (`pgAutomationNotice`) | Status/alert box | Hidden when empty. Levels: info (grey), warning (orange), error (red) | Shows the result of the last action. Info notices clear on the next status change after 5 s, or after 2 min when idle | N/A (not planned) | Calibration page |
-| Progress box: title and message | Status block | Title examples: "Job N of M: name · status"; "Checking the whole queue"; "Last readiness check passed / did not pass"; "Last batch <status> · <queue>" | Built from the run's `active_item`, `operation_progress.message`, `worker_status.message` and the latest runner log entry | N/A (not planned) | Calibration page. TPGC has a progress bar for one series only, with no batch title or stage message |
-| Progress box: stage progress bar | Progress bar | value = stage_completed, max = stage_total. Unit is patches, checks or steps | Label shows the stage name (for example Initial checks, Before readings, Calibrating the 1D LUT, 3D LUT profiling, Dolby Vision profiling, Applying TV settings, Setting 100% white luminance) and "N of M <unit>", or the held state (Paused, Interrupted, Stopped, Failed, Status unavailable) | N/A (not planned) | Calibration page. TPGC has one progress bar for a series |
-| Progress box: whole-queue bar | Thin progress bar | Fraction = progress.completed / progress.total (stages) | "Whole queue · N of M stages" | N/A (not planned) | Calibration page |
-| Readout: elapsed | Numeric readout | Whole-minute clock, "Xh MMm" or "Mm" | Time since run (or check) created. Updates every 1 s, but the text changes once a minute | N/A (not planned) | Calibration page |
-| Readout: this stage | Numeric readout | Whole-minute clock | Time since `stage_started_at` | N/A (not planned) | Calibration page |
-| Readout: ETA for job (or checks) left | Numeric readout | Range text rounded outward, for example "5–10 min" or "1–1.5 h". Minimum 1 min. Steps are 1, 5 or 30 min. Label suffixes: estimating / paused / updating / waiting for the runner / timed stages only | Comes from server `run.time_estimate` (PGAutomationETA): job_remaining_seconds and `ranges.job.low/high`, counted down locally. Becomes "updating" when stale (>180 s) | N/A (not planned) | Calibration page. ETA model is server-side |
-| Readout: whole batch left | Numeric readout | Same range format. "timed stages only" means the figure is a floor | Uses time_estimate.batch_known_seconds and batch_unknown_stages | N/A (not planned) | Calibration page |
-| Live connection indicator | Dot + text | Live (green pulse); Updates delayed (orange; poll late or heartbeat >60 s); Connection lost (red; 3 missed polls) | Health of the browser poll and runner heartbeat | N/A (not planned) | Calibration page. For a local runner this becomes runner-alive state |
-| Jobs complete / checked count | Text | "N of M jobs complete" or "N of M jobs checked" | Counted from run items | N/A (not planned) | Calibration page |
-| ETA note | Text | For example "Batch estimate covers X of Y remaining stages"; "Estimates adjusted to this run's measured progress"; "Starting estimates use recorded calibration timings"; "Estimates use timings from similar jobs" | From time_estimate flags | N/A (not planned) | Calibration page |
-| Problems / warnings disclosure | Details list | Open by default when there are errors. Items are levelled error (red), warning (orange) or note (grey) | Run failure, item failures, item warnings, heartbeat-lost warning, readiness issues. Includes a "Technical details" JSON block | N/A (not planned) | Calibration page |
-| Recorded warnings disclosure | Details list | "N recorded warnings" | Unique run and item warnings | N/A (not planned) | Calibration page |
-| Clear last batch / Clear last check | Button | Shown only when the last run is terminal | `POST /api/automation/runs/{id}/control/clear` | N/A (not planned) | Calibration page |
-| Dismiss previous check | Button | Shown for a saved readiness result (ready, blocked, failed or interrupted) | `POST /api/automation/readiness/dismiss` {request_id}. Does not bypass future checks | N/A (not planned) | Calibration page |
-| Activity log (`pgAutomationActivity`) | Collapsible log panel | Closed by default. Height 240 px, monospace. Shows up to 500 entries | Each entry: time · source (Runner / Observed in browser / Activity) · Job N · message, coloured by level (error, warning, note, info, ok). Data comes from `activity.entries` in runs/current (incremental cursor). In History the log shows that run's saved activity | N/A (not planned) | Calibration page |
-| Activity log entry count | Text | "· N entries" | Count | N/A (not planned) | Calibration page |
-| Log context label | Text | Queue name, or "Startup checks and batch output". Prefixed "History · " for saved runs | Static/derived | N/A (not planned) | Calibration page |
-| Jump to latest | Button | n/a | Opens the log, scrolls to the end and turns follow on (local) | N/A (not planned) | Calibration page |
-| Follow state | Text | "Following latest" / "Scroll paused". Scrolling up pauses follow | Local | N/A (not planned) | Calibration page |
-| Log limit note | Text | Explains the cap of 500 entries and 64 KiB of runner output; the full log stays saved with the run | Static/derived | N/A (not planned) | Calibration page |
-| View tabs | Tab strip | Queue (shows job count; default); Saved Recipes; Live Run; History. Arrow keys, Home and End switch tabs | Switches panel. History refreshes the lists; Live Run triggers a poll | N/A (not planned) | Calibration page (sub-tabs) |
+| Automation state badge (`pgAutomationState`) | Status badge | Idle (default); Checking; Starting; Running; Paused; Stopping; Completing; Interrupted; Complete; Complete with warnings; Stopped; Failed; Blocked | Shows the run status from the `GET /api/automation/runs/current` poll (about every 2 s). Colours: green = complete; accent = active; orange = paused, interrupted or complete with warnings; red = failed or blocked | Done in TPGC | Badge beside the page title |
+| Intro text | Static text | "Configure each TV setup, then run the batch in order. Every item keeps its own results." | Static | Done in TPGC | Automation page |
+| Notice banner (`pgAutomationNotice`) | Status/alert box | Hidden when empty. Levels: info (grey), warning (orange), error (red) | Shows the result of the last action. Info notices clear on the next status change after 5 s, or after 2 min when idle | Done in TPGC | Automation page |
+| Progress box: title and message | Status block | Title examples: "Job N of M: name · status"; "Checking the whole queue"; "Last readiness check passed / did not pass"; "Last batch <status> · <queue>" | Built from the run's `active_item`, `operation_progress.message`, `worker_status.message` and the latest runner log entry | Done in TPGC | Automation page |
+| Progress box: stage progress bar | Progress bar | value = stage_completed, max = stage_total. Unit is patches, checks or steps | Label shows the stage name (for example Initial checks, Before readings, Calibrating the 1D LUT, 3D LUT profiling, Dolby Vision profiling, Applying TV settings, Setting 100% white luminance) and "N of M <unit>", or the held state (Paused, Interrupted, Stopped, Failed, Status unavailable) | Done in TPGC | Automation page |
+| Progress box: whole-queue bar | Thin progress bar | Fraction = progress.completed / progress.total (stages) | "Whole queue · N of M stages" | Done in TPGC | Automation page |
+| Readout: elapsed | Numeric readout | Whole-minute clock, "Xh MMm" or "Mm" | Time since run (or check) created. Updates every 1 s, but the text changes once a minute | Done in TPGC | Automation page |
+| Readout: this stage | Numeric readout | Whole-minute clock | Time since `stage_started_at` | Done in TPGC | Automation page |
+| Readout: ETA for job (or checks) left | Numeric readout | Range text rounded outward, for example "5–10 min" or "1–1.5 h". Minimum 1 min. Steps are 1, 5 or 30 min. Label suffixes: estimating / paused / updating / waiting for the runner / timed stages only | Comes from server `run.time_estimate` (PGAutomationETA): job_remaining_seconds and `ranges.job.low/high`, counted down locally. Becomes "updating" when stale (>180 s) | Done in TPGC | Automation page |
+| Readout: whole batch left | Numeric readout | Same range format. "timed stages only" means the figure is a floor | Uses time_estimate.batch_known_seconds and batch_unknown_stages | Done in TPGC | Automation page |
+| Live connection indicator | Dot + text | Live (green pulse); Updates delayed (orange; poll late or heartbeat >60 s); Connection lost (red; 3 missed polls) | Health of the browser poll and runner heartbeat | N/A | The batch runs in TPGC itself, so there is no connection to lose |
+| Jobs complete / checked count | Text | "N of M jobs complete" or "N of M jobs checked" | Counted from run items | Done in TPGC | Automation page |
+| ETA note | Text | For example "Batch estimate covers X of Y remaining stages"; "Estimates adjusted to this run's measured progress"; "Starting estimates use recorded calibration timings"; "Estimates use timings from similar jobs" | From time_estimate flags | Done in TPGC | Automation page |
+| Problems / warnings disclosure | Details list | Open by default when there are errors. Items are levelled error (red), warning (orange) or note (grey) | Run failure, item failures, item warnings, heartbeat-lost warning, readiness issues. Includes a "Technical details" JSON block | Done in TPGC | Automation page |
+| Recorded warnings disclosure | Details list | "N recorded warnings" | Unique run and item warnings | Done in TPGC | Automation page |
+| Clear last batch / Clear last check | Button | Shown only when the last run is terminal | `POST /api/automation/runs/{id}/control/clear` | Done in TPGC | Automation page |
+| Dismiss previous check | Button | Shown for a saved readiness result (ready, blocked, failed or interrupted) | `POST /api/automation/readiness/dismiss` {request_id}. Does not bypass future checks | Done in TPGC | Automation page |
+| Activity log (`pgAutomationActivity`) | Collapsible log panel | Closed by default. Height 240 px, monospace. Shows up to 500 entries | Each entry: time · source (Runner / Observed in browser / Activity) · Job N · message, coloured by level (error, warning, note, info, ok). Data comes from `activity.entries` in runs/current (incremental cursor). In History the log shows that run's saved activity | Done in TPGC | Automation page |
+| Activity log entry count | Text | "· N entries" | Count | N/A | The log shows its lines and follows the latest |
+| Log context label | Text | Queue name, or "Startup checks and batch output". Prefixed "History · " for saved runs | Static/derived | N/A | One log, on the Automation page |
+| Jump to latest | Button | n/a | Opens the log, scrolls to the end and turns follow on (local) | Done in TPGC | Automation page |
+| Follow state | Text | "Following latest" / "Scroll paused". Scrolling up pauses follow | Local | Done in TPGC | Automation page |
+| Log limit note | Text | Explains the cap of 500 entries and 64 KiB of runner output; the full log stays saved with the run | Static/derived | N/A | The latest 2,000 lines are kept with the run |
+| View tabs | Tab strip | Queue (shows job count; default); Saved Recipes; Live Run; History. Arrow keys, Home and End switch tabs | Switches panel. History refreshes the lists; Live Run triggers a poll | Done in TPGC | Automation page |
 
 ### Queue tab
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Selected queue | Dropdown | "<draft name> · N jobs" (unsaved draft, shown only when the draft has no saved queue); reference-settings = "Reference settings · 6 jobs" (built in); saved:<id> = "<name> · N jobs[ · unsaved]" for each saved queue | Loads the chosen queue into the draft. Asks for confirmation if the draft has unsaved edits. Saved list comes from `GET /api/automation/queues`. The draft is kept in browser localStorage `pgen.automation.queueDraft` | N/A (not planned) | Calibration page. A TPGC equivalent would store queues in its data folder |
-| + New queue | Button | n/a | Opens the Queue name dialog (new empty queue) | N/A (not planned) | Calibration page |
-| Delete queue | Button | Disabled for an unsaved draft or the Reference queue (tooltip gives the reason) | Confirm, then `POST /api/automation/queues/delete` {id} | N/A (not planned) | Calibration page |
-| When the batch finishes | Dropdown | restore-original = Restore original signal and picture mode where readable (default); keep-last = Leave the final calibrated mode selected | Stored as `queue.finish_policy`. Temporary protection settings are restored in both cases | N/A (not planned) | LG Display page (TV state) |
-| Run queue | Primary button | Disabled while a run is occupied, checks are running or a start is pending. Text changes to "Checking and Starting…" | `POST /api/automation/runs/start` {queue, request_id} (timeout 300 s). Rechecks every job, then calibrates. Switches to Live Run | N/A (not planned) | Calibration page. Engine exists (Tpgc.Calibration runner) but has no queue concept |
-| Check Readiness | Button | Confirm dialog: "Check all jobs" | `POST /api/automation/readiness` {scope:'queue', confirm_mode_switches:true, items, queue_name, request_id}. Switches signals and picture modes temporarily, then restores them. No calibration. May create a preflight-only run | N/A (not planned) | LG Display page (compatibility) + Calibration page |
-| Save Pending Changes | Primary button | Visible only while editing a live run's pending jobs | `POST /api/automation/runs/{id}/edit` {first_pending, items} | N/A (not planned) | Calibration page |
-| Action blocker note | Text + "Open Live Run" button | Hidden unless blocked | Reasons: cleanup required, checks in progress, previous batch still active, start pending | N/A (not planned) | Calibration page |
-| Readiness results (`pgAutomationReadiness`) | Grouped check list | Summary line "N checks · X failed · Y to check · Z manual". Groups: Equipment and queue, then Job N · name | Each failed or warning check is listed with its stage label and message. Opens automatically when errors exist. Shows a notice if the result belongs to a different queue | N/A (not planned) | LG Display page + Calibration page |
-| Explanatory text | Static | Explains that Run queue is the only action that calibrates | Static | N/A (not planned) | Calibration page |
-| Jobs heading | Text | "N jobs in <queue name>" plus save state: Not saved yet / Saved queue / Unsaved changes / Reference settings · copy this queue to make your own / Reference copy · unsaved changes / Editing pending jobs | Derived | N/A (not planned) | Calibration page |
-| Save queue / Save changes / Copy queue | Button | The label depends on state. Disabled when the queue is saved and unchanged, or when editing a run | `POST /api/automation/queues` {queue}. New and Reference queues open the name dialog first | N/A (not planned) | Calibration page |
-| Queue options → Rename | Menu button | n/a | Opens the name dialog, then `POST /api/automation/queues` | N/A (not planned) | Calibration page |
-| Queue options → Save a copy | Menu button | n/a | Opens the name dialog, then `POST /api/automation/queues` (new id) | N/A (not planned) | Calibration page |
-| Queue options → Discard changes | Menu button | Disabled for an unsaved draft | Reloads the selected saved queue (local) | N/A (not planned) | Calibration page |
-| Queue context | Text + "Stop editing" button | Shown while editing a live run's pending items | "Editing pending items for <run id>. Active and completed items are locked." Stop editing releases the binding | N/A (not planned) | Calibration page |
-| Reorder status | Text | e.g. "<job> moved to job N." | Local | N/A (not planned) | Calibration page |
-| Job row | List row | Shows: number badge, ⠿ drag handle (pointer drag; Arrow Up/Down moves the job), name, drift badge, summary ("SDR · Filmmaker" plus steps such as "Before readings → 1D LUT + hybrid3 3D LUT → After readings"), and a "Settings and targets" disclosure (pills plus targets and TV settings list) | Locked rows (already run in a live batch) show their status instead of actions | N/A (not planned) | Calibration page |
-| Drift badge | Pill (orange) | "Differs from recipe/reference · N fields". Tooltip lists field: was → now | Compares the job against its source recipe or reference template, field by field (picture_mode, signal, gamma, gamut, ΔE target and formula, colour format, bpc, range, patch size, delay, settle, display type, observer, white xy, panel-light policy and value, panel protection, calibration method/profile/lattice/cube size, and so on) | N/A (not planned) | Calibration page |
-| Job → Configure | Button | n/a | Opens the item editor for this job | N/A (not planned) | Calibration page |
-| Job → More → Move up / Move down | Menu buttons | Disabled at the ends or next to locked jobs | Reorders (local draft) | N/A (not planned) | Calibration page |
-| Job → More → Duplicate job | Menu button | n/a | Inserts a "(copy)" below | N/A (not planned) | Calibration page |
-| Job → More → Remove job | Menu button | n/a | Removes the job (local draft) | N/A (not planned) | Calibration page |
-| Empty state | Text | "No jobs in this queue" | Static | N/A (not planned) | Calibration page |
-| + Add job | Primary button | n/a | Opens the item editor with new-job defaults (see editor) | N/A (not planned) | Calibration page |
-| Add from saved recipe → Saved recipe | Dropdown | "" = Choose a saved recipe… (default); one option per saved recipe name | Picks a recipe | N/A (not planned) | Calibration page |
-| Add from saved recipe → Add job | Button | Shows an error if no recipe is chosen | Appends a snapshot of the recipe, stamped with source_recipe | N/A (not planned) | Calibration page |
-| Footer note | Static | "Later items in the same picture mode replace its settings and calibration…" | Static | N/A (not planned) | LG Display page |
+| Selected queue | Dropdown | "<draft name> · N jobs" (unsaved draft, shown only when the draft has no saved queue); reference-settings = "Reference settings · 6 jobs" (built in); saved:<id> = "<name> · N jobs[ · unsaved]" for each saved queue | Loads the chosen queue into the draft. Asks for confirmation if the draft has unsaved edits. Saved list comes from `GET /api/automation/queues`. The draft is kept in browser localStorage `pgen.automation.queueDraft` | Done in TPGC | Automation page |
+| + New queue | Button | n/a | Opens the Queue name dialog (new empty queue) | Done in TPGC | Automation page |
+| Delete queue | Button | Disabled for an unsaved draft or the Reference queue (tooltip gives the reason) | Confirm, then `POST /api/automation/queues/delete` {id} | Done in TPGC | Automation page |
+| When the batch finishes | Dropdown | restore-original = Restore original signal and picture mode where readable (default); keep-last = Leave the final calibrated mode selected | Stored as `queue.finish_policy`. Temporary protection settings are restored in both cases | Done in TPGC | Automation page |
+| Run queue | Primary button | Disabled while a run is occupied, checks are running or a start is pending. Text changes to "Checking and Starting…" | `POST /api/automation/runs/start` {queue, request_id} (timeout 300 s). Rechecks every job, then calibrates. Switches to Live Run | Done in TPGC | Automation page |
+| Check Readiness | Button | Confirm dialog: "Check all jobs" | `POST /api/automation/readiness` {scope:'queue', confirm_mode_switches:true, items, queue_name, request_id}. Switches signals and picture modes temporarily, then restores them. No calibration. May create a preflight-only run | Done in TPGC | Automation page |
+| Save Pending Changes | Primary button | Visible only while editing a live run's pending jobs | `POST /api/automation/runs/{id}/edit` {first_pending, items} | Done in TPGC | Automation page |
+| Action blocker note | Text + "Open Live Run" button | Hidden unless blocked | Reasons: cleanup required, checks in progress, previous batch still active, start pending | N/A | Buttons are disabled until the queue has a job; reasons show in the notice line |
+| Readiness results (`pgAutomationReadiness`) | Grouped check list | Summary line "N checks · X failed · Y to check · Z manual". Groups: Equipment and queue, then Job N · name | Each failed or warning check is listed with its stage label and message. Opens automatically when errors exist. Shows a notice if the result belongs to a different queue | Done in TPGC | In the progress box: problems, warnings and manual checks per job |
+| Explanatory text | Static | Explains that Run queue is the only action that calibrates | Static | Done in TPGC | Automation page |
+| Jobs heading | Text | "N jobs in <queue name>" plus save state: Not saved yet / Saved queue / Unsaved changes / Reference settings · copy this queue to make your own / Reference copy · unsaved changes / Editing pending jobs | Derived | Done in TPGC | Automation page |
+| Save queue / Save changes / Copy queue | Button | The label depends on state. Disabled when the queue is saved and unchanged, or when editing a run | `POST /api/automation/queues` {queue}. New and Reference queues open the name dialog first | Done in TPGC | Automation page |
+| Queue options → Rename | Menu button | n/a | Opens the name dialog, then `POST /api/automation/queues` | Done in TPGC | Automation page |
+| Queue options → Save a copy | Menu button | n/a | Opens the name dialog, then `POST /api/automation/queues` (new id) | Done in TPGC | Automation page |
+| Queue options → Discard changes | Menu button | Disabled for an unsaved draft | Reloads the selected saved queue (local) | Done in TPGC | Automation page |
+| Queue context | Text + "Stop editing" button | Shown while editing a live run's pending items | "Editing pending items for <run id>. Active and completed items are locked." Stop editing releases the binding | Done in TPGC | Automation page |
+| Reorder status | Text | e.g. "<job> moved to job N." | Local | N/A | The row under the pointer is outlined while dragging |
+| Job row | List row | Shows: number badge, ⠿ drag handle (pointer drag; Arrow Up/Down moves the job), name, drift badge, summary ("SDR · Filmmaker" plus steps such as "Before readings → 1D LUT + hybrid3 3D LUT → After readings"), and a "Settings and targets" disclosure (pills plus targets and TV settings list) | Locked rows (already run in a live batch) show their status instead of actions | Done in TPGC | Automation page |
+| Drift badge | Pill (orange) | "Differs from recipe/reference · N fields". Tooltip lists field: was → now | Compares the job against its source recipe or reference template, field by field (picture_mode, signal, gamma, gamut, ΔE target and formula, colour format, bpc, range, patch size, delay, settle, display type, observer, white xy, panel-light policy and value, panel protection, calibration method/profile/lattice/cube size, and so on) | Done in TPGC | Automation page |
+| Job → Configure | Button | n/a | Opens the item editor for this job | Done in TPGC | Automation page |
+| Job → More → Move up / Move down | Menu buttons | Disabled at the ends or next to locked jobs | Reorders (local draft) | Done in TPGC | Automation page |
+| Job → More → Duplicate job | Menu button | n/a | Inserts a "(copy)" below | Done in TPGC | Automation page |
+| Job → More → Remove job | Menu button | n/a | Removes the job (local draft) | Done in TPGC | Automation page |
+| Empty state | Text | "No jobs in this queue" | Static | Done in TPGC | Automation page |
+| + Add job | Primary button | n/a | Opens the item editor with new-job defaults (see editor) | Done in TPGC | Automation page |
+| Add from saved recipe → Saved recipe | Dropdown | "" = Choose a saved recipe… (default); one option per saved recipe name | Picks a recipe | Done in TPGC | Automation page |
+| Add from saved recipe → Add job | Button | Shows an error if no recipe is chosen | Appends a snapshot of the recipe, stamped with source_recipe | Done in TPGC | Automation page |
+| Footer note | Static | "Later items in the same picture mode replace its settings and calibration…" | Static | Done in TPGC | Automation page |
 
 ### Built-in "Reference settings" queue (preset)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Reference queue jobs | Preset (6 jobs) | dv-filmmaker = Dolby Vision Filmmaker (dolbyVisionFilmMaker); dv-cinema = Dolby Vision Cinema Home (dolbyVisionCinemaBright); hdr-filmmaker = HDR10 Filmmaker (hdrFilmMaker); hdr-cinema = HDR10 Cinema (hdrCinema); sdr-filmmaker = SDR Filmmaker (filmMaker); sdr-cinema = SDR Cinema (cinema) | Built locally by `pgAutomationReferenceItems` (template reference-settings-v5) | N/A (not planned) | LG Display page (picture presets) + Calibration page. Engine exists (Tpgc.Lg picture modes) |
-| Reference per-job defaults | Preset values | Stages: AutoCal + Apply to All Inputs on; before/after readings off. Gamma: SDR Filmmaker BT.1886, SDR Cinema 2.2, HDR/DV ST 2084. Gamut: SDR BT.709, HDR/DV P3-D65. White D65 (0.3127, 0.3290). ΔE target 0.5, ΔE ITP. Method: SDR hybrid3 (with per-node residuals), HDR/DV matrix. Lattice 3, export cube 33. Dark detail on. Shadow fix on for HDR10. Panel light fixed: 95 (SDR Filmmaker) or 100. Display type WOLED (oled_generic), observer CIE 1931 2°. Delay 1000 ms, patch 10 %, settle 8 s. Low-light mode a, trigger 1. Pattern insertion: every 5 s for 5 s at 25 %, plus 1 s at 10 % after every patch. Output: DV RGB 8-bit Full; SDR/HDR YCbCr 4:4:4 10-bit Limited. Quality checks off (SDR limits avg 2, max 3) | Values copied into each job | N/A (not planned) | Calibration page |
-| Reference TV picture pins | Preset values | brightness 50; contrast 85 (SDR) or 100; blackLevel auto; sharpness 0; color 50; tint 0; peakBrightness off (SDR) or high; dynamicContrast, dynamicColor, superResolution, noiseReduction, mpegNoiseReduction, smoothGradation, realCinema and energySaving all off; colorGamut auto (not DV); gamma follows target (SDR); hdrDynamicToneMapping off (HDR10); panel light (backlight / oledLight / oledPixelBrightness) 95 or 100 | Written to the TV per job | N/A (not planned) | LG Display page. Engine exists (Tpgc.Lg) |
-| Reference manual checks / setup notes | Text | "TruMotion: verify Off in the TV menu" plus template notes (AI Brightness, Motion Eye Care, Near Black Detail 0, generator 1080p24, Pattern Delay 0.75 s, HDR metadata 1000/0.005/MaxCLL 1000/MaxFALL 400, DV transport Standard) | Shown in "Setup notes" | N/A (not planned) | LG Display page |
+| Reference queue jobs | Preset (6 jobs) | dv-filmmaker = Dolby Vision Filmmaker (dolbyVisionFilmMaker); dv-cinema = Dolby Vision Cinema Home (dolbyVisionCinemaBright); hdr-filmmaker = HDR10 Filmmaker (hdrFilmMaker); hdr-cinema = HDR10 Cinema (hdrCinema); sdr-filmmaker = SDR Filmmaker (filmMaker); sdr-cinema = SDR Cinema (cinema) | Built locally by `pgAutomationReferenceItems` (template reference-settings-v5) | Done in TPGC | Automation page |
+| Reference per-job defaults | Preset values | Stages: AutoCal + Apply to All Inputs on; before/after readings off. Gamma: SDR Filmmaker BT.1886, SDR Cinema 2.2, HDR/DV ST 2084. Gamut: SDR BT.709, HDR/DV P3-D65. White D65 (0.3127, 0.3290). ΔE target 0.5, ΔE ITP. Method: SDR hybrid3 (with per-node residuals), HDR/DV matrix. Lattice 3, export cube 33. Dark detail on. Shadow fix on for HDR10. Panel light fixed: 95 (SDR Filmmaker) or 100. Display type WOLED (oled_generic), observer CIE 1931 2°. Delay 1000 ms, patch 10 %, settle 8 s. Low-light mode a, trigger 1. Pattern insertion: every 5 s for 5 s at 25 %, plus 1 s at 10 % after every patch. Output: DV RGB 8-bit Full; SDR/HDR YCbCr 4:4:4 10-bit Limited. Quality checks off (SDR limits avg 2, max 3) | Values copied into each job | Done in TPGC | Automation page |
+| Reference TV picture pins | Preset values | brightness 50; contrast 85 (SDR) or 100; blackLevel auto; sharpness 0; color 50; tint 0; peakBrightness off (SDR) or high; dynamicContrast, dynamicColor, superResolution, noiseReduction, mpegNoiseReduction, smoothGradation, realCinema and energySaving all off; colorGamut auto (not DV); gamma follows target (SDR); hdrDynamicToneMapping off (HDR10); panel light (backlight / oledLight / oledPixelBrightness) 95 or 100 | Written to the TV per job | Done in TPGC | Automation page |
+| Reference manual checks / setup notes | Text | "TruMotion: verify Off in the TV menu" plus template notes (AI Brightness, Motion Eye Care, Near Black Detail 0, generator 1080p24, Pattern Delay 0.75 s, HDR metadata 1000/0.005/MaxCLL 1000/MaxFALL 400, DV transport Standard) | Shown in "Setup notes" | Done in TPGC | Automation page |
 
 ### Queue name dialog
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Title | Text | New queue / Rename / Save a copy | n/a | N/A (not planned) | Calibration page |
-| Queue name | Text input | Required, max 120 chars. Default is the current name or "TV calibration queue" | n/a | N/A (not planned) | Calibration page |
-| Help / error text | Text | n/a | Validation errors in red | N/A (not planned) | Calibration page |
-| Cancel | Button | n/a | Closes (blocked while a save is in flight) | N/A (not planned) | Calibration page |
-| Save queue | Primary submit | n/a | `POST /api/automation/queues` {queue} | N/A (not planned) | Calibration page |
+| Title | Text | New queue / Rename / Save a copy | n/a | Done in TPGC | Automation page |
+| Queue name | Text input | Required, max 120 chars. Default is the current name or "TV calibration queue" | n/a | Done in TPGC | Automation page |
+| Help / error text | Text | n/a | Validation errors in red | Done in TPGC | Automation page |
+| Cancel | Button | n/a | Closes (blocked while a save is in flight) | Done in TPGC | Automation page |
+| Save queue | Primary submit | n/a | `POST /api/automation/queues` {queue} | Done in TPGC | Automation page |
 
 ### Saved Recipes tab
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| + New Recipe | Primary button | n/a | Opens the item editor in recipe mode ("Configure Saved Recipe", button "Save Recipe") | N/A (not planned) | Calibration page |
-| Note | Static | "Editing a recipe does not change items already in a queue." | Static | N/A (not planned) | Calibration page |
-| Recipe list | List | One row per recipe: name, pills and targets, TV settings. Empty: "No recipes saved yet…" | From `GET /api/automation/recipes` | N/A (not planned) | Calibration page |
-| Recipe → Edit | Button | n/a | Opens the editor, then `POST /api/automation/recipes` {recipe} (keeps id) | N/A (not planned) | Calibration page |
-| Recipe → Duplicate | Button | n/a | Opens the editor with a "(copy)" and no id, then saves as new | N/A (not planned) | Calibration page |
-| Recipe → Delete | Button | Confirm "Delete recipe" | `POST /api/automation/recipes/delete` {id}. Queued copies remain | N/A (not planned) | Calibration page |
+| + New Recipe | Primary button | n/a | Opens the item editor in recipe mode ("Configure Saved Recipe", button "Save Recipe") | Done in TPGC | Automation page |
+| Note | Static | "Editing a recipe does not change items already in a queue." | Static | Done in TPGC | Automation page |
+| Recipe list | List | One row per recipe: name, pills and targets, TV settings. Empty: "No recipes saved yet…" | From `GET /api/automation/recipes` | Done in TPGC | Automation page |
+| Recipe → Edit | Button | n/a | Opens the editor, then `POST /api/automation/recipes` {recipe} (keeps id) | Done in TPGC | Automation page |
+| Recipe → Duplicate | Button | n/a | Opens the editor with a "(copy)" and no id, then saves as new | Done in TPGC | Automation page |
+| Recipe → Delete | Button | Confirm "Delete recipe" | `POST /api/automation/recipes/delete` {id}. Queued copies remain | Done in TPGC | Automation page |
 
 ### Item editor dialog (Add Queue Item / Configure Item N / Configure Saved Recipe)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Title + Close | Text + button | Add Queue Item / Configure Item N / Configure Saved Recipe | Close cancels the edit | N/A (not planned) | Calibration page |
-| Error box | Alert text | n/a | Validation and server errors | N/A (not planned) | Calibration page |
-| Item name | Text input | Max 120 chars. Default is the picture-mode label (for example "SDR Filmmaker") and follows mode changes | Saved as item.name | N/A (not planned) | Calibration page |
-| Signal format | Dropdown | sdr = SDR (default for new); hdr10 = HDR10; hlg = HLG; dv = Dolby Vision | Re-lists picture modes and applies signal defaults: gamma/gamut, method (HDR10 matrix, otherwise hybrid3), output (DV: RGB, Full, 8-bit; otherwise YCbCr 4:4:4, Limited, 10-bit). HLG turns AutoCal off | N/A (not planned) | Calibration page (TPGC has an HDR checkbox and HDR10 series only; no HLG or DV) |
-| Picture mode | Dropdown | From the LG mode list for the signal (`lgPictureModesForSignal`). Fallbacks: SDR cinema, filmMaker, expert1, expert2; HDR10 hdrCinema, hdrFilmMaker; DV dolbyVisionCinemaBright, dolbyVisionFilmMaker. Default is the Filmmaker mode. After a compatibility check the list becomes the TV's catalogue, and modes not allowed for AutoCal get " — readings only" and are disabled while AutoCal is ticked | Re-applies reference picture defaults for the signal and mode; a per-mode draft is remembered | N/A (not planned) | LG Display page. Engine exists (Tpgc.Lg picture modes) |
-| Mode eligibility note | Status text | e.g. "This mode is available for readings, not AutoCal." | From settings-plan calibration_mode contract | N/A (not planned) | LG Display page |
-| TV compatibility panel | Status panel | States: Check required (default); Checking…; Checked; Checked — review limits; Check failed — action needed; Action needed. Detail text includes the TV model · signal · mode | Runs automatically when the editor opens and when signal or mode changes | N/A (not planned) | LG Display page. Engine exists (Tpgc.Lg capability database) |
-| Check / Refresh / Retry TV compatibility | Button | Disabled while a check is running | `POST /api/automation/settings-plan` {signal_mode, picture_mode, settings} (60 s timeout). Returns automatic, manual and blocked keys, panel_light binding, and the calibration_mode contract | N/A (not planned) | LG Display page |
-| Workflow help | Text | Depends on signal and stages. DV: "Before readings → reset greyscale → HDR greyscale / 1D LUT → Dolby Vision panel profile upload → after readings"; HLG: measurements only; no AutoCal: "Measurements only…" | Derived | N/A (not planned) | Calibration page |
-| Before Readings | Checkbox (stage card) | Default off for new jobs and reference jobs | Stage pre_readings: measures the existing calibration with this item's settings | N/A (not planned) | Calibration page. Engine exists (series runner) |
-| AutoCal | Checkbox (stage card) | Default as recipe (reference: on). Disabled and cleared for HLG | Stage calibration: greyscale (1D LUT), then a 3D LUT or DV panel profile | N/A (not planned) | Calibration page + LG Display page. Engine exists (Tpgc.Lg LUT upload) |
-| Apply to All Inputs | Checkbox | Reference default on. Enabled only with AutoCal | Stage apply_all: copies the calibration to all TV inputs | N/A (not planned) | LG Display page |
-| After Readings | Checkbox (stage card) | Default off | Stage post_readings: measures the result and checks quality limits | N/A (not planned) | Calibration page |
-| Readings hint | Text | Shown when neither readings stage is ticked | Static | N/A (not planned) | Calibration page |
-| Measurement Sweeps table | Checkbox grid | Rows: Greyscale · 21 points (greyscale-21); ColorChecker · 30 patches (colors-30); Saturation · 24 patches (saturations-24). Columns Before / After. All ticked by default. Shown only if a readings stage is ticked | Becomes pre_series / post_series. At least one sweep is required per enabled stage | N/A (not planned) | Calibration page. TPGC series combo has Greyscale 21, ColorChecker Classic and Saturation sweep as single runs |
-| Switch off panel protection (TPC/GSR) while measuring | Checkbox | Default off | panel_protection.disable. Sent to 2020+ LG OLEDs only, with no readback; restored at the end | N/A (not planned) | LG Display page |
-| Dark Detail | Checkbox | Reference default on. Shown only with AutoCal (not HLG) | calibration.dark_detail: extra shadow patches between greyscale points (about +20 min) | N/A (not planned) | Calibration page |
-| Tone Mapping Shadow Fix | Checkbox | Shown and enabled only for HDR10 + AutoCal. Reference HDR10 default on | calibration.shadow_fix: measures and trims the 5–30 % shadow band after tone mapping (about +20 min) | N/A (not planned) | Calibration page (tone map) |
-| 3D LUT profiling | Dropdown | hybrid3 = Hybrid 3³ · 63 patches (default SDR/DV); hybrid5 = Hybrid 5³ · 161 patches; hybrid9 = Hybrid 9³ · 765 patches; matrix = Matrix · 5 patches (forced for HDR10); skeleton = Skeleton · 45 patches; lattice = Lattice (volume only); ramp = Ramp (legacy recipe). Shown only for SDR + AutoCal | calibration.method / profile_source / lattice_size | N/A (not planned) | Calibration page (3D LUT). Engine exists (lattice/cube builder) |
-| Lattice size | Dropdown | 3 = 3³ · 27 patches; 5 = 5³ · 125 patches (default); 9 = 9³ · 729 patches. Shown only when method = lattice | calibration.lattice_size | N/A (not planned) | Calibration page. Engine exists |
-| LUT help | Text | Explains the chosen method (DV profile / HDR matrix / per-method text) | Derived | N/A (not planned) | Calibration page |
-| How will this display be used? | Dropdown | keep = Keep this item's output settings; pc = PC Monitor · RGB Full, 10-bit; tv = TV / Movies · YCbCr 4:4:4 Limited, 10-bit (default for new jobs); console = Game Console · RGB Full, 10-bit. Section hidden for DV | Sets colour format, range and bit depth. For SDR it also sets gamma (tv: BT.1886, others: 2.2) | N/A (not planned) | Generator page (output format) / Calibration page |
-| Panel technology | Dropdown | Copied from the meter card list. Measurement mode: non_refresh = Non-refresh display, refresh = Refresh display. OLED and emissive: oled = OLED, qdoled = QD-OLED, amoled = AMOLED, oled_generic = WOLED, plasma = Plasma, crt = CRT. LCD: lcd = LCD; lcd_ccfl, _ips, _pva, _tft = CCFL variants; lcd_wgccfl (+_ips/_pva/_tft) = Wide Gamut CCFL; lcd_wled (+variants) = White LED; lcd_rgbled (+variants) = RGB LED; lcd_rgphosphor (+variants) = RG Phosphor; lcd_pfsphosphor (+variants) = PFS Phosphor; lcd_gbled (+variants) = GB-R Phosphor. Projector: projector_ccss = DLP Projector; projector_rgb = DLP Projector, RGB Filter Wheel; projector_rgbw = DLP Projector, RGBW Filter Wheel; projector_rgbcmy = DLP Projector, RGBCMY Filter Wheel. Other: unknown = Unknown. Default: the meter card's current type (reference jobs: oled_generic; fallback lcd) | Resets patch window to 10 % and pattern insertion. OLED: on, interval 45 s (SDR) or 5 s (HDR), 5 s at 25 %, and for HDR also 1 s at 10 % after every patch. LCD: insertion off | N/A (not planned) | Calibration page. TPGC display-type combo has 7 types that auto-pick a CCSS |
-| Meter profile (CCSS / CCMX) | Dropdown | "" = Auto (technology default) (default); none = No correction; plus each installed profile (copied from the meter card, excluding "Profile Editor…") | Stored as ccss_override for this item only | N/A (not planned) | Calibration page. TPGC auto-picks a CCSS per type with no manual override. Engine exists (Tpgc.Meters correction library) |
-| Display help | Text | OLED or LCD conditioning summary | Derived | N/A (not planned) | Calibration page |
-| Gamma / transfer function | Dropdown | bt1886 = BT.1886 (2.4) · TV / Movies (SDR default); 2.2 = Gamma 2.2 · PC / Console; srgb = sRGB · Desktop; 2.4 = Gamma 2.4; st2084 = ST 2084 (PQ) (HDR10/DV, locked); hlg = HLG (HLG, locked). Disabled for non-SDR | target_gamma. With SDR "gamma follows target", it also pins TV Gamma (2.2→medium, 2.4→high1, BT.1886→high2; sRGB is not pinned) | N/A (not planned) | Calibration page. TPGC targets are fixed (2.2 / PQ) |
-| Target gamut | Dropdown | bt709 = BT.709 (SDR default); p3d65 = DCI-P3 / D65 (HDR/DV default); bt2020 = BT.2020 | target_gamut | N/A (not planned) | Calibration page |
-| Gamma heading / help | Text | "Gamma Target" for SDR, otherwise "Calibration and Verification Targets", with explanatory text | Derived | N/A (not planned) | Calibration page |
-| Target white x | Number input | Default 0.3127, min 0.01, max 0.9, step 0.0001 (inside "Target White Point" disclosure) | target_white.x. x + y must be < 1 | N/A (not planned) | Calibration page |
-| Target white y | Number input | Default 0.3290, min 0.01, max 0.9, step 0.0001 | target_white.y | N/A (not planned) | Calibration page |
-| Use TV Settings | Button | Text changes to "Reading Controls…" while reading | `POST /api/lg/picture-settings` {keys:[candidates, pictureMode], picture_mode, signal_mode, category:'picture', include_current_input:true}. Copies readable values and pins writable keys, then reruns settings-plan. Fails if the TV is in a different picture mode | N/A (not planned) | LG Display page. Engine exists (Tpgc.Lg) |
-| Restore Reference Defaults | Button | n/a | Re-applies the reference picture defaults for the signal and mode (local), then reruns settings-plan | N/A (not planned) | LG Display page |
-| Settings status | Text | "N picture controls pinned · …" | Derived | N/A (not planned) | LG Display page |
-| Picture Controls — Defaults and Overrides | Disclosure with a grid of pin checkbox + input per control | Keys come from LG_DISPLAY_CONTROL_KEYS (see LG section), excluding panel-light aliases. hdrDynamicToneMapping is HDR10 only; colorGamut is not shown for DV; TV Gamma is SDR only (low = Gamma 1.9, medium = Gamma 2.2, high1 = Gamma 2.4, high2 = BT.1886). Each input is a select, number or text per control metadata. Unpinned inputs are disabled. Controls not available on the TV are disabled with a reason | Pinned values become item.settings. Number range is validated | N/A (not planned) | LG Display page. Engine exists (Tpgc.Lg) |
-| Select All / Clear Selection | Buttons | Select All pins every control with a value | Local | N/A (not planned) | LG Display page |
-| Manual settings list | Text | "Set <control> to <value> in the TV menu (<reason>)." Includes blocked controls and a non-writable panel light | From settings-plan manual and blocked lists. Saved as manual_checks | N/A (not planned) | LG Display page |
-| Panel brightness policy | Radio pair | fixed = Fixed Backlight / OLED Brightness (default); target = Target 100% White Luminance (SDR + AutoCal only, and only if the panel control can be read back) | panel_light.policy | N/A (not planned) | LG Display page + Calibration page |
-| TV-selected panel control | Status text | "Identifying TV…", or the bound control label (Backlight / OLED Light / OLED Pixel Brightness), with help text (readback confirmed / from matrix / target unavailable) | From settings-plan panel_light (wire_key, writable, target_available) | N/A (not planned) | LG Display page |
-| Fixed backlight / OLED brightness | Slider + number input | 0–100, step 1. Default 80 for a new SDR job; reference jobs 95 or 100 | panel_light.fixed_value, also pinned to the panel key | N/A (not planned) | LG Display page |
-| Setup 100% white luminance (cd/m²) | Number input | Default 100, min 1, max 10000. Shown only for the target policy | panel_light.target_luminance / target_luminance. The runner adjusts panel light to hit it before SDR AutoCal | N/A (not planned) | Calibration page |
-| Luminance help | Text | Explains fixed vs target behaviour | Derived | N/A (not planned) | Calibration page |
-| 1D LUT / greyscale target ΔE | Number input | Default 0.5, min 0.1, max 10, step 0.1. Shown only with AutoCal | calibration.target_delta_e | N/A (not planned) | Calibration page |
-| ΔE formula | Dropdown | deitp = ΔE ITP (default); de2000 = ΔE2000 | delta_e_formula (also used by quality limits) | N/A (not planned) | Calibration page |
-| Output color format | Dropdown | 0 = RGB; 1 = YCbCr 4:4:4 (new-job default); 2 = YCbCr 4:2:2. Disabled for DV (RGB). Inside the "Measurement Options" disclosure | color_format. Changing it resets the use case to "keep" | N/A (not planned) | Generator page |
-| Patch window (%) | Number input | Default 10, min 1, max 100 | patch_size | N/A (not planned) | Calibration page. TPGC Settings page has a patch window size % |
-| Patch delay (ms) | Number input | Default 1000, min 0, max 30000 | delay_ms | N/A (not planned) | Calibration page. TPGC Settings page has settle time ms |
-| Mode settle time (seconds) | Number input | Default 8, min 0, max 600 | settle_seconds (wait after a signal or picture-mode switch) | N/A (not planned) | Calibration page |
-| Signal range | Dropdown | 1 = Limited (new-job default); 2 = Full. DV is locked to Full | signal_range, pattern_signal_range, transport_signal_range and rgb_quant_range | N/A (not planned) | Generator page |
-| Bit depth | Dropdown | 10 = 10 bit (default); 8 = 8 bit. DV is locked to 8 | max_bpc | N/A (not planned) | Generator page |
-| Export cube size | Dropdown | 17 = 17³ (editor default); 33 = 33³ (reference). TV upload stays 17³ or 33³ depending on the TV model. Hidden for DV and HLG | calibration.solve_cube_size | N/A (not planned) | Calibration page (3D LUT). Engine exists |
-| Per-Node Corrections | Checkbox | Default on. Shown for SDR + AutoCal with a non-matrix method | calibration.lattice_residuals | N/A (not planned) | Calibration page |
-| Enable Quality Checks | Checkbox | Default off. Inside the "Post-Reading Quality Limits" disclosure, shown only with After Readings | quality.enabled | N/A (not planned) | Calibration page |
-| Acceptance policy | Dropdown | audit = Audit only — retain existing workflow (default); enforce = Enforce before Apply to All Inputs | quality.policy. Enforce needs After Readings and checks enabled, and blocks Apply-all unless every sweep passes | N/A (not planned) | Calibration page |
-| Quality limits table | Number inputs | Greyscale, ColorChecker and Saturation × Average ΔE (default 2) / Maximum ΔE (default 5). Min 0, step 0.1 | quality.limits[series].avg / .max | N/A (not planned) | Calibration page |
-| Save button | Primary button | Label: Add to Queue / Save Item / Save Recipe. Disabled while saving, when the compatibility check failed, or when the mode is blocked for AutoCal | Validates the form. Queue mode updates the local draft. Recipe mode, or a ticked "Also Save as a Recipe", calls `POST /api/automation/recipes` {recipe} | N/A (not planned) | Calibration page |
-| Also Save as a Recipe | Checkbox | Default off. Hidden in recipe mode | Also saves the item as a recipe | N/A (not planned) | Calibration page |
-| Save help footer | Text | "Checking TV compatibility…" / "check failed…" / block message | Derived | N/A (not planned) | Calibration page |
-| Cancel | Button | n/a | Closes the editor | N/A (not planned) | Calibration page |
+| Title + Close | Text + button | Add Queue Item / Configure Item N / Configure Saved Recipe | Close cancels the edit | Done in TPGC | Automation page |
+| Error box | Alert text | n/a | Validation and server errors | Done in TPGC | Automation page |
+| Item name | Text input | Max 120 chars. Default is the picture-mode label (for example "SDR Filmmaker") and follows mode changes | Saved as item.name | Done in TPGC | Automation page |
+| Signal format | Dropdown | sdr = SDR (default for new); hdr10 = HDR10; hlg = HLG; dv = Dolby Vision | Re-lists picture modes and applies signal defaults: gamma/gamut, method (HDR10 matrix, otherwise hybrid3), output (DV: RGB, Full, 8-bit; otherwise YCbCr 4:4:4, Limited, 10-bit). HLG turns AutoCal off | Done in TPGC | Automation page |
+| Picture mode | Dropdown | From the LG mode list for the signal (`lgPictureModesForSignal`). Fallbacks: SDR cinema, filmMaker, expert1, expert2; HDR10 hdrCinema, hdrFilmMaker; DV dolbyVisionCinemaBright, dolbyVisionFilmMaker. Default is the Filmmaker mode. After a compatibility check the list becomes the TV's catalogue, and modes not allowed for AutoCal get " — readings only" and are disabled while AutoCal is ticked | Re-applies reference picture defaults for the signal and mode; a per-mode draft is remembered | Done in TPGC | Automation page |
+| Mode eligibility note | Status text | e.g. "This mode is available for readings, not AutoCal." | From settings-plan calibration_mode contract | Done in TPGC | Automation page |
+| TV compatibility panel | Status panel | States: Check required (default); Checking…; Checked; Checked — review limits; Check failed — action needed; Action needed. Detail text includes the TV model · signal · mode | Runs automatically when the editor opens and when signal or mode changes | Done in TPGC | Checked against the connected TV as the mode changes; no button needed |
+| Check / Refresh / Retry TV compatibility | Button | Disabled while a check is running | `POST /api/automation/settings-plan` {signal_mode, picture_mode, settings} (60 s timeout). Returns automatic, manual and blocked keys, panel_light binding, and the calibration_mode contract | Done in TPGC | Automatic, and every job is checked on the TV before it runs |
+| Workflow help | Text | Depends on signal and stages. DV: "Before readings → reset greyscale → HDR greyscale / 1D LUT → Dolby Vision panel profile upload → after readings"; HLG: measurements only; no AutoCal: "Measurements only…" | Derived | Done in TPGC | Automation page |
+| Before Readings | Checkbox (stage card) | Default off for new jobs and reference jobs | Stage pre_readings: measures the existing calibration with this item's settings | Done in TPGC | Automation page |
+| AutoCal | Checkbox (stage card) | Default as recipe (reference: on). Disabled and cleared for HLG | Stage calibration: greyscale (1D LUT), then a 3D LUT or DV panel profile | Done in TPGC | Automation page |
+| Apply to All Inputs | Checkbox | Reference default on. Enabled only with AutoCal | Stage apply_all: copies the calibration to all TV inputs | Done in TPGC | Automation page |
+| After Readings | Checkbox (stage card) | Default off | Stage post_readings: measures the result and checks quality limits | Done in TPGC | Automation page |
+| Readings hint | Text | Shown when neither readings stage is ticked | Static | Done in TPGC | Automation page |
+| Measurement Sweeps table | Checkbox grid | Rows: Greyscale · 21 points (greyscale-21); ColorChecker · 30 patches (colors-30); Saturation · 24 patches (saturations-24). Columns Before / After. All ticked by default. Shown only if a readings stage is ticked | Becomes pre_series / post_series. At least one sweep is required per enabled stage | Done in TPGC | Automation page |
+| Switch off panel protection (TPC/GSR) while measuring | Checkbox | Default off | panel_protection.disable. Sent to 2020+ LG OLEDs only, with no readback; restored at the end | Done in TPGC | Same rule: 2020 and newer sets only; switched back on at the end, with Retry cleanup when that fails |
+| Dark Detail | Checkbox | Reference default on. Shown only with AutoCal (not HLG) | calibration.dark_detail: extra shadow patches between greyscale points (about +20 min) | Done in TPGC | Automation page |
+| Tone Mapping Shadow Fix | Checkbox | Shown and enabled only for HDR10 + AutoCal. Reference HDR10 default on | calibration.shadow_fix: measures and trims the 5–30 % shadow band after tone mapping (about +20 min) | Done in TPGC | Automation page |
+| 3D LUT profiling | Dropdown | hybrid3 = Hybrid 3³ · 63 patches (default SDR/DV); hybrid5 = Hybrid 5³ · 161 patches; hybrid9 = Hybrid 9³ · 765 patches; matrix = Matrix · 5 patches (forced for HDR10); skeleton = Skeleton · 45 patches; lattice = Lattice (volume only); ramp = Ramp (legacy recipe). Shown only for SDR + AutoCal | calibration.method / profile_source / lattice_size | Done in TPGC | Automation page |
+| Lattice size | Dropdown | 3 = 3³ · 27 patches; 5 = 5³ · 125 patches (default); 9 = 9³ · 729 patches. Shown only when method = lattice | calibration.lattice_size | Done in TPGC | Automation page |
+| LUT help | Text | Explains the chosen method (DV profile / HDR matrix / per-method text) | Derived | Done in TPGC | Automation page |
+| How will this display be used? | Dropdown | keep = Keep this item's output settings; pc = PC Monitor · RGB Full, 10-bit; tv = TV / Movies · YCbCr 4:4:4 Limited, 10-bit (default for new jobs); console = Game Console · RGB Full, 10-bit. Section hidden for DV | Sets colour format, range and bit depth. For SDR it also sets gamma (tv: BT.1886, others: 2.2) | Done in TPGC | Automation page |
+| Panel technology | Dropdown | Copied from the meter card list. Measurement mode: non_refresh = Non-refresh display, refresh = Refresh display. OLED and emissive: oled = OLED, qdoled = QD-OLED, amoled = AMOLED, oled_generic = WOLED, plasma = Plasma, crt = CRT. LCD: lcd = LCD; lcd_ccfl, _ips, _pva, _tft = CCFL variants; lcd_wgccfl (+_ips/_pva/_tft) = Wide Gamut CCFL; lcd_wled (+variants) = White LED; lcd_rgbled (+variants) = RGB LED; lcd_rgphosphor (+variants) = RG Phosphor; lcd_pfsphosphor (+variants) = PFS Phosphor; lcd_gbled (+variants) = GB-R Phosphor. Projector: projector_ccss = DLP Projector; projector_rgb = DLP Projector, RGB Filter Wheel; projector_rgbw = DLP Projector, RGBW Filter Wheel; projector_rgbcmy = DLP Projector, RGBCMY Filter Wheel. Other: unknown = Unknown. Default: the meter card's current type (reference jobs: oled_generic; fallback lcd) | Resets patch window to 10 % and pattern insertion. OLED: on, interval 45 s (SDR) or 5 s (HDR), 5 s at 25 %, and for HDR also 1 s at 10 % after every patch. LCD: insertion off | Done in TPGC | Automation page |
+| Meter profile (CCSS / CCMX) | Dropdown | "" = Auto (technology default) (default); none = No correction; plus each installed profile (copied from the meter card, excluding "Profile Editor…") | Stored as ccss_override for this item only | Done in TPGC | Automation page |
+| Display help | Text | OLED or LCD conditioning summary | Derived | Done in TPGC | Automation page |
+| Gamma / transfer function | Dropdown | bt1886 = BT.1886 (2.4) · TV / Movies (SDR default); 2.2 = Gamma 2.2 · PC / Console; srgb = sRGB · Desktop; 2.4 = Gamma 2.4; st2084 = ST 2084 (PQ) (HDR10/DV, locked); hlg = HLG (HLG, locked). Disabled for non-SDR | target_gamma. With SDR "gamma follows target", it also pins TV Gamma (2.2→medium, 2.4→high1, BT.1886→high2; sRGB is not pinned) | Done in TPGC | Automation page |
+| Target gamut | Dropdown | bt709 = BT.709 (SDR default); p3d65 = DCI-P3 / D65 (HDR/DV default); bt2020 = BT.2020 | target_gamut | Done in TPGC | Automation page |
+| Gamma heading / help | Text | "Gamma Target" for SDR, otherwise "Calibration and Verification Targets", with explanatory text | Derived | Done in TPGC | Automation page |
+| Target white x | Number input | Default 0.3127, min 0.01, max 0.9, step 0.0001 (inside "Target White Point" disclosure) | target_white.x. x + y must be < 1 | Done in TPGC | With presets and From the Calibration page; Alternative and Measured whites are set on the Calibration page |
+| Target white y | Number input | Default 0.3290, min 0.01, max 0.9, step 0.0001 | target_white.y | Done in TPGC | Automation page |
+| Use TV Settings | Button | Text changes to "Reading Controls…" while reading | `POST /api/lg/picture-settings` {keys:[candidates, pictureMode], picture_mode, signal_mode, category:'picture', include_current_input:true}. Copies readable values and pins writable keys, then reruns settings-plan. Fails if the TV is in a different picture mode | Done in TPGC | Automation page |
+| Restore Reference Defaults | Button | n/a | Re-applies the reference picture defaults for the signal and mode (local), then reruns settings-plan | Done in TPGC | Automation page |
+| Settings status | Text | "N picture controls pinned · …" | Derived | Done in TPGC | Automation page |
+| Picture Controls — Defaults and Overrides | Disclosure with a grid of pin checkbox + input per control | Keys come from LG_DISPLAY_CONTROL_KEYS (see LG section), excluding panel-light aliases. hdrDynamicToneMapping is HDR10 only; colorGamut is not shown for DV; TV Gamma is SDR only (low = Gamma 1.9, medium = Gamma 2.2, high1 = Gamma 2.4, high2 = BT.1886). Each input is a select, number or text per control metadata. Unpinned inputs are disabled. Controls not available on the TV are disabled with a reason | Pinned values become item.settings. Number range is validated | Done in TPGC | The controls of the connected TV; ones it does not let TPGC set are marked for the TV menu |
+| Select All / Clear Selection | Buttons | Select All pins every control with a value | Local | Done in TPGC | Automation page |
+| Manual settings list | Text | "Set <control> to <value> in the TV menu (<reason>)." Includes blocked controls and a non-writable panel light | From settings-plan manual and blocked lists. Saved as manual_checks | Done in TPGC | Automation page |
+| Panel brightness policy | Radio pair | fixed = Fixed Backlight / OLED Brightness (default); target = Target 100% White Luminance (SDR + AutoCal only, and only if the panel control can be read back) | panel_light.policy | Done in TPGC | Automation page |
+| TV-selected panel control | Status text | "Identifying TV…", or the bound control label (Backlight / OLED Light / OLED Pixel Brightness), with help text (readback confirmed / from matrix / target unavailable) | From settings-plan panel_light (wire_key, writable, target_available) | Done in TPGC | Automation page |
+| Fixed backlight / OLED brightness | Slider + number input | 0–100, step 1. Default 80 for a new SDR job; reference jobs 95 or 100 | panel_light.fixed_value, also pinned to the panel key | Done in TPGC | Automation page |
+| Setup 100% white luminance (cd/m²) | Number input | Default 100, min 1, max 10000. Shown only for the target policy | panel_light.target_luminance / target_luminance. The runner adjusts panel light to hit it before SDR AutoCal | Done in TPGC | The panel light is searched until white is within 1% |
+| Luminance help | Text | Explains fixed vs target behaviour | Derived | Done in TPGC | Automation page |
+| 1D LUT / greyscale target ΔE | Number input | Default 0.5, min 0.1, max 10, step 0.1. Shown only with AutoCal | calibration.target_delta_e | Done in TPGC | Automation page |
+| ΔE formula | Dropdown | deitp = ΔE ITP (default); de2000 = ΔE2000 | delta_e_formula (also used by quality limits) | N/A | The 1D LUT is solved in ΔE ITP, as in Auto Cal |
+| Output color format | Dropdown | 0 = RGB; 1 = YCbCr 4:4:4 (new-job default); 2 = YCbCr 4:2:2. Disabled for DV (RGB). Inside the "Measurement Options" disclosure | color_format. Changing it resets the use case to "keep" | Done in TPGC | Automation page |
+| Patch window (%) | Number input | Default 10, min 1, max 100 | patch_size | Done in TPGC | Automation page |
+| Patch delay (ms) | Number input | Default 1000, min 0, max 30000 | delay_ms | Done in TPGC | Automation page |
+| Mode settle time (seconds) | Number input | Default 8, min 0, max 600 | settle_seconds (wait after a signal or picture-mode switch) | Done in TPGC | Automation page |
+| Signal range | Dropdown | 1 = Limited (new-job default); 2 = Full. DV is locked to Full | signal_range, pattern_signal_range, transport_signal_range and rgb_quant_range | Done in TPGC | Automation page |
+| Bit depth | Dropdown | 10 = 10 bit (default); 8 = 8 bit. DV is locked to 8 | max_bpc | Done in TPGC | Automation page |
+| Export cube size | Dropdown | 17 = 17³ (editor default); 33 = 33³ (reference). TV upload stays 17³ or 33³ depending on the TV model. Hidden for DV and HLG | calibration.solve_cube_size | N/A | The size follows the TV model |
+| Per-Node Corrections | Checkbox | Default on. Shown for SDR + AutoCal with a non-matrix method | calibration.lattice_residuals | N/A | Not an option of the TPGC solver |
+| Enable Quality Checks | Checkbox | Default off. Inside the "Post-Reading Quality Limits" disclosure, shown only with After Readings | quality.enabled | Done in TPGC | Automation page |
+| Acceptance policy | Dropdown | audit = Audit only — retain existing workflow (default); enforce = Enforce before Apply to All Inputs | quality.policy. Enforce needs After Readings and checks enabled, and blocks Apply-all unless every sweep passes | Done in TPGC | Automation page |
+| Quality limits table | Number inputs | Greyscale, ColorChecker and Saturation × Average ΔE (default 2) / Maximum ΔE (default 5). Min 0, step 0.1 | quality.limits[series].avg / .max | Done in TPGC | Automation page |
+| Save button | Primary button | Label: Add to Queue / Save Item / Save Recipe. Disabled while saving, when the compatibility check failed, or when the mode is blocked for AutoCal | Validates the form. Queue mode updates the local draft. Recipe mode, or a ticked "Also Save as a Recipe", calls `POST /api/automation/recipes` {recipe} | Done in TPGC | Automation page |
+| Also Save as a Recipe | Checkbox | Default off. Hidden in recipe mode | Also saves the item as a recipe | Done in TPGC | Automation page |
+| Save help footer | Text | "Checking TV compatibility…" / "check failed…" / block message | Derived | Done in TPGC | Automation page |
+| Cancel | Button | n/a | Closes the editor | Done in TPGC | Automation page |
 
 ### Live Run tab
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Pause After Stage | Button | Enabled only while running (not during a queue check or preflight-only run) | `POST /api/automation/runs/{id}/control/pause`. Pauses at the next stage boundary | N/A (not planned) | Calibration page |
-| Resume | Primary button | Enabled when paused or interrupted, and cleanup is not required | `POST /api/automation/runs/{id}/control/resume`. If readiness fails, results are shown on the Queue tab | N/A (not planned) | Calibration page |
-| Stop / Retry cleanup | Danger button | Enabled for active runs. Label becomes "Retry cleanup" when cleanup_required | `POST /api/automation/runs/{id}/control/stop` | N/A (not planned) | Calibration page. TPGC has Stop for a series only |
-| Edit Pending Items | Button | n/a | `GET /api/automation/runs/{id}/edit` loads pending jobs into the Queue tab. Completed and active jobs are locked | N/A (not planned) | Calibration page |
-| Run header | Text | "<queue> · <status>", "Job N of M · <stage label>", worker patch name "· step / total" | From runs/current | N/A (not planned) | Calibration page |
-| Heartbeat warning | Text (orange) | Shown if no heartbeat for >60 s | heartbeat_age | N/A (not planned) | Calibration page |
-| Checkpoint line | Text | "Saved checkpoint: <name> · Heartbeat Ns ago" | run.checkpoint, heartbeat_age | N/A (not planned) | Calibration page |
-| Batch summary | Text | Shown for 2+ jobs: "N jobs · X complete · Y incomplete · Z not run · W with warnings" | Derived | N/A (not planned) | Calibration page |
-| Job list | Button list | One row per job: "N. name", figure (greyscale avg ΔE), status. The current job is highlighted. Clicking selects it and stops following live | The selected job's section index (Overview, Setup, Checks, each measurement section, with absent planned sections greyed as "Not recorded") is shown under its row, with jump links | N/A (not planned) | Calibration page |
-| Empty state | Text | "No active batch. Completed and stopped runs are in History." / checking text | Static | N/A (not planned) | Calibration page |
-| Job detail: nav | Text / button | "Following live job" / "Saved job results" / "Back to live job" | Local | N/A (not planned) | Calibration page |
-| Job detail: meta | Text | Job name, status, "Results saved HH:MM" | `GET /api/automation/runs/{id}/jobs/{n}` (every 5 s while live, 30 s otherwise; not refetched once settled) | N/A (not planned) | Calibration page |
-| Job detail: verdict strip | Stat cells | Average ΔE (latest greyscale phase); Peak luminance; Black level; Contrast; Average CCT; Readings count; Checks verified / N unverified; Incomplete | From report summary stats | N/A (not planned) | Calibration page |
-| Job detail: Before / Final (Latest / after) toggles | Checkboxes | Both on by default. Before is shown only if pre readings exist | Filters graph sections | N/A (not planned) | Calibration page |
-| Expand all / Collapse all | Buttons | n/a | Opens or closes all sections and charts. Fold state persists in localStorage `pgen.ui.automationSections` | N/A (not planned) | Calibration page |
-| Live measurement status | Text | "Retrying invalid measurement…" (orange) or "<message> · Last valid measurement HH:MM:SS" | From live snapshot | N/A (not planned) | Calibration page |
-| Section: Overview | Collapsible | Closed by default. Figure: "ΔE 0.5 · BT.709" | Pills (signal, mode, sweeps, LUT type, All inputs, TPC/GSR off) and targets line | N/A (not planned) | Calibration page |
-| Section: Setup | Collapsible | Closed by default. Figure: "N settings" | Pinned TV settings list, setup notes, Apply-all confirmation note | N/A (not planned) | LG Display page |
-| Section: Checks | Collapsible | Opens when settings are flagged. Figure: "N checks" | TV settings verification: manual checks, LUT-managed/expected states, problems (Requested vs TV reported, reason, stage), plus an "All setting checks" table (Setting / Requested / TV reported / Result-reason / Checked at) | N/A (not planned) | LG Display page |
-| Measurement sections | Collapsible, one per snapshot | Order: greyscale, 3D/DV profile, colours, saturations; Before → calibration → After. Names: "Before · Greyscale", "1D LUT", "3D LUT", "Dolby Vision profile", "After · ColorChecker", etc. Figure: "N readings" or a live "ΔE x" | Each section shows summary stats, then charts reused from the meter card report renderer (drawn on open). Greyscale sections: Low RGB Balance, High RGB Balance (two-point), RGB Balance, ΔE, Gamma, EOTF, Luminance charts, plus a greyscale readings table. Colour sections: CIE 1931 Chromaticity (2D), Colour ΔE (ΔE 2000 or chosen formula) chart, averages table and readings table. Each chart is a collapsible card | N/A (not planned) | Calibration page. TPGC greyscale charts cover luminance vs target, RGB balance %, gamma/luminance error and one ΔE line, plus a readings table. No CIE or colour ΔE charts |
-| Transport-inferred caveat | Notice | Shown when a legacy snapshot lacks transport settings | Static text inside the section | N/A (not planned) | Calibration page |
-| Before/after note | Text | Shown for a finished job without readings stages | Static | N/A (not planned) | Calibration page |
+| Pause After Stage | Button | Enabled only while running (not during a queue check or preflight-only run) | `POST /api/automation/runs/{id}/control/pause`. Pauses at the next stage boundary | Done in TPGC | Automation page |
+| Resume | Primary button | Enabled when paused or interrupted, and cleanup is not required | `POST /api/automation/runs/{id}/control/resume`. If readiness fails, results are shown on the Queue tab | Done in TPGC | Automation page |
+| Stop / Retry cleanup | Danger button | Enabled for active runs. Label becomes "Retry cleanup" when cleanup_required | `POST /api/automation/runs/{id}/control/stop` | Done in TPGC | Automation page |
+| Edit Pending Items | Button | n/a | `GET /api/automation/runs/{id}/edit` loads pending jobs into the Queue tab. Completed and active jobs are locked | Done in TPGC | Automation page |
+| Run header | Text | "<queue> · <status>", "Job N of M · <stage label>", worker patch name "· step / total" | From runs/current | Done in TPGC | Automation page |
+| Heartbeat warning | Text (orange) | Shown if no heartbeat for >60 s | heartbeat_age | N/A | The batch runs in TPGC itself |
+| Checkpoint line | Text | "Saved checkpoint: <name> · Heartbeat Ns ago" | run.checkpoint, heartbeat_age | N/A | Finished stages are in the progress box and the log |
+| Batch summary | Text | Shown for 2+ jobs: "N jobs · X complete · Y incomplete · Z not run · W with warnings" | Derived | Done in TPGC | Automation page |
+| Job list | Button list | One row per job: "N. name", figure (greyscale avg ΔE), status. The current job is highlighted. Clicking selects it and stops following live | The selected job's section index (Overview, Setup, Checks, each measurement section, with absent planned sections greyed as "Not recorded") is shown under its row, with jump links | Done in TPGC | Automation page |
+| Empty state | Text | "No active batch. Completed and stopped runs are in History." / checking text | Static | Done in TPGC | Automation page |
+| Job detail: nav | Text / button | "Following live job" / "Saved job results" / "Back to live job" | Local | Done in TPGC | Automation page |
+| Job detail: meta | Text | Job name, status, "Results saved HH:MM" | `GET /api/automation/runs/{id}/jobs/{n}` (every 5 s while live, 30 s otherwise; not refetched once settled) | Done in TPGC | Automation page |
+| Job detail: verdict strip | Stat cells | Average ΔE (latest greyscale phase); Peak luminance; Black level; Contrast; Average CCT; Readings count; Checks verified / N unverified; Incomplete | From report summary stats | N/A | The before and after table shows the result |
+| Job detail: Before / Final (Latest / after) toggles | Checkboxes | Both on by default. Before is shown only if pre readings exist | Filters graph sections | N/A | Before and after are separate folding sections |
+| Expand all / Collapse all | Buttons | n/a | Opens or closes all sections and charts. Fold state persists in localStorage `pgen.ui.automationSections` | N/A | Sections fold on their own |
+| Live measurement status | Text | "Retrying invalid measurement…" (orange) or "<message> · Last valid measurement HH:MM:SS" | From live snapshot | Done in TPGC | Automation page |
+| Section: Overview | Collapsible | Closed by default. Figure: "ΔE 0.5 · BT.709" | Pills (signal, mode, sweeps, LUT type, All inputs, TPC/GSR off) and targets line | Done in TPGC | Automation page |
+| Section: Setup | Collapsible | Closed by default. Figure: "N settings" | Pinned TV settings list, setup notes, Apply-all confirmation note | Done in TPGC | Automation page |
+| Section: Checks | Collapsible | Opens when settings are flagged. Figure: "N checks" | TV settings verification: manual checks, LUT-managed/expected states, problems (Requested vs TV reported, reason, stage), plus an "All setting checks" table (Setting / Requested / TV reported / Result-reason / Checked at) | Done in TPGC | Automation page |
+| Measurement sections | Collapsible, one per snapshot | Order: greyscale, 3D/DV profile, colours, saturations; Before → calibration → After. Names: "Before · Greyscale", "1D LUT", "3D LUT", "Dolby Vision profile", "After · ColorChecker", etc. Figure: "N readings" or a live "ΔE x" | Each section shows summary stats, then charts reused from the meter card report renderer (drawn on open). Greyscale sections: Low RGB Balance, High RGB Balance (two-point), RGB Balance, ΔE, Gamma, EOTF, Luminance charts, plus a greyscale readings table. Colour sections: CIE 1931 Chromaticity (2D), Colour ΔE (ΔE 2000 or chosen formula) chart, averages table and readings table. Each chart is a collapsible card | Done in TPGC | Charts and figures per sweep, colours in ΔE 2000, plus an HTML report per job |
+| Transport-inferred caveat | Notice | Shown when a legacy snapshot lacks transport settings | Static text inside the section | N/A | TPGC records what it sent itself |
+| Before/after note | Text | Shown for a finished job without readings stages | Static | Done in TPGC | Automation page |
 
 ### History tab
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Refresh History | Button | n/a | `GET /api/automation/recipes`, `GET /api/automation/queues`, `GET /api/automation/runs`. Auto-retries while job digests are pending | N/A (not planned) | Calibration page (TPGC Sessions page has Refresh) |
-| Error + Retry | Alert + button | Shown when the runs list fails | Retries refresh | N/A (not planned) | Calibration page |
-| Run row | List row | Title: "date · [Readiness check] · N jobs: names (1D + 3D) · status · ΔE x.xx"; subtitle: queue · run id; notes for readiness-only runs and complete-with-warnings | From the runs list digest | N/A (not planned) | Calibration page. TPGC Sessions page lists saved runs |
-| Job details disclosure | Details | Lazy-loaded | `GET /api/automation/runs/{id}/digest`. Per job: signal · mode · input; stages; outcome; greyscale ΔE (final); 1D LUT uploaded yes/no; 3D LUT uploaded yes/no; peak cd/m²; post-readings count; "Saved to LG Calibration History" list of 1D/3D LUT artifact buttons | N/A (not planned) | Calibration page + LG Display page |
-| Artifact button | Button | One per saved LUT (1D LUT / 3D LUT, variant) | Opens the LG Calibration History modal at that entry | N/A (not planned) | LG Display page (calibration history) |
-| Open | Button | n/a | `GET /api/automation/runs/{id}`. Renders the detail below and loads the run's activity into the log | N/A (not planned) | Calibration page (TPGC shows a readings table for the selected run) |
-| Delete | Button | Confirm "Delete run" | `POST /api/automation/runs/{id}/delete` | N/A (not planned) | Calibration page (TPGC Sessions has Delete) |
-| Run detail header | Text | "<queue> · <status>", warnings, failure problems with technical details | From the run record | N/A (not planned) | Calibration page |
-| Copy this run to an editable queue | Button | Confirm if the draft is not empty | `GET /api/automation/runs/{id}/queue`. Replaces the draft (does not start anything) | N/A (not planned) | Calibration page |
-| Protection restore warnings | Text (orange/red) | "TV protections sent but not confirmed…" / "TV protections were not restored…" | run.hazard_restore_unverified / hazard_restore_failures | N/A (not planned) | LG Display page |
-| Historical job list + job detail | Same as Live Run job list and detail | First job is selected on open | `GET /api/automation/runs/{id}/jobs/{n}`. Saved series artifacts are at `/api/automation/runs/{id}/artifact/items/{n}/{pre\|post}/{series}.json` | N/A (not planned) | Calibration page |
+| Refresh History | Button | n/a | `GET /api/automation/recipes`, `GET /api/automation/queues`, `GET /api/automation/runs`. Auto-retries while job digests are pending | Done in TPGC | Automation page |
+| Error + Retry | Alert + button | Shown when the runs list fails | Retries refresh | N/A | History is read from local files |
+| Run row | List row | Title: "date · [Readiness check] · N jobs: names (1D + 3D) · status · ΔE x.xx"; subtitle: queue · run id; notes for readiness-only runs and complete-with-warnings | From the runs list digest | Done in TPGC | Automation page |
+| Job details disclosure | Details | Lazy-loaded | `GET /api/automation/runs/{id}/digest`. Per job: signal · mode · input; stages; outcome; greyscale ΔE (final); 1D LUT uploaded yes/no; 3D LUT uploaded yes/no; peak cd/m²; post-readings count; "Saved to LG Calibration History" list of 1D/3D LUT artifact buttons | Done in TPGC | Automation page |
+| Artifact button | Button | One per saved LUT (1D LUT / 3D LUT, variant) | Opens the LG Calibration History modal at that entry | N/A | Uploaded LUTs are in Devices, LG TV, Calibration History |
+| Open | Button | n/a | `GET /api/automation/runs/{id}`. Renders the detail below and loads the run's activity into the log | Done in TPGC | Automation page |
+| Delete | Button | Confirm "Delete run" | `POST /api/automation/runs/{id}/delete` | Done in TPGC | Automation page |
+| Run detail header | Text | "<queue> · <status>", warnings, failure problems with technical details | From the run record | Done in TPGC | Automation page |
+| Copy this run to an editable queue | Button | Confirm if the draft is not empty | `GET /api/automation/runs/{id}/queue`. Replaces the draft (does not start anything) | Done in TPGC | Automation page |
+| Protection restore warnings | Text (orange/red) | "TV protections sent but not confirmed…" / "TV protections were not restored…" | run.hazard_restore_unverified / hazard_restore_failures | Done in TPGC | Automation page |
+| Historical job list + job detail | Same as Live Run job list and detail | First job is selected on open | `GET /api/automation/runs/{id}/jobs/{n}`. Saved series artifacts are at `/api/automation/runs/{id}/artifact/items/{n}/{pre\|post}/{series}.json` | Done in TPGC | Automation page |
 
 ### Batch calibration observer card (Calibration workspace)
 
 | Control | Type | Options / default / range | Action / endpoint / data shown | TPGC status | Notes |
 |---|---|---|---|---|---|
-| Card visibility | Card | Hidden unless a run is occupied. While shown, the manual meter card is made inert (read-only) | Driven by the runs/current poll | N/A (not planned) | Calibration page (lock manual controls during a batch) |
-| Badge | Status badge | "Automation active · Read-only" (also starting, paused, interrupted, stopping, finishing, complete, complete with warnings, stopped, failed) | run.status | N/A (not planned) | Calibration page |
-| Progress block | Text | Eyebrow "Job N of M" / "Queue check"; title = job name; stage · patch name · "Patch x / y"; last activity | worker_status, active_stage | N/A (not planned) | Calibration page |
-| View in Automation | Button | n/a | Switches to the Automation workspace Live Run tab and focuses the current job | N/A (not planned) | Calibration page |
-| Return to manual calibration | Button | Shown only after the run ends | Hides the observer and re-enables the meter card | N/A (not planned) | Calibration page |
-| Help text | Text | Per status, e.g. "Batch paused. Resume or stop the run in Automation." | Static per status | N/A (not planned) | Calibration page |
-| Live measurement detail | Job detail panel | Same verdict, sections and charts as the Live Run job detail, showing only the current stage's live data plus saved calibration/post snapshots | `GET /api/automation/runs/{id}/jobs/{n}` every 5 s | N/A (not planned) | Calibration page. TPGC shows live greyscale charts for its own single series |
+| Card visibility | Card | Hidden unless a run is occupied. While shown, the manual meter card is made inert (read-only) | Driven by the runs/current poll | Done in TPGC | A bar on the Calibration page while a batch runs; the page is read-only |
+| Badge | Status badge | "Automation active · Read-only" (also starting, paused, interrupted, stopping, finishing, complete, complete with warnings, stopped, failed) | run.status | Done in TPGC | Automation page |
+| Progress block | Text | Eyebrow "Job N of M" / "Queue check"; title = job name; stage · patch name · "Patch x / y"; last activity | worker_status, active_stage | Done in TPGC | Automation page |
+| View in Automation | Button | n/a | Switches to the Automation workspace Live Run tab and focuses the current job | Done in TPGC | Automation page |
+| Return to manual calibration | Button | Shown only after the run ends | Hides the observer and re-enables the meter card | N/A | The Calibration page unlocks by itself when the batch ends |
+| Help text | Text | Per status, e.g. "Batch paused. Resume or stop the run in Automation." | Static per status | Done in TPGC | Automation page |
+| Live measurement detail | Job detail panel | Same verdict, sections and charts as the Live Run job detail, showing only the current stage's live data plus saved calibration/post snapshots | `GET /api/automation/runs/{id}/jobs/{n}` every 5 s | Done in TPGC | Automation page |
 
 ## 5. 3D LUT
 
@@ -1332,7 +1332,7 @@ These controls sit on the Calibration (meter) card's Auto Cal panel and belong t
 | 3D LUT AutoCal / Select series | Buttons + modal | lattice / skeleton / hybrid / matrix (5-point); LUT grid size from the TV platform | `/api/lg/3d-lut/probe`, `/api/lg/3d-lut/upload` (helper side); retry-upload modal | Done in TPGC | 3D LUT page AutoCal dialog and the Full Auto Cal 3D stage (reset, measure, solve, upload with verify) |
 | DV Config (Measure & Upload) | Button | | Sets DV map mode to Relative; `POST /api/lg/dv-profile/start`; polls `GET /api/lg/dv-profile/status`; `POST /api/lg/dv-profile/upload`; `/stop`; `/kill` | Done in TPGC | Calibration page Auto Cal tab, DV Config choice |
 | Tone Map (Measure & Upload, Shadow Fix) | Buttons | | Measures 100 % white peak, `POST /api/lg/hdr-tone-map/upload` | Done in TPGC | Measure & Upload and Shadow Fix on the Tone Map panel |
-| Panel protection | Endpoint only | | `/api/lg/panel-protection` (no card control) | N/A | No WebUI control: only the excluded automation workspace calls it. Engine exists (LgTvClient.SetPanelProtectionAsync) |
+| Panel protection | Endpoint only | | `/api/lg/panel-protection` (no card control) | N/A | No WebUI control: the Automation page calls it. Engine exists (LgTvClient.SetPanelProtectionAsync) |
 | Remote keys | None | | The WebUI has no remote-key controls | N/A (Pi only) | Nothing to reproduce |
 
 ## 9. Connectivity
@@ -1542,7 +1542,7 @@ Priority 1 items block a usable calibration workflow. Priority 2 items complete 
 - P2: LG white-balance live adjust widget (2-point and 20-point RGB gains from the chart).
 - P2: DV Config (Measure & Upload), tone map Measure & Upload, Shadow Fix.
 - P2: CSV export and measurement report.
-- P2: Automation queues: queue builder, saved recipes, readiness check, live run with ETA, history (the WebUI Automation workspace, about 165 controls).
+- Done: Automation queues: queue builder, saved recipes, readiness check, live run with time left, history.
 - P3: Custom series editor/manager and CSV/CCFX import; correction LUT; RGB cube view; meter-noise whiskers.
 
 ### 3D LUT page
