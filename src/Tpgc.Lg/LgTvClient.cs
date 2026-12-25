@@ -399,7 +399,13 @@ public sealed partial class LgTvClient
             var mode = await PalmPictureModeAsync("get_active_picture_mode_palm", timeout, cancellationToken).ConfigureAwait(false);
             if (mode.Length > 0) return mode;
         }
-        return await CurrentPictureModeAsync("get_calibration_picture_mode", timeout, cancellationToken).ConfigureAwait(false);
+        var active = await CurrentPictureModeAsync("get_calibration_picture_mode", timeout, cancellationToken).ConfigureAwait(false);
+        for (var retry = 1; active.Length == 0 && retry <= 3 && !_session.Generation.PictureModeReadForbidden; retry++)
+        {
+            await Task.Delay(_session.Options.PictureModeRetryDelay, cancellationToken).ConfigureAwait(false);
+            active = await CurrentPictureModeAsync("get_calibration_picture_mode_" + retry.ToString(CultureInfo.InvariantCulture), timeout, cancellationToken).ConfigureAwait(false);
+        }
+        return active;
     }
 
     /// <summary>After an HDMI restart, allow the same TV and input to return to the selected mode.</summary>

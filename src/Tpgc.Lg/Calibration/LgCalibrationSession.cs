@@ -247,7 +247,9 @@ public sealed partial class LgCalibrationSession
         var mode = LgPictureModes.CalibrationMode(active, session.Capabilities, signalMode);
         if (mode.Length == 0)
         {
-            throw new LgException($"LG calibration mode is not mapped for picture mode '{active}'. Switch to Cinema, Expert, Filmmaker, or Game.") { ErrorCode = "lg-calibration-mode-unmapped" };
+            throw new LgException(active.Length == 0
+                ? "The TV did not report its picture mode. Check that it is on and connected, then try again."
+                : $"LG calibration mode is not mapped for picture mode '{active}'. Switch to Cinema, Expert, Filmmaker, or Game.") { ErrorCode = "lg-calibration-mode-unmapped" };
         }
 
         return new LgCalibrationSession(session, mode, signalMode, active);

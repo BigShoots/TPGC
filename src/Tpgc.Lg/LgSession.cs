@@ -60,6 +60,12 @@ public sealed class LgSessionOptions
     /// </summary>
     public TimeSpan RestoreTime { get; set; } = TimeSpan.FromSeconds(20);
 
+    /// <summary>
+    /// The pause before the picture mode is asked for again after a read that brought nothing. The TV's
+    /// settings service can miss a read while it still works on calibration data it has just been sent.
+    /// </summary>
+    public TimeSpan PictureModeRetryDelay { get; set; } = TimeSpan.FromSeconds(2);
+
     internal TimeSpan Plus(double seconds) => ConnectTimeout + TimeSpan.FromSeconds(seconds);
 }
 
