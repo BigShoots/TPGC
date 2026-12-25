@@ -266,6 +266,7 @@ public partial class CalibrationPageViewModel
         OnPropertyChanged(nameof(IsPqTarget));
         if (_loadingTargets) return;
         _pinnedCustomId = null;
+        KeepPlotsOfOldSignal();
         RefreshGreyscaleChoices();
         RefreshColorChoices();
         RefreshAutoCalChoices();
@@ -274,6 +275,7 @@ public partial class CalibrationPageViewModel
         SaveTargets();
         RefreshGreyOptions();
         RebuildThumbs();
+        ShowPlotsOfSignal();
     }
 
     partial void OnSelectedEotfChanged(KeyChoice? value)

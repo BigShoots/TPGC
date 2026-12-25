@@ -1010,7 +1010,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             return;
         }
         _run = new CancellationTokenSource();
-        if (only is null) BeginPlot(IsColorTab);
+        if (only is null) BeginPlot(IsColorTab, series.Signal);
         var key = CurrentSeriesKey();
         if (keepPlot && key == _runKey && _runSignal == series.Signal && SeriesPlot.Matches(series.Steps, _colorReadings))
         {

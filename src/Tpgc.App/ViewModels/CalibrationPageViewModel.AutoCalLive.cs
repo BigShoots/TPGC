@@ -28,7 +28,7 @@ public partial class CalibrationPageViewModel
     private void BeginAutoCalCharts(MeasurementSeries series, bool color)
     {
         SaveAutoCalSession();
-        BeginPlot(color);
+        BeginPlot(color, series.Signal);
         _wizardChartSeries = series;
         _autoCalSession = new SessionRunBuffer(new SessionRecord
         {
@@ -66,7 +66,29 @@ public partial class CalibrationPageViewModel
         }
         if (SeriesTab == (color ? 1 : 0)) RebuildThumbs();
         else SeriesTab = color ? 1 : 0;
+        // The run before this one must not stay on screen until the first reading lands.
         if (color) UpdateColorCharts();
+        else UpdateCharts();
+    }
+
+    /// <summary>Takes the previous readings off the charts. Their runs and report sections stay saved.</summary>
+    private void EmptyCharts()
+    {
+        ClearSavedPatches();
+        ClearReadingRows();
+        ResetLiveReading();
+        _greys.Clear();
+        _colorReadings.Clear();
+        GreyRows.Clear();
+        ColorRows.Clear();
+        ColorAverageRows.Clear();
+        _savedColorSeries = null;
+        _greyReport = null;
+        _colorReport = null;
+        HasCharts = HasColors = false;
+        SummaryText = "";
+        UpdateCharts();
+        UpdateColorCharts();
     }
 
     private void ClearAutoCalChartSeries()

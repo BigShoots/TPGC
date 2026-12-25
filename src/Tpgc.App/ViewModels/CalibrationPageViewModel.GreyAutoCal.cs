@@ -1011,6 +1011,13 @@ public partial class CalibrationPageViewModel
         SetWizardStatus("Entering LG calibration mode...");
         IsBusy = true;
         if (DemoAutoCal || Signal != SignalMode.DolbyVision) BeginAutoCalGreyscale(options);
+        // Dolby Vision checks the patch range first; its ladder is laid out after that.
+        else
+        {
+            BeginPlot(false, Signal);
+            SeriesTab = 0;
+            EmptyCharts();
+        }
         ErrorText = "";
         _wizardCts = new CancellationTokenSource();
         var ct = _wizardCts.Token;

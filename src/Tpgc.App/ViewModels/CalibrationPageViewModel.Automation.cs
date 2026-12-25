@@ -179,7 +179,11 @@ public partial class CalibrationPageViewModel : IAutomationHost
         switch (stage)
         {
             case AutomationStage.Select:
+                ClearAutoCalChartSeries();
                 var warning = await SelectForJobAsync(job, ct);
+                // Readings from before this job would be judged against its targets.
+                ForgetPlottedRuns(job.Mode);
+                EmptyCharts();
                 return new() { Message = $"{job.SignalLabel} · {AutomationModeLabel(job)} selected", Warnings = warning is null ? [] : [warning] };
             case AutomationStage.Settings:
                 await PrepareMeterAsync(job);

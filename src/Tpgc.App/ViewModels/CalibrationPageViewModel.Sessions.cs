@@ -339,7 +339,7 @@ public partial class CalibrationPageViewModel
         // Select the series the run was made with, so the patch strip and the charts have its patches.
         if (color) SelectedColor = ColorChoices.FirstOrDefault(c => c.Key == record.SeriesKey) ?? SelectedColor;
         else SelectedGreyscale = GreyscaleChoices.FirstOrDefault(c => c.Key == record.SeriesKey) ?? SelectedGreyscale;
-        BeginPlot(color);
+        BeginPlot(color, record.Signal);
         _savedColorSeries = color ? ColorSeriesKey : null;
         var readings = ReadingRows(color);
         readings.Clear();
