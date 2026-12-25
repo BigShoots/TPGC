@@ -639,7 +639,7 @@ public sealed class PGeneratorRemoteGeneratorTests
     public async Task A_silent_device_gives_a_timeout_the_user_can_act_on()
     {
         await using var fake = new FakePGenerator();
-        await using var generator = await ConnectAsync(fake, o => o with { RequestTimeout = TimeSpan.FromMilliseconds(200) });
+        await using var generator = await ConnectAsync(fake, o => o with { RequestTimeout = TimeSpan.FromMilliseconds(200), PatchRetryTime = TimeSpan.Zero });
         fake.Override = async _ =>
         {
             await Task.Delay(Timeout.Infinite, fake.Stopping);
@@ -728,5 +728,26 @@ public sealed class PGeneratorRemoteGeneratorTests
         Assert.Equal("", PGeneratorDiscovery.ParseAnswer(Encoding.ASCII.GetBytes("I am a PGenerator")));
         Assert.Null(PGeneratorDiscovery.ParseAnswer(Encoding.ASCII.GetBytes("Who is a PGenerator")));
         Assert.Contains(PGeneratorDiscovery.BroadcastTargets(), t => t.Address.Equals(IPAddress.Broadcast) && t.Port == 1977);
+    }
+
+    [Fact]
+    public async Task A_patch_is_sent_again_when_the_connection_drops()
+    {
+        await using var fake = new FakePGenerator();
+        await using var generator = await ConnectAsync(fake, o => o);
+        int dropped = 0;
+        // An exception closes the connection without an answer, as a network drop does.
+        fake.Override = r => r.Path == "/api/pattern" && dropped++ < 2 ? throw new IOException("dropped") : Task.FromResult<FakeResponse?>(null);
+        await generator.ShowPatchAsync(new PatchRequest { R = 128, G = 128, B = 128 });
+        Assert.Equal(3, dropped);
+    }
+
+    [Fact]
+    public async Task A_patch_gives_up_when_the_device_stays_away()
+    {
+        await using var fake = new FakePGenerator();
+        await using var generator = await ConnectAsync(fake, o => o with { PatchRetryTime = TimeSpan.FromSeconds(1) });
+        fake.Override = r => r.Path == "/api/pattern" ? throw new IOException("dropped") : Task.FromResult<FakeResponse?>(null);
+        await Assert.ThrowsAsync<PatternGeneratorException>(() => generator.ShowPatchAsync(new PatchRequest { R = 1, G = 1, B = 1 }));
     }
 }

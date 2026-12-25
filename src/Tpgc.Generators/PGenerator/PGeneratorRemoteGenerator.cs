@@ -204,13 +204,31 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
         ArgumentNullException.ThrowIfNull(patch);
         EnsureConnected();
         var body = BuildPatchBody(patch, _options.TransportRange ?? _config?.Range ?? patch.Range);
-        var reply = await SendAsync(HttpMethod.Post, "api/pattern", body, "showing a patch", cancellationToken).ConfigureAwait(false);
+        var reply = await SendPatchAsync(body, cancellationToken).ConfigureAwait(false);
         ThrowIfRefused(reply, "show the patch");
         var shown = Text(reply, "pattern");
         if (shown != "patch")
         {
             throw new PatternGeneratorException(
                 $"The PGenerator at {_where} showed its idle pattern instead of the patch, because a measurement was stopped on the device. Send the patch again.");
+        }
+    }
+
+    // Showing the same patch twice is harmless, so a device that drops off the network for a moment is tried again.
+    private async Task<JsonElement> SendPatchAsync(string body, CancellationToken cancellationToken)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (var wait = TimeSpan.FromMilliseconds(500); ; wait = TimeSpan.FromSeconds(Math.Min(5, wait.TotalSeconds * 2)))
+        {
+            try
+            {
+                return await SendAsync(HttpMethod.Post, "api/pattern", body, "showing a patch", cancellationToken).ConfigureAwait(false);
+            }
+            catch (PatternGeneratorException lost) when (lost.InnerException is HttpRequestException or IOException or OperationCanceledException
+                && clock.Elapsed + wait < _options.PatchRetryTime)
+            {
+                await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
@@ -656,13 +674,13 @@ public sealed class PGeneratorRemoteGenerator : IPatternGenerator
             }
             return json.Value;
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException late) when (!cancellationToken.IsCancellationRequested)
         {
             if (diagnosticTimeout.HasValue)
                 throw new DiagnosticTimeoutException($"The PGenerator did not reply within {limit.TotalSeconds:0.#} seconds. The pattern may still appear. Use Stop to clear it.");
             throw new PatternGeneratorException(
                 $"The PGenerator at {_where} did not answer within {limit.TotalSeconds:0.#} seconds while {doing}. " +
-                "Check that it is switched on and on the same network.");
+                "Check that it is switched on and on the same network.", late);
         }
         catch (HttpRequestException ex)
         {

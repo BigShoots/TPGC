@@ -16,6 +16,12 @@ public sealed record PGeneratorRemoteOptions
     /// <summary>Longest wait for the answer to one request.</summary>
     public TimeSpan RequestTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// How long a patch is sent again when the device cannot be reached, so a short network drop does not
+    /// end a calibration.
+    /// </summary>
+    public TimeSpan PatchRetryTime { get; init; } = TimeSpan.FromSeconds(60);
+
     // Generating a full-resolution diagnostic image can take longer than a measurement patch.
     public TimeSpan DiagnosticTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
