@@ -166,6 +166,7 @@ public partial class LutPageViewModel
             if (!result.Ok || !result.Verified)
                 throw new InvalidOperationException("The TV did not confirm the LUT. Reupload the saved LUT before continuing. " + result.Message);
         }
+        LutFineTune engine = null!;
         async Task<double[][]> Read(IReadOnlyList<LutFineTune.Patch> patches, CancellationToken token)
         {
             CheckMode();
@@ -176,7 +177,7 @@ public partial class LutPageViewModel
             {
                 if (p.Index >= patches.Count || !IsMeasuring) return;
                 MeasurePercent = 100.0*p.Index/patches.Count;
-                MeasureCounter = $"Fine tune · {patches[p.Index].Name} · {p.Index+1} of {patches.Count}";
+                MeasureCounter = $"Fine tune · {engine.Stage} · {patches[p.Index].Name} · {p.Index+1} of {patches.Count}";
                 Status(MeasureCounter);
             });
             var result = await Task.Run(()=>runner.RunAsync(series,run,progress,token),token);
@@ -204,7 +205,7 @@ public partial class LutPageViewModel
                 await Upload(payload);
             }
             await Task.Delay(1100,stop.Token);
-            var engine = new LutFineTune(signal=="hdr10",gamut,gamma,white,session.Generation.LegacyNeutralGuard, inferWhite: saved is { TargetWhite: null }, thorough: thorough);
+            engine = new LutFineTune(signal=="hdr10",gamut,gamma,white,session.Generation.LegacyNeutralGuard, inferWhite: saved is { TargetWhite: null }, thorough: thorough);
             var best = await engine.RunAsync(payload,session.Capabilities.LutGrid,Read,Upload,Status,stop.Token,StartupLog.Write);
             string summary = $"Fine tune kept {(best.Round==0 ? "the original LUT" : "pass "+best.Round)}. Mean ΔE00 {best.Before.Mean:F2} → {best.After.Mean:F2}, highest {best.Before.Max:F2} → {best.After.Max:F2}.";
             // The readings leave an OLED warm, which is easy to mistake for a greyscale error.

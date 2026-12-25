@@ -298,7 +298,7 @@
       <Border Classes="card" Width="560">
         <StackPanel Spacing="8">
           <TextBlock Classes="h2" Text="Measuring" />
-          <TextBlock Text="{Binding MeasureCounter}" />
+          <TextBlock Text="{Binding MeasureCounter}" TextWrapping="Wrap" />
           <ProgressBar Minimum="0" Maximum="100" Value="{Binding MeasurePercent}" Height="6" />
           <c:CieChart Data="{Binding MeasureCie}" Height="320" />
           <Button HorizontalAlignment="Right" Content="Cancel" Command="{Binding StopMeasureCommand}" />

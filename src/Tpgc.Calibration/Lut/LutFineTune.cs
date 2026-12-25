@@ -31,6 +31,9 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
     public static int ColourCount(bool hdr, bool thorough) => hdr ? (thorough ? 98 : 53) : thorough ? 96 : 36;
 
     public Chromaticity TargetWhite => white;
+
+    /// <summary>What the colours are being read for, for the status line: the first check, or which correction is on the TV.</summary>
+    public string Stage { get; private set; } = "";
     private double[][] matrix = GamutRgbToXyz(hdr ? "bt2020" : gamut, white);
     private readonly double exponent = hdr || gamma is "2.2" or "srgb" ? 2.2 : 2.4;
     private static readonly double Middle = PqDecodeNormalized(.5) * 10000;
@@ -228,6 +231,7 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
 
         var best = original;
         var none = new Dictionary<string, LutCorrection.Row>();
+        Stage = "First check";
         var pass = await Measure(best, none, "saved LUT");
         var first = pass.Score;
         int keptRound = 0, rounds = 2;
@@ -247,6 +251,7 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
                 restore = true;
                 await upload(next);
                 await Task.Delay(1100, ct);
+                Stage = FormattableString.Invariant($"Checking correction {round} of {rounds} (average ΔE 2000 was {pass.Score.Mean:F2})");
                 var check = await Measure(next, keep, "correction " + round);
                 ct.ThrowIfCancellationRequested();
                 double improvement = pass.Score.Mean - check.Score.Mean;
