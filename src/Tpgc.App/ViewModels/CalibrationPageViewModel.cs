@@ -396,7 +396,7 @@ public partial class CalibrationPageViewModel : PageViewModel
     {
         var signal = _greys.Count > 0 ? _runSignal : Signal;
         var autoCalTarget = AutoCalGreyChartTarget(signal);
-        var target = autoCalTarget ?? GreyOptions(AnalysisTarget() with { Mode = signal });
+        var target = autoCalTarget ?? GreyOptions(AnalysisTarget(signal));
         var report = GreyscaleAnalysis.Analyze(_greys, target, ChartLevels(signal));
         _greyReport = report.Points.Count > 0 ? report : null;
         UpdateTwoPointResults(_greyReport);
@@ -660,9 +660,17 @@ public partial class CalibrationPageViewModel : PageViewModel
         _ => "Target (BT.1886)",
     };
 
+    // The curve a run of this signal is judged by: the page's, or the signal's own when the page is set to another.
+    private string EotfLabel(SignalMode signal) => signal == Signal ? SelectedEotf?.Label ?? "target" : signal switch
+    {
+        SignalMode.Hdr10 or SignalMode.DolbyVision => "ST 2084",
+        SignalMode.Hlg => "HLG",
+        _ => "BT.1886 (2.4)",
+    };
+
     private string TargetLabel(GreyscaleTarget target)
     {
-        var name = SelectedEotf?.Label ?? "target";
+        var name = EotfLabel(target.Mode);
         if (target.IsPq) return target.RollOff ? $"Target ({name}, roll-off from {target.MasteringPeakNits:F0})" : $"Target ({name}, clipped)";
         return $"Target ({name})";
     }

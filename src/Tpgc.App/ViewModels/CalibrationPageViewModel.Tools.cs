@@ -135,7 +135,7 @@ public partial class CalibrationPageViewModel
         if (path is null) return;
         try
         {
-            var target = GreyOptions(AnalysisTarget() with { Mode = _runSignal });
+            var target = GreyOptions(AnalysisTarget(_runSignal));
             var csv = MeasurementCsv.Write(_colorReadings.ToList(), target, _runSignal != Tpgc.Core.Patterns.SignalMode.Sdr, TargetWhitePoint);
             await File.WriteAllTextAsync(path, csv);
             ExportStatus = $"Saved {_colorReadings.Count} readings to {Path.GetFileName(path)}.";

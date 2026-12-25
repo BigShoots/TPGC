@@ -69,7 +69,7 @@ public partial class CalibrationPageViewModel
     /// </summary>
     private string NoiseContext()
     {
-        var t = GreyOptions(AnalysisTarget() with { Mode = _runSignal });
+        var t = GreyOptions(AnalysisTarget(_runSignal));
         return string.Join("|", t.BalanceFormula, t.Reference, t.Curve, t.Eotf, t.Gamma.ToString(CultureInfo.InvariantCulture),
             t.Gamut?.Key, t.WhitePoint?.ToString(), (_meters.CurrentChoice ?? SelectedMeter)?.Label,
             _settings.MeterDisplayType, _settings.MeterCorrection);

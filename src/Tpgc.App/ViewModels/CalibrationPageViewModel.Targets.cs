@@ -406,6 +406,23 @@ public partial class CalibrationPageViewModel
         HdrRollOff,
         MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000) with { PqScale = DiffuseScale };
 
+    /// <summary>
+    /// The target of a run in <paramref name="signal"/>. A run opened from another signal than the page
+    /// is set to is judged by that signal's own curve and gamut, not by the ones chosen for the page.
+    /// </summary>
+    private GreyscaleTarget AnalysisTarget(SignalMode signal)
+    {
+        if (signal == Signal) return AnalysisTarget();
+        var (eotf, space) = signal switch
+        {
+            SignalMode.Hdr10 or SignalMode.DolbyVision => (TargetGamma.St2084, RgbColorSpace.P3D65),
+            SignalMode.Hlg => (TargetGamma.Hlg, RgbColorSpace.Bt2020),
+            _ => (TargetGamma.Bt1886, RgbColorSpace.Bt709),
+        };
+        return GreyscaleTarget.ForEotf(signal, eotf, space, CustomWhiteOverride ?? space.White, null, null, HdrRollOff,
+            MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000);
+    }
+
     /// <summary>True when an SDR run is drawn by the TV itself, which takes 10-bit video levels with super-white.</summary>
     private bool TvDrawsSdr => Signal == SignalMode.Sdr && _generators.Current is Tpgc.Lg.Patterns.LgTvPatternGenerator;
 

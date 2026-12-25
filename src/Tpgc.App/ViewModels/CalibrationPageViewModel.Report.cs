@@ -220,8 +220,9 @@ public partial class CalibrationPageViewModel
     /// <summary>The target a series is scored against: EOTF, gamut and white point.</summary>
     private string TargetText()
     {
-        var white = TargetWhitePoint;
-        return Inv($"{SelectedEotf?.Label ?? "EOTF"}, {TargetSpace.Label}, white x {white.X:0.0000} y {white.Y:0.0000}");
+        var target = AnalysisTarget(_runSignal);
+        var white = target.WhitePoint ?? TargetWhitePoint;
+        return Inv($"{EotfLabel(_runSignal)}, {(target.Gamut ?? TargetSpace).Label}, white x {white.X:0.0000} y {white.Y:0.0000}");
     }
 
     private string GreyAnalysisText()
