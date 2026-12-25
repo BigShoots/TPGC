@@ -25,10 +25,10 @@
   </UserControl.Styles>
   <Border Classes="sub" IsVisible="{Binding ShadowFixVisible}">
     <StackPanel Spacing="6">
-      <TextBlock FontWeight="SemiBold" Text="Tone Mapping Shadow Fix" />
+      <TextBlock FontWeight="SemiBold" Text="Tone mapping" />
       <TextBlock Classes="small" Text="{Binding ShadowFixStageText}" TextWrapping="Wrap" AutomationProperties.Name="Shadow Fix stage" />
       <TextBlock Classes="small muted" TextWrapping="Wrap"
-                 Text="This stage measures the greys from 5% up to where the TV's highlight roll-off starts, with the TV's own tone mapping on, and trims the HDR tone curve until they land on target. It usually takes about 5 minutes. The charts do not change while it runs." />
+                 Text="Corrects the brightness error the TV's HDR tone mapping adds, from 5% grey up to where its highlight roll-off starts. Takes about 5 minutes. The charts do not change while it runs." />
       <ItemsControl ItemsSource="{Binding ShadowFixCells}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
@@ -47,7 +47,7 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <TextBlock Classes="small muted" Text="{Binding ShadowFixActivity}" TextWrapping="Wrap" />
+      <TextBlock Classes="small muted" Text="{Binding ShadowFixActivity}" TextWrapping="Wrap" IsVisible="{Binding ShadowFixActivity, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
     </StackPanel>
   </Border>
 </UserControl>

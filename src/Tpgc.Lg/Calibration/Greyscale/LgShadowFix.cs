@@ -385,6 +385,9 @@ public sealed class LgShadowFix(LgShadowFixOptions options, ILgShadowFixDevice d
         {
             var done = new List<ToneGrey>();
             var row = new Dictionary<double, double>();
+            Show();
+            void Show() => Progress?.Report(new() { Stage = "tone", Pass = pass, MaxPasses = maxPasses + 1, Anchors = levels,
+                Tolerance = options.TrimTolerance, TargetLift = lift, Lifts = new Dictionary<int, IReadOnlyDictionary<double, double>>(lifts) });
             foreach (var g in todo)
             {
                 ct.ThrowIfCancellationRequested();
@@ -399,9 +402,7 @@ public sealed class LgShadowFix(LgShadowFixOptions options, ILgShadowFixDevice d
                 done.Add(g);
                 row[g.Step.Ire] = g.Last / g.Target * lift;
                 lifts[pass] = new Dictionary<double, double>(row);
-                Progress?.Report(new() { Stage = "tone", Message = $"HDR tone mapping · {g.Step.Ire}% grey", Pass = pass,
-                    MaxPasses = maxPasses + 1, Anchors = levels, Tolerance = options.TrimTolerance, TargetLift = lift,
-                    Lifts = new Dictionary<int, IReadOnlyDictionary<double, double>>(lifts) });
+                Show();
             }
             Log?.Invoke($"shadow fix pass {pass - 1}: " + string.Join(" ", row.Select(r => FormattableString.Invariant($"{r.Key}%={r.Value:F3}"))));
             return done;

@@ -389,6 +389,7 @@
       <Grid Grid.Column="2" RowDefinitions="Auto,*" RowSpacing="8" Margin="4,0,0,0" SizeChanged="OnSideSizeChanged">
         <Expander Header="Live charts" IsExpanded="True">
           <StackPanel Spacing="8">
+            <v:ShadowFixPanel DataContext="{Binding Calibration}" />
             <StackPanel IsVisible="{Binding LiveIsGrey}" Spacing="4">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                 <TextBlock Classes="label" Text="{Binding Calibration.BalanceShortLabel}" TextWrapping="Wrap" VerticalAlignment="Center" />

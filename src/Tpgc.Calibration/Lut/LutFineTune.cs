@@ -232,7 +232,7 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
 
         var best = original;
         var none = new Dictionary<string, LutCorrection.Row>();
-        Stage = "First check";
+        Stage = "Measuring colours through the LUT";
         var pass = await Measure(best, none, "saved LUT");
         var first = pass.Score;
         int keptRound = 0, rounds = 2;
@@ -242,7 +242,7 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
             for (int round = 1; round <= rounds && !pass.Score.Good; round++)
             {
                 ct.ThrowIfCancellationRequested();
-                status($"Fine tune pass {round} of {rounds}. Mean ΔE00 {pass.Score.Mean:F2}, highest {pass.Score.Max:F2}.");
+                status($"Working out correction {round}");
                 double gain = round == 1 || held ? 1 : .7;
                 var next = await Task.Run(() => Correct(best, n, peak, pass, gain), ct)
                     ?? throw new InvalidOperationException("The colour readings cannot predict the panel response.");
@@ -250,6 +250,7 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
                 ct.ThrowIfCancellationRequested();
                 if (keep.Count == pass.Rows.Count) break;
                 restore = true;
+                status($"Loading correction {round} on the TV");
                 await upload(next);
                 await Task.Delay(1100, ct);
                 Stage = FormattableString.Invariant($"Checking correction {round} of {rounds} (average ΔE 2000 was {pass.Score.Mean:F2})");
@@ -281,7 +282,7 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
         {
             if (restore)
             {
-                status("Restoring the best measured LUT…");
+                status("Putting the best LUT back on the TV");
                 await upload(best);
             }
         }

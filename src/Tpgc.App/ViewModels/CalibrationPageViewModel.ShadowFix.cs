@@ -51,16 +51,17 @@ public partial class CalibrationPageViewModel
     /// <summary>The stage line of the panel (PGenerator+ meterShadowFixStageText).</summary>
     internal static string ShadowStageText(LgShadowFixProgress p)
     {
-        int total = p.StepsTotal > 2 ? p.StepsTotal : 2;
+        string UpTo(int most) => most > 1 ? $" of up to {most}" : "";
+        int read = p.Lifts.TryGetValue(Math.Max(1, p.Pass), out var row) ? row.Count : 0;
         return p.Stage switch
         {
-            "prepare" => "Preparing: loading the calibrated tone curve",
-            "probe" => $"Step 1 of {total}: finding the shadow zones of this panel" + (p.ProbeSteps > 0 ? $" (check {p.ProbeStep} of {p.ProbeSteps})" : ""),
-            "correct" => $"Step 2 of {total}: correction pass {p.Pass}" + (p.MaxPasses > 0 ? $" of up to {p.MaxPasses}" : ""),
-            "tone" => $"HDR tone mapping · 5% to roll-off · pass {p.Pass} of up to {p.MaxPasses}",
-            "trim" => p.Pass <= 1
-                ? "Step 3 of 3: mid-tone trim, measuring 20 to 65% grey"
-                : $"Step 3 of 3: mid-tone trim, re-reading the greys it moved (pass {p.Pass - 1}" + (p.MaxPasses > 1 ? $" of up to {p.MaxPasses - 1})" : ")"),
+            "prepare" => "Loading the calibrated tone curve",
+            "probe" => "Finding which part of the curve sets each dark grey" + (p.ProbeSteps > 0 ? $", check {Math.Clamp(p.ProbeStep, 1, p.ProbeSteps)} of {p.ProbeSteps}" : ""),
+            "correct" => $"Correcting the dark greys, pass {Math.Max(1, p.Pass)}" + (p.MaxPasses > 0 ? $" of up to {p.MaxPasses}" : ""),
+            "tone" when p.Pass <= 1 => "Measuring the greys through the tone mapping" + (p.Anchors.Count > 0 ? $", {Math.Min(read + 1, p.Anchors.Count)} of {p.Anchors.Count}" : ""),
+            "tone" => $"Correcting the greys, pass {p.Pass - 1}" + UpTo(p.MaxPasses - 1),
+            "trim" when p.Pass <= 1 => "Measuring the mid-tones, 20 to 65% grey",
+            "trim" => $"Correcting the mid-tones, pass {p.Pass - 1}" + UpTo(p.MaxPasses - 1),
             "finish" => "Saving the corrected tone curve to the TV",
             _ => "Measuring and trimming the shadow greys",
         };
@@ -76,7 +77,7 @@ public partial class CalibrationPageViewModel
             if (p.Stage is "probe" or "prepare")
             {
                 bool found = p.Resolved.Contains(ire);
-                cells.Add(new ShadowFixCell(label, found ? "Zone found" : "Waiting", "", found ? "ok" : "wait"));
+                cells.Add(new ShadowFixCell(label, found ? "Found" : "–", found ? "" : "waiting", found ? "ok" : "wait"));
                 continue;
             }
             double? lift = null;
@@ -92,17 +93,18 @@ public partial class CalibrationPageViewModel
             }
             if (lift is not { } l)
             {
-                cells.Add(new ShadowFixCell(label, "--", $"reading in pass {Math.Max(1, p.Pass)}", "wait"));
+                cells.Add(new ShadowFixCell(label, "–", $"reading in pass {Math.Max(1, p.Pass)}", "wait"));
                 continue;
             }
             double target = p.TargetLift > 0 ? p.TargetLift : 1;
             var value = (l / target * 100).ToString(p.Tolerance < 0.02 ? "0.0" : "0", CultureInfo.InvariantCulture) + "% of target";
             double factor = p.Stage != "tone" ? 1 : ire <= 7 ? 3 : ire <= 12 ? 2 : ire <= 17 ? 1.5 : 1;
             bool ok = Math.Abs(l - target) <= p.Tolerance * factor;
-            if (from != p.Pass)
+            // The tone fix reads a grey again only when it is off or beside one that moved.
+            if (from != p.Pass && !(p.Stage == "tone" && ok))
                 cells.Add(new ShadowFixCell(label, value, $"from pass {from}", "prev"));
             else
-                cells.Add(new ShadowFixCell(label, value, ok ? "on target" : "being trimmed", ok ? "ok" : "off"));
+                cells.Add(new ShadowFixCell(label, value, ok ? "on target" : "being corrected", ok ? "ok" : "off"));
         }
         return cells;
     }
@@ -114,8 +116,8 @@ public partial class CalibrationPageViewModel
         if (_wizardFull && p.MaxPasses > 0)
             WizardProgress = Math.Max(WizardProgress, 75 + 7.0 * p.Pass / p.MaxPasses);
         if (WizardLiveCharts && _wizardCts?.IsCancellationRequested != true)
-            SetWizardStatus(p.Message.Length > 0 ? p.Message : ShadowFixStageText);
-        ShadowFixActivity = p.Message.Length > 0 ? "Now: " + p.Message : "";
+            SetWizardStatus(ShadowFixStageText);
+        ShadowFixActivity = "";
         var cells = ShadowCells(p);
         ShadowFixCells.Clear();
         foreach (var c in cells) ShadowFixCells.Add(c);
@@ -294,7 +296,7 @@ public partial class CalibrationPageViewModel
         if (!(peak > 0) || peak > 10000) return (false, "The peak luminance of this calibration is not saved. Measure it first.");
         ShadowFixVisible = true;
         ShadowFixCells.Clear();
-        ShadowFixStageText = "Preparing: loading the calibrated tone curve";
+        ShadowFixStageText = "Loading the calibrated tone curve";
         ShadowFixActivity = "";
         if (reload && !demo)
         {

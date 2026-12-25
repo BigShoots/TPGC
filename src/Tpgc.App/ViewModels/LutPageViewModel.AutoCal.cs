@@ -177,7 +177,7 @@ public partial class LutPageViewModel
             {
                 if (p.Index >= patches.Count || !IsMeasuring) return;
                 MeasurePercent = 100.0*p.Index/patches.Count;
-                MeasureCounter = $"Fine tune · {engine.Stage} · {patches[p.Index].Name} · {p.Index+1} of {patches.Count}";
+                MeasureCounter = $"{engine.Stage}, {p.Index+1} of {patches.Count} · {patches[p.Index].Name}";
                 Status(MeasureCounter);
             });
             var result = await Task.Run(()=>runner.RunAsync(series,run,progress,token),token);

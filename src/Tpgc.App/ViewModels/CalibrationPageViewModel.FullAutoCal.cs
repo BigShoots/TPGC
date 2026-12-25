@@ -818,8 +818,8 @@ public partial class CalibrationPageViewModel
                     }
                     else if (FullShadowFix && toneMapped)
                     {
-                        WizardTitle = "Full Auto Cal: Tone Mapping Shadow Fix";
-                        SetWizardStatus("Shadow fix running: measuring and trimming the tone curve. Keep the meter on the screen.");
+                        WizardTitle = "Full Auto Cal · Tone mapping";
+                        SetWizardStatus("Loading the calibrated tone curve");
                         var shadow = await ShadowFixCoreAsync(grey.Dpg, grey.WhiteReference, lut.Payload, demo, ct);
                         stageText += " Shadow Fix: " + shadow.Message;
                         // The shadow fix ends with its own low-end smoothing.
