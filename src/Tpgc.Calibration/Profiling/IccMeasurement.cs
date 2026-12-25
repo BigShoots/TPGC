@@ -179,7 +179,9 @@ public static class IccMeasurement
         static int Q(double v) => (int)Math.Round(Math.Clamp(double.IsFinite(v) ? v : 0, 0, 1) * 1023.0, MidpointRounding.ToEven);
         var existing = patches.Select(Key).ToHashSet();
         var additions = requested.Where(p => existing.Add(Key(p))).ToList();
-        var optimized = patches.Select((p, i) => (p, i)).Where(x => x.p.Name.StartsWith("ICC Optimized ", StringComparison.Ordinal)).Select(x => x.i).ToList();
+        // The single-channel ramps stay: the low-light calibration needs them.
+        var optimized = patches.Select((p, i) => (p, i)).Where(x => x.p.Name.StartsWith("ICC Optimized ", StringComparison.Ordinal)
+            && (x.p.R > 1e-9 ? 1 : 0) + (x.p.G > 1e-9 ? 1 : 0) + (x.p.B > 1e-9 ? 1 : 0) > 1).Select(x => x.i).ToList();
         var replace = Math.Min(additions.Count, optimized.Count);
         replace -= replace % 6;
         if (replace == 0) return [.. patches];
