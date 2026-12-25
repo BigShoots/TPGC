@@ -101,6 +101,19 @@ public partial class LgPageViewModel
 
     public Func<LgCalibrationRecord,Action<string>,Task<string>>? TuneHistory { get; set; }
 
+    /// <summary>Stops the fine tune that <see cref="TuneHistory"/> runs.</summary>
+    public Action? StopTune { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsTuningHistory { get; set; }
+
+    [RelayCommand]
+    private void StopTuneHistory()
+    {
+        HistoryStatus = "Stopping the fine tune...";
+        StopTune?.Invoke();
+    }
+
     [RelayCommand]
     private void FineTuneHistory(LgHistoryRow? row)
     {
@@ -117,10 +130,11 @@ public partial class LgPageViewModel
                         HistoryStatus = "Switch the generator to the saved signal first.";
                         return;
                     }
+                    IsTuningHistory = true;
                     HistoryStatus = await tune(row.Record, text => HistoryStatus = text);
                 }
                 catch (Exception e) { HistoryStatus = "Fine tune failed. " + e.Message; }
-                finally { IsBusy = false; }
+                finally { IsTuningHistory = IsBusy = false; }
             });
     }
 

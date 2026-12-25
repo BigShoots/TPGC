@@ -135,6 +135,7 @@ public partial class MainViewModel : ViewModelBase
         };
         lutPage.ConfirmedManualMode = signal => Calibration.RunningAutoCalMode(signal) is { Length: > 0 } running ? running : LgPage.ConfirmedMode(signal);
         LgPage.TuneHistory = lutPage.TuneHistoryAsync;
+        LgPage.StopTune = () => lutPage.StopMeasureCommand.Execute(null);
         Calibration.TuneFullLut = (payload, thorough, status, ct) => lutPage.TuneAsync(payload, status, ct, thorough: thorough);
         lutPage.Lut3dUploaded = (payload, signal, label, pictureMode, white, gamut, gamma) =>
         {

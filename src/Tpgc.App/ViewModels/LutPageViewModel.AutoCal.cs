@@ -228,7 +228,7 @@ public partial class LutPageViewModel
             Status(summary);
             return new(true,summary) { Payload=best.Payload, Verified=true };
         }
-        catch (OperationCanceledException) { return LutWorkflowResult.Cancelled(); }
+        catch (OperationCanceledException) { return LutWorkflowResult.Cancelled() with { Message = "Fine tune stopped. The best LUT measured so far is on the TV." }; }
         catch (Exception e) { return LutWorkflowResult.Fail("Fine tune failed. "+e.Message); }
         finally
         {

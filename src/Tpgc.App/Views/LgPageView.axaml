@@ -187,6 +187,11 @@
               <TextBlock Classes="h2" Text="Calibration History" VerticalAlignment="Center" />
               <Button Grid.Column="1" Content="Refresh" Command="{Binding RefreshHistoryCommand}" Padding="8,0" MinHeight="22" AutomationProperties.Name="Refresh calibration history" />
             </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding HistoryStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+              <TextBlock Text="{Binding HistoryStatus}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.Name="Calibration history status" />
+              <Button Grid.Column="1" Content="Stop" Command="{Binding StopTuneHistoryCommand}" IsVisible="{Binding IsTuningHistory}" VerticalAlignment="Top"
+                      AutomationProperties.Name="Stop fine tune" ToolTip.Tip="Stops measuring and leaves the best LUT measured so far on the TV" />
+            </Grid>
             <TextBlock Classes="muted" Text="No final uploaded Auto Cal artifacts found yet. Greyscale, Full and 3D LUT Auto Cal, Shadow Fix and DV Config uploads are listed here." TextWrapping="Wrap"
                        IsVisible="{Binding !HasCalibrationHistory}" />
             <ItemsControl ItemsSource="{Binding CalibrationHistory}" IsVisible="{Binding HasCalibrationHistory}">
@@ -207,8 +212,8 @@
                                            IsVisible="{Binding HasNote}" ToolTip.Tip="{Binding Note}" />
                               </StackPanel>
                               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <Button Content="Fine tune" IsVisible="{Binding CanTune}" Command="{Binding $parent[UserControl].((vm:LgPageViewModel)DataContext).FineTuneHistoryCommand}" CommandParameter="{Binding}" />
-                                <Button Content="Reupload" Command="{Binding $parent[UserControl].((vm:LgPageViewModel)DataContext).ReuploadCommand}" CommandParameter="{Binding}"
+                                <Button Content="Fine tune" IsVisible="{Binding CanTune}" IsEnabled="{Binding !$parent[UserControl].((vm:LgPageViewModel)DataContext).IsBusy}" Command="{Binding $parent[UserControl].((vm:LgPageViewModel)DataContext).FineTuneHistoryCommand}" CommandParameter="{Binding}" />
+                                <Button Content="Reupload" IsEnabled="{Binding !$parent[UserControl].((vm:LgPageViewModel)DataContext).IsBusy}" Command="{Binding $parent[UserControl].((vm:LgPageViewModel)DataContext).ReuploadCommand}" CommandParameter="{Binding}"
                                         ToolTip.Tip="Write this calibration to its picture mode again" />
                                 <Button Content="Download" Command="{Binding $parent[UserControl].((vm:LgPageViewModel)DataContext).DownloadHistoryCommand}" CommandParameter="{Binding}"
                                         ToolTip.Tip="3D LUT: .cube; 1D: the DPG as JSON; DV: the configuration as JSON" />
@@ -224,8 +229,6 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Classes="muted small" Text="{Binding HistoryStatus}" TextWrapping="Wrap"
-                       IsVisible="{Binding HistoryStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </StackPanel>
         </Border>
 
