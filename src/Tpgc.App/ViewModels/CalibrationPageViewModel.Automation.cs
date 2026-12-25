@@ -550,7 +550,7 @@ public partial class CalibrationPageViewModel : IAutomationHost
         }
         var report = ColorAnalysis.Analyze(_colorReadings, _runSignal != SignalMode.Sdr, options: ColorOptions() with { Formula = DeltaEFormula.De2000 });
         return new(key, key == "sat" ? "Sat Sweep" : "ColorChecker", before, Round(report.AverageDeltaE), Round(report.MaxDeltaE), report.Points.Where(p => p.DeltaE is not null).MaxBy(p => p.DeltaE)?.Name,
-            _currentRunId, Formula: report.DeltaEName);
+            _currentRunId, Formula: report.DeltaEName + (report.Options.IncludeLuminance ? " with luminance" : ""));
     }
 
     private List<AutomationChart>? SaveCharts(string runId, AutomationRunJob record, bool before, string key, ReportSnapshot snapshot)

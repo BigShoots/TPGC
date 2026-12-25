@@ -152,7 +152,7 @@ public sealed class AppSettings
     public bool ColorIncludeLuminance { get; set; }
 
     /// <summary>Split each ΔE bar into a colour-only base and a luminance cap (grey with w/gamma, colour with luminance).</summary>
-    public bool GreySeparateLuminance { get; set; }
+    public bool GreySeparateLuminance { get; set; } = true;
 
     /// <summary>Greyscale RGB balance view: absolute, perceptual or hcfr (chromaticity).</summary>
     public string RgbBalanceFormula { get; set; } = "absolute";
@@ -160,7 +160,7 @@ public sealed class AppSettings
     /// <summary>Meter noise on the RGB balance: "auto" (meter model), "measured" (repeat reads) or "off".</summary>
     public string MeterNoiseSource { get; set; } = "auto";
 
-    public bool ColorSeparateLuminance { get; set; }
+    public bool ColorSeparateLuminance { get; set; } = true;
 
     /// <summary>Low and high levels of the 2-point greyscale, in percent.</summary>
     public double TwoPointLow { get; set; } = 30;

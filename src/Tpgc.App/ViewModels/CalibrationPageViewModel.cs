@@ -284,7 +284,9 @@ public partial class CalibrationPageViewModel : PageViewModel
         var hdr = _runSignal != SignalMode.Sdr;
         var report = ColorAnalysis.Analyze(_colorReadings, hdr, options: ColorOptions());
         _colorReport = report;
-        var colorSplit = report.Options.IncludeLuminance && (ColorSeparateLuminance || IsAutoCalColorProfile);
+        OnPropertyChanged(nameof(ColorHasLuminanceError));
+        OnPropertyChanged(nameof(ColorLuminanceIsOptional));
+        var colorSplit = report.Options.IncludeLuminance && ColorSeparateLuminance;
         ColorDeltaELabel = colorSplit ? report.DeltaELabel.Replace("+ Luminance)", "+ Luminance, separated)") : report.DeltaELabel;
         HasColors = report.Points.Count > 0;
         var plotInputs = ColorPlotInputs();
@@ -401,7 +403,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         var current = report;
         if (_previousGreyPlot is not null)
             report = report with { Points = SeriesPlot.Greys(_previousGreyPlot.Points, current.Points) };
-        var greySplit = autoCalTarget is not null || (GreySeparateLuminance && GreyRefIncludesGamma);
+        OnPropertyChanged(nameof(GreyHasLuminanceError));
+        var greySplit = GreySeparateLuminance && (autoCalTarget is not null || GreyRefIncludesGamma);
         _greyHover = GreyHoverDetails(report, greySplit);
         GreyDeltaELabel = greySplit ? report.DeltaELabel.Replace(")", " + luminance split)") : report.DeltaELabel;
         var pq = target.IsPq;

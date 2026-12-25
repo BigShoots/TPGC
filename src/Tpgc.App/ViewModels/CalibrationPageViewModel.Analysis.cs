@@ -73,6 +73,15 @@ public partial class CalibrationPageViewModel
     /// <summary>True when the greyscale reference counts the luminance error (Absolute Y w/gamma).</summary>
     public bool GreyRefIncludesGamma => SelectedGreyReference?.Key == "eotf";
 
+    /// <summary>The greyscale ΔE holds a luminance part to split off. Auto Cal always scores it with luminance.</summary>
+    public bool GreyHasLuminanceError => GreyRefIncludesGamma || _wizardChartSeries is { Type: "greyscale" };
+
+    /// <summary>The same for the colour ΔE.</summary>
+    public bool ColorHasLuminanceError => ColorIncludeLuminance || IsAutoCalColorProfile;
+
+    /// <summary>Auto Cal's own colour readings always include luminance, so there is nothing to choose then.</summary>
+    public bool ColorLuminanceIsOptional => !IsAutoCalColorProfile;
+
     /// <summary>The greyscale error chart's title, for example "ΔE ITP (Absolute Y w/o gamma)".</summary>
     [ObservableProperty]
     public partial string GreyDeltaELabel { get; set; } = "Colour error";
