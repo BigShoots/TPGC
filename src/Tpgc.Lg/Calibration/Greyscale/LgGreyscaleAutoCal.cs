@@ -388,12 +388,12 @@ public sealed class LgGreyscaleAutoCal
     private sealed class PatchDisplayException(LgGreyscaleStep step, PatternGeneratorException error)
         : Exception($"Could not show the {step.Label} patch. {error.Message}", error);
 
-    private async Task<CieXyz> ReadDeviceAsync(LgGreyscaleStep step, CancellationToken ct)
+    private async Task<CieXyz> ReadDeviceAsync(LgGreyscaleStep step, CancellationToken ct, bool show = true)
     {
         try
         {
             var reading = await _device.ReadAsync(step, ct).ConfigureAwait(false);
-            if (double.IsFinite(reading.Sum) && (step.IsBlack || reading.Y > 0))
+            if (show && double.IsFinite(reading.Sum) && (step.IsBlack || reading.Y > 0))
                 Report("sample", "", step, reading);
             return reading;
         }
@@ -436,7 +436,9 @@ public sealed class LgGreyscaleAutoCal
                 ct.ThrowIfCancellationRequested();
                 try
                 {
-                    var xyz = await ReadDeviceAsync(step, ct).ConfigureAwait(false);
+                    // Two readings of a dark grey count as one, so only their median goes on the charts:
+                    // the first alone looks like a better result that was then thrown away.
+                    var xyz = await ReadDeviceAsync(step, ct, show: wanted == 1).ConfigureAwait(false);
                     if (Usable(xyz)) valid.Add(xyz);
                 }
                 catch (Exception error) when (error is not (OperationCanceledException or PatchDisplayException))
@@ -453,6 +455,7 @@ public sealed class LgGreyscaleAutoCal
             }
             _sawValidRead = true;
             var median = Median(valid);
+            if (wanted > 1) Report("sample", "", step, median);
             _anchorReads.Add((median.Y, DpgAt(step.DpgIndex)));
             return median;
         }
@@ -555,6 +558,7 @@ public sealed class LgGreyscaleAutoCal
             if (isPeak && y > 0) _whiteRef = y;
             double de = isPeak ? LgGreyscaleMath.ChromaDeltaE(_options, reading) : LgGreyscaleMath.DeltaE(_options, reading, tl);
             Report("reading", AttemptText(step, i, budget, de, y, tl), step, reading, i, tl, de, bestDe);
+            Log?.Invoke(string.Create(CultureInfo.InvariantCulture, $"greyscale {AttemptText(step, i, budget, de, y, tl)}; target {limits.Target:0.00}, best so far {bestDe:0.000}; Y {y:0.####} cd/m2; LUT {string.Join(" ", DpgAt(idx).Select(v => v.ToString("0", CultureInfo.InvariantCulture)))}"));
 
             if (yPrev is > 0 && dpgPrev is not null && dpgPrev.All(v => v > 0))
             {
@@ -865,6 +869,7 @@ public sealed class LgGreyscaleAutoCal
             if (!(tl > 0)) tl = _whiteRef;
             double de = isWhite ? WhiteDeltaE(reading) : LgGreyscaleMath.DeltaE(_options, reading, tl);
             Report("reading", AttemptText(step, i, budget, de, y, tl), step, reading, i, tl, de, bestDe);
+            Log?.Invoke(string.Create(CultureInfo.InvariantCulture, $"greyscale {AttemptText(step, i, budget, de, y, tl)}; target {limits.Target:0.00}, best so far {bestDe:0.000}; Y {y:0.####} cd/m2; LUT {string.Join(" ", DpgAt(idx).Select(v => v.ToString("0", CultureInfo.InvariantCulture)))}"));
 
             if (yPrev is > 0 && dpgPrev is not null && dpgPrev.All(v => v > 0))
             {
