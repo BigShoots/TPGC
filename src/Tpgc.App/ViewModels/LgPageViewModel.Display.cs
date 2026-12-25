@@ -31,7 +31,7 @@ public partial class LgPageViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanChoosePictureMode))]
-    [NotifyCanExecuteChangedFor(nameof(RefreshSettingsCommand), nameof(ResetPictureModeCommand), nameof(ApplyToAllInputsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RefreshSettingsCommand), nameof(RemoveCalibrationCommand), nameof(ResetPictureModeCommand), nameof(ApplyToAllInputsCommand))]
     public partial bool DisplayPending { get; set; }
 
     [ObservableProperty]
@@ -167,6 +167,45 @@ public partial class LgPageViewModel
     }
 
     /// <summary>Asks, then resets the current picture mode's settings to the TV's defaults.</summary>
+    private bool CanRemoveCalibration() => CanRunModeAction() && Signal == "sdr" && PictureModeValue.Length > 0 && !_lg.CalibrationModeActive;
+
+    [RelayCommand(CanExecute = nameof(CanRemoveCalibration))]
+    private void RemoveCalibration()
+    {
+        var mode = PictureModeValue;
+        if (Signal != "sdr" || string.IsNullOrEmpty(mode) || _lg.CalibrationModeActive)
+        {
+            ErrorText = "Select an SDR picture mode and exit calibration mode first.";
+            return;
+        }
+        Ask("Remove SDR calibration?", $"Remove the stored calibration for {mode}? This restores factory colour data and replaces the current LUTs. Picture controls stay as they are.",
+            "Remove Calibration", async () =>
+            {
+                if (Signal != "sdr" || mode != PictureModeValue || _lg.CalibrationModeActive) return;
+                DisplayPending = true;
+                ErrorText = NoticeText = "";
+                try
+                {
+                    var refused = await _lg.RunAsync("Removing SDR calibration", async _ =>
+                    {
+                        var cal = await Tpgc.Lg.Calibration.LgCalibrationSession.ForPictureModeAsync(_lg.Session!, mode, "sdr");
+                        var start = await cal.StartAsync(cal.UploadSessionBlock);
+                        if (!start.Ok) throw new InvalidOperationException(start.Message);
+                        try { return await cal.ClearFactorySlotsAsync(); }
+                        finally
+                        {
+                            if (!(await cal.EndAsync()).Ok)
+                                throw new InvalidOperationException("Calibration exit unconfirmed. Check the TV before continuing.");
+                        }
+                    });
+                    if (refused.Count == 0) NoticeText = "The TV accepted the factory calibration reset.";
+                    else ErrorText = "Incomplete reset. The TV refused " + string.Join(", ", refused);
+                }
+                catch (Exception e) { ErrorText = e.Message; }
+                finally { DisplayPending = false; }
+            });
+    }
+
     [RelayCommand(CanExecute = nameof(CanRunModeAction))]
     private void ResetPictureMode()
     {

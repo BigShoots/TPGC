@@ -322,7 +322,7 @@
     <Border Grid.ColumnSpan="3" Classes="overlay" IsVisible="{Binding IsSolvedOpen}">
       <Border Classes="card" Width="520">
         <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="3D LUT Solved" />
+          <TextBlock Classes="h2" Text="{Binding SolvedTitle}" />
           <TextBlock FontWeight="SemiBold" Text="{Binding SolvedName}" TextWrapping="Wrap" />
           <TextBlock Text="{Binding SolvedSummary}" TextWrapping="Wrap" />
           <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
@@ -368,6 +368,10 @@
                       IsVisible="{Binding AutoCalIsImported}" AutomationProperties.Name="Cube to upload" />
           </Grid>
           <TextBlock Text="{Binding AutoCalExplanation}" TextWrapping="Wrap" />
+          <StackPanel IsVisible="{Binding !AutoCalIsImported}">
+            <CheckBox Content="{Binding TuneLabel}" IsChecked="{Binding AutoFineTune}" />
+            <TextBlock Classes="small muted" Text="{Binding TuneEstimate}" TextWrapping="Wrap" />
+          </StackPanel>
           <TextBlock Classes="muted" Text="{Binding AutoCalCount}" />
           <StackPanel Orientation="Horizontal" Spacing="12">
             <TextBlock Classes="label" Text="Export cube size" VerticalAlignment="Center" />

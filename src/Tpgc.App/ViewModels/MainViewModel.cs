@@ -133,7 +133,10 @@ public partial class MainViewModel : ViewModelBase
             int? map = output.Raw.TryGetValue("dv_map_mode", out var text) && int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
             return new LgRestoreGeneratorState(Tpgc.Generators.PGenerator.PGeneratorRemoteGenerator.SignalModeToken(output.Signal), map);
         };
-        lutPage.Lut3dUploaded = (payload, signal, label, pictureMode) =>
+        lutPage.ConfirmedManualMode = signal => LgPage.ConfirmedMode(signal);
+        LgPage.TuneHistory = lutPage.TuneHistoryAsync;
+        Calibration.TuneFullLut = (payload,status,ct) => lutPage.TuneAsync(payload,status,ct);
+        lutPage.Lut3dUploaded = (payload, signal, label, pictureMode, white, gamut, gamma) =>
         {
             try
             {
@@ -143,6 +146,7 @@ public partial class MainViewModel : ViewModelBase
                     PictureMode = pictureMode.Length > 0 ? pictureMode : Lg.CalibrationPictureMode,
                     Signal = signal,
                     Kind = "3d_lut",
+                    TargetWhite = white, Gamut = gamut, Gamma = gamma,
                     Lut3d = payload,
                     Note = label,
                 });

@@ -535,6 +535,7 @@
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <StackPanel Spacing="4">
               <TextBlock Classes="label" Text="{Binding WizardTitle}" />
+              <TextBlock Classes="small" Text="{Binding WizardSteps}" TextWrapping="Wrap" IsVisible="{Binding WizardSteps, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
               <TextBlock Classes="muted small" Text="{Binding WhiteSummary}" TextWrapping="Wrap" />
               <TextBlock Classes="muted small" Text="{Binding WizardStatus}" TextWrapping="Wrap" />
               <ProgressBar Minimum="0" Maximum="100" Value="{Binding WizardProgress}" Height="4" />
@@ -746,7 +747,7 @@
                 <ProgressBar Minimum="0" Maximum="100" Value="{Binding ToneMapFill}" Height="6" Foreground="{DynamicResource ProgressFillBrush}"
                              ToolTip.Tip="Peak on a 0 to 2000 cd/m² scale" />
                 <TextBlock Classes="muted small" TextWrapping="Wrap"
-                           Text="Shadow Fix reloads the last calibration of this picture mode, measures the 5 to 65% greys and trims the tone curve so the shadows and mid-tones land on the PQ target. Allow 20 to 30 minutes." />
+                           Text="Shadow Fix reloads the last calibration of this picture mode, measures the 5 to 65% greys and trims the tone curve so the shadows and mid-tones land on the PQ target. Allow 5 to 10 minutes." />
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <Button Classes="accent" Content="▶ Measure &amp; Upload" Command="{Binding MeasureUploadToneMapCommand}"
                           ToolTip.Tip="Measure 100% white peak and upload the HDR tone map" />
@@ -842,10 +843,13 @@
           <Border x:Name="GreyLuminanceCard" Grid.RowSpan="3" Classes="chart" Margin="0,0,0,3">
             <DockPanel>
               <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,0,4">
+                <DockPanel>
+                <CheckBox DockPanel.Dock="Right" Classes="mini" Content="Zoom to patch" IsChecked="{Binding ZoomToPatch}" />
                 <TabStrip Classes="mini" SelectedIndex="{Binding LuminanceView}">
                   <TabStripItem Content="Luminance" />
                   <TabStripItem Content="EOTF" />
                 </TabStrip>
+                </DockPanel>
                 <CheckBox Classes="mini" Content="Log scale" IsChecked="{Binding LuminanceLogScale}"
                           IsVisible="{Binding ShowLuminanceChart}" AutomationProperties.Name="Luminance log scale" />
                 <WrapPanel ItemSpacing="8" LineSpacing="2" IsVisible="{Binding ShowEotfChart}">
@@ -858,9 +862,9 @@
               <DockPanel>
                 <ScrollBar DockPanel.Dock="Bottom" Classes="patchscroll" ValueChanged="OnPatchScrollValueChanged" />
                 <Panel>
-                  <c:LineChart x:Name="LuminanceChartControl" IsVisible="{Binding ShowLuminanceChart}"
+                  <c:LineChart x:Name="LuminanceChartControl" ZoomToPatch="{Binding ZoomToPatch}" IsVisible="{Binding ShowLuminanceChart}"
                                FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
-                  <c:LineChart x:Name="EotfChartControl" IsVisible="{Binding ShowEotfChart}"
+                  <c:LineChart x:Name="EotfChartControl" ZoomToPatch="{Binding ZoomToPatch}" IsVisible="{Binding ShowEotfChart}"
                                FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
                 </Panel>
               </DockPanel>
@@ -896,7 +900,7 @@
               </WrapPanel>
               <DockPanel>
                 <ScrollBar DockPanel.Dock="Bottom" Classes="patchscroll" ValueChanged="OnPatchScrollValueChanged" />
-                <c:LineChart x:Name="GammaChartControl"
+                <c:LineChart x:Name="GammaChartControl" ZoomToPatch="{Binding ZoomToPatch}"
                              FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />
               </DockPanel>
             </DockPanel>
@@ -1238,9 +1242,11 @@
                 <TextBlock Classes="small muted" TextWrapping="Wrap" Margin="26,-6,0,0"
                            Text="Calibrates additional patches between the standard points, concentrated in the dark end. Adds roughly 20 minutes." />
                 <StackPanel Spacing="2" IsVisible="{Binding FullShowsShadowFix}">
+                  <CheckBox Content="Hybrid (free-form) — fine tune the HDR10 matrix" IsChecked="{Binding FullFineTune}" />
+                  <TextBlock Classes="small muted" TextWrapping="Wrap" Text="Clear Hybrid for the five-reading matrix alone. Fine tuning adds about 2–5 minutes per pass." />
                   <CheckBox Content="Tone Mapping Shadow Fix" IsChecked="{Binding FullShadowFix}" AutomationProperties.Name="Tone Mapping Shadow Fix" />
                   <TextBlock Classes="small muted" TextWrapping="Wrap" Margin="26,0,0,0"
-                             Text="HDR only. Probes this panel's shadow sampling zones, then measures and trims the 5-30% DPG shadow band to remove PQ re-apply lift. Adds roughly 20 minutes to the run." />
+                             Text="Measures greys from 5% to the HDR roll-off and adjusts the curve in either direction. If the panel does not follow the curve, the longer shadow test runs." />
                 </StackPanel>
                 <StackPanel Spacing="4" IsVisible="{Binding FullShowsProfiling}">
                   <Grid ColumnDefinitions="140,*" ColumnSpacing="8">
@@ -1264,6 +1270,7 @@
                       </ComboBox.ItemTemplate>
                     </ComboBox>
                   </Grid>
+                  <CheckBox Content="Fine tune after upload (about 2–4 minutes per pass)" IsChecked="{Binding FullFineTune}" />
                   <TextBlock Classes="small muted" TextWrapping="Wrap" Text="{Binding FullProfilingHint}" />
                 </StackPanel>
               </StackPanel>

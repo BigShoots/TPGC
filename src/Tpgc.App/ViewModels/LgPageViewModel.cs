@@ -88,13 +88,13 @@ public partial class LgPageViewModel : PageViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDisconnected), nameof(CanChoosePictureMode), nameof(CanToggleCalibration))]
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(PairWithPinCommand), nameof(DisconnectCommand), nameof(RefreshStatusCommand),
-        nameof(RefreshSettingsCommand), nameof(ResetPictureModeCommand), nameof(ApplyToAllInputsCommand))]
+        nameof(RefreshSettingsCommand), nameof(RemoveCalibrationCommand), nameof(ResetPictureModeCommand), nameof(ApplyToAllInputsCommand))]
     public partial bool IsConnected { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanChoosePictureMode), nameof(CanToggleCalibration))]
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand), nameof(PairWithPinCommand), nameof(DisconnectCommand), nameof(RefreshStatusCommand),
-        nameof(FindCommand), nameof(ForgetPairingCommand), nameof(RefreshSettingsCommand), nameof(ResetPictureModeCommand), nameof(ApplyToAllInputsCommand))]
+        nameof(FindCommand), nameof(ForgetPairingCommand), nameof(RefreshSettingsCommand), nameof(RemoveCalibrationCommand), nameof(ResetPictureModeCommand), nameof(ApplyToAllInputsCommand))]
     public partial bool IsBusy { get; set; }
 
     /// <summary>The badge: Checking..., Enter PIN, Pairing, Connected, Disconnected, Paired, Ready to Pair or Needs IP.</summary>
@@ -148,6 +148,7 @@ public partial class LgPageViewModel : PageViewModel
 
     /// <summary>The picture mode the TV reported, as its menu value.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(RemoveCalibrationCommand))]
     public partial string PictureModeValue { get; set; } = "";
 
     [ObservableProperty]

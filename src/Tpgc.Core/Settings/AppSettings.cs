@@ -140,7 +140,7 @@ public sealed class AppSettings
     public bool MeterSettingsCollapsed { get; set; }
 
     /// <summary>Colour analysis: formula key and whether the luminance error is included.</summary>
-    public string ColorDeltaE { get; set; } = "deitp";
+    public string ColorDeltaE { get; set; } = "de2000";
     public bool ColorIncludeLuminance { get; set; }
 
     /// <summary>Split each ΔE bar into a colour-only base and a luminance cap (grey with w/gamma, colour with luminance).</summary>

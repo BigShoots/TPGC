@@ -125,6 +125,10 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial bool FullShadowFix { get; set; }
 
+    public Func<ushort[], Action<string>, CancellationToken, Task<LutWorkflowResult>>? TuneFullLut { get; set; }
+    [ObservableProperty]
+    public partial bool FullFineTune { get; set; } = true;
+
     public bool FullShowsShadowFix => Signal == SignalMode.Hdr10;
     public bool FullShowsProfiling => Signal == SignalMode.Sdr;
 
@@ -343,8 +347,8 @@ public partial class CalibrationPageViewModel
         if (FullLatticeSeries is { } lattices)
             foreach (var l in lattices()) FullLatticeChoices.Add(l);
         FullLattice = FullLatticeChoices.FirstOrDefault(c => c.Key == "cube5") ?? FullLatticeChoices.FirstOrDefault();
-        var last = _settings.FullAutoCalProfiling ?? "hybrid3";
-        FullProfiling = FullProfilingChoices.FirstOrDefault(c => c.Key == last) ?? FullProfilingChoices[2];
+        var last = _settings.FullAutoCalProfiling ?? "matrix";
+        FullProfiling = FullProfilingChoices.FirstOrDefault(c => c.Key == last) ?? FullProfilingChoices[0];
         OnPropertyChanged(nameof(FullNeedsModeConfirm));
         OnPropertyChanged(nameof(FullShowsShadowFix));
         OnPropertyChanged(nameof(FullShowsProfiling));
@@ -538,6 +542,18 @@ public partial class CalibrationPageViewModel
             }
             for (int i = 0; i < ReportSeries.Length; i++)
             {
+                if (prefix == "Post-Cal" && i < 2 && IsOledType() && _generators.Current != null)
+                {
+                    var opts = WizardGreyOptions();
+                    await _generators.ShowPatchAsync(GreyPatch(Tpgc.Lg.Calibration.Greyscale.LgGreyscaleLadder.Black(opts), opts));
+                    for (int remaining = i == 0 ? 20 : 25; remaining > 0; remaining--)
+                    {
+                        if (_fullStopRequested) return false;
+                        SetAutoCalStatus($"Resting the OLED on black before {ReportSeries[i].Item3} · {remaining} s");
+                        await Task.Delay(1000);
+                    }
+                    if (_fullStopRequested) return false;
+                }
                 var (seriesTab, key, label) = ReportSeries[i];
                 SeriesTab = seriesTab;
                 if (seriesTab == 0) SelectedGreyscale = GreyscaleChoices.FirstOrDefault(c => c.Key == key) ?? SelectedGreyscale;
@@ -637,7 +653,7 @@ public partial class CalibrationPageViewModel
         ShowWizardResults(grey, commit);
         WizardToneMapOffered = false;
         WizardPhase = "running";
-        WizardProgress = 0;
+        WizardProgress = 55;
         string stageText;
         bool ok;
         string worst = "";
@@ -661,7 +677,7 @@ public partial class CalibrationPageViewModel
         else
         {
             WizardTitle = "Full Auto Cal: 3D LUT";
-            var method = Signal == SignalMode.Hdr10 ? "matrix" : FullProfiling?.Key ?? "hybrid3";
+            var method = Signal == SignalMode.Hdr10 ? "matrix" : FullProfiling?.Key ?? "matrix";
             SetWizardStatus("Starting 3D LUT AutoCal");
             LutWorkflowResult lut;
             if (demo || RunFull3dLut is null)
@@ -708,6 +724,7 @@ public partial class CalibrationPageViewModel
                 {
                     // The HDR10 tone map at the calibrated peak, with the calibrated curve.
                     SetWizardStatus(string.Create(CultureInfo.InvariantCulture, $"Uploading the HDR tone map (peak {grey.WhiteReference:0} cd/m²)..."));
+                    WizardProgress = 75;
                     var (toneMapped, toneText) = await FullToneMapAsync(grey, demo);
                     stageText += toneText;
                     if (FullShadowFix && toneMapped)
@@ -728,8 +745,22 @@ public partial class CalibrationPageViewModel
             // The last write to the 1D DPG: smooth its low end, as the reference does after every stage.
             if (ok && !curveFinal && !ct.IsCancellationRequested)
             {
+                WizardProgress = 82;
                 SetWizardStatus("Smoothing the low end of the tone curve...");
                 stageText += await FullSmoothCurveAsync(grey, lut.Payload, demo);
+            }
+            if (ok && !demo && FullFineTune && lut.Verified && lut.Payload is { } original && TuneFullLut != null)
+            {
+                string exit = await EndHeldSessionAsync();
+                if (exit.Length > 0) stageText += exit + " Fine tune skipped.";
+                else
+                {
+                    WizardProgress = 85;
+                    WizardTitle = "Full Auto Cal · Fine tune";
+                    var tuned = await TuneFullLut(original, m => SetWizardStatus(m), ct);
+                    stageText += " " + tuned.Message;
+                    ct.ThrowIfCancellationRequested();
+                }
             }
             exportOnly = ok && !lut.Verified;
             stageText = ok

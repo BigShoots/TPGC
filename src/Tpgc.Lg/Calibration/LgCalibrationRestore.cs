@@ -160,7 +160,7 @@ public static class LgCalibrationRestore
         if (record.Lut3d is { Length: > 0 } lut)
         {
             // An HDR10 3D LUT lives in the BT.2020 slot (with its identity matrix), as the AutoCal uploads it.
-            var up = record.Signal == "hdr10"
+            var up = record.Signal is "hdr10" or "hlg"
                 ? await calibration.Upload3dLutAsync(lut, LgCalibrationCommands.Bt2020Lut3d, LgCalibrationCommands.GetLut3d, held, cancellationToken).ConfigureAwait(false)
                 : await calibration.Upload3dLutAsync(lut, options: held, cancellationToken: cancellationToken).ConfigureAwait(false);
             if (!up.Ok || group == "3d")

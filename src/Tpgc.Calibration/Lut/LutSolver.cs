@@ -145,7 +145,7 @@ public static class LutSolver
             NeutralAxisIdentity = model.NeutralAxisIdentity,
             NeutralAxisSource = model.NeutralAxisIdentity
                 ? model.NeutralNeighborhood
-                    ? "exact diagonal identity plus adjacent neutral-neighborhood identity after current 1D greyscale path"
+                    ? "exact diagonal identity with balanced points beside grey after current 1D greyscale path"
                     : "exact diagonal identity after current 1D greyscale path"
                 : "greyscale included in 3D cube (export / complete-LUT mode)",
             MidSatMatrixBlend = model.MidSatBlend,
@@ -286,7 +286,12 @@ public static class LutSolver
         bool volumeMethod = method is "hybrid" or "skeleton";
         bool chromaComp = whiteY > 0 && chromaticWhiteY > 0 && chromaticWhiteY < whiteY * 0.98
             && (request.ChromaLumaCompensation ?? volumeMethod);
-        bool midSat = volumeMethod && (request.MidSatMatrixBlend ?? true);
+        // Near-additive WRGB panels can reach reference white on the volume profiles.
+        bool useWhite = signal == "sdr" && volumeMethod && whiteY > 0
+            && (force == "wrgb" || (force == "" && chromaticWhiteY < whiteY * 0.9999))
+            && chromaticWhiteY >= whiteY * 0.90 && chromaticWhiteY <= whiteY * 1.10;
+        if (useWhite) chromaticWhiteY = whiteY;
+        bool midSat = !useWhite && volumeMethod && (request.MidSatMatrixBlend ?? true);
 
         // LG uses a separate 1D LUT. Only standalone cubes that own greyscale
         // should compensate the panel white and reserve headroom for that correction.
@@ -587,7 +592,34 @@ public static class LutSolver
     {
         int size = state.Size;
         var neutral = NeutralIdentityOutput(model, r, g, b, size);
-        if (neutral is not null) return neutral;
+        if (neutral is not null) return GreyNeighbourOutput(model, r, g, b, state) ?? neutral;
+        return SolvedOutput(model, r, g, b, state);
+    }
+
+    // A point one step beside grey on a TV that mixes those points into the greys. At low light
+    // these cover most pale colours, so the solved value is used with the average change of its
+    // group of three taken out: the greys do not move. Null for grey and next to black.
+    private static double[]? GreyNeighbourOutput(Model model, int r, int g, int b, Prepared state)
+    {
+        if (!model.NeutralNeighborhood) return null;
+        int k = Math.Min(Math.Min(r, g), b), count = r + g + b - 3 * k;
+        if (k < 1 || count is < 1 or > 2) return null;
+        double den = state.Size - 1;
+        var mean = new double[3];
+        double[]? own = null;
+        for (int odd = 0; odd < 3; odd++)
+        {
+            var p = LutCorrection.GreyNeighbour(k, odd, count);
+            var output = SolvedOutput(model, p[0], p[1], p[2], state);
+            for (int c = 0; c < 3; c++) mean[c] += (output[c] - 100 * p[c] / den) / 3;
+            if (p[0] == r && p[1] == g && p[2] == b) own = output;
+        }
+        return Sub(own!, mean);
+    }
+
+    private static double[] SolvedOutput(Model model, int r, int g, int b, Prepared state)
+    {
+        int size = state.Size;
         if (model.ForwardModel is { } fm)
         {
             var target = PreparedTarget(model, state, r, g, b);

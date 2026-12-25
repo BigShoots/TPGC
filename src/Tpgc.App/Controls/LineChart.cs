@@ -113,6 +113,14 @@ public sealed class LineChart : Control
         AvaloniaProperty.Register<LineChart, ChartData?>(nameof(Data));
 
     /// <summary>The step in focus (an x value); the rest of the plot is dimmed. Null for none.</summary>
+    public static readonly StyledProperty<bool> ZoomToPatchProperty =
+        AvaloniaProperty.Register<LineChart, bool>(nameof(ZoomToPatch));
+    public bool ZoomToPatch
+    {
+        get => GetValue(ZoomToPatchProperty);
+        set => SetValue(ZoomToPatchProperty, value);
+    }
+
     public static readonly StyledProperty<double?> FocusXProperty =
         AvaloniaProperty.Register<LineChart, double?>(nameof(FocusX));
 
@@ -122,7 +130,7 @@ public sealed class LineChart : Control
 
     static LineChart()
     {
-        AffectsRender<LineChart>(DataProperty, FocusXProperty, LiveXProperty, ShowUnselectedMeasurementsProperty);
+        AffectsRender<LineChart>(ZoomToPatchProperty, DataProperty, FocusXProperty, LiveXProperty, ShowUnselectedMeasurementsProperty);
     }
 
     private readonly LivePulse _pulse;
@@ -314,6 +322,29 @@ public sealed class LineChart : Control
     public override void Render(DrawingContext context)
     {
         var data = Data ?? ChartData.Empty;
+        double? patch = ZoomToPatch && !IsZoomed ? LiveX ?? FocusX : null;
+        if (patch is { } patchX && data.Lines.FirstOrDefault(l => l.Dashed) is { } target)
+        {
+            var leftTarget = target.Points.Where(p => p.X <= patchX).OrderByDescending(p => p.X).FirstOrDefault();
+            var rightTarget = target.Points.Where(p => p.X >= patchX).OrderBy(p => p.X).FirstOrDefault();
+            if (target.Points.Any(p => p.X <= patchX) && target.Points.Any(p => p.X >= patchX))
+            {
+                double y = rightTarget.X == leftTarget.X ? leftTarget.Y :
+                    leftTarget.Y + (rightTarget.Y-leftTarget.Y)*(patchX-leftTarget.X)/(rightTarget.X-leftTarget.X);
+                var measured = data.Lines.FirstOrDefault(l => !l.Dashed);
+                double half = Math.Max(.0001,Math.Abs(y)*.10);
+                if (measured != null)
+                    foreach (var point in measured.Points.Where(p => Math.Abs(p.X-patchX)<1e-6 && double.IsFinite(p.Y)))
+                        half = Math.Max(half,Math.Abs(point.Y-y)*1.15);
+                var patchTicks = InteractiveXs(data).Distinct().Order().ToArray();
+                double width = patchTicks.Where(t=>Math.Abs(t-patchX)>1e-6).Select(t=>Math.Abs(t-patchX)).DefaultIfEmpty(5).Min()*1.5;
+                data = data with { PatchSlots=null, XTicks=null, XMin=patchX-width, XMax=patchX+width, XStep=width/3,
+                    YMin=y-half, YMax=y+half, YStep=half/2, YFormat="0.####", LogY=false,
+                    Lines=measured==null ? [target] : [target,measured], ErrorBars=null };
+            }
+            else patch=null;
+        }
+        else patch=null;
         // Paint the whole control so the axis gutters take the wheel and double-clicks too.
         context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
         var slotted = data.PatchSlots is { Length: > 0 };
@@ -342,7 +373,7 @@ public sealed class LineChart : Control
         if (xSpan <= 0 || ySpan <= 0) return;
         var yMin = Unscale(yLow);
         var yMax = Unscale(yLow + ySpan);
-        var zoomed = IsZoomed;
+        var zoomed = IsZoomed || patch != null;
 
         double MapX(double x) => plot.Left + (data.HorizontalPosition(x) - _view.X0) / (_view.X1 - _view.X0) * plot.Width;
         // Zero has no logarithm. Keep its measured value and show it at the axis floor.
@@ -451,7 +482,12 @@ public sealed class LineChart : Control
         }
 
         DrawZeroLuminance(context, data.ZeroLuminanceSteps, plot, MapX);
-        if (FocusX is { } focus) DrawFocus(context, data, plot, MapX, MapY, focus);
+        if (patch is { } level)
+        {
+            double px = MapX(level), py = plot.Top + plot.Height/2;
+            context.DrawRectangle(null, new Pen(ChartTheme.ReferenceBrush, 1.5), new Rect(px-5,py-5,10,10));
+        }
+        else if (FocusX is { } focus) DrawFocus(context, data, plot, MapX, MapY, focus);
         if (LiveX is { } live && InPlot(MapX(live), plot))
         {
             var slotCount = IsZoomed ? VisibleXs(data).Count : InteractiveXs(data).Count();
@@ -465,7 +501,7 @@ public sealed class LineChart : Control
         {
             DrawHover(context, data, plot, MapX, MapY, log);
         }
-        if (zoomed) ChartTheme.DrawZoomedHint(context, plot);
+        if (IsZoomed) ChartTheme.DrawZoomedHint(context, plot);
         // Legend, right aligned above the plot.
         var cursor = plot.Right;
         foreach (var line in data.Lines.Reverse())

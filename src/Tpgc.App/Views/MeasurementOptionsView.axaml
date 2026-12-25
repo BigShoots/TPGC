@@ -88,7 +88,7 @@
 
       <Border Classes="card">
         <StackPanel Spacing="8">
-          <TextBlock Classes="h2" Text="Stabilization pattern" />
+          <TextBlock Classes="h2" Text="Stabilization pattern for LCD displays" />
           <CheckBox Content="Keep a neutral patch on screen whenever no measurement patch is shown" IsChecked="{Binding StabilizationEnabled}" AutomationProperties.Name="Stabilization pattern"
                     ToolTip.Tip="Shown when a run ends and after each reading, so the display stays at a steady load between reads" />
           <Grid Classes="form" ColumnDefinitions="170,210,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="6" IsEnabled="{Binding StabilizationEnabled}">

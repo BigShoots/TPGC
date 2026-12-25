@@ -602,6 +602,14 @@ public sealed partial class LgCalibrationSession
                 return result with { Passes = pass };
             }
 
+            // A new HDMI signal can briefly reject CAL_START. Nothing has been written yet.
+            if (pass < Math.Min(3, Lut3dMaximumPasses) && !(options.CalibrationModeActive ?? IsActive)
+                && result.ErrorCode == "lg-calibration-start-rejected" && result.PermissionDenial is null
+                && _session.Connection.IsOpen && result.Message.Contains("driver error", StringComparison.OrdinalIgnoreCase))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
+                continue;
+            }
             if (pass >= Lut3dMaximumPasses || !Retryable(result) || _session.CalibrationPermissionDenial is not null || !_session.Connection.IsOpen)
             {
                 break;
@@ -998,6 +1006,26 @@ public sealed partial class LgCalibrationSession
             CalibrationModeHeld = IsActive,
             Message = unavailable ? "LG 3D LUT write accepted; readback unavailable on this generation." : "LG 3D LUT uploaded and verified by readback.",
         };
+    }
+
+    /// <summary>Option 2 removes stored data. An identity LUT would still override factory data.</summary>
+    public async Task<List<string>> ClearFactorySlotsAsync(CancellationToken ct = default)
+    {
+        if (!IsActive) throw new InvalidOperationException("Start calibration mode before clearing slots.");
+        List<string> slots = [LgCalibrationCommands.DeGammaEnable, LgCalibrationCommands.ReGammaEnable,
+            LgCalibrationCommands.Bt709Matrix, LgCalibrationCommands.Bt2020Matrix,
+            LgCalibrationCommands.Bt709Lut3d, LgCalibrationCommands.Bt2020Lut3d, LgCalibrationCommands.Lut1d];
+        if (SignalMode == "hdr10") slots.Add(LgCalibrationCommands.ToneMap);
+        var refused = new List<string>();
+        foreach (var slot in slots)
+        {
+            var data = slot is LgCalibrationCommands.Bt709Matrix or LgCalibrationCommands.Bt2020Matrix
+                ? LgCalibrationData.Float([], 2) : LgCalibrationData.UInt16(Array.Empty<double>(), 2);
+            var result = await SendAsync("factory_clear_" + slot, slot, data, 2, _session.Timeout(6), true, ct).ConfigureAwait(false);
+            if (LgResponses.Failure(result).Failed) refused.Add(slot);
+            if (!_session.Connection.IsOpen) throw new InvalidOperationException("TV disconnected while clearing calibration.");
+        }
+        return refused;
     }
 
     private static bool Retryable(LgLut3dUploadResult result)

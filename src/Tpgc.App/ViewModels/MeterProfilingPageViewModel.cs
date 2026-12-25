@@ -436,13 +436,30 @@ public partial class MeterProfilingPageViewModel : PageViewModel
         }
     }
 
+    private SpectralCorrection? _comparison;
+    private string? _comparisonPath;
+    [ObservableProperty]
+    public partial string CompareLabel { get; set; } = "Pin for comparison";
+
+    [RelayCommand]
+    private void CompareSpectrum()
+    {
+        if (_shownSpectrum == null) return;
+        _comparison = _comparison == null ? _shownSpectrum : null;
+        _comparisonPath = _comparison == null ? null : SelectedRow?.File.Path;
+        CompareLabel = _comparison == null ? "Pin for comparison" : $"Unpin {SelectedRow?.Name}";
+        RenderSpectrum(_shownSpectrum);
+    }
+
     private void RenderSpectrum(SpectralCorrection spectrum)
     {
-        double minNm = LockXAxis ? 380 : spectrum.StartNm;
-        double maxNm = LockXAxis ? 780 : spectrum.EndNm;
+        var other = _comparisonPath == SelectedRow?.File.Path ? null : _comparison;
+        double minNm = LockXAxis ? 380 : Math.Min(spectrum.StartNm, other?.StartNm ?? spectrum.StartNm);
+        double maxNm = LockXAxis ? 780 : Math.Max(spectrum.EndNm, other?.EndNm ?? spectrum.EndNm);
         if (!(maxNm > minNm)) (minNm, maxNm) = (380, 780);
-        double yStep = ChartTheme.NiceStep(spectrum.MaxValue / 5);
-        double yMax = Math.Ceiling(spectrum.MaxValue / yStep - 1e-9) * yStep;
+        double max = spectrum.MaxValue;
+        double yStep = ChartTheme.NiceStep(max / 5);
+        double yMax = Math.Ceiling(max / yStep - 1e-9) * yStep;
         bool combinedRgb = spectrum.IsRgbWithoutWhiteEmitter;
         var lines = new List<ChartLine>();
         Legend.Clear();
@@ -466,6 +483,18 @@ public partial class MeterProfilingPageViewModel : PageViewModel
             Legend.Add(new SpectrumLegendItem(new SolidColorBrush(color), label, peak));
         }
 
+        if (other is { MaxValue: > 0 })
+        {
+            double scale = max / other.MaxValue;
+            for (int i = 0; i < other.Samples.Count; i++)
+            {
+                var sample = other.Samples[i];
+                var points = other.Wavelengths.Zip(sample.Values, (nm, value) => new Point(nm, value * scale))
+                    .Where(p => p.X >= minNm && p.X <= maxNm).ToList();
+                lines.Add(new ChartLine("Pinned " + sample.Label, SampleColors[i % SampleColors.Length], points, Dashed: true, Markers: false));
+            }
+            Legend.Add(new SpectrumLegendItem(new SolidColorBrush(SampleColors[3]), "Dashed", "Pinned profile scaled to the same peak"));
+        }
         double xStep = (maxNm - minNm) / 8;
         PreviewChart = new ChartData
         {

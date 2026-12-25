@@ -43,6 +43,9 @@ public partial class CalibrationPageViewModel
     public partial bool ChartFocus { get; set; } = true;
 
     [ObservableProperty]
+    public partial bool ZoomToPatch { get; set; }
+
+    [ObservableProperty]
     public partial bool CieShowTargets { get; set; } = true;
 
     [ObservableProperty]

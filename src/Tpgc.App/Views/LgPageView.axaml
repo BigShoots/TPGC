@@ -111,6 +111,7 @@
               </Border>
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
                 <Button Content="Refresh Settings" Command="{Binding RefreshSettingsCommand}" />
+                <Button Classes="warning" Content="Remove Calibration" Command="{Binding RemoveCalibrationCommand}" ToolTip.Tip="Restore factory calibration data for this SDR picture mode." />
                 <Button Classes="warning" Content="Reset Picture Mode" Command="{Binding ResetPictureModeCommand}" />
                 <Button Content="Apply to All Inputs" Command="{Binding ApplyToAllInputsCommand}" />
               </StackPanel>
@@ -206,6 +207,7 @@
                                            IsVisible="{Binding HasNote}" ToolTip.Tip="{Binding Note}" />
                               </StackPanel>
                               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <Button Content="Fine tune" IsVisible="{Binding CanTune}" Command="{Binding $parent[UserControl].((vm:LgPageViewModel)DataContext).FineTuneHistoryCommand}" CommandParameter="{Binding}" />
                                 <Button Content="Reupload" Command="{Binding $parent[UserControl].((vm:LgPageViewModel)DataContext).ReuploadCommand}" CommandParameter="{Binding}"
                                         ToolTip.Tip="Write this calibration to its picture mode again" />
                                 <Button Content="Download" Command="{Binding $parent[UserControl].((vm:LgPageViewModel)DataContext).DownloadHistoryCommand}" CommandParameter="{Binding}"

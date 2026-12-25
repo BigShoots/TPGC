@@ -300,6 +300,14 @@ public static class LgGreyscaleLadder
         return Math.Clamp(PerlInt(code + 0.5), 16, 255);
     }
 
+    private static double SentLevel(int code, int max, bool limited, double label)
+    {
+        if (max is not (255 or 1023)) return label;
+        int scale = max == 255 ? 1 : 4;
+        double sent = limited ? (code - 16 * scale) * 100.0 / (219 * scale) : code * 100.0 / max;
+        return Math.Abs(sent - label) <= 0.6 ? Math.Clamp(sent, 0, 100) : label;
+    }
+
     private static List<LgGreyscaleStep> HdrAnchors(LgGreyscaleOptions options)
     {
         bool dv = options.Signal == LgGreyscaleSignal.DolbyVision;
@@ -320,7 +328,8 @@ public static class LgGreyscaleLadder
                 Code = Math.Clamp(code, 0, max),
                 InputMax = max,
                 DpgIndex = k >= 0 ? HdrIndexes[k] : HdrIndexFor(ire),
-                TargetStimulus = ire,
+                // The HDR table is indexed by the transmitted code, not the rounded IRE label.
+                TargetStimulus = dv ? ire : SentLevel(code, max, options.Limited, ire),
                 IsPeak = ire >= 99.95,
                 IsFiller = k < 0,
             });

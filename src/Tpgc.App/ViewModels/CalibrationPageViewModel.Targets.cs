@@ -437,6 +437,10 @@ public partial class CalibrationPageViewModel
         if (SeriesTab == 1)
         {
             var color = SelectedColor ?? BuiltInColorChoices[0];
+            if (Signal == SignalMode.Hdr10 && color.Key is "classic" or "classic24")
+                options = options with { TargetWhiteNits = TargetWhiteFollowsMeasured
+                    ? _colorReadings.LastOrDefault(r => r.Step.IsWhiteReference && r.Step.Patch.Signal == Signal).Measured.Y
+                    : TargetWhiteNits };
             options = color.Key switch
             {
                 "hcfr" => options with { Type = SeriesType.Colors, Colors = ColorSet.HcfrGcdClassic },

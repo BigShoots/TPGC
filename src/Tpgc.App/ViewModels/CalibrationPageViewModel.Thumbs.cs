@@ -72,6 +72,30 @@ public partial class CalibrationPageViewModel
     public ICommand MeasurePatchCommand => SelectedThumbCount > 1 ? ReadSelectionCommand : ReadCommand;
 
     /// <summary>Rebuilds the strip for the series now chosen.</summary>
+    private static bool UsesPqChecker(SeriesOptions options) =>
+        options.Signal == SignalMode.Hdr10 && options.Type == SeriesType.Colors && options.Colors == ColorSet.ColorCheckerClassic;
+
+    private static IReadOnlyDictionary<string,SeriesStep> CheckerGreys(SeriesOptions options, double white) =>
+        SeriesBuilder.Build(options with { TargetWhiteNits = white }).Steps
+            .Where(s => ColorCheckerPatches.ClassicNeutrals.Any(n => n.Name == s.Name))
+            .ToDictionary(s => s.Name);
+
+    private void UpdateCheckerGreys(double white)
+    {
+        var (options, _) = CurrentSeries();
+        if (!UsesPqChecker(options) || !TargetWhiteFollowsMeasured || _wizardChartSeries != null || white <= 0) return;
+        var resolved = CheckerGreys(options with { WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100),
+            AplPercent = _settings.MeasurementAplPercent }, white);
+        _thumbSeriesSteps = _thumbSeriesSteps.Select(s => resolved.GetValueOrDefault(s.Name, s)).ToList();
+        for (int i = 0; i < Thumbs.Count; i++)
+        {
+            var t = Thumbs[i];
+            if (!resolved.TryGetValue(t.Step.Name, out var next)) continue;
+            Thumbs[i] = new PatchThumb(next, t.Index, PatchColor(next.Patch)) { IsSelected = t.IsSelected, State = t.State };
+            if (_thumbAnchor == t) _thumbAnchor = Thumbs[i];
+        }
+    }
+
     private void RebuildThumbs()
     {
         _thumbnailFormat = (SeriesRange, SeriesBitDepth, DvAbsoluteOutput);

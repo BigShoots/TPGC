@@ -8,6 +8,9 @@ namespace Tpgc.Calibration.Runner;
 /// <summary>How a series is measured.</summary>
 public sealed record SeriesRunOptions
 {
+    /// <summary>Resolve subsequent ColorChecker grey codes once the actual PQ white is known.</summary>
+    public Func<double, IReadOnlyDictionary<string, SeriesStep>>? ResolveWhite { get; init; }
+
     /// <summary>Time between a patch being confirmed on screen and the reading.</summary>
     public TimeSpan SettleDelay { get; init; } = TimeSpan.FromSeconds(1);
 
@@ -275,10 +278,12 @@ public sealed class SeriesRunner
             }
             if (schedule is not null) await AnchorAsync("start", -1).ConfigureAwait(false);
 
+            IReadOnlyDictionary<string, SeriesStep>? resolved = null;
             for (var index = 0; index < series.Steps.Count; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var step = series.Steps[index];
+                if (resolved != null && resolved.TryGetValue(step.Name, out var adjusted)) step = adjusted;
 
                 // The integration a step needs is known before it is read, from its target.
                 var integration = await EnsureIntegrationAsync(run, index, step, LowLightModeFor(step, options)).ConfigureAwait(false);
@@ -333,6 +338,8 @@ public sealed class SeriesRunner
                 progress?.Report(new SeriesProgress(SeriesPhase.Reading, index, series.Steps.Count, step));
                 var reading = await MeasureAsync(run, index, step, settle, integration).ConfigureAwait(false);
                 readings.Add(reading);
+                if (step.IsWhiteReference && reading.Measurement.Y > 0 && options.ResolveWhite is { } resolve)
+                    resolved = resolve(reading.Measurement.Y);
                 progress?.Report(new SeriesProgress(SeriesPhase.StepDone, index, series.Steps.Count, step, reading));
 
                 if (schedule is not null && index < series.Steps.Count - 1

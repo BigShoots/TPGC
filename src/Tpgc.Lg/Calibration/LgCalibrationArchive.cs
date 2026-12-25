@@ -28,6 +28,9 @@ public sealed record LgCalibrationRecord
     public double Peak { get; init; }
 
     /// <summary>The 3D LUT payload as uploaded, or null.</summary>
+    public Tpgc.Core.Color.Chromaticity? TargetWhite { get; init; }
+    public string? Gamma { get; init; }
+    public string? Gamut { get; init; }
     public ushort[]? Lut3d { get; init; }
 
     /// <summary>The Dolby Vision configuration measurements, for a dv_config record.</summary>

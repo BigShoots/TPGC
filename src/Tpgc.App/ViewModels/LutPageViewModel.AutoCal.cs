@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Tpgc.App.Services;
 using Tpgc.Calibration.Lut;
 using Tpgc.Calibration.Runner;
 using Tpgc.Calibration.Series;
@@ -85,6 +86,132 @@ public partial class LutPageViewModel
     /// </summary>
     public Func<SignalMode, double?, Task<bool>>? ConfirmTvPictureModeAsync { get; set; }
 
+    [ObservableProperty]
+    public partial bool AutoFineTune { get; set; } = true;
+
+    public string TuneLabel => HdrMatrixOnly ? "Hybrid (free-form) — fine tune the HDR10 matrix" : "Fine tune after upload";
+    public string TuneEstimate => HdrMatrixOnly ? "Matrix alone uses 5 readings. Hybrid adds up to 52 readings per pass, about 2–5 minutes each." : "Measure 36 colours and white per pass. Allow about 2–4 minutes per pass.";
+
+    public Func<string, string>? ConfirmedManualMode { get; set; }
+
+    public async Task<string> TuneHistoryAsync(LgCalibrationRecord record, Action<string> status)
+    {
+        if (record.Signal != SignalKey || Signal is not (SignalMode.Hdr10 or SignalMode.Sdr))
+            return "Select the saved signal on the Calibration tab first.";
+        if (_lg?.Session is null || record.Lut3d is null) return "Connect the LG TV first.";
+        return (await TuneAsync(record.Lut3d, status, CancellationToken.None, record)).Message;
+    }
+
+    public async Task<LutWorkflowResult> TuneAsync(ushort[] payload, Action<string>? report, CancellationToken ct,
+        LgCalibrationRecord? saved = null)
+    {
+        if (IsBusy || (saved != null && MeasurementActivity.Shared.IsMeasuring) || _lg?.Session is not { } session || _meters.Current is not { } meter || _generators.Current is null)
+            return LutWorkflowResult.Fail("Connect the LG TV, generator and meter and finish any other measurement first.");
+        if (_lg.CalibrationModeActive) return LutWorkflowResult.Fail("Leave calibration mode before fine tuning.");
+        var signal = SignalKey;
+        string mode = "";
+        string manualMode = ConfirmedManualMode?.Invoke(signal) ?? "";
+        var options = SignalOptions();
+        var commands = LutCommands();
+        var white = saved?.TargetWhite ?? _settings.SelectedWhite ?? new Tpgc.Core.Color.Chromaticity(.3127,.3290);
+        var gamut = LutSolveRequest.SanitizeTargetGamut(saved?.Gamut ?? _settings.TargetGamut, signal);
+        var gamma = LutSolveRequest.SanitizeTargetGamma(saved?.Gamma ?? _settings.TargetEotf, signal);
+        void Status(string text)
+        {
+            StatusText = text;
+            report?.Invoke(text);
+        }
+        void CheckMode()
+        {
+            if (_lg.Session != session || manualMode != (ConfirmedManualMode?.Invoke(signal) ?? "") || signal != SignalKey)
+                throw new InvalidOperationException("The TV, signal or picture mode changed. Check the LUT in Calibration History.");
+        }
+        async Task Upload(ushort[] data)
+        {
+            CheckMode();
+            var result = await _lg.RunAsync("Loading the 3D LUT", async _ =>
+            {
+                var calibration = await TvCalibrationAsync();
+                if (calibration.ActivePictureMode != mode)
+                    throw new InvalidOperationException("The picture mode changed. Check the saved LUT before continuing.");
+                return await calibration.Upload3dLutAsync(data,commands.Upload,commands.Get);
+            });
+            StartupLog.Write($"3D LUT fine tune mode={mode} nodes={data.Length/3} accepted={result.WriteAccepted} verification={result.VerifyContract} attempts={result.Passes}");
+            if (!result.Ok || !result.Verified)
+                throw new InvalidOperationException("The TV did not confirm the LUT. Reupload the saved LUT before continuing. " + result.Message);
+        }
+        async Task<double[][]> Read(IReadOnlyList<LutFineTune.Patch> patches, CancellationToken token)
+        {
+            CheckMode();
+            var series = SeriesBuilder.BuildPoints(options, patches.Select(p=>(p.Signal[0],p.Signal[1],p.Signal[2])), "3D LUT fine tune");
+            var runner = new SeriesRunner(_generators.Selected,meter);
+            var run = MeasurementRunOptions.From(_settings,signal=="hdr10",_meters.CurrentSettings?.CorrectionFile);
+            var progress = new Progress<SeriesProgress>(p=>
+            {
+                if (p.Index >= patches.Count || !IsMeasuring) return;
+                MeasurePercent = 100.0*p.Index/patches.Count;
+                MeasureCounter = $"Fine tune · {patches[p.Index].Name} · {p.Index+1} of {patches.Count}";
+                Status(MeasureCounter);
+            });
+            var result = await Task.Run(()=>runner.RunAsync(series,run,progress,token),token);
+            token.ThrowIfCancellationRequested();
+            if (!result.Completed || result.Readings.Count != patches.Count)
+                throw new InvalidOperationException(result.Error ?? "Incomplete fine tune measurements.");
+            return result.Readings.Select(r=>new[]{r.Measurement.X,r.Measurement.Y,r.Measurement.Z}).ToArray();
+        }
+
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _run = stop;
+        IsBusy = IsMeasuring = true;
+        bool held = false;
+        try
+        {
+            if (await HoldStandardObserverAsync() is { } error) return LutWorkflowResult.Fail(error);
+            held = true;
+            stop.Token.ThrowIfCancellationRequested();
+            mode = await _lg.RunAsync("Checking the picture mode", async _ => (await TvCalibrationAsync()).ActivePictureMode);
+            if (saved != null)
+            {
+                if (saved.PictureMode.Length == 0 || !string.Equals(_lg.CanonicalPictureMode(mode, signal),
+                    _lg.CanonicalPictureMode(saved.PictureMode, signal), StringComparison.OrdinalIgnoreCase))
+                    return LutWorkflowResult.Fail("Select and confirm the saved picture mode first.");
+                await Upload(payload);
+            }
+            await Task.Delay(1100,stop.Token);
+            var engine = new LutFineTune(signal=="hdr10",gamut,gamma,white,session.Generation.LegacyNeutralGuard, inferWhite: saved is { TargetWhite: null });
+            var best = await engine.RunAsync(payload,session.Capabilities.LutGrid,Read,Upload,Status,stop.Token);
+            string summary = $"Fine tune kept {(best.Round==0 ? "the original LUT" : "pass "+best.Round)}. Mean ΔE00 {best.Before.Mean:F2} → {best.After.Mean:F2}, highest {best.Before.Max:F2} → {best.After.Max:F2}.";
+            if (best.Round>0)
+            {
+                Lut3dUploaded?.Invoke(best.Payload,signal,summary,mode,engine.TargetWhite,gamut,gamma);
+                if (LgCalibrationArchive.CubeText(best.Payload, "Fine tuned LG LUT") is { } text)
+                {
+                    var name = Library.ImportCube($"LG_{signal}_fine_tuned.cube",text);
+                    RefreshLibrary();
+                    if (saved == null)
+                    {
+                        SolvedName = name;
+                        ViewSolved(name);
+                    }
+                }
+            }
+            StartupLog.Write($"3D LUT fine tune signal={signal} mode={mode} {summary}");
+            Status(summary);
+            return new(true,summary) { Payload=best.Payload, Verified=true };
+        }
+        catch (OperationCanceledException) { return LutWorkflowResult.Cancelled(); }
+        catch (Exception e) { return LutWorkflowResult.Fail("Fine tune failed. "+e.Message); }
+        finally
+        {
+            try { if (held) await _meters.StandardObserver.ReleaseAsync(); }
+            finally
+            {
+                _run = null;
+                IsMeasuring = IsBusy = false;
+            }
+        }
+    }
+
     private bool CanOpenAutoCal() => !IsBusy && _lg is not null;
 
     /// <summary>Opens the 3D LUT AutoCal start modal.</summary>
@@ -103,11 +230,13 @@ public partial class LutPageViewModel
         AutoCalCubes.Clear();
         foreach (var e in Library.List(includeMadVr: false)) AutoCalCubes.Add(new LutChoice(e.Name, e.Name));
         AutoCalCube = AutoCalCubes.FirstOrDefault();
-        var last = HdrMatrixOnly ? "matrix" : _prefs.LastAutoCalMethod ?? "hybrid3";
+        var last = HdrMatrixOnly ? "matrix" : _prefs.LastAutoCalMethod ?? "matrix";
         AutoCalMethod = AutoCalMethods.FirstOrDefault(m => m.Key == last) ?? AutoCalMethods[0];
         AutoCalSize17 = _prefs.AutoCalCubeSize != 33;
         AutoCalSize33 = _prefs.AutoCalCubeSize == 33;
         OnPropertyChanged(nameof(AutoCalTvText));
+        OnPropertyChanged(nameof(TuneLabel));
+        OnPropertyChanged(nameof(TuneEstimate));
         IsAutoCalOpen = true;
     }
 
@@ -194,6 +323,7 @@ public partial class LutPageViewModel
             var export = Library.Export(result, _lg.CalibrationPictureMode is { Length: > 0 } mode ? mode : null, null, lut);
             RefreshLibrary();
             ViewSolved(export.CubeName);
+            SolvedName = export.CubeName;
             StatusText = "3D LUT solved: " + result.Report.Describe() + DriftNote();
         }
         catch (Exception error)
@@ -303,9 +433,10 @@ public partial class LutPageViewModel
                 // Inside Full Auto Cal the held session carries on to the tone map.
                 return await calibration.Upload3dLutAsync(payload, upload, get, WorkflowStepOptions());
             });
+            StartupLog.Write($"Full Auto Cal 3D LUT signal={SignalKey} nodes={payload.Length/3} accepted={result.WriteAccepted} verification={result.VerifyContract} attempts={result.Passes}");
             if (result.Ok)
             {
-                StatusText = "3D LUT uploaded to the TV" + (result.Verified ? " and verified." : ".");
+                StatusText = result.ReadbackUnavailable ? "3D LUT accepted. Readback unavailable." : "3D LUT uploaded to the TV" + (result.Verified ? " and verified." : ".");
                 return new LutWorkflowResult(true, StatusText) { Verified = result.Verified, Payload = payload };
             }
             ErrorText = "The 3D LUT upload failed: " + result.Message;
@@ -324,7 +455,7 @@ public partial class LutPageViewModel
 
     /// <summary>Told about every 3D LUT this page uploads (payload, signal, label), for the calibration history.</summary>
     /// <remarks>The last argument is the picture mode the upload resolved to, so a restore lands in the same mode.</remarks>
-    public Action<ushort[], string, string, string>? Lut3dUploaded { get; set; }
+    public Action<ushort[], string, string, string, Tpgc.Core.Color.Chromaticity, string?, string?>? Lut3dUploaded { get; set; }
 
     // A standalone run opens and ends its own calibration session, with the de-gamma/re-gamma
     // stages turned off, whatever an earlier run left behind; only Full Auto Cal reuses its session.
@@ -346,6 +477,7 @@ public partial class LutPageViewModel
     {
         var session = _lg!.Session ?? throw new InvalidOperationException("The TV is not connected.");
         var mode = _lg.CalibrationPictureMode;
+        if (mode.Length == 0) mode = ConfirmedManualMode?.Invoke(SignalKey) ?? "";
         return await LgCalibrationSession.ForPictureModeAsync(session, mode.Length > 0 ? mode : null, SignalKey);
     }
 
@@ -395,8 +527,21 @@ public partial class LutPageViewModel
             });
             if (result.Ok)
             {
-                StatusText = "3D LUT uploaded to the TV" + (result.Verified ? " and verified." : ".");
-                Lut3dUploaded?.Invoke(payload, SignalKey, label, pictureMode);
+                StatusText = result.ReadbackUnavailable ? "3D LUT accepted. Readback unavailable." : "3D LUT uploaded to the TV" + (result.Verified ? " and verified." : ".");
+                StartupLog.Write($"3D LUT mode={pictureMode} nodes={payload.Length/3} accepted={result.WriteAccepted} verification={result.VerifyContract} attempts={result.Passes}");
+                Lut3dUploaded?.Invoke(payload, SignalKey, label, pictureMode, _settings.SelectedWhite ?? new(.3127,.3290), _settings.TargetGamut, _settings.TargetEotf);
+                if (!AutoCalIsImported && AutoFineTune && result.Verified)
+                {
+                    IsBusy = false;
+                    var tune = await TuneAsync(payload,null,CancellationToken.None);
+                    if (!tune.Ok) ErrorText = tune.Message;
+                }
+                if (!AutoCalIsImported && ErrorText.Length == 0)
+                {
+                    SolvedTitle = "3D LUT Auto Cal complete";
+                    SolvedSummary = StatusText;
+                    IsSolvedOpen = true;
+                }
             }
             else
                 ErrorText = "The 3D LUT upload failed: " + result.Message;

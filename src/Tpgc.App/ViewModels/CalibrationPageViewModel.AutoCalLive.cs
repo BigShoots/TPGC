@@ -163,12 +163,13 @@ public partial class CalibrationPageViewModel
         if (_wizardChartSeries is not { } active || update.Index < 0 || update.Index >= active.Steps.Count) return;
         var step = active.Steps[update.Index];
         int current = Math.Max(1, update.Index + 1);
-        WizardProgress = 100.0 * (update.Index + (update.Reading is null ? 0 : 1)) / update.Count;
+        double fraction = (update.Index + (update.Reading is null ? 0 : 1)) / (double)update.Count;
+        WizardProgress = _wizardFull ? 55 + 20 * fraction : 100 * fraction;
         if (_wizardCts?.IsCancellationRequested != true)
             SetWizardStatus(update.Phase == SeriesPhase.Inserting
                 ? $"Pattern insertion before {step.Name} ({current} of {update.Count})"
                 : $"Measuring {step.Name} ({current} of {update.Count})");
-        LiveBar = step.Name;
+        if (update.Reading != null || LiveBar == null) LiveBar = step.Name;
         if (update.Reading is { } reading)
         {
             SetThumbState(step.Name, ThumbState.Done);

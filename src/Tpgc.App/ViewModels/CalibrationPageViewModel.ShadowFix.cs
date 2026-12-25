@@ -57,6 +57,7 @@ public partial class CalibrationPageViewModel
             "prepare" => "Preparing: loading the calibrated tone curve",
             "probe" => $"Step 1 of {total}: finding the shadow zones of this panel" + (p.ProbeSteps > 0 ? $" (check {p.ProbeStep} of {p.ProbeSteps})" : ""),
             "correct" => $"Step 2 of {total}: correction pass {p.Pass}" + (p.MaxPasses > 0 ? $" of up to {p.MaxPasses}" : ""),
+            "tone" => $"HDR tone mapping · 5% to roll-off · pass {p.Pass} of up to {p.MaxPasses}",
             "trim" => p.Pass <= 1
                 ? "Step 3 of 3: mid-tone trim, measuring 20 to 65% grey"
                 : $"Step 3 of 3: mid-tone trim, re-reading the greys it moved (pass {p.Pass - 1}" + (p.MaxPasses > 1 ? $" of up to {p.MaxPasses - 1})" : ")"),
@@ -96,7 +97,8 @@ public partial class CalibrationPageViewModel
             }
             double target = p.TargetLift > 0 ? p.TargetLift : 1;
             var value = (l / target * 100).ToString(p.Tolerance < 0.02 ? "0.0" : "0", CultureInfo.InvariantCulture) + "% of target";
-            bool ok = Math.Abs(l - target) <= p.Tolerance;
+            double factor = p.Stage != "tone" ? 1 : ire <= 7 ? 3 : ire <= 12 ? 2 : ire <= 17 ? 1.5 : 1;
+            bool ok = Math.Abs(l - target) <= p.Tolerance * factor;
             if (from != p.Pass)
                 cells.Add(new ShadowFixCell(label, value, $"from pass {from}", "prev"));
             else
@@ -109,6 +111,8 @@ public partial class CalibrationPageViewModel
     {
         ShadowFixVisible = true;
         ShadowFixStageText = ShadowStageText(p);
+        if (_wizardFull && p.MaxPasses > 0)
+            WizardProgress = Math.Max(WizardProgress, 75 + 7.0 * p.Pass / p.MaxPasses);
         if (WizardLiveCharts && _wizardCts?.IsCancellationRequested != true)
             SetWizardStatus(p.Message.Length > 0 ? p.Message : ShadowFixStageText);
         ShadowFixActivity = p.Message.Length > 0 ? "Now: " + p.Message : "";
@@ -269,6 +273,7 @@ public partial class CalibrationPageViewModel
         int inputMax = _wizardOutput is { BitDepth: < 10 } ? 255 : 1023;
         return new LgShadowFixOptions
         {
+            UseMeasuredToneCurve = true,
             BaseDpg = dpg,
             Peak = peak,
             SeedCounts = !demo && ShadowSeedKey() is { } key && _settings.LgShadowSeeds.TryGetValue(key, out var seed) && seed > 0 ? seed : 0,
@@ -344,7 +349,7 @@ public partial class CalibrationPageViewModel
         ShadowFixStageText = "Saving the corrected tone curve to the TV";
 
         // Final smoothing of the low end, then one session: 3D LUT, then the tone map with the curve (which ends calibration mode).
-        var (smoothed, _) = LgDpgCurve.SmoothLowEnd(result.Corrected);
+        var smoothed = result.ToneApplied ? result.Corrected : LgDpgCurve.SmoothLowEnd(result.Corrected).Item1;
         if (!demo)
         {
             var (saved, why) = await CommitHdrCalibrationAsync(lut3d, smoothed, peak, CancellationToken.None);
@@ -411,6 +416,8 @@ public partial class CalibrationPageViewModel
                 Kind = kind,
                 Dpg = dpg?.ToArray(),
                 Peak = peak,
+                TargetWhite = _settings.SelectedWhite ?? new(.3127,.3290),
+                Gamma = _settings.TargetEotf, Gamut = _settings.TargetGamut,
                 Lut3d = lut3d,
                 Note = note,
             });
@@ -490,7 +497,7 @@ public partial class CalibrationPageViewModel
             ? uploaded.Peak
             : saved.Peak > 0 ? saved.Peak : 0;
         _shadowPending = (dpg, peak, lut);
-        ShadowConfirmText = $"Run the Tone Mapping Shadow Fix on {(mode.Length > 0 ? mode : "the current picture mode")}?\n\nIt reloads the 3D LUT and tone curve saved by the last calibration of this picture mode, measures the 5 to 65% greys, trims the tone curve and saves the result to the TV.\n\nIt takes roughly 20 to 30 minutes. Keep the meter on the screen.";
+        ShadowConfirmText = $"Run the Tone Mapping Shadow Fix on {(mode.Length > 0 ? mode : "the current picture mode")}?\n\nIt reloads the 3D LUT and tone curve saved by the last calibration of this picture mode, measures the 5 to 65% greys, trims the tone curve and saves the result to the TV.\n\nIt takes about 5 to 10 minutes. Keep the meter on the screen.";
         ShadowConfirmOpen = true;
     }
 

@@ -542,6 +542,9 @@ public partial class LutPageViewModel : PageViewModel
     public partial bool IsSolvedOpen { get; set; }
 
     [ObservableProperty]
+    public partial string SolvedTitle { get; set; } = "3D LUT Solved";
+
+    [ObservableProperty]
     public partial string SolvedName { get; set; } = "";
 
     [ObservableProperty]
@@ -830,6 +833,7 @@ public partial class LutPageViewModel : PageViewModel
             int size = result.CubeSize;
             SolvedName = export.CubeName;
             SolvedSummary = $"{size}³ export ({(size * size * size).ToString("N0", CultureInfo.InvariantCulture)} nodes) · {how}\n\nChoose a download format. The LUT also stays under Solved LUTs in the LUT Tools.";
+            SolvedTitle = "3D LUT Solved";
             IsSolvedOpen = true;
             return export.CubeName;
         }

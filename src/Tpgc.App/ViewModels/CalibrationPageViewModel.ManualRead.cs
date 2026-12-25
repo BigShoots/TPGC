@@ -168,6 +168,8 @@ public partial class CalibrationPageViewModel
         }
         _colorReadings.RemoveAll(r => r.Step.Name == step.Name);
         _colorReadings.Add(new ColorInput(step, xyz));
+        if (IsColorTab && step.IsWhiteReference && step.Patch.Signal == Tpgc.Core.Patterns.SignalMode.Hdr10)
+            UpdateCheckerGreys(xyz.Y);
         if (ColorAnalysis.IsColor(step) || (IsColorTab && (step.IsWhiteReference || step.IsBlackReference))) UpdateColorCharts();
         ShowLive(step, xyz);
     }

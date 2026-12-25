@@ -126,7 +126,7 @@ public static class DataBackup
     /// TV pairing keys, sessions or profiles.
     /// </summary>
     public static DataBackupResult DiagnosticBundle(string dataDirectory, string zipPath, string appVersion, IEnumerable<string>? extraLogFiles = null,
-        IEnumerable<AutoCalDiagnostic>? autoCal = null, LgModeDiagnostic? lg = null, bool includeSettings = true)
+        IEnumerable<AutoCalDiagnostic>? autoCal = null, LgModeDiagnostic? lg = null, bool includeSettings = true, AppSettings? meter = null)
     {
         int count = 0;
         long bytes = 0;
@@ -149,6 +149,24 @@ public static class DataBackup
             {
                 var data = JsonSerializer.SerializeToUtf8Bytes(lg, new JsonSerializerOptions { WriteIndented = true });
                 using var stream = zip.CreateEntry("lg-picture-mode.json").Open();
+                stream.Write(data);
+                bytes += data.Length;
+                count++;
+            }
+            if (meter != null)
+            {
+                // Sharing logs must never include the full settings file or correction path.
+                var data = JsonSerializer.SerializeToUtf8Bytes(new
+                {
+                    meter.MeterDisplayType, meter.MeterObserver, meter.MeterRefreshRate, meter.MeterDisableAio,
+                    correction = Path.GetFileName(meter.MeterCorrection?.Replace('\\', '/')),
+                    meter.PatternDelayMilliseconds, meter.PatchWindowPercent, meter.PatternInsertion,
+                    meter.TimeInsertEnabled, meter.TimeInsertSecondsSdr, meter.TimeInsertSecondsHdr,
+                    meter.TimeInsertDurationSeconds, meter.TimeInsertLevel, meter.StabilizationEnabled,
+                    meter.StabilizationStimulus, meter.StabilizationWindowPercent, meter.StabilizationMeasurementOnly,
+                    meter.StabilizationAplPreset
+                }, new JsonSerializerOptions { WriteIndented = true });
+                using var stream = zip.CreateEntry("meter-settings.json").Open();
                 stream.Write(data);
                 bytes += data.Length;
                 count++;

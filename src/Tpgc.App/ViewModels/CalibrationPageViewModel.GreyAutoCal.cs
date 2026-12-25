@@ -184,7 +184,22 @@ public partial class CalibrationPageViewModel
 
     // Running and results.
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WizardSteps))]
     public partial double WizardProgress { get; set; }
+
+    public string WizardSteps
+    {
+        get
+        {
+            if (!_wizardFull) return "";
+            var steps = new List<(string Label, int At)> { ("Greyscale", 0) };
+            steps.Add(Signal == SignalMode.DolbyVision ? ("Dolby Vision", 55) : ("3D LUT", 55));
+            if (Signal == SignalMode.Hdr10) steps.Add(("Tone mapping", 75));
+            if (FullFineTune && Signal != SignalMode.DolbyVision) steps.Add(("Fine tune", 85));
+            int current = steps.FindLastIndex(s => WizardProgress >= s.At);
+            return string.Join("    ", steps.Select((s,i) => (i < current ? "✓ " : i == current ? "▶ " : "") + s.Label));
+        }
+    }
 
     public ObservableCollection<GreyAutoCalRow> WizardRows { get; } = [];
 
@@ -231,6 +246,35 @@ public partial class CalibrationPageViewModel
     // UI-test hook (like TPGC_DEMO_METER_PROMPT): TPGC_DEMO_AUTOCAL=1 runs the wizard without a TV
     // and calibrates a simulated panel, so the screens can be checked without touching a display.
     private static readonly bool DemoAutoCal = Environment.GetEnvironmentVariable("TPGC_DEMO_AUTOCAL") == "1";
+
+    private string _calibrationLogId = "";
+
+    private async Task LogResetLutsAsync(LgCalibrationSession calibration, string phase)
+    {
+        if (_lg?.Session is not { } session || !session.Capabilities.ReadbackSupported(session.Generation)) return;
+        try
+        {
+            var one = await calibration.GetAsync("reset_read_1d", LgCalibrationCommands.GetLut1d, TimeSpan.FromSeconds(6));
+            var three = await calibration.GetAsync("reset_read_3d", LgCalibrationCommands.GetLut3d, TimeSpan.FromSeconds(6));
+            var dpg = LgLuts.Decode1d(one?.Payload);
+            var cube = LgLuts.Decode3d(three?.Payload, out var n);
+            string moved = "unknown";
+            if (cube != null && n is 17 or 33)
+            {
+                var unity = LgLuts.Unity3d(n);
+                moved = Enumerable.Range(0,n).Count(i =>
+                {
+                    int at = 3*i*(n*n+n+1);
+                    return !cube.AsSpan(at,3).SequenceEqual(unity.AsSpan(at,3));
+                }).ToString(CultureInfo.InvariantCulture);
+            }
+            StartupLog.Write($"run={_calibrationLogId} reset={phase} 1D changed samples={dpg?.Zip(LgLuts.Unity1d()).Count(t=>t.First!=t.Second).ToString() ?? "unknown"} 3D grid={n} moved greys={moved}");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            StartupLog.Write($"run={_calibrationLogId} reset={phase} LUT readback unavailable {ex.GetType().Name}");
+        }
+    }
 
     private void SetWizardStatus(string text, bool error = false)
     {
@@ -298,7 +342,9 @@ public partial class CalibrationPageViewModel
                 // The output is described as unknown; the run then assumes the signal's usual format.
             }
         }
+        _calibrationLogId = Guid.NewGuid().ToString("N")[..10];
         _wizardFull = full;
+        OnPropertyChanged(nameof(WizardSteps));
         // A new Full Auto Cal replaces the before and after charts of the last one.
         if (full) ClearFullComparison();
         ResetFullState();
@@ -571,19 +617,46 @@ public partial class CalibrationPageViewModel
                 SignalMode.Hdr10 => "Preparing HDR calibration state...",
                 _ => "Writing the identity calibration baseline...",
             });
-            var result = await _lg.RunAsync("Resetting LG calibration data", async _ =>
+            var result = await _lg.RunAsync("Resetting LG calibration data", async client =>
             {
                 var calibration = await AutoCalSessionAsync(SignalToken, _wizardTv?.PictureMode);
                 var start = await calibration.StartAsync(calibration.UploadSessionBlock);
                 if (!start.Ok) return start;
                 try
                 {
+                    StartupLog.Write($"run={_calibrationLogId} reset mode={calibration.CalibrationMode} signal={SignalToken} format={_wizardOutput?.ColorFormat} range={_wizardOutput?.Range} bits={_wizardOutput?.BitDepth}");
+                    await LogResetLutsAsync(calibration,"before");
+                    var refused = await calibration.ClearFactorySlotsAsync();
+                    StartupLog.Write($"run={_calibrationLogId} factory reset refused={string.Join(",", refused)}");
+                    if (refused.Count > 0) notes.Add("Factory reset refused for " + string.Join(", ", refused));
                     if (!await calibration.DisableGammaStagesAsync()) notes.Add("The TV did not confirm turning its de-gamma/re-gamma stages off.");
                     if (Signal == SignalMode.Sdr)
                     {
                         // The reference SDR picture defaults, written inside the session.
                         await calibration.SetMenuValueAsync(LgCalibrationCommands.BrightnessUi, 50);
                         await calibration.SetMenuValueAsync(LgCalibrationCommands.ContrastUi, 85);
+                        if (_wizardFull)
+                        {
+                            for (int attempt = 1; attempt <= 3; attempt++)
+                            {
+                                var defaults = new JsonObject { ["contrast"] = 85, ["brightness"] = 50 };
+                                var write = await client.SetPictureSettingsAsync(defaults, WizardScope());
+                                var actual = await client.GetPictureSettingsAsync(["contrast", "brightness"], WizardScope());
+                                var contrast = actual["contrast"]?.ToString();
+                                var brightness = actual["brightness"]?.ToString();
+                                StartupLog.Write($"SDR defaults attempt={attempt} accepted={write.Accepted}, contrast={contrast ?? "unknown"}, brightness={brightness ?? "unknown"}");
+                                if (contrast == "85" && brightness == "50") break;
+                                bool wrong = contrast is not (null or "85") || brightness is not (null or "50");
+                                if (!wrong && (write.Accepted || attempt == 3))
+                                {
+                                    notes.Add("The TV did not report both levels. Check contrast 85 and brightness 50.");
+                                    break;
+                                }
+                                if (attempt == 3)
+                                    throw new InvalidOperationException($"The TV reports contrast {contrast ?? "unknown"} and brightness {brightness ?? "unknown"}. Set contrast to 85 and brightness to 50 and retry.");
+                                await Task.Delay(1200 * attempt);
+                            }
+                        }
                         await calibration.SetMenuValueAsync(LgCalibrationCommands.BacklightUi, 80);
                         await calibration.SetMenuValueAsync(LgCalibrationCommands.ColorUi, 50);
                         await calibration.SetColorMatrixAsync(false, [1, 0, 0, 0, 1, 0, 0, 0, 1], 0);
@@ -597,7 +670,10 @@ public partial class CalibrationPageViewModel
                         : await calibration.Reset3dLutAsync(LgCalibrationCommands.Bt2020Lut3d, LgCalibrationCommands.GetLut3d, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true });
                     if (!lut.Ok) notes.Add("3D LUT baseline not confirmed: " + lut.Message);
                     var identity = LgDpgCurve.Identity().Select(v => (double)v).ToArray();
-                    return await calibration.Upload1dLutAsync(identity, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = false });
+                    var baseline = await calibration.Upload1dLutAsync(identity, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true });
+                    if (baseline.Ok) await LogResetLutsAsync(calibration,"after");
+                    var exit = await calibration.EndAsync();
+                    return exit.Ok ? baseline : exit;
                 }
                 catch
                 {
@@ -1080,7 +1156,7 @@ public partial class CalibrationPageViewModel
         var text = p.Message.Length > 0 ? p.Message : name;
         if (p.DeltaE is { } de) text += string.Create(CultureInfo.InvariantCulture, $" | ΔE {de:0.00}");
         SetWizardStatus(text);
-        if (p.TotalSteps > 0) WizardProgress = Math.Clamp(100.0 * Math.Max(0, p.StepNumber - 1) / p.TotalSteps, 0, 100);
+        if (p.TotalSteps > 0) WizardProgress = Math.Clamp((_wizardFull ? 55.0 : 100.0) * Math.Max(0, p.StepNumber - 1) / p.TotalSteps, 0, 100);
 
     }
 
@@ -1113,7 +1189,7 @@ public partial class CalibrationPageViewModel
         WizardToneMapOffered = result.Completed && Signal == SignalMode.Hdr10;
         WizardToneMapText = string.Create(CultureInfo.InvariantCulture,
             $"HDR10 greyscale done. Re-read the 100% peak and upload the HDR tone map for the calibrated {result.WhiteReference:0} cd/m² white?");
-        WizardProgress = 100;
+        WizardProgress = _wizardFull && result.Completed ? 55 : 100;
         WizardPhase = "results";
     }
 

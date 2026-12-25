@@ -221,7 +221,7 @@ public partial class MainWindow : Window
             var lg = model?.LgPage.ModeDiagnostic();
             var version = Version;
             var result = await Task.Run(() => DataBackup.DiagnosticBundle(AppPaths.DataDirectory, path, version,
-                lg: lg, includeSettings: !forSharing,
+                lg: lg, includeSettings: !forSharing, meter: model?.Settings,
                 autoCal: sessions?.List().Where(s => s.IsAutoCal || s.Title == "LG Auto Cal greyscale")
                     .Select(s => new AutoCalDiagnostic(s.Started.ToUniversalTime(), s.Signal, s.Type == "greyscale", s.ReadingCount))));
             await MessageWindow.ShowAsync(this, "Diagnostic bundle saved", result.Message +

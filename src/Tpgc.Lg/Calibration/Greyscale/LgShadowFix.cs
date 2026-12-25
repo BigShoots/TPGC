@@ -40,6 +40,7 @@ public sealed record LgShadowFixOptions
     /// <summary>The 5 % seed in counts (0: none).</summary>
     public double SeedCounts { get; init; }
 
+    public bool UseMeasuredToneCurve { get; init; }
     public bool TrimEnable { get; init; } = true;
     public double TrimTolerance { get; init; } = 0.01;
     public int TrimMaxPasses { get; init; } = 2;
@@ -98,6 +99,7 @@ public sealed record LgShadowFixResult
     public required string Summary { get; init; }
 
     /// <summary>True when the curve differs from the base.</summary>
+    public bool ToneApplied { get; init; }
     public bool Changed { get; init; }
 }
 
@@ -250,11 +252,11 @@ public sealed class LgShadowFix(LgShadowFixOptions options, ILgShadowFixDevice d
     }
 
     /// <summary>Resamples all three channels through one index map built from (j, u) nodes.</summary>
-    public static int[] TrimWarp(IReadOnlyList<int> dpg, IReadOnlyList<(double J, double U)> nodes)
+    public static int[] TrimWarp(IReadOnlyList<int> dpg, IReadOnlyList<(double J, double U)> nodes, bool scaleBelow = false)
     {
         var kept = nodes.Where(n => n.J > 1 && n.J < 1022 && n.U > 1 && n.U < 1022).OrderBy(n => n.J).ToList();
         if (kept.Count == 0) return dpg.ToArray();
-        double lo = Math.Floor(0.75 * kept[0].J);
+        double lo = scaleBelow ? 0 : Math.Floor(0.75 * kept[0].J);
         var map = new List<(double J, double U)> { (lo, lo) };
         foreach (var n in kept)
             if (n.J >= map[^1].J + 2 && n.U > map[^1].U) map.Add(n);
@@ -315,6 +317,91 @@ public sealed class LgShadowFix(LgShadowFixOptions options, ILgShadowFixDevice d
         Progress?.Report(_progress);
     }
 
+    // A calibrated HDR grey locates its own sample on the 2.2 curve. If the
+    // panel does not respond to those moves, fall back to probing its zones.
+    private async Task<LgShadowFixResult?> ToneAsync(CancellationToken ct)
+    {
+        var steps = Enumerable.Range(1,13).Select(i => Step(i*5,options.InputMax,options.Limited,$"HDR {i*5}% grey"))
+            .Where(s => Target(s,options.Peak) > 0 && Target(s,options.Peak) <= .95*Ceiling(options.Peak,options.MaxLuma)).ToArray();
+        if (steps.Length == 0) return null;
+        static int[] Smooth(int[] curve) => MonotoneClamp(LgDpgCurve.SmoothLowEnd(curve).Item1);
+        var start = Smooth(options.BaseDpg.ToArray());
+        var target = steps.Select(s=>Target(s,options.Peak)*options.TargetLift).ToArray();
+        var tol = steps.Select(s=>options.TrimTolerance*(s.Ire<=7 ? 3 : s.Ire<=12 ? 2 : s.Ire<=17 ? 1.5 : 1)).ToArray();
+        var levels = steps.Select(s=>s.Ire).ToArray();
+        int count = steps.Length;
+        double[] first = new double[count], at = new double[count], pos = new double[count], last = new double[count];
+        double[] best = new double[count], errors = new double[count];
+        var lifts = new Dictionary<int,IReadOnlyDictionary<double,double>>();
+        var all = Enumerable.Range(0,count).ToArray();
+        int[] Curve(double[] u) => Smooth(TrimWarp(start,all.Select(i=>(at[i],u[i])).ToArray(),true));
+        int pass = 0;
+        double before = 0;
+        for (; pass <= 4; pass++)
+        {
+            var todo = new HashSet<int>();
+            foreach (int i in all)
+            {
+                if (pass==0) { todo.Add(i); continue; }
+                double error = Math.Abs(last[i]/target[i]-1);
+                if (error <= tol[i]*(pass==1 ? .5 : 1) || errors[i] > (levels[i]<=30 ? .60 : .20)) continue;
+                double g = levels[i]<=7 ? 3 : 2.5;
+                double moved = Math.Log(pos[i]/at[i]);
+                if (Math.Abs(moved) > .002)
+                {
+                    double measured = Math.Clamp(Math.Log(last[i]/first[i])/moved,1.5,5);
+                    g += (measured-g)*Math.Min(1,Math.Abs(moved)/(levels[i]<=7 ? .04 : .02));
+                }
+                double limit = levels[i]<=30 ? .20 : .08;
+                pos[i] = Math.Clamp(pos[i]*Math.Pow(target[i]/last[i],1/g),at[i]*(1-limit),at[i]*(1+limit));
+                todo.Add(i);
+            }
+            if (todo.Count==0) break;
+            if (pass==1)
+                foreach (int i in all.Where(i=>Math.Abs(pos[i]/at[i]-1)>.02))
+                {
+                    if (i>0) todo.Add(i-1);
+                    if (i+1<count) todo.Add(i+1);
+                }
+            var bind = await device.BindAsync(pass==0 ? start : Curve(pos),ct).ConfigureAwait(false);
+            if (!bind.Bound) throw new InvalidOperationException("HDR curve upload unconfirmed. "+bind.Message);
+            await Settle(ct).ConfigureAwait(false);
+            var readings = new Dictionary<double,double>();
+            foreach (int i in todo.Order())
+            {
+                ct.ThrowIfCancellationRequested();
+                var y = await device.ReadAsync(steps[i],ct).ConfigureAwait(false);
+                if (y is not > 0 || !double.IsFinite(y.Value)) return null;
+                last[i] = y.Value;
+                readings[levels[i]] = last[i]/target[i]*options.TargetLift;
+                lifts[pass+1] = new Dictionary<double,double>(readings);
+                Progress?.Report(new() { Stage="tone", Message=$"HDR tone mapping · {levels[i]}% grey", Pass=pass+1,
+                    MaxPasses=5, Anchors=levels, Tolerance=options.TrimTolerance, TargetLift=options.TargetLift,
+                    Lifts=new Dictionary<int,IReadOnlyDictionary<double,double>>(lifts) });
+                if (pass==0)
+                {
+                    first[i] = last[i];
+                    best[i] = pos[i] = at[i] = TrimIndex(first[i],options.Peak);
+                    errors[i] = Math.Abs(last[i]/target[i]-1);
+                }
+                else
+                {
+                    double expected = (levels[i]<=7 ? 3 : 2.5)*Math.Log(pos[i]/at[i]);
+                    if (Math.Abs(expected)>3*tol[i] && Math.Log(last[i]/first[i])/expected < .25) return null;
+                    double error = Math.Abs(last[i]/target[i]-1);
+                    if (error<errors[i]) { best[i]=pos[i]; errors[i]=error; }
+                }
+            }
+            if (pass==0) before=errors.Max();
+            if (all.All(i=>errors[i]<=tol[i])) break;
+        }
+        bool changed = !best.SequenceEqual(at);
+        bool good = all.All(i=>errors[i]<=tol[i]);
+        return new() { Corrected=changed ? Curve(best) : start, ToneApplied=true, Changed=changed,
+            Status=good ? "converged" : "best_effort", WithinTolerance=good, BaselineWorst=before, BestWorst=errors.Max(),
+            Passes=Math.Min(pass+1,5), Summary=$"HDR tone mapping · worst measured error {before:P1} → {errors.Max():P1}." };
+    }
+
     private async Task Settle(CancellationToken ct)
     {
         if (options.Settle > TimeSpan.Zero) await Task.Delay(options.Settle, ct).ConfigureAwait(false);
@@ -324,6 +411,7 @@ public sealed class LgShadowFix(LgShadowFixOptions options, ILgShadowFixDevice d
     public async Task<LgShadowFixResult> RunAsync(CancellationToken ct)
     {
         if (options.BaseDpg.Count != Length) throw new ArgumentException("The Shadow Fix needs the 3072-value committed DPG.");
+        if (options.UseMeasuredToneCurve && await ToneAsync(ct).ConfigureAwait(false) is { } tone) return tone;
         var baseDpg = options.BaseDpg.ToArray();
         double peak = options.Peak;
         double tol = options.Tolerance > 0 ? options.Tolerance : 0.05;

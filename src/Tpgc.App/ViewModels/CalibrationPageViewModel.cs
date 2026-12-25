@@ -262,7 +262,9 @@ public partial class CalibrationPageViewModel : PageViewModel
         {
             LastMeasuredName = latest.Step?.Name,
             Gamut = [Pt(gamut.Red), Pt(gamut.Green), Pt(gamut.Blue)],
-            GamutName = gamut.Label,
+            GamutName = CustomWhiteOverride is { } wp
+                ? FormattableString.Invariant($"{gamut.Label.Split(" / ")[0]} / x {wp.X:F4} y {wp.Y:F4}")
+                : gamut.Label,
             WhitePoint = Pt(TargetWhitePoint),
             Points = points,
             MeasuredGamut = MeasuredPrimaries(points, gamut),
@@ -913,6 +915,7 @@ public partial class CalibrationPageViewModel : PageViewModel
                 ProgressText = $"No white has been measured yet: reading {white.Name} first…";
                 shownFor = white.Patch;
                 await ReadStepOnceAsync(white, showForRead, readings, session, CancellationToken.None);
+                step = _thumbSeriesSteps.FirstOrDefault(s => s.Name == step.Name) ?? step;
                 ProgressText = $"Reading {step.Name}…";
             }
             if (step is not null)
@@ -983,7 +986,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         MeasurementSeries series;
         try
         {
-            series = SeriesBuilder.Build(seriesOptions with { WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100), AplPercent = _settings.MeasurementAplPercent });
+            seriesOptions = seriesOptions with { WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100), AplPercent = _settings.MeasurementAplPercent };
+            series = SeriesBuilder.Build(seriesOptions);
         }
         catch (ArgumentException error)
         {
@@ -1044,20 +1048,19 @@ public partial class CalibrationPageViewModel : PageViewModel
                 SeriesPhase.Restarting => $"Restarting the meter for {update.Step.Name} ({update.Index + 1} of {update.Count})",
                 _ => $"Showing {update.Step.Name} ({update.Index + 1} of {update.Count})",
             };
-            if (update.Phase == SeriesPhase.ShowingPatch && IsColorTab) LiveBar = update.Step.Name;
+            // Keep the last measured patch visible while the generator advances.
+            if (update.Phase == SeriesPhase.ShowingPatch && IsColorTab && LiveBar == null) LiveBar = update.Step.Name;
             if (update.Phase == SeriesPhase.Reading)
             {
                 SetThumbState(update.Step.Name, ThumbState.Reading);
-                // Mark the patch being read on every chart.
-                LiveStimulus = update.Step.Kind == SeriesStepKind.Greyscale ? update.Step.StimulusPercent : null;
-                LiveBar = update.Step.Kind == SeriesStepKind.Greyscale && update.Step.StimulusPercent is { } lv
-                    ? lv.ToString("0.#", CultureInfo.InvariantCulture) : update.Step.Name;
+                LiveStimulus ??= update.Step.Kind == SeriesStepKind.Greyscale ? update.Step.StimulusPercent : null;
+                LiveBar ??= LiveStimulus?.ToString("0.#", CultureInfo.InvariantCulture) ?? update.Step.Name;
             }
             else if (update.Phase == SeriesPhase.StepDone)
             {
                 SetThumbState(update.Step.Name, ThumbState.Done);
-                LiveStimulus = null;
-                LiveBar = null;
+                LiveStimulus = update.Step.Kind == SeriesStepKind.Greyscale ? update.Step.StimulusPercent : null;
+                LiveBar = LiveStimulus?.ToString("0.#", CultureInfo.InvariantCulture) ?? update.Step.Name;
             }
             if (update.Reading is { } reading)
             {
@@ -1073,6 +1076,8 @@ public partial class CalibrationPageViewModel : PageViewModel
         {
             var runner = new SeriesRunner(_generators.Selected, meter);
             var runOptions = RunOptions(series.Signal != SignalMode.Sdr);
+            if (UsesPqChecker(seriesOptions) && TargetWhiteFollowsMeasured)
+                runOptions = runOptions with { ResolveWhite = y => CheckerGreys(seriesOptions, y) };
             var result = await Task.Run(() => runner.RunAsync(series, runOptions, progress, _run.Token));
             // Progress reports are queued to this thread; let them arrive before the summary replaces them.
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);

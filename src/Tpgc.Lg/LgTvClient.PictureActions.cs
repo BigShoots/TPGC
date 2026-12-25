@@ -937,7 +937,11 @@ public sealed partial class LgTvClient
             }
         }
 
-        return [];
+        // Some TVs refuse to enumerate picture settings but respond to named keys.
+        var core = await GetPictureSettingsAsync(PictureResetDefaultKeys.Concat(PanelLightKeys).Distinct(),
+            new LgPictureScope { TvInput = input, PictureMode = mode, SignalMode = signal },
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        return ResetKeys(core.Select(p => p.Key));
     }
 
     private async Task<(bool Ok, string Message)> TryResetAsync(string id, string path, bool luna, JsonObject payload, TimeSpan timeout, CancellationToken cancellationToken)

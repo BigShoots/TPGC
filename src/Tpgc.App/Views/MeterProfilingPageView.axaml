@@ -255,7 +255,8 @@
 
       <Border Grid.Row="2" Classes="chart">
         <DockPanel>
-          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,4">
+            <Button Grid.Column="2" Margin="8,0,0,0" MaxWidth="260" Content="{Binding CompareLabel}" Command="{Binding CompareSpectrumCommand}" IsVisible="{Binding ShowSpectrum}" ToolTip.Tip="Pin a spectrum, then select another CCSS profile. Dashed curves show the pinned profile scaled to the same peak." />
             <TextBlock Text="{Binding PreviewMeta}" TextWrapping="Wrap" Foreground="{DynamicResource BrightTextBrush}" VerticalAlignment="Center" />
             <CheckBox Grid.Column="1" Content="Lock X axis (380-780 nm)" IsChecked="{Binding LockXAxis}" IsVisible="{Binding ShowSpectrum}"
                       ToolTip.Tip="Keep every spectral plot on the same 380 to 780 nm scale" Margin="8,0,0,0" />
@@ -287,14 +288,14 @@
                   <LayoutTransformControl.LayoutTransform>
                     <RotateTransform Angle="-90" />
                   </LayoutTransformControl.LayoutTransform>
-                  <TextBlock Classes="label" Text="Relative spectral power" />
+                  <TextBlock Foreground="{DynamicResource BrightTextBrush}" Text="Relative spectral power" />
                 </LayoutTransformControl>
                 <Panel Grid.Column="1">
                   <c:LineChart Data="{Binding PreviewChart}" />
                   <Border Margin="44,22,22,22" Background="{Binding SpectrumBand}" Opacity="0.10" IsHitTestVisible="False" />
                 </Panel>
               </Grid>
-              <TextBlock Grid.Row="1" Classes="label" Text="Wavelength (nm)" HorizontalAlignment="Center" />
+              <TextBlock Grid.Row="1" Foreground="{DynamicResource BrightTextBrush}" Text="Wavelength (nm)" HorizontalAlignment="Center" />
             </Grid>
 
             <StackPanel Spacing="6" IsVisible="{Binding ShowMatrix}" Margin="4,8,0,0">

@@ -163,6 +163,22 @@ public class SeriesRunnerTests
     }
 
     [Fact]
+    public async Task Pq_checker_greys_store_the_same_code_the_generator_received()
+    {
+        var (runner, generator, _, _) = Create();
+        var options = new SeriesOptions { Signal=SignalMode.Hdr10, Type=SeriesType.Colors, Gamma=TargetGamma.St2084, BitDepth=10, MaxLuminance=1000 };
+        var series = SeriesBuilder.Build(options);
+        var actual = SeriesBuilder.Build(options with { TargetWhiteNits=400 });
+        var name = ColorCheckerPatches.ClassicNeutrals.First().Name;
+        var grey = actual.Steps.First(s=>s.Name==name);
+        var result = await runner.RunAsync(series,new SeriesRunOptions { ResolveWhite = _ => new Dictionary<string,SeriesStep>{{name,grey}} });
+        Assert.True(result.Completed);
+        Assert.NotEqual(series.Steps.First(s=>s.Name==name).Patch,grey.Patch);
+        Assert.Equal(grey.Patch,result.Readings.First(r=>r.Step.Name==name).Step.Patch);
+        Assert.Contains(grey.Patch,generator.Patches);
+    }
+
+    [Fact]
     public async Task Each_step_is_shown_settled_and_read_in_order()
     {
         var (runner, generator, _, delays) = Create();

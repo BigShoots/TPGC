@@ -14,6 +14,7 @@ namespace Tpgc.App.ViewModels;
 /// <summary>One calibration in the history list.</summary>
 public sealed record LgHistoryRow(LgCalibrationRecord Record, string Title, string Detail, string Note)
 {
+    public bool CanTune => Record.Lut3d is { Length: > 0 } && Record.Signal is "sdr" or "hdr10";
     public bool HasNote => Note.Length > 0;
 }
 
@@ -96,6 +97,31 @@ public partial class LgPageViewModel
         if (r.Peak > 0) parts.Add(string.Create(CultureInfo.InvariantCulture, $"peak {r.Peak:0} cd/m²"));
         if (LgCalibrationArchive.Group(r) == "1d" && r.Lut3d is { Length: > 0 }) parts.Add("with 3D LUT");
         return new LgHistoryRow(r, KindLabel(r.Kind), string.Join(" · ", parts), r.Note);
+    }
+
+    public Func<LgCalibrationRecord,Action<string>,Task<string>>? TuneHistory { get; set; }
+
+    [RelayCommand]
+    private void FineTuneHistory(LgHistoryRow? row)
+    {
+        if (row?.CanTune != true || TuneHistory is not { } tune) return;
+        Ask("Fine tune 3D LUT", $"Replace the current LUT with {row.Detail}, then measure and correct it? Select the matching signal and picture mode first. Allow about 2–5 minutes per pass.",
+            "Fine tune", async () =>
+            {
+                IsBusy = true;
+                try
+                {
+                    if (ReadGeneratorState != null && await ReadGeneratorState() is { Signal.Length: > 0 } output
+                        && !string.Equals(output.Signal, row.Record.Signal, StringComparison.OrdinalIgnoreCase))
+                    {
+                        HistoryStatus = "Switch the generator to the saved signal first.";
+                        return;
+                    }
+                    HistoryStatus = await tune(row.Record, text => HistoryStatus = text);
+                }
+                catch (Exception e) { HistoryStatus = "Fine tune failed. " + e.Message; }
+                finally { IsBusy = false; }
+            });
     }
 
     [RelayCommand]
