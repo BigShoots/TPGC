@@ -1,0 +1,314 @@
+--- a/Common/pgen-icc-companion.c
++++ b/Common/pgen-icc-companion.c
+@@ -1265,4 +1265,59 @@
+ }
+
++/* SDL paths and protocol strings are UTF-8. Windows ANSI calls would
++ * reinterpret those bytes using the user's system code page. */
++#ifdef _WIN32
++static bool windows_wide(const char *text, WCHAR *out, int capacity)
++{
++    return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, out, capacity) != 0;
++}
++
++static bool windows_launch_loader(const char *loader, const char *command, PROCESS_INFORMATION *process)
++{
++    WCHAR exe[1200], args[5000];
++    STARTUPINFOW startup = {0};
++    startup.cb = sizeof(startup);
++    if (!windows_wide(loader, exe, SDL_arraysize(exe)) ||
++        !windows_wide(command, args, SDL_arraysize(args))) return false;
++    return CreateProcessW(exe, args, NULL, NULL, FALSE, 0, NULL, NULL, &startup, process) != 0;
++}
++
++static FILE *windows_tool_probe(const char *command)
++{
++    WCHAR args[1200];
++    if (!windows_wide(command, args, SDL_arraysize(args))) return NULL;
++    return _wpopen(args, L"r");
++}
++
++static FILE *companion_open(const char *path, const char *mode)
++{
++    WCHAR file[4096], access[8];
++    if (!windows_wide(path, file, SDL_arraysize(file)) ||
++        !windows_wide(mode, access, SDL_arraysize(access))) {
++        errno = EINVAL;
++        return NULL;
++    }
++    return _wfopen(file, access);
++}
++
++static int companion_remove(const char *path)
++{
++    WCHAR file[4096];
++    if (!windows_wide(path, file, SDL_arraysize(file))) return -1;
++    return _wremove(file);
++}
++
++static int companion_system(const char *command)
++{
++    WCHAR args[8192];
++    if (!windows_wide(command, args, SDL_arraysize(args))) return -1;
++    return _wsystem(args);
++}
++#else
++#define companion_open fopen
++#define companion_remove remove
++#define companion_system system
++#endif
++
+ /* Reads one conf file and fills in whichever of SERVER/TOKEN/DISPLAY it
+  * defines. Fields the file does not mention are left untouched, so a caller
+@@ -1274,5 +1329,5 @@
+                              char *display, size_t display_size)
+ {
+-    FILE *file = fopen(path, "rb");
++    FILE *file = companion_open(path, "rb");
+     char line[512];
+     if (!file) return false;
+@@ -1429,5 +1484,5 @@
+     if (base) {
+         SDL_snprintf(path, sizeof(path), "%s" PGEN_CONF_NAME, base);
+-        file = fopen(path, "wb");
++        file = companion_open(path, "wb");
+     }
+     if (!file) {
+@@ -1435,5 +1490,5 @@
+         if (pref) {
+             SDL_snprintf(path, sizeof(path), "%s" PGEN_CONF_NAME, pref);
+-            file = fopen(path, "wb");
++            file = companion_open(path, "wb");
+         }
+     }
+@@ -1688,5 +1743,4 @@
+     char loader[1200], command[5000], monitor_utf8[1024] = "";
+     char profile_utf8[32768] = "", result_path[1500];
+-    STARTUPINFOA startup;
+     PROCESS_INFORMATION process;
+     FILE *result;
+@@ -1707,5 +1761,5 @@
+     SDL_snprintf(result_path, sizeof(result_path), "%scorrection-stage.result",
+                  directory);
+-    remove(result_path);
++    companion_remove(result_path);
+     SDL_snprintf(command, sizeof(command),
+                  "\"%s\" %s --profile \"%s\" --monitor \"%s\" --owner-pid %lu --result \"%s\"",
+@@ -1715,14 +1769,11 @@
+                  profile_utf8, monitor_utf8,
+                  (unsigned long)GetCurrentProcessId(), result_path);
+-    ZeroMemory(&startup, sizeof(startup));
+-    startup.cb = sizeof(startup);
+     ZeroMemory(&process, sizeof(process));
+-    if (!CreateProcessA(NULL, command, NULL, NULL, FALSE, 0, NULL, NULL,
+-                        &startup, &process))
++    if (!windows_launch_loader(loader, command, &process))
+         return false;
+     CloseHandle(process.hThread);
+     CloseHandle(process.hProcess);
+     for (int attempt = 0; attempt < 480; attempt++) {
+-        result = fopen(result_path, "rb");
++        result = companion_open(result_path, "rb");
+         if (result) {
+             char text[16] = "";
+@@ -1734,5 +1785,5 @@
+         SDL_Delay(250);
+     }
+-    remove(result_path);
++    companion_remove(result_path);
+     if (!accepted) return false;
+     app.windows_correction_isolated = isolate;
+@@ -1782,5 +1833,5 @@
+     if (!companion_tool_path("colprof", path, sizeof(path))) return cached;
+     {   /* Presence check without platform access(): the tool either opens or it does not. */
+-        FILE *probe = fopen(path, "rb");
++        FILE *probe = companion_open(path, "rb");
+         if (!probe) return cached;
+         fclose(probe);
+@@ -1788,5 +1839,5 @@
+ #ifdef _WIN32
+     SDL_snprintf(command, sizeof(command), "\"\"%s\"\" 2>&1", path);
+-    pipe = _popen(command, "r");
++    pipe = windows_tool_probe(command);
+ #else
+     SDL_snprintf(command, sizeof(command), "\"%s\" 2>&1", path);
+@@ -1828,5 +1879,5 @@
+     if (!companion_tool_path("targen", path, sizeof(path))) return false;
+     {
+-        FILE *probe = fopen(path, "rb");
++        FILE *probe = companion_open(path, "rb");
+         if (!probe) return false;
+         fclose(probe);
+@@ -1834,5 +1885,5 @@
+ #ifdef _WIN32
+     SDL_snprintf(command, sizeof(command), "\"\"%s\"\" 2>&1", path);
+-    pipe = _popen(command, "r");
++    pipe = windows_tool_probe(command);
+ #else
+     SDL_snprintf(command, sizeof(command), "\"%s\" 2>&1", path);
+@@ -2282,5 +2333,5 @@
+         return false;
+     }
+-    file=fopen(app.macos_profile_path,"rb");
++    file=companion_open(app.macos_profile_path,"rb");
+ #else
+     /* Same file, different way of finding it: DXGI names it on Windows, KWin
+@@ -2295,5 +2346,5 @@
+         return false;
+     }
+-    file=fopen(app.linux_profile_path,"rb");
++    file=companion_open(app.linux_profile_path,"rb");
+ #endif
+     if(!file||fseek(file,0,SEEK_END)!=0||(length=ftell(file))<132||length>16*1024*1024||fseek(file,0,SEEK_SET)!=0){if(file)fclose(file);if(system_mode){app.correction_lut_revision=revision;app.correction_error[0]='\0';return true;}SDL_strlcpy(app.correction_error,"Could not open the display's active ICC profile",sizeof(app.correction_error));return false;}
+@@ -4076,6 +4127,6 @@
+         SDL_snprintf(input_path, sizeof(input_path), "%sprecondition.icc", directory);
+     }
+-    remove(ti1_path);
+-    remove(input_path);
++    companion_remove(ti1_path);
++    companion_remove(input_path);
+
+     {   /* Fetching even an empty input claims the synchronous chart job. */
+@@ -4098,5 +4149,5 @@
+             return;
+         }
+-        handle = fopen(input_path, "wb");
++        handle = companion_open(input_path, "wb");
+         if (!handle || fwrite(input, 1, input_length, handle) != input_length) {
+             if (handle) fclose(handle);
+@@ -4135,5 +4186,5 @@
+         if (!out) {
+             companion_report_build_error("the chart arguments could not be read");
+-            remove(input_path);
++            companion_remove(input_path);
+             return;
+         }
+@@ -4165,11 +4216,11 @@
+      * cause of the failure. */
+     for (attempt = 1; attempt <= 3 && !built; attempt++) {
+-        remove(ti1_path);
++        companion_remove(ti1_path);
+         if (attempt > 1)
+             queue_status("PGenerator+ Patch Companion | Retrying ICC chart optimization...");
+-        status = system(command);
++        status = companion_system(command);
+         (void)status;
+
+-        handle = fopen(ti1_path, "rb");
++        handle = companion_open(ti1_path, "rb");
+         if (handle) {
+             long size;
+@@ -4198,6 +4249,6 @@
+         }
+     }
+-    remove(ti1_path);
+-    remove(input_path);
++    companion_remove(ti1_path);
++    companion_remove(input_path);
+     if (!built) companion_report_build_error("targen failed after three chart optimization attempts");
+ }
+@@ -4244,5 +4295,5 @@
+         SDL_snprintf(icc_path, sizeof(icc_path), "%sfit.icc", directory);
+     }
+-    remove(icc_path);
++    companion_remove(icc_path);
+ #ifdef _WIN32
+     companion_build_console_open(&build_console);
+@@ -4262,5 +4313,5 @@
+         }
+     }
+-    handle = fopen(ti3_path, "wb");
++    handle = companion_open(ti3_path, "wb");
+     if (!handle || fwrite(ti3, 1, ti3_length, handle) != ti3_length) {
+         if (handle) fclose(handle);
+@@ -4334,5 +4385,5 @@
+     }
+     queue_status("PGenerator+ Patch Companion | Building ICC profile...");
+-    status = system(command);
++    status = companion_system(command);
+     (void)status;
+ #ifdef _WIN32
+@@ -4340,5 +4391,5 @@
+ #endif
+
+-    handle = fopen(icc_path, "rb");
++    handle = companion_open(icc_path, "rb");
+     if (handle) {
+         long size;
+@@ -4363,6 +4414,6 @@
+         fclose(handle);
+     }
+-    remove(ti3_path);
+-    remove(icc_path);
++    companion_remove(ti3_path);
++    companion_remove(icc_path);
+     if (!built) companion_report_build_error("colprof did not produce a profile");
+ }
+@@ -4431,5 +4482,5 @@
+     }
+     SDL_snprintf(profile_path, sizeof(profile_path), "%s%s", directory, file);
+-    handle = fopen(profile_path, "wb");
++    handle = companion_open(profile_path, "wb");
+     if (!handle || fwrite(profile, 1, profile_length, handle) != profile_length) {
+         if (handle) fclose(handle);
+@@ -4448,5 +4499,4 @@
+     {
+         char loader[1200], command[5000], monitor_utf8[1024] = "", result_path[1500];
+-        STARTUPINFOA startup;
+         PROCESS_INFORMATION process;
+         if (!companion_tool_path("PGenProfileLoader", loader, sizeof(loader))) {
+@@ -4457,16 +4507,14 @@
+                             monitor_utf8, sizeof(monitor_utf8), NULL, NULL);
+         SDL_snprintf(result_path, sizeof(result_path), "%sinstall-%s.result", directory, job);
+-        remove(result_path);
++        companion_remove(result_path);
+         SDL_snprintf(command, sizeof(command),
+                      "\"%s\" --apply-from-companion --profile \"%s\" --monitor \"%s\" --result \"%s\"",
+                      loader, profile_path, monitor_utf8, result_path);
+-        ZeroMemory(&startup, sizeof(startup)); startup.cb = sizeof(startup);
+         ZeroMemory(&process, sizeof(process));
+-        if (CreateProcessA(NULL, command, NULL, NULL, FALSE, 0, NULL, NULL,
+-                           &startup, &process)) {
++        if (windows_launch_loader(loader, command, &process)) {
+             CloseHandle(process.hThread);
+             CloseHandle(process.hProcess);
+             for (int attempt = 0; attempt < 480; attempt++) {
+-                FILE *result = fopen(result_path, "rb");
++                FILE *result = companion_open(result_path, "rb");
+                 if (result) {
+                     char text[16] = "";
+@@ -4478,5 +4526,5 @@
+                 SDL_Delay(250);
+             }
+-            remove(result_path);
++            companion_remove(result_path);
+             /* The loader has just cycled Advanced Color under our swapchain.
+              * Recover foreground before the next HDR patch, but keep this
+@@ -4515,5 +4563,5 @@
+         }
+         SDL_snprintf(result_path, sizeof(result_path), "%sinstall-%s.result", directory, job);
+-        remove(result_path);
++        companion_remove(result_path);
+         SDL_snprintf(display_argument, sizeof(display_argument), "--display=%s", app.selected_display);
+         SDL_snprintf(uuid_argument, sizeof(uuid_argument), "--display-uuid=%s", uuid_text);
+@@ -4538,5 +4586,5 @@
+              * of silence while this loop waits out its full timeout. */
+             for (int attempt = 0; attempt < 480; attempt++) {
+-                FILE *result = fopen(result_path, "rb");
++                FILE *result = companion_open(result_path, "rb");
+                 if (result) {
+                     char text[16] = "";
+@@ -4549,5 +4597,5 @@
+                     /* One last look: it may have written the file in its final
+                      * moments, after this iteration's check. */
+-                    result = fopen(result_path, "rb");
++                    result = companion_open(result_path, "rb");
+                     if (result) {
+                         char text[16] = "";
+@@ -4561,5 +4609,5 @@
+                 SDL_Delay(250);
+             }
+-            remove(result_path);
++            companion_remove(result_path);
+             if (child_exited && !accepted) {
+                 if (WIFSIGNALED(child_status))

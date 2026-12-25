@@ -25,6 +25,12 @@ while IFS= read -r path; do
         chmod 0644 "$work/$path"
     fi
 done < <(git apply --numstat "$branding_patch" | cut -f3)
+# Older ICC Tools sources need the Windows 10 and UTF-8 fixes before branding.
+for patch in windows10-profile windows-unicode; do
+    if ! git -C "$work" apply --reverse --check "$script_dir/$patch.patch" 2>/dev/null; then
+        git -C "$work" apply "$script_dir/$patch.patch"
+    fi
+done
 # The resource strings and APP_VERSION are context lines in the branding patch.
 version=$(sed -n 's/^#define APP_VERSION "\([0-9.]*\)"$/\1/p' "$work/Common/pgen-icc-companion.c")
 [[ -n "$version" ]]
@@ -34,11 +40,6 @@ if ! git -C "$work" apply --reverse --check "$branding_patch" 2>/dev/null; then
     git -C "$work" apply "$branding_patch"
 fi
 git -C "$work" apply "$script_dir/tpgc-direct-profile-install.patch"
-# Support both the 1.4.29 sources and newer ICC Tools with the fix upstream.
-fallback="$script_dir/windows10-profile.patch"
-if ! git -C "$work" apply --reverse --check "$fallback" 2>/dev/null; then
-    git -C "$work" apply "$fallback"
-fi
 sed -i 's@<description>PGenerator+ Patch Companion</description>@<description>TPGC Pattern Generator</description>@' "$work/Windows/pgen-icc-companion.manifest"
 sed -i 's@<description>PGenerator+ Profile Loader</description>@<description>TPGC ICC Profile Loader</description>@' "$work/Windows/pgen-profile-loader.manifest"
 
