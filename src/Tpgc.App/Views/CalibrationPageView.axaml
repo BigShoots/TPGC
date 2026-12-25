@@ -11,22 +11,22 @@
       <StackPanel Spacing="5" MaxWidth="450" HorizontalAlignment="Stretch">
         <StackPanel Spacing="4" IsVisible="{Binding AutoCalShowsDv}">
           <TextBlock Classes="label" Text="Dolby Vision calibration patch range" />
-          <ComboBox ItemsSource="{Binding DvRangeChoices}" SelectedItem="{Binding SelectedDvRange}" IsEnabled="{Binding !IsBusy}" HorizontalAlignment="Stretch" />
+          <ComboBox ItemsSource="{Binding DvRangeChoices}" AutomationProperties.Name="Dolby Vision patch range" SelectedItem="{Binding SelectedDvRange}" IsEnabled="{Binding !IsBusy}" HorizontalAlignment="Stretch" />
           <TextBlock Classes="muted small" TextWrapping="Wrap" Text="Auto checks the TV during calibration. Manual readings use the last check or the TV model. Absolute mapping always uses legal range." />
           <TextBlock Classes="small" TextWrapping="Wrap" Text="{Binding DvRangeSummary}" />
         </StackPanel>
         <TextBlock Classes="label" Text="White point" />
-        <ComboBox ItemsSource="{Binding WhiteSources}" SelectedItem="{Binding WhiteSource}" HorizontalAlignment="Stretch" IsEnabled="{Binding !IsBusy}" />
+        <ComboBox ItemsSource="{Binding WhiteSources}" AutomationProperties.Name="White point" SelectedItem="{Binding WhiteSource}" HorizontalAlignment="Stretch" IsEnabled="{Binding !IsBusy}" />
         <StackPanel IsVisible="{Binding IsAlternativeWhite}" Spacing="4">
           <TextBlock Classes="label" Text="Display spectrum" />
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
-            <ComboBox ItemsSource="{Binding WhiteDisplays}" SelectedItem="{Binding WhiteDisplay}" HorizontalAlignment="Stretch" />
+            <ComboBox ItemsSource="{Binding WhiteDisplays}" AutomationProperties.Name="White point display spectrum" SelectedItem="{Binding WhiteDisplay}" HorizontalAlignment="Stretch" />
             <Button Grid.Column="1" Content="+" Command="{Binding CreateWhiteDisplayCommand}" ToolTip.Tip="Measure a display in Meter Profiling" />
           </Grid>
           <TextBlock Classes="label" Text="Match to" />
-          <ComboBox ItemsSource="{Binding WhiteReferences}" SelectedItem="{Binding WhiteReference}" HorizontalAlignment="Stretch" />
+          <ComboBox ItemsSource="{Binding WhiteReferences}" AutomationProperties.Name="White point match" SelectedItem="{Binding WhiteReference}" HorizontalAlignment="Stretch" />
           <TextBlock Classes="label" Text="Observer" />
-          <ComboBox ItemsSource="{Binding WhiteObservers}" SelectedItem="{Binding WhiteObserver}" HorizontalAlignment="Stretch" />
+          <ComboBox ItemsSource="{Binding WhiteObservers}" AutomationProperties.Name="White point observer" SelectedItem="{Binding WhiteObserver}" HorizontalAlignment="Stretch" />
         </StackPanel>
         <Button IsVisible="{Binding IsMeasuredWhite}" Content="Measure white" Command="{Binding ReadWhitePointCommand}" />
         <TextBlock Text="{Binding WhiteError}" TextWrapping="Wrap" IsVisible="{Binding WhiteError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -372,7 +372,7 @@
             </TextBlock>
             <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6" IsVisible="{Binding MeterSettingsExpanded}">
               <TextBlock Classes="label" Text="Instrument" />
-              <ComboBox Grid.Column="1" ItemsSource="{Binding Meters}" SelectedItem="{Binding SelectedMeter}" IsEnabled="{Binding IsDisconnected}" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding Meters}" AutomationProperties.Name="Instrument" SelectedItem="{Binding SelectedMeter}" IsEnabled="{Binding IsDisconnected}" />
               <TextBlock Grid.Row="1" Classes="label" Text="Display type" />
               <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding DisplayTypeChoices}" SelectedItem="{Binding SelectedDisplayType}" IsEnabled="{Binding IsDisconnected}"
                         AutomationProperties.Name="Display type" MaxDropDownHeight="420"
@@ -449,11 +449,11 @@
             <TextBlock Classes="h2" Text="Targets" />
             <Grid Classes="form" ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
               <TextBlock Classes="label" Text="Signal" />
-              <ComboBox Grid.Column="1" ItemsSource="{Binding SignalChoices}" SelectedItem="{Binding SelectedSignal}" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding SignalChoices}" AutomationProperties.Name="Signal" SelectedItem="{Binding SelectedSignal}" />
               <TextBlock Grid.Row="1" Classes="label" Text="Colour space" />
-              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding GamutChoices}" SelectedItem="{Binding SelectedGamut}" />
+              <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding GamutChoices}" AutomationProperties.Name="Colour space" SelectedItem="{Binding SelectedGamut}" />
               <TextBlock Grid.Row="2" Classes="label" Text="Gamma / EOTF" />
-              <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding EotfChoices}" SelectedItem="{Binding SelectedEotf}" />
+              <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding EotfChoices}" AutomationProperties.Name="Gamma or EOTF" SelectedItem="{Binding SelectedEotf}" />
               <TextBlock Grid.Row="3" Classes="label" Text="Correction LUT" />
               <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
                 <ComboBox ItemsSource="{Binding CorrectionLutChoices}" SelectedItem="{Binding SelectedCorrectionLut}" HorizontalAlignment="Stretch"
@@ -580,11 +580,11 @@
             </DockPanel>
             <WrapPanel ItemSpacing="6" LineSpacing="4" IsVisible="{Binding ShowManualMeasurementControls}">
               <StackPanel Spacing="4" Width="280">
-                <ComboBox ItemsSource="{Binding GreyscaleChoices}" SelectedItem="{Binding SelectedGreyscale}" HorizontalAlignment="Stretch"
+                <ComboBox ItemsSource="{Binding GreyscaleChoices}" AutomationProperties.Name="Greyscale series" SelectedItem="{Binding SelectedGreyscale}" HorizontalAlignment="Stretch"
                           IsVisible="{Binding IsGreyscaleTab}" />
                 <TextBlock Classes="muted small" Text="{Binding LoadedCustomGreyName, StringFormat='Loaded: {0}'}" IsVisible="{Binding ShowLoadedCustomGrey}"
                            TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LoadedCustomGreyName}" AutomationProperties.Name="Loaded custom greyscale series" />
-                <ComboBox ItemsSource="{Binding ColorChoices}" SelectedItem="{Binding SelectedColor}" HorizontalAlignment="Stretch"
+                <ComboBox ItemsSource="{Binding ColorChoices}" AutomationProperties.Name="Colour series" SelectedItem="{Binding SelectedColor}" HorizontalAlignment="Stretch"
                           IsVisible="{Binding IsColorTab}" />
                 <TextBlock Classes="muted small" Text="{Binding LoadedCustomColorName, StringFormat='Loaded: {0}'}" IsVisible="{Binding ShowLoadedCustomColor}"
                            TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LoadedCustomColorName}" AutomationProperties.Name="Loaded custom color series" />
@@ -1216,7 +1216,7 @@
             <Button Classes="accent" Content="Upload Tone Map" Command="{Binding WizardToneMapCommand}" IsVisible="{Binding WizardToneMapOffered}" />
             <Button Classes="accent" Content="Retry" Command="{Binding WizardRetryCommand}" IsVisible="{Binding WizardRetryOffered}"
                     ToolTip.Tip="Restart the calibration stage with the current settings" />
-            <Button Content="Close" Command="{Binding WizardStopCommand}" IsVisible="{Binding WizardIsResults}" />
+            <Button Content="Close" Command="{Binding WizardStopCommand}" IsVisible="{Binding WizardIsResults}" AutomationProperties.Name="Close Auto Cal results" />
             <Button Content="■ Stop" Command="{Binding WizardStopCommand}" IsVisible="{Binding !WizardIsResults}" AutomationProperties.Name="Stop Auto Cal" />
           </StackPanel>
           <ScrollViewer>
@@ -1278,7 +1278,7 @@
                   </Grid>
                   <Grid ColumnDefinitions="140,*" ColumnSpacing="8" IsVisible="{Binding FullIsLattice}">
                     <TextBlock Classes="label" Text="Lattice series" VerticalAlignment="Center" />
-                    <ComboBox Grid.Column="1" ItemsSource="{Binding FullLatticeChoices}" SelectedItem="{Binding FullLattice}" HorizontalAlignment="Stretch">
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding FullLatticeChoices}" AutomationProperties.Name="Lattice series" SelectedItem="{Binding FullLattice}" HorizontalAlignment="Stretch">
                       <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:LutChoice">
                           <TextBlock Text="{Binding Label}" />
