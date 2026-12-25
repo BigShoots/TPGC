@@ -125,6 +125,9 @@ public sealed class LgShadowFix(LgShadowFixOptions options, ILgShadowFixDevice d
 
     public IProgress<LgShadowFixProgress>? Progress { get; init; }
 
+    /// <summary>Gets a line for each pass and for a fall back to the zone probe.</summary>
+    public Action<string>? Log { get; init; }
+
     private LgShadowFixProgress _progress = new();
 
     private static int PerlInt(double x) => (int)Math.Floor(x + 0.5);
@@ -371,7 +374,11 @@ public sealed class LgShadowFix(LgShadowFixOptions options, ILgShadowFixDevice d
             {
                 ct.ThrowIfCancellationRequested();
                 var y = await device.ReadAsync(steps[i],ct).ConfigureAwait(false);
-                if (y is not > 0 || !double.IsFinite(y.Value)) return null;
+                if (y is not > 0 || !double.IsFinite(y.Value))
+                {
+                    Log?.Invoke($"shadow fix: no reading at {levels[i]}% in pass {pass}, probing the zones instead");
+                    return null;
+                }
                 last[i] = y.Value;
                 readings[levels[i]] = last[i]/target[i]*options.TargetLift;
                 lifts[pass+1] = new Dictionary<double,double>(readings);
@@ -387,11 +394,16 @@ public sealed class LgShadowFix(LgShadowFixOptions options, ILgShadowFixDevice d
                 else
                 {
                     double expected = (levels[i]<=7 ? 3 : 2.5)*Math.Log(pos[i]/at[i]);
-                    if (Math.Abs(expected)>3*tol[i] && Math.Log(last[i]/first[i])/expected < .25) return null;
+                    if (Math.Abs(expected)>3*tol[i] && Math.Log(last[i]/first[i])/expected < .25)
+                    {
+                        Log?.Invoke(FormattableString.Invariant($"shadow fix: {levels[i]}% did not follow the curve in pass {pass} ({first[i]:G4} to {last[i]:G4} cd/m2, index {at[i]:F1} to {pos[i]:F1}), probing the zones instead"));
+                        return null;
+                    }
                     double error = Math.Abs(last[i]/target[i]-1);
                     if (error<errors[i]) { best[i]=pos[i]; errors[i]=error; }
                 }
             }
+            Log?.Invoke($"shadow fix pass {pass}: " + string.Join(" ", readings.Select(r => FormattableString.Invariant($"{r.Key}%={r.Value:F3}"))));
             if (pass==0) before=errors.Max();
             if (all.All(i=>errors[i]<=tol[i])) break;
         }

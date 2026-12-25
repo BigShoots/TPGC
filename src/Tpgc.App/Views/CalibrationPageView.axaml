@@ -553,6 +553,16 @@
             <Button Grid.Column="1" Content="Stop Auto Cal" Command="{Binding WizardStopCommand}" VerticalAlignment="Center" />
           </Grid>
         </Border>
+        <Border Classes="info" IsVisible="{Binding ShowsReportReads}" AutomationProperties.Name="Report readings">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="label" Text="{Binding ReportReadsTitle}" />
+              <TextBlock Classes="small" Text="{Binding ReportReadsText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+              <ProgressBar Minimum="0" Maximum="100" Value="{Binding ReportReadsProgress}" Height="4" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="Stop readings" Command="{Binding WizardStopCommand}" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
         <v:ShadowFixPanel IsVisible="{Binding WizardLiveCharts}" />
         <Border Classes="thumbs">
           <StackPanel Spacing="6">

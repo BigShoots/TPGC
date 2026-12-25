@@ -310,7 +310,7 @@ public partial class CalibrationPageViewModel
         try
         {
             ILgShadowFixDevice device = shadowDevice is null ? new DemoShadowPanel(peak) : shadowDevice;
-            var engine = new LgShadowFix(ShadowOptions(dpg, peak, demo), device) { Progress = new Progress<LgShadowFixProgress>(OnShadowProgress) };
+            var engine = new LgShadowFix(ShadowOptions(dpg, peak, demo), device) { Progress = new Progress<LgShadowFixProgress>(OnShadowProgress), Log = StartupLog.Write };
             try
             {
                 result = await Task.Run(() => engine.RunAsync(ct), CancellationToken.None);
@@ -346,6 +346,7 @@ public partial class CalibrationPageViewModel
                 // The seed only shortens later runs.
             }
         }
+        if (!demo) StartupLog.Write($"shadow fix status={result.Status} passes={result.Passes} {result.Summary}");
         ShadowFixStageText = "Saving the corrected tone curve to the TV";
 
         // Final smoothing of the low end, then one session: 3D LUT, then the tone map with the curve (which ends calibration mode).

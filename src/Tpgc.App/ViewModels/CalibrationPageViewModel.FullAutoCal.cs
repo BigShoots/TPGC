@@ -31,7 +31,7 @@ public partial class CalibrationPageViewModel
 
     /// <summary>
     /// True while Full Auto Cal holds one LG calibration session from the greyscale commit through the
-    /// 3D LUT, tone map, shadow fix and smoothing; it ends once, when the stages finish.
+    /// 3D LUT and tone map. The shadow fix and the fine tune read the finished picture, so it ends before them.
     /// </summary>
     private bool _fullHoldSession;
 
@@ -70,6 +70,26 @@ public partial class CalibrationPageViewModel
     [ObservableProperty]
     public partial bool FullHasSavedPreCal { get; set; }
     private bool _fullSeriesRunning;
+
+    /// <summary>What the before or after readings are doing, for the run card; empty when none run.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsReportReads))]
+    public partial string ReportReadsText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string ReportReadsTitle { get; set; } = "";
+
+    [ObservableProperty]
+    public partial double ReportReadsProgress { get; set; }
+
+    public bool ShowsReportReads => ReportReadsText.Length > 0 && !AutomationActive;
+
+    private void ReportReads(string text, double progress)
+    {
+        SetAutoCalStatus(text);
+        ReportReadsText = text;
+        ReportReadsProgress = progress;
+    }
     private bool _fullStopRequested;
     private bool _lastSeriesCompleted;
     private ushort[]? _fullRetryPayload;
@@ -564,6 +584,8 @@ public partial class CalibrationPageViewModel
         _fullStopRequested = false;
         string? restoreMapMode = null;
         bool observerHeld = false;
+        ReportReadsTitle = prefix == "Post-Cal" ? "Full Auto Cal: after readings" : "Full Auto Cal: before readings";
+        ReportReads($"Preparing the {prefix} readings", 0);
         try
         {
             // As the reference, the before/after reads are taken in the CIE 1931 2° observer the LG targets are
@@ -596,21 +618,27 @@ public partial class CalibrationPageViewModel
             {
                 if (prefix == "Post-Cal" && i < 2 && IsOledType() && _generators.Current != null)
                 {
-                    var opts = WizardGreyOptions();
-                    await _generators.ShowPatchAsync(GreyPatch(Tpgc.Lg.Calibration.Greyscale.LgGreyscaleLadder.Black(opts), opts));
-                    for (int remaining = i == 0 ? CalibrationLevels.RestSeconds : 25; remaining > 0; remaining--)
+                    // Nothing else may use the panel or the meter while it cools.
+                    IsBusy = true;
+                    try
                     {
-                        if (_fullStopRequested) return false;
-                        SetAutoCalStatus($"Resting the OLED on black before {chosen[i].Label} · {remaining} s");
-                        await Task.Delay(1000);
+                        var opts = WizardGreyOptions();
+                        await _generators.ShowPatchAsync(GreyPatch(Tpgc.Lg.Calibration.Greyscale.LgGreyscaleLadder.Black(opts), opts));
+                        for (int remaining = i == 0 ? CalibrationLevels.RestSeconds : 25; remaining > 0; remaining--)
+                        {
+                            if (_fullStopRequested) return false;
+                            ReportReads($"Panel cooldown before {chosen[i].Label} · {remaining} s left", 100.0 * i / chosen.Length);
+                            await Task.Delay(1000);
+                        }
                     }
+                    finally { IsBusy = false; }
                     if (_fullStopRequested) return false;
                 }
                 var (seriesTab, key, label) = chosen[i];
                 SeriesTab = seriesTab;
                 if (seriesTab == 0) SelectedGreyscale = GreyscaleChoices.FirstOrDefault(c => c.Key == key) ?? SelectedGreyscale;
                 else SelectedColor = ColorChoices.FirstOrDefault(c => c.Key == key) ?? SelectedColor;
-                SetAutoCalStatus($"{prefix} {label} ({i + 1} of {chosen.Length})");
+                ReportReads($"{prefix} {label} ({i + 1} of {chosen.Length})", 100.0 * i / chosen.Length);
                 _lastSeriesCompleted = false;
                 await RunSeriesAsync(null);
                 if (_fullStopRequested || !_lastSeriesCompleted) return false;
@@ -629,6 +657,7 @@ public partial class CalibrationPageViewModel
         finally
         {
             _fullSeriesRunning = false;
+            ReportReadsText = "";
             SeriesTab = tab;
             if (grey is not null) SelectedGreyscale = grey;
             if (color is not null) SelectedColor = color;
@@ -695,7 +724,7 @@ public partial class CalibrationPageViewModel
         }
         finally
         {
-            // One CAL_END for the whole run, whatever the stages did.
+            // Closes the session if no stage needed it closed, whatever the stages did.
             var note = await EndHeldSessionAsync();
             if (note.Length > 0) WizardResultSummary += note;
         }
@@ -780,7 +809,13 @@ public partial class CalibrationPageViewModel
                     WizardProgress = 75;
                     var (toneMapped, toneText) = await FullToneMapAsync(grey, demo);
                     stageText += toneText;
-                    if (FullShadowFix && toneMapped)
+                    // The TV's own tone mapping, which the shadow fix corrects, only runs outside calibration mode.
+                    var ended = FullShadowFix && toneMapped ? await EndHeldSessionAsync() : "";
+                    if (ended.Length > 0)
+                    {
+                        stageText += ended + " Shadow Fix was skipped.";
+                    }
+                    else if (FullShadowFix && toneMapped)
                     {
                         WizardTitle = "Full Auto Cal: Tone Mapping Shadow Fix";
                         SetWizardStatus("Shadow fix running: measuring and trimming the tone curve. Keep the meter on the screen.");
@@ -819,11 +854,12 @@ public partial class CalibrationPageViewModel
             stageText = ok
                 ? "Full Auto Cal complete: greyscale and 3D LUT finished." + (lut.Verified ? " 3D LUT uploaded and verified." : " 3D LUT uploaded.") + stageText
                 : lut.WasCancelled ? "Full Auto Cal stopped during the 3D LUT stage." : "Full Auto Cal could not finish the 3D LUT stage: " + lut.Message;
-            worst = lut.Summary.Length > 0 ? "3D LUT: " + lut.Summary : "";
+            // A matrix LUT has no lattice to report on.
+            worst = lut.Summary.Length > 0 && method != "matrix" ? "3D LUT: " + lut.Summary : "";
         }
         if (ok)
         {
-            stageText += _fullPreSnapshots.Count > 0
+            stageText += _fullPreSnapshots.Count > 0 || _fullUseSavedPreCal
                 ? " Click Generate Post-Cal Report to read Greyscale 21pt, ColorChecker, Sat Sweep again and build a before/after report."
                 : " Click Generate Post-Cal Report to read Greyscale 21pt, ColorChecker, Sat Sweep and build a post-cal report.";
         }
@@ -1031,7 +1067,7 @@ public partial class CalibrationPageViewModel
     private async Task WriteFullReportAsync()
     {
         if (PickSaveFile is null || RenderReportCharts is null) return;
-        var path = await PickSaveFile("tpgc_full_autocal_report.html", ".html");
+        var path = await PickSaveFile($"tpgc_full_autocal_report_{DateTime.Now:yyyyMMdd_HHmm}.html", ".html");
         if (string.IsNullOrEmpty(path)) return;
         var sections = new List<ReportSection>();
         if (_fullPreRestoredFrom is { } restored)

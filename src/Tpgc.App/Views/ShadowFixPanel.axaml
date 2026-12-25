@@ -28,7 +28,7 @@
       <TextBlock FontWeight="SemiBold" Text="Tone Mapping Shadow Fix" />
       <TextBlock Classes="small" Text="{Binding ShadowFixStageText}" TextWrapping="Wrap" AutomationProperties.Name="Shadow Fix stage" />
       <TextBlock Classes="small muted" TextWrapping="Wrap"
-                 Text="The 3D LUT is uploaded. This stage measures the 5 to 30% greys and trims the HDR tone curve so shadows land on target, then does the same for the mid-tones up to where the TV's highlight roll-off starts. Dark patches read slowly, so it adds roughly 20 minutes, and the charts do not change while it runs." />
+                 Text="This stage measures the greys from 5% up to where the TV's highlight roll-off starts, with the TV's own tone mapping on, and trims the HDR tone curve until they land on target. It usually takes about 5 minutes. The charts do not change while it runs." />
       <ItemsControl ItemsSource="{Binding ShadowFixCells}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate>
