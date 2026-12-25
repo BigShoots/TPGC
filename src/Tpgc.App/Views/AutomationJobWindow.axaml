@@ -3,7 +3,7 @@
         xmlns:vm="using:Tpgc.App.ViewModels"
         x:Class="Tpgc.App.Views.AutomationJobWindow"
         x:DataType="vm:AutomationJobEditorViewModel"
-        Title="{Binding Title}" Width="860" Height="860" MinWidth="640" MinHeight="480"
+        Title="{Binding Title}" Width="860" SizeToContent="Height" MinWidth="640" MinHeight="480"
         ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
   <Window.Resources>
     <DataTemplate x:Key="Choice" x:DataType="vm:KeyChoice"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate>
@@ -122,9 +122,9 @@
           </Grid>
           <Grid ColumnDefinitions="210,Auto,Auto,Auto,Auto" ColumnSpacing="10">
             <TextBlock Grid.Column="1" Classes="label" Text="x" VerticalAlignment="Center" />
-            <NumericUpDown Grid.Column="2" Value="{Binding WhiteX}" Minimum="0.01" Maximum="0.9" Increment="0.0005" FormatString="0.0000##" Width="140" IsEnabled="{Binding WhiteIsCustom}" AutomationProperties.Name="Target white x" />
+            <NumericUpDown Grid.Column="2" Value="{Binding WhiteX}" Minimum="0.01" Maximum="0.9" Increment="0.0005" FormatString="0.0000##" Width="140" IsEnabled="{Binding WhiteIsCustom}" ShowButtonSpinner="False" AutomationProperties.Name="Target white x" />
             <TextBlock Grid.Column="3" Classes="label" Text="y" VerticalAlignment="Center" />
-            <NumericUpDown Grid.Column="4" Value="{Binding WhiteY}" Minimum="0.01" Maximum="0.9" Increment="0.0005" FormatString="0.0000##" Width="140" IsEnabled="{Binding WhiteIsCustom}" AutomationProperties.Name="Target white y" />
+            <NumericUpDown Grid.Column="4" Value="{Binding WhiteY}" Minimum="0.01" Maximum="0.9" Increment="0.0005" FormatString="0.0000##" Width="140" IsEnabled="{Binding WhiteIsCustom}" ShowButtonSpinner="False" AutomationProperties.Name="Target white y" />
           </Grid>
           <Grid ColumnDefinitions="210,*" ColumnSpacing="10" IsVisible="{Binding ShowsAutoCal}">
             <TextBlock Classes="label" Text="1D LUT target ΔE (ΔE ITP)" VerticalAlignment="Center" TextWrapping="Wrap" />

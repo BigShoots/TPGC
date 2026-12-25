@@ -55,8 +55,13 @@ public partial class AutomationPageView : UserControl
         ShowLatest();
     }
 
-    private async Task<AutomationJob?> ShowJobEditorAsync(AutomationJobEditorViewModel editor) =>
-        TopLevel.GetTopLevel(this) is Window owner ? await new AutomationJobWindow { DataContext = editor }.ShowDialog<AutomationJob?>(owner) : null;
+    private async Task<AutomationJob?> ShowJobEditorAsync(AutomationJobEditorViewModel editor)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner) return null;
+        var window = new AutomationJobWindow { DataContext = editor };
+        window.FitTo(owner);
+        return await window.ShowDialog<AutomationJob?>(owner);
+    }
 
     private async Task<bool> ConfirmAsync(string title, string message, string ok) =>
         TopLevel.GetTopLevel(this) is Window owner && await MessageWindow.ConfirmAsync(owner, title, message, ok);

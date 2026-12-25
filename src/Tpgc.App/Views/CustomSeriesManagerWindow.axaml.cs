@@ -16,12 +16,18 @@ public partial class CustomSeriesManagerWindow : Window
         this.FindControl<Button>("CloseButton")!.Click += (_, _) => Close();
     }
 
+    private Task<bool> ShowFittedAsync(Window window)
+    {
+        window.FitTo(this);
+        return window.ShowDialog<bool>(this);
+    }
+
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
         if (DataContext is not CustomSeriesManagerViewModel model) return;
-        model.ShowEditor = editor => new CustomSeriesEditorWindow { DataContext = editor }.ShowDialog<bool>(this);
-        model.ShowImport = wizard => new CustomSeriesImportWindow { DataContext = wizard }.ShowDialog<bool>(this);
+        model.ShowEditor = editor => ShowFittedAsync(new CustomSeriesEditorWindow { DataContext = editor });
+        model.ShowImport = wizard => ShowFittedAsync(new CustomSeriesImportWindow { DataContext = wizard });
         model.PickSaveFile = (name, extension) => DialogFiles.SaveAsync(this, name, extension);
         model.PickOpenFile = (title, patterns) => DialogFiles.OpenAsync(this, title, patterns);
         model.CloseRequested += Close;

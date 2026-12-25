@@ -375,13 +375,16 @@ public partial class CalibrationPageView : UserControl
     private async Task ShowCustomSeriesManagerAsync(CustomSeriesManagerViewModel manager)
     {
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
-        await new CustomSeriesManagerWindow { DataContext = manager }.ShowDialog(owner);
+        var window = new CustomSeriesManagerWindow { DataContext = manager };
+        window.FitTo(owner);
+        await window.ShowDialog(owner);
     }
 
     private async Task<bool> ShowGreyEditorAsync(GreyProfileEditorViewModel editor)
     {
         if (TopLevel.GetTopLevel(this) is not Window owner) return false;
         var window = new GreyProfileEditorWindow { DataContext = editor };
+        window.FitTo(owner);
         return await window.ShowDialog<bool>(owner);
     }
 }
