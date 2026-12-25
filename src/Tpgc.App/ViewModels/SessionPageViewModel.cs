@@ -128,6 +128,7 @@ public partial class SessionPageViewModel : PageViewModel
     public void Refresh()
     {
         var keep = Selected?.Id;
+        FollowCalibration();
         Sessions.Clear();
         var currentSession = CurrentSessionInCalibration?.Invoke() ?? "";
         NewSessionNameHint = DefaultSessionName?.Invoke() ?? "";
@@ -146,7 +147,7 @@ public partial class SessionPageViewModel : PageViewModel
                     session.Id,
                     session.Id == _currentId ? session.Title + "  (current)" : session.Title,
                     session.Started.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
-                    $"{session.ReadingCount} readings{state}. {session.Meter}, {session.Generator}",
+                    $"{session.ReadingCount} {(session.ReadingCount == 1 ? "reading" : "readings")}{state}. {session.Meter}, {session.Generator}",
                     session.Session,
                     session == runs[0] ? header : ""));
             }
@@ -154,8 +155,20 @@ public partial class SessionPageViewModel : PageViewModel
         EmptyText = Sessions.Count == 0 ? "No measurement runs are saved yet. Runs from the Calibration section appear here." : "";
         Selected = Sessions.FirstOrDefault(s => s.Id == keep) ?? Sessions.FirstOrDefault();
         // The run Calibration is using can change with a save while the selection stays.
+        OpenCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
     }
+
+    /// <summary>A new run replaces the one on the charts without being opened here, so the mark moves to it.</summary>
+    private void FollowCalibration()
+    {
+        if (CurrentRunInCalibration?.Invoke() is not { } id || id == _currentId || _store.Load(id) is not { } record) return;
+        _currentId = id;
+        CurrentText = CurrentTextOf(record);
+    }
+
+    private static string CurrentTextOf(SessionRecord record) =>
+        $"Current: {record.Title} ({record.Started.ToLocalTime():yyyy-MM-dd HH:mm}), shown in the Calibration charts.";
 
     /// <summary>
     /// The name a session's runs carry (newest first), or for a session from before names, a default
@@ -200,7 +213,7 @@ public partial class SessionPageViewModel : PageViewModel
         _currentId = record?.Id;
         CurrentText = record is null
             ? "New session: the Calibration charts are empty. Open a saved run to see it there."
-            : $"Current: {record.Title} ({record.Started.ToLocalTime():yyyy-MM-dd HH:mm}), shown in the Calibration charts.";
+            : CurrentTextOf(record);
         Refresh();
         OpenCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();

@@ -68,5 +68,7 @@ public partial class CalibrationPageViewModel
         _colorReadings.AddRange(run.Colors);
         if (_greys.Count > 0) UpdateCharts();
         UpdateColorCharts();
+        // The Sessions window marks the run on the charts.
+        _sessionSaved?.Invoke();
     }
 }
