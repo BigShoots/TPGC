@@ -133,7 +133,7 @@ public partial class MainViewModel : ViewModelBase
             int? map = output.Raw.TryGetValue("dv_map_mode", out var text) && int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
             return new LgRestoreGeneratorState(Tpgc.Generators.PGenerator.PGeneratorRemoteGenerator.SignalModeToken(output.Signal), map);
         };
-        lutPage.ConfirmedManualMode = signal => LgPage.ConfirmedMode(signal);
+        lutPage.ConfirmedManualMode = signal => Calibration.RunningAutoCalMode(signal) is { Length: > 0 } running ? running : LgPage.ConfirmedMode(signal);
         LgPage.TuneHistory = lutPage.TuneHistoryAsync;
         Calibration.TuneFullLut = (payload, thorough, status, ct) => lutPage.TuneAsync(payload, status, ct, thorough: thorough);
         lutPage.Lut3dUploaded = (payload, signal, label, pictureMode, white, gamut, gamma) =>
@@ -196,6 +196,17 @@ public partial class MainViewModel : ViewModelBase
             meterProfiling,
             Patterns,
         ];
+        Automation = new AutomationPageViewModel(Calibration, Lg, AppPaths.DataDirectory);
+        Automation.LiveChanged += RefreshAutomation;
+        Calibration.OpenAutomation = () =>
+        {
+            if (Sections.Contains(Automation)) SelectedSection = Automation;
+        };
+        Lg.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            Automation.TvChanged();
+            RefreshAutomation();
+        });
 
         Generators.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
         Meters.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
@@ -204,6 +215,7 @@ public partial class MainViewModel : ViewModelBase
         Lg.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
         Lg.CommandChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshStatus);
         RefreshStatus();
+        RefreshAutomation();
 
         // A development run can open on another section or window: TPGC_START_PAGE names its title.
         var start = Environment.GetEnvironmentVariable("TPGC_START_PAGE");
@@ -253,6 +265,7 @@ public partial class MainViewModel : ViewModelBase
     public SessionStore Sessions { get; }
 
     public CalibrationPageViewModel Calibration { get; }
+    public AutomationPageViewModel Automation { get; }
     public PatternsPageViewModel Patterns { get; }
     public SessionPageViewModel SessionsPage { get; }
     public GeneratorPageViewModel GeneratorPage { get; }
@@ -330,6 +343,27 @@ public partial class MainViewModel : ViewModelBase
     {
         System.IO.Directory.CreateDirectory(AppPaths.DataDirectory);
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = AppPaths.DataDirectory, UseShellExecute = true });
+    }
+
+    // Automation and Auto Cal work on an LG TV only, so they come and go with it. A batch that is
+    // running keeps its page, so it can be stopped or resumed after the TV dropped out.
+    private void RefreshAutomation()
+    {
+        Calibration.RefreshAutoCalAvailability();
+        foreach (var lut in Sections.OfType<LutPageViewModel>()) lut.AutoCalAvailable = Calibration.AutoCalAvailable;
+        bool live = Automation.IsLive, shown = Sections.Contains(Automation);
+        if ((Calibration.AutoCalAvailable || live) != shown)
+        {
+            if (!shown) Sections.Insert(1, Automation);
+            else
+            {
+                if (SelectedSection == Automation) SelectedSection = Calibration;
+                Sections.Remove(Automation);
+            }
+        }
+        // The other pages would take the meter or the screen from the batch.
+        if (live && SelectedSection != Automation && SelectedSection != Calibration) SelectedSection = Automation;
+        foreach (var page in Sections) page.IsAvailable = !live || page == Automation || page == Calibration;
     }
 
     private void RefreshStatus()

@@ -549,8 +549,10 @@ public partial class CalibrationPageViewModel
     /// Measures the report series with the wizard hidden, and keeps a copy of each as a snapshot;
     /// <paramref name="runs"/>, when given, collects the saved run of each series.
     /// </summary>
-    private async Task<bool> MeasureReportSeriesAsync(string prefix, List<ReportSnapshot> into, List<PreCalRun>? runs = null)
+    private async Task<bool> MeasureReportSeriesAsync(string prefix, List<ReportSnapshot> into, List<PreCalRun>? runs = null,
+        IReadOnlyList<string>? only = null, Action<string, int, ReportSnapshot>? measured = null)
     {
+        var chosen = only is null ? ReportSeries : ReportSeries.Where(s => only.Contains(s.Key)).ToArray();
         into.Clear();
         int tab = SeriesTab;
         var grey = SelectedGreyscale;
@@ -590,7 +592,7 @@ public partial class CalibrationPageViewModel
                     return false;
                 }
             }
-            for (int i = 0; i < ReportSeries.Length; i++)
+            for (int i = 0; i < chosen.Length; i++)
             {
                 if (prefix == "Post-Cal" && i < 2 && IsOledType() && _generators.Current != null)
                 {
@@ -599,16 +601,16 @@ public partial class CalibrationPageViewModel
                     for (int remaining = i == 0 ? CalibrationLevels.RestSeconds(Signal, FullPlan) : 25; remaining > 0; remaining--)
                     {
                         if (_fullStopRequested) return false;
-                        SetAutoCalStatus($"Resting the OLED on black before {ReportSeries[i].Item3} · {remaining} s");
+                        SetAutoCalStatus($"Resting the OLED on black before {chosen[i].Label} · {remaining} s");
                         await Task.Delay(1000);
                     }
                     if (_fullStopRequested) return false;
                 }
-                var (seriesTab, key, label) = ReportSeries[i];
+                var (seriesTab, key, label) = chosen[i];
                 SeriesTab = seriesTab;
                 if (seriesTab == 0) SelectedGreyscale = GreyscaleChoices.FirstOrDefault(c => c.Key == key) ?? SelectedGreyscale;
                 else SelectedColor = ColorChoices.FirstOrDefault(c => c.Key == key) ?? SelectedColor;
-                SetAutoCalStatus($"{prefix} {label} ({i + 1} of {ReportSeries.Length})");
+                SetAutoCalStatus($"{prefix} {label} ({i + 1} of {chosen.Length})");
                 _lastSeriesCompleted = false;
                 await RunSeriesAsync(null);
                 if (_fullStopRequested || !_lastSeriesCompleted) return false;
@@ -618,6 +620,7 @@ public partial class CalibrationPageViewModel
                     return false;
                 }
                 into.Add(CopySnapshot(snapshot, $"{prefix.ToLowerInvariant()}-{key}", $"{prefix} {label}"));
+                measured?.Invoke(key, i, into[^1]);
                 if (_currentRunId is { } runId && _pendingSessionRuns.Count == 0) runs?.Add(new PreCalRun(key, label, runId));
             }
             SetAutoCalStatus($"{prefix} measurements saved");

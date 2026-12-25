@@ -94,6 +94,11 @@ public partial class MainWindow : Window
         _closeInProgress = true;
         try
         {
+            if (model.Automation.IsLive)
+            {
+                await MessageWindow.ShowAsync(this, "Automation is running", "Stop the batch on the Automation tab before closing TPGC, so the TV and the generator are put back.");
+                return;
+            }
             if (!await model.Calibration.FinishMeasurementForCloseAsync())
             {
                 await MessageWindow.ShowAsync(this, "Calibration in progress", "Finish or stop the current calibration before closing TPGC.");

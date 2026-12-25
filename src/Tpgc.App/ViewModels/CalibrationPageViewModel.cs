@@ -619,7 +619,7 @@ public partial class CalibrationPageViewModel : PageViewModel
     public Func<SignalMode, double?, Task<bool>>? ConfirmTvPictureModeAsync { get; set; }
 
     private async Task<bool> TvPictureModeReadyAsync() =>
-        ConfirmTvPictureModeAsync is not { } confirm || await confirm(Signal, IsHdr ? MasteringPeakNits : null);
+        AutomationActive || ConfirmTvPictureModeAsync is not { } confirm || await confirm(Signal, IsHdr ? MasteringPeakNits : null);
 
     /// <summary>
     /// With the TV's own generator the TV keeps the mode of what it is playing, so a series in
@@ -816,6 +816,7 @@ public partial class CalibrationPageViewModel : PageViewModel
             var correction = selection.CorrectionFile;
             await _meters.OpenAsync(choice, selection.ToMeterSettings(), disableAio: options.DisableAio);
             _meterSessionOptions = options;
+            _openedCorrection = (typeKey, profile);
             _settings.MeterDisplayType = typeKey;
             _settings.MeterCorrection = profile.Length > 0 ? profile : null;
             try

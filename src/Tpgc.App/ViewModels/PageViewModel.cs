@@ -1,8 +1,14 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+
 namespace Tpgc.App.ViewModels;
 
 /// <summary>One workspace in the sidebar.</summary>
-public abstract class PageViewModel : ViewModelBase
+public abstract partial class PageViewModel : ViewModelBase
 {
+    /// <summary>False while an automation batch uses the TV and meter this page would need.</summary>
+    [ObservableProperty]
+    public partial bool IsAvailable { get; set; } = true;
+
     public abstract string Title { get; }
 
     /// <summary>Path data for the sidebar icon (24 by 24 units).</summary>

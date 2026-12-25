@@ -12,6 +12,7 @@
     <KeyBinding Gesture="Ctrl+D3" Command="{Binding ShowSectionCommand}" CommandParameter="Display Profiling" />
     <KeyBinding Gesture="Ctrl+D4" Command="{Binding ShowSectionCommand}" CommandParameter="Meter Profiling" />
     <KeyBinding Gesture="Ctrl+D5" Command="{Binding ShowSectionCommand}" CommandParameter="Patterns" />
+    <KeyBinding Gesture="Ctrl+D6" Command="{Binding ShowSectionCommand}" CommandParameter="Automation" />
     <KeyBinding Gesture="Ctrl+G" Command="{Binding OpenWindowCommand}" CommandParameter="Pattern Generator" />
     <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenWindowCommand}" CommandParameter="Sessions" />
     <KeyBinding Gesture="Ctrl+OemComma" Command="{Binding OpenWindowCommand}" CommandParameter="Preferences" />
@@ -42,6 +43,7 @@
           <MenuItem Header="_Display Profiling" InputGesture="Ctrl+3" Command="{Binding ShowSectionCommand}" CommandParameter="Display Profiling" />
           <MenuItem Header="_Meter Profiling" InputGesture="Ctrl+4" Command="{Binding ShowSectionCommand}" CommandParameter="Meter Profiling" />
           <MenuItem Header="Diagnostic _Patterns" InputGesture="Ctrl+5" Command="{Binding ShowSectionCommand}" CommandParameter="Patterns" />
+          <MenuItem Header="_Automation" InputGesture="Ctrl+6" Command="{Binding ShowSectionCommand}" CommandParameter="Automation" IsVisible="{Binding DisplayReady}" />
           <Separator />
           <MenuItem Header="_Live Information" InputGesture="F9" Command="{Binding ToggleLiveInfoCommand}" />
           <MenuItem Header="_Full Screen" InputGesture="F11" Click="OnFullScreen" />

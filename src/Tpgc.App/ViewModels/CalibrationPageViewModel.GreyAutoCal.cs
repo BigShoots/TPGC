@@ -54,7 +54,7 @@ public partial class CalibrationPageViewModel
     public bool WizardIsRunning => WizardPhase == "running";
     public bool WizardIsResults => WizardPhase == "results";
     public bool WizardLiveCharts => GreyWizardOpen && WizardIsRunning;
-    public bool WizardOverlayVisible => GreyWizardOpen && !WizardIsRunning;
+    public bool WizardOverlayVisible => GreyWizardOpen && !WizardIsRunning && !AutomationActive;
     public bool ShowManualMeasurementControls => (IsGreyscaleTab || IsColorTab) && !WizardLiveCharts;
     public bool WizardShowsBack => WizardIsConfirm && Signal == SignalMode.Sdr;
     public bool WizardShowsResetContinue => WizardIsReset && WizardResetDone;
@@ -401,9 +401,20 @@ public partial class CalibrationPageViewModel
     [RelayCommand]
     private void WizardDisplayTypeContinue()
     {
-        // OLED: a 10 % window with pattern insertion; LCD/QNED: 10 % APL without insertion.
+        ApplyDisplayTypeProfile();
+        if (_wizardFull && !_fullConfigured)
+        {
+            ShowFullConfirm();
+            return;
+        }
+        ShowCalibrationTargets();
+    }
+
+    // OLED: a window with pattern insertion; LCD/QNED: 10 % APL without insertion.
+    private void ApplyDisplayTypeProfile(int window = 10)
+    {
         bool oled = IsOledType();
-        _settings.PatchWindowPercent = 10;
+        _settings.PatchWindowPercent = window;
         _settings.PatchAplPreset = oled ? 0 : 10;
         _settings.PatternInsertion = oled;
         if (oled)
@@ -416,12 +427,6 @@ public partial class CalibrationPageViewModel
         }
         SaveSettingsQuietly();
         MeasurementSettingsWritten?.Invoke();
-        if (_wizardFull && !_fullConfigured)
-        {
-            ShowFullConfirm();
-            return;
-        }
-        ShowCalibrationTargets();
     }
 
     private void ShowCalibrationTargets()
@@ -1154,7 +1159,7 @@ public partial class CalibrationPageViewModel
         if (_wizardCts?.IsCancellationRequested == true) return;
         var name = p.Step is { } s ? s.Label : "LG Auto Cal";
         var text = p.Message.Length > 0 ? p.Message : name;
-        if (p.DeltaE is { } de) text += string.Create(CultureInfo.InvariantCulture, $" | ΔE {de:0.00}");
+        if (p.DeltaE is { } de && !text.Contains("ΔE", StringComparison.Ordinal)) text += string.Create(CultureInfo.InvariantCulture, $" | ΔE {de:0.00}");
         SetWizardStatus(text);
         if (p.TotalSteps > 0) WizardProgress = Math.Clamp((_wizardFull ? 55.0 : 100.0) * Math.Max(0, p.StepNumber - 1) / p.TotalSteps, 0, 100);
 
@@ -1219,6 +1224,11 @@ public partial class CalibrationPageViewModel
     [RelayCommand]
     private void WizardStop()
     {
+        if (AutomationActive)
+        {
+            AutomationStopRequested?.Invoke();
+            return;
+        }
         WizardUseCaseContinueCommand.Cancel();
         _luminanceCts?.Cancel();
         if (_fullSeriesRunning)

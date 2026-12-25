@@ -107,7 +107,7 @@ public partial class CalibrationPageViewModel
     }
 
     /// <summary>Why an Auto Cal pass cannot start now, or null.</summary>
-    private const string AutoCalTvConnectionHint = "Connect your TV in the LG TV connection panel on the left.";
+    private const string AutoCalTvConnectionHint = "Connect your TV in Devices, LG TV first.";
 
     private string? AutoCalBlocker()
     {

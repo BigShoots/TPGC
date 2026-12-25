@@ -1,0 +1,232 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Tpgc.App.ViewModels"
+        x:Class="Tpgc.App.Views.AutomationJobWindow"
+        x:DataType="vm:AutomationJobEditorViewModel"
+        Title="{Binding Title}" Width="860" Height="860" MinWidth="640" MinHeight="480"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+  <Window.Resources>
+    <DataTemplate x:Key="Choice" x:DataType="vm:KeyChoice"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+  </Window.Resources>
+  <Window.Styles>
+    <Style Selector="Expander">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
+    <Style Selector="TextBlock.h2"><Setter Property="FontSize" Value="13" /></Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+  </Window.Styles>
+  <Border Classes="window-body" Padding="0">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="14,10">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+        <TextBlock Classes="error" Text="{Binding Problem}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Assertive" />
+        <CheckBox Grid.Column="1" Content="Also Save as a Recipe" IsChecked="{Binding AlsoSaveRecipe}" IsVisible="{Binding IsJob}" Margin="0,0,8,0" />
+        <Button Grid.Column="2" Content="Cancel" IsCancel="True" Click="OnCancel" MinWidth="80" />
+        <Button Grid.Column="3" Classes="accent" Content="{Binding SaveLabel}" Click="OnSave" MinWidth="110" />
+      </Grid>
+    </Border>
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="14,12,20,14" Spacing="10">
+        <Border Classes="card"><StackPanel Spacing="8">
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Job name" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <TextBox Grid.Column="1" Text="{Binding Name}" MaxLength="120" AutomationProperties.Name="Job name" />
+          </Grid>
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Signal format" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Signals}" SelectedItem="{Binding Signal}" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Signal format" />
+          </Grid>
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Picture mode" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding PictureModes}" SelectedItem="{Binding PictureMode}" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Picture mode" />
+          </Grid>
+          <TextBlock Classes="hint" Text="{Binding Compatibility}" />
+        </StackPanel></Border>
+
+        <Border Classes="card"><StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Workflow" />
+          <CheckBox Content="Before Readings" IsChecked="{Binding BeforeReadings}" ToolTip.Tip="Measure the existing calibration with this job's settings." />
+          <CheckBox Content="AutoCal" IsChecked="{Binding AutoCal}" IsEnabled="{Binding CanAutoCal}" ToolTip.Tip="Greyscale, then a 3D LUT or Dolby Vision panel profile." />
+          <CheckBox Content="Apply to All Inputs" IsChecked="{Binding ApplyToAllInputs}" IsVisible="{Binding ShowsAutoCal}" Margin="26,0,0,0" ToolTip.Tip="The TV copies this picture mode to every input. This cannot be undone." />
+          <CheckBox Content="After Readings" IsChecked="{Binding AfterReadings}" ToolTip.Tip="Measure the final result and check quality limits." />
+          <TextBlock Classes="hint" Text="AutoCal is not available in HLG." IsVisible="{Binding IsHlg}" />
+          <TextBlock Classes="hint" Text="Tick Before Readings and/or After Readings to compare the display before and after calibration. Each adds measurement sweeps." />
+          <Expander Header="Measurement Sweeps">
+            <StackPanel Spacing="2">
+              <Grid ColumnDefinitions="*,90,90"><TextBlock Classes="label" Text="Sweep" /><TextBlock Grid.Column="1" Classes="label" Text="Before" /><TextBlock Grid.Column="2" Classes="label" Text="After" /></Grid>
+              <ItemsControl ItemsSource="{Binding Sweeps}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AutomationSweepRow">
+                <Grid ColumnDefinitions="*,90,90">
+                  <TextBlock VerticalAlignment="Center"><Run Text="{Binding Label}" /><Run Text=" · " /><Run Text="{Binding Patches}" /></TextBlock>
+                  <CheckBox Grid.Column="1" IsChecked="{Binding Before}" AutomationProperties.Name="{Binding Label, StringFormat='{}{0} before'}" />
+                  <CheckBox Grid.Column="2" IsChecked="{Binding After}" AutomationProperties.Name="{Binding Label, StringFormat='{}{0} after'}" />
+                </Grid>
+              </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+            </StackPanel>
+          </Expander>
+          <CheckBox Content="Switch off panel protection (TPC/GSR) while measuring" IsChecked="{Binding PanelProtectionOff}" />
+          <TextBlock Classes="hint" Text="Stops the OLED's static-brightness limiter dimming long test patterns. Sent to 2020 and newer LG OLEDs only. The TV gives no readback, and both controls are switched back on when the run ends." />
+          <StackPanel Spacing="8" IsVisible="{Binding ShowsAutoCal}">
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Calibration level" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Levels}" SelectedItem="{Binding Level}" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Calibration level" />
+          </Grid>
+          <TextBlock Classes="hint" Text="{Binding LevelHint}" />
+          <CheckBox Content="Dark Detail" IsChecked="{Binding DarkDetail}" IsVisible="{Binding ShowsDarkDetail}" ToolTip.Tip="Measures additional shadow patches between the standard greyscale points. Adds roughly 20 minutes." />
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10" IsVisible="{Binding ShowsLut}">
+            <TextBlock Classes="label" Text="3D LUT builder" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding LutChoices}" SelectedItem="{Binding Lut}" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="3D LUT builder" />
+          </Grid>
+          <TextBlock Classes="hint" Text="{Binding LutHint}" IsVisible="{Binding ShowsLut}" />
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10" IsVisible="{Binding IsLattice}">
+            <TextBlock Classes="label" Text="Lattice size" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Lattices}" SelectedItem="{Binding Lattice}" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Lattice size" />
+          </Grid>
+          <CheckBox Content="Fine tune after profiling" IsChecked="{Binding TuneAfter}" IsVisible="{Binding CanTuneAfter}" ToolTip.Tip="Measures colours through the LUT and corrects what is still off, up to twice. The LUT that measures best is kept." />
+          <CheckBox Content="Tone Mapping Shadow Fix" IsChecked="{Binding ShadowFix}" IsVisible="{Binding ShowsShadowFix}" ToolTip.Tip="HDR10 only. Measures the greys from 5% up to the highlight roll-off with the TV's tone mapping on, and corrects the brightness error it adds. Adds about 5 minutes." />
+          </StackPanel>
+        </StackPanel></Border>
+
+        <Border Classes="card"><StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="Display Use Case" />
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="How will this display be used?" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" IsEnabled="{Binding !IsDv}" ItemsSource="{Binding UseCases}" SelectedItem="{Binding UseCase}" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Display use case" />
+          </Grid>
+          <TextBlock Classes="hint" Text="Saved with the job and applied when it runs. TV / Movies retains SDR super-white headroom." />
+          <TextBlock Classes="h2" Text="Display Type and Meter Profile" Margin="0,6,0,0" />
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Panel technology" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding DisplayTypes}" SelectedItem="{Binding DisplayType}" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Panel technology" />
+          </Grid>
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Meter profile (CCSS / CCMX)" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding MeterProfiles}" SelectedItem="{Binding MeterProfile}" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Meter profile" />
+          </Grid>
+          <TextBlock Classes="h2" Text="Targets" Margin="0,6,0,0" />
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Gamma / transfer function" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Gammas}" SelectedItem="{Binding Gamma}" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Gamma target" />
+          </Grid>
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Target gamut" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Gamuts}" SelectedItem="{Binding Gamut}" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Target gamut" />
+          </Grid>
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Target white point" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Whites}" SelectedItem="{Binding White}" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Target white point" />
+          </Grid>
+          <Grid ColumnDefinitions="210,Auto,Auto,Auto,Auto" ColumnSpacing="10">
+            <TextBlock Grid.Column="1" Classes="label" Text="x" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="2" Value="{Binding WhiteX}" Minimum="0.01" Maximum="0.9" Increment="0.0005" FormatString="0.0000##" Width="140" IsEnabled="{Binding WhiteIsCustom}" AutomationProperties.Name="Target white x" />
+            <TextBlock Grid.Column="3" Classes="label" Text="y" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="4" Value="{Binding WhiteY}" Minimum="0.01" Maximum="0.9" Increment="0.0005" FormatString="0.0000##" Width="140" IsEnabled="{Binding WhiteIsCustom}" AutomationProperties.Name="Target white y" />
+          </Grid>
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10" IsVisible="{Binding ShowsAutoCal}">
+            <TextBlock Classes="label" Text="1D LUT target ΔE (ΔE ITP)" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <NumericUpDown Grid.Column="1" Value="{Binding TargetDeltaE}" Minimum="0.1" Maximum="10" Increment="0.1" FormatString="0.0#" HorizontalAlignment="Left" Width="150" AutomationProperties.Name="1D LUT target delta E" />
+          </Grid>
+          <TextBlock Classes="hint" Text="The closest result is kept if the target cannot be reached. This is separate from the post-reading quality limits." IsVisible="{Binding ShowsAutoCal}" />
+        </StackPanel></Border>
+
+        <Border Classes="card"><StackPanel Spacing="8">
+          <TextBlock Classes="h2" Text="TV Settings and 100% White Luminance" />
+          <TextBlock Classes="hint" Text="Tick the controls this job should enforce. Values are checked before readings and reapplied after the calibration reset. New jobs start with reference defaults. Use TV Settings copies what the TV has now." />
+          <WrapPanel ItemSpacing="6" LineSpacing="6">
+            <Button Content="Use TV Settings" Command="{Binding UseTvSettingsCommand}" IsEnabled="{Binding TvConnected}" />
+            <Button Content="Restore Reference Defaults" Command="{Binding RestoreReferenceDefaultsCommand}" />
+            <TextBlock Classes="muted small" Text="{Binding SettingsStatus}" VerticalAlignment="Center" />
+          </WrapPanel>
+          <Expander Header="Picture Controls: Defaults and Overrides">
+            <StackPanel Spacing="6">
+              <WrapPanel ItemSpacing="6">
+                <Button Content="Select All" Command="{Binding SelectAllSettingsCommand}" />
+                <Button Content="Clear Selection" Command="{Binding ClearSettingsCommand}" />
+              </WrapPanel>
+              <TextBlock Classes="hint" Text="Only ticked controls are applied. The panel light follows the policy below." />
+              <ItemsControl ItemsSource="{Binding Settings}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AutomationSettingRow">
+                  <Grid ColumnDefinitions="*,140" ColumnSpacing="8" Margin="0,2,14,2">
+                    <StackPanel VerticalAlignment="Center">
+                      <CheckBox IsChecked="{Binding IsChecked}" Content="{Binding Label}" MinHeight="0" />
+                      <TextBlock Classes="hint" Text="{Binding Note}" Margin="28,0,0,0" IsVisible="{Binding !Controllable}" />
+                    </StackPanel>
+                    <NumericUpDown Grid.Column="1" Value="{Binding Number}" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" Increment="1" FormatString="0" IsVisible="{Binding IsNumber}" AutomationProperties.Name="{Binding Label}" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Choice}" HorizontalAlignment="Stretch" IsVisible="{Binding IsList}" AutomationProperties.Name="{Binding Label}" />
+                  </Grid>
+                </DataTemplate></ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Expander>
+          <ItemsControl ItemsSource="{Binding ManualChecks}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Classes="hint" Text="{Binding StringFormat='Manual check: {0}'}" Margin="0,1" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          <RadioButton GroupName="panel" Content="Fixed Backlight / OLED Brightness" IsChecked="{Binding PanelFixed}" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="28,0,0,0" IsVisible="{Binding PanelFixed}">
+            <Slider Minimum="0" Maximum="100" Value="{Binding PanelValue}" TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Fixed panel brightness" />
+            <TextBlock Grid.Column="1" Text="{Binding PanelValue, StringFormat='{}{0:0}'}" Width="34" VerticalAlignment="Center" TextAlignment="Right" />
+          </Grid>
+          <TextBlock Classes="hint" Margin="28,0,0,0" IsVisible="{Binding PanelFixed}" Text="Its 100% white is measured when the job runs, and that luminance is used for the 1D AutoCal." />
+          <RadioButton GroupName="panel" Content="Target 100% White Luminance" IsChecked="{Binding PanelToTarget}" IsVisible="{Binding ShowsPanelTarget}" />
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="28,0,0,0" IsVisible="{Binding PanelToTarget}">
+            <NumericUpDown Value="{Binding PanelTarget}" Minimum="1" Maximum="10000" Increment="5" FormatString="0.#" Width="150" AutomationProperties.Name="Setup 100% white luminance" />
+            <TextBlock Classes="label" Text="cd/m² (nits). The panel light is adjusted to reach it before the SDR AutoCal." VerticalAlignment="Center" />
+          </StackPanel>
+        </StackPanel></Border>
+
+        <Expander Header="Measurement Options">
+          <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Output color format" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" IsEnabled="{Binding !IsDv}" ItemsSource="{Binding ColorFormats}" SelectedItem="{Binding ColorFormat}" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Output color format" />
+          </Grid>
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Signal range" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" IsEnabled="{Binding !IsDv}" ItemsSource="{Binding Ranges}" SelectedItem="{Binding Range}" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Signal range" />
+          </Grid>
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Bit depth" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" IsEnabled="{Binding !IsDv}" ItemsSource="{Binding BitDepths}" SelectedItem="{Binding BitDepth}" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Bit depth" />
+          </Grid>
+          <TextBlock Classes="hint" Text="The PGenerator sets the output format for Dolby Vision itself." IsVisible="{Binding IsDv}" />
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Patch window (%)" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <NumericUpDown Grid.Column="1" Value="{Binding PatchWindow}" Minimum="1" Maximum="100" Increment="1" FormatString="0" HorizontalAlignment="Left" Width="150" AutomationProperties.Name="Patch window" />
+          </Grid>
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Patch delay (ms)" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <NumericUpDown Grid.Column="1" Value="{Binding DelayMs}" Minimum="0" Maximum="30000" Increment="100" FormatString="0" HorizontalAlignment="Left" Width="150" AutomationProperties.Name="Patch delay" />
+          </Grid>
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Mode settle time (seconds)" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <NumericUpDown Grid.Column="1" Value="{Binding SettleSeconds}" Minimum="0" Maximum="60" Increment="1" FormatString="0" HorizontalAlignment="Left" Width="150" AutomationProperties.Name="Mode settle time" />
+          </Grid>
+          </StackPanel>
+        </Expander>
+
+        <Expander Header="Post-Reading Quality Limits">
+          <StackPanel Spacing="8">
+            <CheckBox Content="Enable Quality Checks" IsChecked="{Binding QualityEnabled}" />
+          <Grid ColumnDefinitions="210,*" ColumnSpacing="10">
+            <TextBlock Classes="label" Text="Acceptance policy" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <ComboBox Grid.Column="1" IsEnabled="{Binding QualityEnabled}" ItemsSource="{Binding Policies}" SelectedItem="{Binding Policy}" HorizontalAlignment="Stretch" ItemTemplate="{StaticResource Choice}" AutomationProperties.Name="Acceptance policy" />
+          </Grid>
+            <TextBlock Classes="hint" Text="Audit flags missed limits and continues. Enforce measures first and blocks Apply to All Inputs unless every selected sweep passes. Greyscale uses the formula chosen on the Calibration page; ColorChecker and saturation use ΔE 2000." />
+            <Grid ColumnDefinitions="*,150,150" ColumnSpacing="8"><TextBlock Classes="label" Text="Sweep" /><TextBlock Grid.Column="1" Classes="label" Text="Average ΔE" /><TextBlock Grid.Column="2" Classes="label" Text="Maximum ΔE" /></Grid>
+            <ItemsControl ItemsSource="{Binding Sweeps}" IsEnabled="{Binding QualityEnabled}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:AutomationSweepRow">
+              <Grid ColumnDefinitions="*,150,150" ColumnSpacing="8" Margin="0,2">
+                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                <NumericUpDown Grid.Column="1" Value="{Binding Average}" Minimum="0" Maximum="100" Increment="0.1" FormatString="0.0#" AutomationProperties.Name="{Binding Label, StringFormat='{}{0} average limit'}" />
+                <NumericUpDown Grid.Column="2" Value="{Binding Maximum}" Minimum="0" Maximum="100" Increment="0.1" FormatString="0.0#" AutomationProperties.Name="{Binding Label, StringFormat='{}{0} maximum limit'}" />
+              </Grid>
+            </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          </StackPanel>
+        </Expander>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+  </Border>
+</Window>

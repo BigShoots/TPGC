@@ -1,0 +1,141 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             xmlns:a="using:Tpgc.Calibration.Automation"
+             x:Class="Tpgc.App.Views.AutomationJobDetailView"
+             x:DataType="vm:AutomationJobDetailViewModel">
+  <UserControl.Styles>
+    <Style Selector="Expander">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Spacing="8">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Spacing="1">
+        <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource BrightTextBrush}" />
+        <TextBlock Classes="muted small" Text="{Binding Subtitle}" />
+        <TextBlock Classes="muted small" Text="{Binding Status}" />
+      </StackPanel>
+      <Button Grid.Column="1" Content="Open report" Command="{Binding OpenReportCommand}" IsVisible="{Binding HasReport}" VerticalAlignment="Top"
+              ToolTip.Tip="The before and after readings of this job in one HTML report" />
+    </Grid>
+
+    <Border Background="{DynamicResource ErrorFillBrush}" CornerRadius="6" Padding="10,8" IsVisible="{Binding HasFailure}">
+      <TextBlock Text="{Binding Failure}" TextWrapping="Wrap" />
+    </Border>
+
+    <Border Classes="card" IsVisible="{Binding HasCompare}">
+      <StackPanel Spacing="4">
+        <Grid ColumnDefinitions="*,80,74,74,74,74,110">
+          <TextBlock Classes="label" Text="Sweep" />
+          <TextBlock Grid.Column="1" Classes="label" Text="Formula" />
+          <TextBlock Grid.Column="2" Classes="label" Text="Before avg" TextAlignment="Right" />
+          <TextBlock Grid.Column="3" Classes="label" Text="max" TextAlignment="Right" />
+          <TextBlock Grid.Column="4" Classes="label" Text="After avg" TextAlignment="Right" />
+          <TextBlock Grid.Column="5" Classes="label" Text="max" TextAlignment="Right" />
+          <TextBlock Grid.Column="6" Classes="label" Text="Highest at" Margin="14,0,0,0" />
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Compare}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:AutomationCompareRow">
+              <Grid ColumnDefinitions="*,80,74,74,74,74,110" Margin="0,2">
+                <TextBlock Text="{Binding Label}" />
+                <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Formula}" />
+                <TextBlock Grid.Column="2" Text="{Binding BeforeAverage}" TextAlignment="Right" />
+                <TextBlock Grid.Column="3" Text="{Binding BeforeMaximum}" TextAlignment="Right" />
+                <TextBlock Grid.Column="4" Text="{Binding AfterAverage}" TextAlignment="Right" FontWeight="SemiBold" Foreground="{DynamicResource BrightTextBrush}" />
+                <TextBlock Grid.Column="5" Text="{Binding AfterMaximum}" TextAlignment="Right" />
+                <TextBlock Grid.Column="6" Classes="muted" Text="{Binding Worst}" Margin="14,0,0,0" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+    <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding NoReadings}"
+               Text="No before/after readings for this job. Tick Before Readings and/or After Readings on the job to capture before/after sweeps." />
+
+    <Border Classes="card" IsVisible="{Binding HasSummary}">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="h2" Text="Calibration" />
+        <SelectableTextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <ItemsControl ItemsSource="{Binding Warnings}" IsVisible="{Binding HasWarnings}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="x:String">
+          <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{DynamicResource WarnTextBrush}" Margin="0,1" />
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <Expander Header="Overview and setup">
+      <StackPanel Spacing="6">
+        <TextBlock Text="{Binding Steps}" TextWrapping="Wrap" />
+        <TextBlock Classes="muted small" Text="{Binding Targets}" TextWrapping="Wrap" />
+        <TextBlock Classes="muted small" Text="{Binding Setup}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Expander>
+
+    <Expander Header="{Binding ChecksTitle}">
+      <StackPanel Spacing="4">
+        <TextBlock Classes="muted small" Text="Read when the step ran. This is not a fresh read of the TV." />
+        <ItemsControl ItemsSource="{Binding ManualChecks}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String"><TextBlock Classes="muted small" Text="{Binding StringFormat='Manual check: {0}'}" TextWrapping="Wrap" /></DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Grid ColumnDefinitions="170,90,90,*" Margin="0,4,0,0">
+          <TextBlock Classes="label" Text="Setting" />
+          <TextBlock Grid.Column="1" Classes="label" Text="Requested" />
+          <TextBlock Grid.Column="2" Classes="label" Text="TV reported" />
+          <TextBlock Grid.Column="3" Classes="label" Text="Result" />
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Checks}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="a:AutomationCheck">
+              <Grid ColumnDefinitions="170,90,90,*" Margin="0,1">
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{Binding Requested}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{Binding Reported}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="3" Text="{Binding Message}" TextWrapping="Wrap" Classes="muted small" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Expander>
+
+    <ItemsControl ItemsSource="{Binding Sections}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:AutomationSectionRow">
+          <Expander IsExpanded="{Binding !Before, Mode=OneTime}" Margin="0,0,0,8">
+            <Expander.Header>
+              <WrapPanel ItemSpacing="12">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                <TextBlock Classes="muted small" Text="{Binding Figure}" VerticalAlignment="Center" />
+              </WrapPanel>
+            </Expander.Header>
+            <ItemsControl ItemsSource="{Binding Charts}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AutomationChartRow">
+                  <StackPanel Spacing="3" MaxWidth="470">
+                    <TextBlock Classes="label" Text="{Binding Title}" />
+                    <Border CornerRadius="4" ClipToBounds="True" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                      <Image Source="{Binding Image}" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality" AutomationProperties.Name="{Binding Title}" />
+                    </Border>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Expander>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

@@ -114,6 +114,10 @@ public partial class LutPageViewModel
 
     public Func<string, string>? ConfirmedManualMode { get; set; }
 
+    /// <summary>3D LUT AutoCal writes to an LG TV, so its card shows only while one is connected.</summary>
+    [ObservableProperty]
+    public partial bool AutoCalAvailable { get; set; }
+
     private bool IsOledDisplay => _settings.MeterDisplayType?.Contains("oled", StringComparison.OrdinalIgnoreCase) == true;
 
     public async Task<string> TuneHistoryAsync(LgCalibrationRecord record, Action<string> status)

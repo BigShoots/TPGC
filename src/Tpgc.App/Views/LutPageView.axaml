@@ -70,7 +70,7 @@
 
         <v:PatchTimingPanel DataContext="{Binding $parent[Window].((vm:MainViewModel)DataContext).MeasurementOptionsPage}" />
 
-        <Border Classes="card">
+        <Border Classes="card" IsVisible="{Binding AutoCalAvailable}">
           <StackPanel Spacing="6">
             <TextBlock Classes="h2" Text="LG TV" />
             <TextBlock Classes="muted small" TextWrapping="Wrap"

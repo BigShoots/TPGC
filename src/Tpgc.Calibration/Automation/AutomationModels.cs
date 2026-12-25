@@ -214,7 +214,10 @@ public sealed record AutomationCheck(string Name, AutomationCheckLevel Level, st
 
 /// <summary>The figures of one measured sweep, and the saved session run that holds its readings.</summary>
 public sealed record AutomationSeriesResult(string Key, string Label, bool Before, double? Average, double? Maximum, string? Worst,
-    string? RunId, double? Peak = null, double? Black = null, List<string>? Charts = null);
+    string? RunId, double? Peak = null, double? Black = null, string Formula = "", List<AutomationChart>? Charts = null);
+
+/// <summary>A chart picture in the folder of its run.</summary>
+public sealed record AutomationChart(string File, string Title);
 
 public enum AutomationStatus { Idle, Checking, Running, Paused, Interrupted, Stopping, Completing, Stopped, Failed, Complete, CompleteWithWarnings }
 
@@ -236,6 +239,8 @@ public sealed class AutomationRunJob
     public double? Peak { get; set; }
     public string Summary { get; set; } = "";
     public bool? QualityPassed { get; set; }
+    /// <summary>The report of this job, in the folder of its run.</summary>
+    public string? Report { get; set; }
     public DateTimeOffset? Finished { get; set; }
 
     [JsonIgnore]
@@ -277,10 +282,11 @@ public sealed class AutomationRun
     {
         if (Jobs.Count < 2) return "";
         int complete = Jobs.Count(j => j.IsComplete), incomplete = Jobs.Count(j => j.Status is "failed" or "stopped" or "interrupted");
-        int warned = Jobs.Count(j => j.Warnings.Count > 0), waiting = Jobs.Count - complete - incomplete;
+        int warned = Jobs.Count(j => j.Warnings.Count > 0), running = Jobs.Count(j => j.Status == "running"), waiting = Jobs.Count - complete - incomplete - running;
         var parts = new List<string> { $"{Jobs.Count} jobs" };
         if (complete > 0) parts.Add($"{complete} complete");
         if (incomplete > 0) parts.Add($"{incomplete} incomplete");
+        if (running > 0) parts.Add($"{running} running");
         if (waiting > 0) parts.Add($"{waiting} not run");
         if (warned > 0) parts.Add($"{warned} with warnings");
         return string.Join(" · ", parts);

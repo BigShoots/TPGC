@@ -1,0 +1,427 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Tpgc.App.ViewModels"
+             xmlns:v="using:Tpgc.App.Views"
+             xmlns:c="using:Tpgc.App.Controls"
+             x:Class="Tpgc.App.Views.AutomationPageView"
+             x:DataType="vm:AutomationPageViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="RunJobTemplate" x:DataType="vm:AutomationRunJobRow">
+      <StackPanel Spacing="1">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Classes="small" Margin="8,0,0,0" Text="{Binding Figure}" Foreground="{DynamicResource BrightTextBrush}" />
+          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <TextBlock Classes="muted small" Text="{Binding Status}" />
+        <TextBlock Classes="error small" Text="{Binding Failure}" IsVisible="{Binding HasFailure}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="Expander">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
+    <Style Selector="Border.row">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
+    <Style Selector="Border.row.drop">
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
+    </Style>
+    <Style Selector="Border.badge">
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource StrongLineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.progressbox.error">
+      <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+    <Style Selector="ListBox.jobs">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.jobs ListBoxItem">
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="CornerRadius" Value="5" />
+    </Style>
+    <Style Selector="TextBlock.log">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.log.error"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" /></Style>
+    <Style Selector="TextBlock.log.warning"><Setter Property="Foreground" Value="{DynamicResource WarnTextBrush}" /></Style>
+    <Style Selector="TextBlock.log.ok"><Setter Property="Foreground" Value="{DynamicResource OkTextBrush}" /></Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,*" Margin="10,8" RowSpacing="8">
+    <!-- Heading -->
+    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10">
+      <TextBlock Text="Automation" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource BrightTextBrush}" VerticalAlignment="Center" />
+      <Border Grid.Column="1" Classes="badge"><TextBlock Classes="small" Text="{Binding Badge}" AutomationProperties.Name="Automation state" /></Border>
+      <TextBlock Grid.Column="2" Classes="muted small" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                 Text="Configure each TV setup, then run the batch in order. Every job keeps its own results." />
+      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
+        <Button Content="{Binding PauseLabel}" Command="{Binding PauseCommand}" IsVisible="{Binding RunIsLive}" IsEnabled="{Binding CanPause}"
+                ToolTip.Tip="Finishes the current stage, then waits" />
+        <Button Classes="accent" Content="Resume" Command="{Binding ResumeCommand}" IsVisible="{Binding CanResume}" />
+        <Button Content="Edit pending jobs" Command="{Binding EditPendingCommand}" IsVisible="{Binding CanEditPending}" />
+        <Button Content="{Binding StopLabel}" Command="{Binding StopCommand}" IsVisible="{Binding CanStop}" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Progress -->
+    <StackPanel Grid.Row="1" Spacing="8">
+      <Border Classes="info" IsVisible="{Binding HasNotice}">
+        <TextBlock Text="{Binding Notice}" Classes.error="{Binding NoticeIsError}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      </Border>
+      <Border Classes="card progressbox" Classes.error="{Binding NeedsAttention}" IsVisible="{Binding ShowsProgress}">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Spacing="1">
+              <TextBlock Text="{Binding ProgressTitle}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource BrightTextBrush}" TextWrapping="Wrap" />
+              <TextBlock Classes="muted small" Text="{Binding ProgressMessage}" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" IsVisible="{Binding RunHasEnded}" VerticalAlignment="Top">
+              <Button Classes="accent" Content="View results" Command="{Binding ViewResultsCommand}" IsVisible="{Binding !EndedWasCheck}" />
+              <Button Content="Clear last batch" Command="{Binding ClearLastCommand}" IsVisible="{Binding !EndedWasCheck}" />
+              <Button Content="Clear last check" Command="{Binding ClearLastCommand}" IsVisible="{Binding EndedWasCheck}" />
+            </StackPanel>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="28" IsVisible="{Binding RunIsLive}">
+            <StackPanel Spacing="4" VerticalAlignment="Center">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Classes="small" Text="{Binding StageCount}" />
+                <TextBlock Classes="small" Text="{Binding StageLabel}" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+              <ProgressBar Minimum="0" Maximum="100" Value="{Binding StagePercent}" IsIndeterminate="{Binding StageUncounted}" Height="8" MinWidth="0" AutomationProperties.Name="Stage progress" />
+              <DockPanel IsVisible="{Binding ShowsQueueBar}">
+                <TextBlock DockPanel.Dock="Right" Classes="muted small" Text="{Binding QueueCount}" />
+                <TextBlock Classes="muted small" Text="Whole queue" />
+              </DockPanel>
+              <ProgressBar Minimum="0" Maximum="100" Value="{Binding QueuePercent}" Height="4" MinWidth="0" Opacity="0.75" IsVisible="{Binding ShowsQueueBar}" AutomationProperties.Name="Whole queue progress" />
+              <TextBlock Classes="muted small" Text="{Binding LiveState}" />
+            </StackPanel>
+            <ItemsControl Grid.Column="1" ItemsSource="{Binding Readouts}" VerticalAlignment="Center">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="22" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AutomationReadout">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Value}" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource BrightTextBrush}" />
+                    <TextBlock Classes="muted small" Text="{Binding Label}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Grid>
+          <Expander Header="{Binding ProblemsTitle}" IsExpanded="{Binding ProblemsOpen}" IsVisible="{Binding HasProblems}">
+            <ScrollViewer MaxHeight="170">
+              <ItemsControl ItemsSource="{Binding Problems}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Expander>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+
+    <Grid Grid.Row="2" ColumnDefinitions="*,6,440">
+      <!-- Queue, recipes, live run and history -->
+      <DockPanel>
+        <TabStrip DockPanel.Dock="Top" SelectedIndex="{Binding Tab}" Margin="0,0,0,8">
+          <TabStrip.Styles>
+            <Style Selector="TabStripItem">
+              <Setter Property="Padding" Value="10,4" />
+              <Setter Property="MinWidth" Value="0" />
+              <Setter Property="FontSize" Value="13" />
+            </Style>
+          </TabStrip.Styles>
+          <TabStripItem Content="{Binding QueueTabLabel}" />
+          <TabStripItem Content="Saved Recipes" />
+          <TabStripItem Content="Live Run" />
+          <TabStripItem Content="History" />
+        </TabStrip>
+        <Panel>
+          <!-- Queue -->
+          <ScrollViewer IsVisible="{Binding IsQueueTab}" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="8" Margin="0,0,10,0">
+              <Border Classes="card">
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="label" Text="Selected queue" />
+                  <WrapPanel ItemSpacing="6" LineSpacing="6">
+                    <ComboBox ItemsSource="{Binding Queues}" SelectedItem="{Binding SelectedQueue}" MinWidth="260" IsEnabled="{Binding NotEditingPending}"
+                              PlaceholderText="Not saved yet" AutomationProperties.Name="Selected queue">
+                      <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:KeyChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Content="+ New queue" Command="{Binding NewQueueCommand}" />
+                    <Button Content="Delete queue" Command="{Binding DeleteQueueCommand}" IsEnabled="{Binding NotEditingPending}" />
+                  </WrapPanel>
+                  <Border Classes="info" IsVisible="{Binding NamingOpen}">
+                    <StackPanel Spacing="6">
+                      <TextBlock Classes="h2" Text="{Binding NamingTitle}" />
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                        <TextBox Text="{Binding NamingText}" MaxLength="120" AutomationProperties.Name="Queue name">
+                          <TextBox.KeyBindings>
+                            <KeyBinding Gesture="Enter" Command="{Binding AcceptNamingCommand}" />
+                            <KeyBinding Gesture="Escape" Command="{Binding CancelNamingCommand}" />
+                          </TextBox.KeyBindings>
+                        </TextBox>
+                        <Button Grid.Column="1" Classes="accent" Content="Save queue" Command="{Binding AcceptNamingCommand}" />
+                        <Button Grid.Column="2" Content="Cancel" Command="{Binding CancelNamingCommand}" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                  <WrapPanel ItemSpacing="6" LineSpacing="6">
+                    <Button Classes="accent" Content="Run queue" Command="{Binding RunQueueCommand}" IsEnabled="{Binding CanStart}" IsVisible="{Binding NotEditingPending}"
+                            ToolTip.Tip="Rechecks every job, then calibrates." />
+                    <Button Content="Check Readiness" Command="{Binding CheckReadinessCommand}" IsEnabled="{Binding CanStart}" IsVisible="{Binding NotEditingPending}"
+                            ToolTip.Tip="Checks the queue only. Does not calibrate." />
+                    <Button Classes="accent" Content="Save Pending Changes" Command="{Binding SavePendingCommand}" IsVisible="{Binding EditingPending}" />
+                    <Button Content="Stop editing" Command="{Binding StopEditingPendingCommand}" IsVisible="{Binding EditingPending}" />
+                  </WrapPanel>
+                  <TextBlock Classes="muted small" TextWrapping="Wrap" IsVisible="{Binding NotEditingPending}"
+                             Text="Run queue checks every job, then calibrates. Check Readiness runs the same checks and stops. A TV that cannot report its picture mode gets a limited check." />
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <TextBlock Classes="label" Text="When the batch finishes" VerticalAlignment="Center" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding FinishPolicies}" SelectedItem="{Binding FinishPolicy}" MinWidth="260" IsEnabled="{Binding NotEditingPending}" AutomationProperties.Name="When the batch finishes">
+                      <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:KeyChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </Grid>
+                  <TextBlock Classes="muted small" Text="Temporary protection settings are restored in both cases." />
+                </StackPanel>
+              </Border>
+
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                <StackPanel>
+                  <TextBlock Text="{Binding JobsHeading}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource BrightTextBrush}" />
+                  <TextBlock Classes="muted small" Text="{Binding SaveState}" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="{Binding SaveQueueLabel}" Command="{Binding SaveQueueCommand}" IsEnabled="{Binding CanSaveQueue}" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Content="Queue options" IsEnabled="{Binding NotEditingPending}" VerticalAlignment="Center">
+                  <Button.Flyout>
+                    <MenuFlyout>
+                      <MenuItem Header="Rename" Command="{Binding RenameQueueCommand}" />
+                      <MenuItem Header="Save a copy" Command="{Binding SaveCopyCommand}" />
+                      <MenuItem Header="Discard changes" Command="{Binding DiscardChangesCommand}" />
+                    </MenuFlyout>
+                  </Button.Flyout>
+                </Button>
+              </Grid>
+              <TextBlock Classes="muted small" Text="Drag a job's ⠿ handle to reorder it, or use More, Move up / Move down." IsVisible="{Binding CanReorder}" />
+
+              <ItemsControl x:Name="JobList" ItemsSource="{Binding Jobs}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:AutomationJobRow">
+                    <Border Classes="row">
+                      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock Text="{Binding Number}" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" MinWidth="18" Margin="0,2,0,0" />
+                        <Border Grid.Column="1" Background="Transparent" Cursor="SizeNorthSouth" Padding="2,0" IsVisible="{Binding Unlocked}" VerticalAlignment="Top"
+                                PointerPressed="OnDragStart" PointerMoved="OnDragMove" PointerReleased="OnDragEnd" PointerCaptureLost="OnDragLost"
+                                ToolTip.Tip="Drag to reorder">
+                          <TextBlock Text="⠿" FontSize="16" Foreground="{DynamicResource MutedBrush}" />
+                        </Border>
+                        <StackPanel Grid.Column="2" Spacing="2">
+                          <WrapPanel ItemSpacing="8">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource BrightTextBrush}" TextWrapping="Wrap" />
+                            <Border Classes="badge" IsVisible="{Binding HasDrift}" ToolTip.Tip="{Binding DriftTip}"><TextBlock FontSize="11" Text="{Binding DriftBadge}" Foreground="{DynamicResource WarnTextBrush}" /></Border>
+                            <Border Classes="badge" IsVisible="{Binding Locked}"><TextBlock FontSize="11" Text="Locked" /></Border>
+                          </WrapPanel>
+                          <TextBlock Classes="muted small" Text="{Binding Subtitle}" />
+                          <TextBlock Classes="small" Text="{Binding Steps}" TextWrapping="Wrap" />
+                          <TextBlock Classes="muted small" Text="{Binding Targets}" TextWrapping="Wrap" ToolTip.Tip="{Binding Setup}" />
+                        </StackPanel>
+                        <Button Grid.Column="3" Content="Configure" VerticalAlignment="Center" IsEnabled="{Binding Unlocked}"
+                                Command="{Binding $parent[UserControl].((vm:AutomationPageViewModel)DataContext).ConfigureJobCommand}" CommandParameter="{Binding}" />
+                        <Button Grid.Column="4" Content="More" VerticalAlignment="Center">
+                          <Button.Flyout>
+                            <MenuFlyout>
+                              <MenuItem Header="Move up" IsEnabled="{Binding Unlocked}" Command="{Binding $parent[UserControl].((vm:AutomationPageViewModel)DataContext).MoveJobUpCommand}" CommandParameter="{Binding}" />
+                              <MenuItem Header="Move down" IsEnabled="{Binding Unlocked}" Command="{Binding $parent[UserControl].((vm:AutomationPageViewModel)DataContext).MoveJobDownCommand}" CommandParameter="{Binding}" />
+                              <MenuItem Header="Duplicate" Command="{Binding $parent[UserControl].((vm:AutomationPageViewModel)DataContext).DuplicateJobCommand}" CommandParameter="{Binding}" />
+                              <MenuItem Header="Remove" IsEnabled="{Binding Unlocked}" Command="{Binding $parent[UserControl].((vm:AutomationPageViewModel)DataContext).RemoveJobCommand}" CommandParameter="{Binding}" />
+                            </MenuFlyout>
+                          </Button.Flyout>
+                        </Button>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Border Classes="card" IsVisible="{Binding HasNoJobs}">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="No jobs in this queue" FontWeight="SemiBold" />
+                  <TextBlock Classes="muted small" Text="Add a job below, or select another queue above to see its jobs." TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+              <WrapPanel ItemSpacing="6" LineSpacing="6">
+                <Button Classes="accent" Content="+ Add job" Command="{Binding AddJobCommand}" />
+                <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasRecipes}">
+                  <TextBlock Classes="label" Text="or from a saved recipe" VerticalAlignment="Center" Margin="8,0,0,0" />
+                  <ComboBox ItemsSource="{Binding RecipeChoices}" SelectedItem="{Binding SelectedRecipe}" MinWidth="220" AutomationProperties.Name="Saved recipe">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:KeyChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <Button Content="Add job" Command="{Binding AddFromRecipeCommand}" AutomationProperties.Name="Add job from recipe" />
+                </StackPanel>
+              </WrapPanel>
+              <TextBlock Classes="muted small" TextWrapping="Wrap" Text="Later jobs in the same picture mode replace its settings and calibration. Earlier results stay in history." />
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Saved recipes -->
+          <ScrollViewer IsVisible="{Binding IsRecipesTab}" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="8" Margin="0,0,10,0">
+              <WrapPanel ItemSpacing="10">
+                <Button Classes="accent" Content="+ New Recipe" Command="{Binding NewRecipeCommand}" />
+                <TextBlock Classes="muted small" Text="Editing a recipe does not change jobs already in a queue." VerticalAlignment="Center" />
+              </WrapPanel>
+              <ItemsControl ItemsSource="{Binding Recipes}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:AutomationJobRow">
+                    <Border Classes="row">
+                      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+                        <StackPanel Spacing="2">
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource BrightTextBrush}" TextWrapping="Wrap" />
+                          <TextBlock Classes="muted small" Text="{Binding Subtitle}" />
+                          <TextBlock Classes="small" Text="{Binding Steps}" TextWrapping="Wrap" />
+                          <TextBlock Classes="muted small" Text="{Binding Targets}" TextWrapping="Wrap" ToolTip.Tip="{Binding Setup}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="Edit" VerticalAlignment="Center" Command="{Binding $parent[UserControl].((vm:AutomationPageViewModel)DataContext).EditRecipeCommand}" CommandParameter="{Binding}" />
+                        <Button Grid.Column="2" Content="Duplicate" VerticalAlignment="Center" Command="{Binding $parent[UserControl].((vm:AutomationPageViewModel)DataContext).DuplicateRecipeCommand}" CommandParameter="{Binding}" />
+                        <Button Grid.Column="3" Content="Delete" VerticalAlignment="Center" Command="{Binding $parent[UserControl].((vm:AutomationPageViewModel)DataContext).DeleteRecipeCommand}" CommandParameter="{Binding}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="muted small" IsVisible="{Binding !HasRecipes}" TextWrapping="Wrap"
+                         Text="No recipes yet. A recipe is a job you can add to any queue. Make one here, or tick Also Save as a Recipe when you add a job." />
+            </StackPanel>
+          </ScrollViewer>
+
+          <!-- Live run -->
+          <Panel IsVisible="{Binding IsLiveTab}">
+            <TextBlock Classes="muted" Text="No batch is loaded. Run a queue to follow it here. Finished batches are in History." IsVisible="{Binding HasNoLiveRun}" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="230,10,*" IsVisible="{Binding !HasNoLiveRun}">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Classes="muted small" Text="{Binding LiveTally}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                <Button DockPanel.Dock="Bottom" Content="Follow the current job" Command="{Binding BackToLiveCommand}" IsVisible="{Binding !FollowsLive}" Margin="0,6,0,0" />
+                <ListBox Classes="jobs" ItemsSource="{Binding LiveJobs}" SelectedItem="{Binding SelectedLiveJob}" ItemTemplate="{StaticResource RunJobTemplate}" AutomationProperties.Name="Jobs in this batch" />
+              </DockPanel>
+              <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled">
+                <v:AutomationJobDetailView DataContext="{Binding LiveDetail}" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,10,0" />
+              </ScrollViewer>
+            </Grid>
+          </Panel>
+
+          <!-- History -->
+          <Panel IsVisible="{Binding IsHistoryTab}">
+            <ScrollViewer IsVisible="{Binding ShowsHistoryList}" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="8" Margin="0,0,10,0">
+                <Button Content="Refresh History" Command="{Binding RefreshHistoryCommand}" HorizontalAlignment="Left" />
+                <TextBlock Classes="muted" Text="No runs yet." IsVisible="{Binding HasNoHistory}" />
+                <ItemsControl ItemsSource="{Binding History}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AutomationHistoryRow">
+                      <Border Classes="row">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                          <StackPanel Spacing="2">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource BrightTextBrush}" TextWrapping="Wrap" />
+                            <TextBlock Classes="muted small" Text="{Binding Subtitle}" />
+                            <TextBlock Classes="muted small" Text="{Binding Note}" IsVisible="{Binding HasNote}" TextWrapping="Wrap" />
+                            <TextBlock Classes="error small" Text="{Binding Failure}" IsVisible="{Binding HasFailure}" TextWrapping="Wrap" />
+                            <Expander Header="Job details" Margin="0,4,0,0">
+                              <ItemsControl ItemsSource="{Binding Details}">
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate x:DataType="x:String"><SelectableTextBlock Classes="small" Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,8" /></DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+                            </Expander>
+                          </StackPanel>
+                          <Button Grid.Column="1" Content="Open" VerticalAlignment="Top" Command="{Binding $parent[UserControl].((vm:AutomationPageViewModel)DataContext).OpenHistoryCommand}" CommandParameter="{Binding}" />
+                          <Button Grid.Column="2" Content="Delete" VerticalAlignment="Top" Command="{Binding $parent[UserControl].((vm:AutomationPageViewModel)DataContext).DeleteHistoryCommand}" CommandParameter="{Binding}" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
+            <DockPanel IsVisible="{Binding HasOpenedRun}">
+              <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,8">
+                <WrapPanel ItemSpacing="6">
+                  <Button Content="Back to history" Command="{Binding CloseHistoryCommand}" />
+                  <Button Content="Copy this run to an editable queue" Command="{Binding CopyRunToQueueCommand}" />
+                </WrapPanel>
+                <TextBlock Text="{Binding OpenedTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Classes="muted small" Text="{Binding OpenedTally}" />
+              </StackPanel>
+              <Grid ColumnDefinitions="230,10,*">
+                <ListBox Classes="jobs" ItemsSource="{Binding OpenedJobs}" SelectedItem="{Binding SelectedOpenedJob}" ItemTemplate="{StaticResource RunJobTemplate}" AutomationProperties.Name="Jobs in this run" />
+                <ScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Disabled">
+                  <v:AutomationJobDetailView DataContext="{Binding OpenedDetail}" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,10,0" />
+                </ScrollViewer>
+              </Grid>
+            </DockPanel>
+          </Panel>
+        </Panel>
+      </DockPanel>
+
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Resize live charts and activity log" />
+
+      <!-- Live charts and activity log -->
+      <Grid Grid.Column="2" RowDefinitions="Auto,*" RowSpacing="8" Margin="4,0,0,0">
+        <Expander Header="Live charts" IsExpanded="True">
+          <StackPanel Spacing="8">
+            <StackPanel IsVisible="{Binding LiveIsGrey}" Spacing="4">
+              <TextBlock Classes="label" Text="RGB balance (%)" />
+              <c:LineChart Data="{Binding Calibration.BalanceChart}" Height="170" AutomationProperties.Name="Live RGB balance" />
+              <TextBlock Classes="label" Text="{Binding Calibration.GreyDeltaELabel}" />
+              <c:BarChart Data="{Binding Calibration.ErrorChart}" LiveLabel="{Binding Calibration.LiveBar}" Height="140" AutomationProperties.Name="Live greyscale ΔE" />
+            </StackPanel>
+            <StackPanel IsVisible="{Binding LiveIsColor}" Spacing="4">
+              <TextBlock Classes="label" Text="{Binding Calibration.CieChartLabel}" />
+              <c:CieChart Data="{Binding Calibration.CieData}" LiveName="{Binding Calibration.LiveBar}" Height="240" AutomationProperties.Name="Live chromaticity" />
+              <TextBlock Classes="label" Text="{Binding Calibration.ColorDeltaELabel}" />
+              <c:BarChart Data="{Binding Calibration.DeltaEBars}" LiveLabel="{Binding Calibration.LiveBar}" Height="140" AutomationProperties.Name="Live colour ΔE" />
+            </StackPanel>
+          </StackPanel>
+        </Expander>
+        <Border Grid.Row="1" Classes="card">
+          <DockPanel>
+            <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,6">
+              <TextBlock Classes="h2" Text="Activity log" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Classes="muted small" Text="Following latest" IsVisible="{Binding FollowLog}" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Content="Jump to latest" Command="{Binding JumpToLatestCommand}" IsVisible="{Binding !FollowLog}" Padding="8,2" FontSize="12" />
+            </Grid>
+            <Panel>
+              <TextBlock Classes="muted small" Text="No activity yet." IsVisible="{Binding HasNoLog}" />
+              <ScrollViewer x:Name="LogScroll" HorizontalScrollBarVisibility="Disabled" ScrollChanged="OnLogScrolled">
+                <ItemsControl ItemsSource="{Binding Log}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AutomationLogRow">
+                      <Grid ColumnDefinitions="58,*" Margin="0,1,8,1">
+                        <TextBlock Classes="muted" FontSize="12" Text="{Binding Time}" />
+                        <TextBlock Grid.Column="1" Classes="log" Classes.error="{Binding IsError}" Classes.warning="{Binding IsWarning}" Classes.ok="{Binding IsOk}" Text="{Binding Text}" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Panel>
+          </DockPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

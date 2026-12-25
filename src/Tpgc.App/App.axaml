@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="Tpgc.App.App"
              xmlns:local="using:Tpgc.App"
+             xmlns:vm="using:Tpgc.App.ViewModels"
              RequestedThemeVariant="Dark">
 
   <Application.DataTemplates>
@@ -163,6 +164,9 @@
       <Setter Property="MinHeight" Value="34" />
       <Setter Property="Padding" Value="14,0" />
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="TabControl.sections > TabItem" x:DataType="vm:PageViewModel">
+      <Setter Property="IsEnabled" Value="{Binding IsAvailable}" />
     </Style>
     <Style Selector="TabControl.sections > TabItem:selected">
       <Setter Property="Foreground" Value="{DynamicResource BrightTextBrush}" />

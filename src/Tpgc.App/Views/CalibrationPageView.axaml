@@ -315,7 +315,17 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid ColumnDefinitions="400,5,*">
+  <DockPanel>
+  <Border DockPanel.Dock="Top" Classes="info" IsVisible="{Binding AutomationActive}" Margin="8,8,8,0">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Spacing="1" VerticalAlignment="Center">
+        <TextBlock Classes="h2" Text="Batch calibration" />
+        <TextBlock Classes="small" Text="Automation is active, so this page is read-only. The charts show what the batch is measuring." TextWrapping="Wrap" />
+      </StackPanel>
+      <Button Grid.Column="1" Classes="accent" Content="View in Automation" Command="{Binding ViewAutomationCommand}" VerticalAlignment="Center" />
+    </Grid>
+  </Border>
+  <Grid ColumnDefinitions="400,5,*" IsEnabled="{Binding PageUnlocked}">
 
     <!-- Settings and actions -->
     <ScrollViewer x:Name="CalibrationSettings" HorizontalScrollBarVisibility="Disabled">
@@ -565,7 +575,7 @@
                 </TabStrip.Styles>
                 <TabStripItem Content="Greyscale" />
                 <TabStripItem Content="Color" />
-                <TabStripItem Content="Auto Cal" AutomationProperties.Name="Auto Cal tab" />
+                <TabStripItem Content="Auto Cal" AutomationProperties.Name="Auto Cal tab" IsVisible="{Binding AutoCalAvailable}" />
               </TabStrip>
             </DockPanel>
             <WrapPanel ItemSpacing="6" LineSpacing="4" IsVisible="{Binding ShowManualMeasurementControls}">
@@ -1455,4 +1465,5 @@
       </Border>
     </Border>
   </Grid>
+  </DockPanel>
 </UserControl>
