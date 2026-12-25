@@ -27,7 +27,19 @@ public partial class CalibrationPageViewModel
         [new("Absolute", "absolute"), new("Perceptual", "perceptual"), new("Chromaticity", "hcfr")];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BalanceChartLabel), nameof(BalanceShortLabel))]
     public partial KeyChoice? SelectedBalanceFormula { get; set; }
+
+    /// <summary>The heading of the RGB balance chart. It says so when dark greys are magnified, as the lines then look far worse than the ΔE.</summary>
+    public string BalanceChartLabel => SelectedBalanceFormula?.Key switch
+    {
+        "perceptual" => "RGB balance (%), Perceptual: dark greys magnified up to 20x",
+        "hcfr" => "RGB balance (%), Chromaticity",
+        _ => "RGB balance (%), Absolute",
+    };
+
+    /// <summary>The same heading where the formula is already shown beside it.</summary>
+    public string BalanceShortLabel => SelectedBalanceFormula?.Key == "perceptual" ? "RGB balance (%), dark greys magnified" : "RGB balance (%)";
 
     public IReadOnlyList<KeyChoice> GreyFormulaChoices { get; } =
         DeltaEFormulas.GreyscaleOrder.Select(f => new KeyChoice(DeltaEFormulas.Name(f), DeltaEFormulas.Key(f))).ToList();

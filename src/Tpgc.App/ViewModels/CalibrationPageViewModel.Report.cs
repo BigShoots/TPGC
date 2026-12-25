@@ -49,6 +49,7 @@ public sealed class ReportSnapshot
     public ChartData? Eotf { get; set; }
     public BarChartData? GreyError { get; set; }
     public string GreyErrorTitle { get; set; } = "ΔE";
+    public string BalanceTitle { get; set; } = "RGB balance (%)";
     public IReadOnlyList<GreyResultRow> GreyRows { get; set; } = [];
 
     /// <summary>The low and high RGB balance bars of a two-point series, or null.</summary>
@@ -163,6 +164,7 @@ public partial class CalibrationPageViewModel
         s.Eotf = EotfChart;
         s.GreyError = ErrorChart;
         s.GreyErrorTitle = GreyDeltaELabel;
+        s.BalanceTitle = BalanceChartLabel;
         s.GreyRows = GreyRows.ToList();
         s.GreyDeltaEName = report.DeltaEName;
         s.GreyAnalysis = GreyAnalysisText();

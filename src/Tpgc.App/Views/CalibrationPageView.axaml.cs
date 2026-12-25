@@ -357,7 +357,7 @@ public partial class CalibrationPageView : UserControl
         if (!s.IsColor)
         {
             Line("Luminance", s.Luminance);
-            Line("RGB balance (%)", s.Balance);
+            Line(s.BalanceTitle, s.Balance);
             if (s.TwoPointLow is { } low) images.Add(new ReportImage(s.TwoPointLowTitle, ChartImage.Render(new BalanceBars { Bars = low }, 640, 220)));
             if (s.TwoPointHigh is { } high) images.Add(new ReportImage(s.TwoPointHighTitle, ChartImage.Render(new BalanceBars { Bars = high }, 640, 220)));
             Line(s.GammaTitle, s.Gamma);

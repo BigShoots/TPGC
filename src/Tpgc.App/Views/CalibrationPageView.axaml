@@ -901,7 +901,7 @@
           </Border>
           <Border x:Name="GreyBalanceCard" Grid.RowSpan="2" Grid.Column="1" Classes="chart" Margin="0,0,0,3">
             <DockPanel>
-              <TextBlock DockPanel.Dock="Top" Classes="label" Text="RGB balance (%)" Margin="0,0,0,4" />
+              <TextBlock DockPanel.Dock="Top" Classes="label" Text="{Binding BalanceChartLabel}" Margin="0,0,0,4" />
               <DockPanel>
                 <ScrollBar DockPanel.Dock="Bottom" Classes="patchscroll" ValueChanged="OnPatchScrollValueChanged" />
                 <c:LineChart x:Name="BalanceChartControl" FocusX="{Binding FocusStimulus}" LiveX="{Binding LiveStimulus}" PointClicked="OnChartPoint" />

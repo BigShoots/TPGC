@@ -384,7 +384,12 @@
         <Expander Header="Live charts" IsExpanded="True">
           <StackPanel Spacing="8">
             <StackPanel IsVisible="{Binding LiveIsGrey}" Spacing="4">
-              <TextBlock Classes="label" Text="RGB balance (%)" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Classes="label" Text="{Binding Calibration.BalanceShortLabel}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding Calibration.BalanceFormulaChoices}" SelectedItem="{Binding Calibration.SelectedBalanceFormula}" Width="124"
+                          VerticalAlignment="Center" AutomationProperties.Name="Live RGB balance formula"
+                          ToolTip.Tip="How the chart shows an error. Absolute: the plain L* difference per channel. Perceptual: the same, magnified up to 20 times near black. Chromaticity: linear RGB at unit luminance. The Calibration page uses the same setting" />
+              </Grid>
               <c:LineChart x:Name="SideBalance" Data="{Binding Calibration.BalanceChart}" Height="170" AutomationProperties.Name="Live RGB balance" />
               <TextBlock Classes="label" Text="{Binding Calibration.GreyDeltaELabel}" />
               <c:BarChart x:Name="SideGreyError" Data="{Binding Calibration.ErrorChart}" LiveLabel="{Binding Calibration.LiveBar}" Height="140" AutomationProperties.Name="Live greyscale ΔE" />

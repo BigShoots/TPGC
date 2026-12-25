@@ -698,6 +698,7 @@ public partial class CalibrationPageViewModel
         Eotf = s.Eotf,
         GreyError = s.GreyError,
         GreyErrorTitle = s.GreyErrorTitle,
+        BalanceTitle = s.BalanceTitle,
         GreyRows = s.GreyRows.ToList(),
         TwoPointLow = s.TwoPointLow,
         TwoPointHigh = s.TwoPointHigh,
