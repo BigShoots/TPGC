@@ -160,7 +160,7 @@
             <TextBlock Classes="h2" Text="Picture mode clips" VerticalAlignment="Center" />
           </DockPanel>
           <TextBlock Classes="muted" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left"
-                     Text="The TV's pattern generator draws over whatever the TV is playing and uses its signal and picture mode. Nothing comes over HDMI, so before measuring, play the clip for the signal you are calibrating from a USB stick in the TV, on repeat, and choose the picture mode to calibrate while it plays. TPGC reminds you which clip to play when a calibration starts." />
+                     Text="The TV's pattern generator draws over whatever the TV is playing and uses its signal and picture mode. Before measuring, play the clip for the signal you are calibrating from a USB stick in the TV, on repeat, or keep an HDMI source on that sends the same signal. Then choose the picture mode to calibrate while it plays. TPGC reminds you which clip to play when a calibration starts." />
           <Border Classes="info">
             <StackPanel Spacing="2">
               <TextBlock FontSize="12" Text="1 SDR (BT.709): SDR picture modes" />

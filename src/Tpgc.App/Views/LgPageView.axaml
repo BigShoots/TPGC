@@ -48,7 +48,7 @@
 
   <Grid>
     <ScrollViewer>
-      <StackPanel Spacing="10" HorizontalAlignment="Left">
+      <StackPanel Spacing="10" Margin="0,0,10,0">
 
         <Border Classes="card" IsVisible="{Binding HasCommandBanner}" Padding="14,10">
           <StackPanel Orientation="Horizontal" Spacing="10">

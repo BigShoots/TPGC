@@ -5,7 +5,7 @@
              x:DataType="vm:OutputPageViewModel">
   <Grid>
   <ScrollViewer>
-    <StackPanel Spacing="10" HorizontalAlignment="Left">
+    <StackPanel Spacing="10">
 
       <Border Classes="card" IsVisible="{Binding !HasDevice}">
         <StackPanel Spacing="10">

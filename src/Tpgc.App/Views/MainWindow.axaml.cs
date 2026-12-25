@@ -146,6 +146,7 @@ public partial class MainWindow : Window
             return;
         }
         var window = new PageWindow(page);
+        window.FitTo(this);
         window.Closed += (_, _) => _windows.Remove(page);
         _windows[page] = window;
         window.Show(this);

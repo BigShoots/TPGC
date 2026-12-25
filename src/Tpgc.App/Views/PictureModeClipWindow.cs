@@ -89,7 +89,7 @@ public sealed class PictureModeClipWindow : Window
                 {
                     TextWrapping = TextWrapping.Wrap,
                     Text = "The TV's own pattern generator draws over whatever the TV is playing and uses its signal and picture mode. "
-                         + $"Nothing is sent over HDMI, so the TV needs {name} video to play before TPGC measures.",
+                         + $"The TV needs {name} video before TPGC measures. If an HDMI source already sends {name}, keep it on and continue. Otherwise play a clip:",
                 },
                 steps,
             },
