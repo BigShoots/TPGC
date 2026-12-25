@@ -227,6 +227,22 @@ public sealed class LgGreyscaleAutoCal
             }
 
             bool upload = exit is "converged" or "max_inner";
+            if (upload && _options.Signal != LgGreyscaleSignal.DolbyVision)
+            {
+                var ladder = (int[])_cur.Clone();
+                try
+                {
+                    await TouchUpAsync(order, cancellationToken).ConfigureAwait(false);
+                }
+                catch (LgGreyscaleReadException error)
+                {
+                    // The ladder itself is complete; a meter that fails now costs only the touch-up.
+                    Log?.Invoke("Greyscale touch-up stopped: " + error.Message);
+                    _cur = ladder;
+                    await UploadAsync(_cur, cancellationToken).ConfigureAwait(false);
+                }
+                committedMax = _anchors.Where(a => !a.Skipped && double.IsFinite(a.DeltaE)).Select(a => a.DeltaE).DefaultIfEmpty(committedMax).Max();
+            }
             bool smooth = upload && _options.Signal != LgGreyscaleSignal.DolbyVision && !_options.FullWorkflow;
             if (smooth)
             {
@@ -507,6 +523,105 @@ public sealed class LgGreyscaleAutoCal
         public bool UploadFailed;
     }
 
+    /// <summary>How close to its target luminance a grey has to be, from <see cref="LuminanceFromIre"/> up.</summary>
+    private const double LuminanceTolerance = 0.004;
+    private const double LuminanceFromIre = 10;
+    // After this many attempts a grey that only misses the luminance tolerance is finished by the touch-up.
+    private const int LuminanceAttempts = 6;
+
+    // A small ΔE still allows about 1 % of luminance, which adds up with what the panel does later.
+    private static bool OnLuminance(LgGreyscaleStep step, bool white, double y, double target, int attempt) =>
+        white || step.Ire < LuminanceFromIre || attempt >= LuminanceAttempts || !(target > 0)
+        || Math.Abs(y / target - 1) <= LuminanceTolerance;
+
+    private static string AttemptText(LgGreyscaleStep step, int attempt, int budget, double de, double y, double target) =>
+        string.Create(CultureInfo.InvariantCulture, $"{step.Label} | Attempt {attempt}/{budget} | ΔE {de:0.000}")
+        + (step.IsPeak || !(target > 0) ? "" : string.Create(CultureInfo.InvariantCulture, $" | luminance error {100 * (y / target - 1):+0.0;-0.0;0.0}%"));
+
+    private sealed class TouchPoint(LgGreyscaleStep step)
+    {
+        public LgGreyscaleStep Step { get; } = step;
+        public double[] Gain = [1, 1, 1];
+        public double[] BestGain = [1, 1, 1];
+        public double BestDe = double.MaxValue;
+        public double BestTarget;
+        public CieXyz Best;
+    }
+
+    /// <summary>
+    /// The end of the ladder: the panel has drifted since the first greys were set, so white is read
+    /// again and every grey from 10 % up is checked against it, with the legal 100 % white that the
+    /// super-white ladder only passes between two points. Greys that are off are corrected together,
+    /// up to three times, and each keeps its best measured position.
+    /// </summary>
+    private async Task TouchUpAsync(IReadOnlyList<LgGreyscaleStep> order, CancellationToken ct)
+    {
+        const int passes = 3;
+        var points = order.Where(s => !s.IsPeak && s.Ire >= LuminanceFromIre).DistinctBy(s => s.DpgIndex).ToList();
+        if (LgGreyscaleLadder.LegalWhite(_options) is { } legal && points.All(p => p.DpgIndex != legal.DpgIndex)) points.Add(legal);
+        if (points.Count == 0) return;
+        var peak = order[0];
+        Report("reading", "Touch-up | Reading white again", peak, null);
+        var white = Median([await ReadStepAsync(peak, ct).ConfigureAwait(false), await ReadStepAsync(peak, ct).ConfigureAwait(false)]);
+        if (!(white.Y > 0) || Math.Abs(white.Y / _whiteRef - 1) > 0.1)
+        {
+            Log?.Invoke(string.Create(CultureInfo.InvariantCulture, $"Greyscale touch-up skipped: white read {white.Y:0.00} after {_whiteRef:0.00} cd/m²."));
+            return;
+        }
+        Log?.Invoke(string.Create(CultureInfo.InvariantCulture, $"Greyscale touch-up: white {_whiteRef:0.00} to {white.Y:0.00} cd/m²"));
+        _whiteRef = white.Y;
+
+        var start = (int[])_cur.Clone();
+        var onTv = start;
+        var touch = points.OrderByDescending(p => p.Ire).Select(p => new TouchPoint(p)).ToList();
+        var pins = order.Where(s => !s.IsPeak).Select(s => LgDpgAnchor.Pin(s.DpgIndex)).ToList();
+        int[] Curve(Func<TouchPoint, double[]> gain) => LgDpgCurve.BuildSdr(start,
+            pins.Concat(touch.Select(t => new LgDpgAnchor(t.Step.DpgIndex, gain(t)[0], gain(t)[1], gain(t)[2]))), [peak.DpgIndex]);
+        var todo = touch.ToList();
+        for (int pass = 0; pass <= passes && todo.Count > 0; pass++)
+        {
+            if (pass > 0)
+            {
+                var next = Curve(t => t.Gain);
+                Report("writing", $"Touch-up | Pass {pass} of up to {passes} | Correcting {todo.Count} greys", null, null);
+                if (!await TryUploadAsync(next, ct).ConfigureAwait(false)) break;
+                onTv = next;
+            }
+            var off = new List<TouchPoint>();
+            foreach (var t in todo)
+            {
+                ct.ThrowIfCancellationRequested();
+                var reading = await ReadStepAsync(t.Step, ct).ConfigureAwait(false);
+                double target = LgGreyscaleMath.TargetLuminance(_options, t.Step, _whiteRef);
+                if (!(target > 0) || !(reading.Y > 0)) continue;
+                double de = LgGreyscaleMath.DeltaE(_options, reading, target);
+                double error = reading.Y / target - 1;
+                Report("reading", "Touch-up | " + AttemptText(t.Step, pass + 1, passes + 1, de, reading.Y, target), t.Step, reading, pass + 1, target, de);
+                if (de < t.BestDe) (t.BestDe, t.BestGain, t.Best, t.BestTarget) = (de, (double[])t.Gain.Clone(), reading, target);
+                if (Math.Abs(error) <= LuminanceTolerance && de <= LgGreyscaleMath.Limits(_options, t.Step.Ire).Target) continue;
+                off.Add(t);
+                var gain = LgGreyscaleMath.BodyGain(_options, reading, target, p3: _options.IsHdr);
+                t.Gain = [.. t.Gain.Select((g, c) => Math.Clamp(g * Math.Pow(gain[c], 1 / 2.2), 0.94, 1.06))];
+            }
+            Log?.Invoke($"Greyscale touch-up pass {pass}: {off.Count} of {todo.Count} greys off by more than {100 * LuminanceTolerance:0.0}%");
+            todo = off;
+        }
+
+        var final = Curve(t => t.BestGain);
+        if (!final.AsSpan().SequenceEqual(onTv) && !await TryUploadAsync(final, ct).ConfigureAwait(false))
+        {
+            Log?.Invoke("The touched-up curve was not accepted; the last one that was stays.");
+            final = onTv;
+        }
+        _cur = final;
+        for (int i = 0; i < _anchors.Count; i++)
+        {
+            var a = _anchors[i];
+            if (a.Skipped || touch.FirstOrDefault(t => t.Step.DpgIndex == a.Step.DpgIndex && t.Best.Y > 0) is not { } t) continue;
+            _anchors[i] = a with { Reading = t.Best, TargetLuminance = t.BestTarget, DeltaE = t.BestDe };
+        }
+    }
+
     private double[] DpgAt(int idx) => [_cur[idx], _cur[idx + 1024], _cur[idx + 2048]];
 
     // SDR inner loop (one anchor).
@@ -550,7 +665,7 @@ public sealed class LgGreyscaleAutoCal
             if (!(tl > 0)) tl = _whiteRef;
             if (isPeak && y > 0) _whiteRef = y;
             double de = isPeak ? LgGreyscaleMath.ChromaDeltaE(_options, reading) : LgGreyscaleMath.DeltaE(_options, reading, tl);
-            Report("reading", $"{step.Label} | Attempt {i}/{budget} | ΔE {de:0.000}", step, reading, i, tl, de, bestDe);
+            Report("reading", AttemptText(step, i, budget, de, y, tl), step, reading, i, tl, de, bestDe);
 
             if (yPrev is > 0 && dpgPrev is not null && dpgPrev.All(v => v > 0))
             {
@@ -605,17 +720,18 @@ public sealed class LgGreyscaleAutoCal
                 prevDe = de;
             }
 
-            if (!pending && de < limits.Acceptance)
+            bool onLuminance = OnLuminance(step, isPeak, y, tl, i);
+            if (!pending && onLuminance && de < limits.Acceptance)
             {
                 o.Converged = true;
                 break;
             }
-            if (!pending && de < limits.Skip)
+            if (!pending && onLuminance && de < limits.Skip)
             {
                 o.Converged = true;
                 break;
             }
-            bool refine = convNow && !pending && de >= limits.Acceptance && i <= 3;
+            bool refine = convNow && !pending && onLuminance && de >= limits.Acceptance && i <= 3;
             if (refine)
             {
                 pending = true;
@@ -647,7 +763,7 @@ public sealed class LgGreyscaleAutoCal
                 bestDone = _done.ToList();
                 break;
             }
-            if (convNow && !pending) break;
+            if (convNow && !pending && onLuminance) break;
 
             // Gains.
             double[] g3;
@@ -860,7 +976,7 @@ public sealed class LgGreyscaleAutoCal
             tl = isWhite ? y : LgGreyscaleMath.TargetLuminance(_options, step, _whiteRef);
             if (!(tl > 0)) tl = _whiteRef;
             double de = isWhite ? WhiteDeltaE(reading) : LgGreyscaleMath.DeltaE(_options, reading, tl);
-            Report("reading", $"{step.Label} | Attempt {i}/{budget} | ΔE {de:0.000}", step, reading, i, tl, de, bestDe);
+            Report("reading", AttemptText(step, i, budget, de, y, tl), step, reading, i, tl, de, bestDe);
 
             if (yPrev is > 0 && dpgPrev is not null && dpgPrev.All(v => v > 0))
             {
@@ -935,12 +1051,13 @@ public sealed class LgGreyscaleAutoCal
                 prevDe = de;
             }
 
-            if (!pending && de < limits.Skip)
+            bool onLuminance = OnLuminance(step, isWhite, y, tl, i);
+            if (!pending && onLuminance && de < limits.Skip)
             {
                 o.Converged = true;
                 break;
             }
-            if (!pending && de < limits.Acceptance)
+            if (!pending && onLuminance && de < limits.Acceptance)
             {
                 pending = true;
                 acceptedDe = de;
@@ -970,7 +1087,7 @@ public sealed class LgGreyscaleAutoCal
                 bestDone = _done.ToList();
                 break;
             }
-            if (convNow && !pending) break;
+            if (convNow && !pending && onLuminance) break;
 
             double[] g3;
             if (isWhite)

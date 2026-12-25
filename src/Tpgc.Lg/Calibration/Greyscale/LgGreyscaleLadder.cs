@@ -183,6 +183,22 @@ public static class LgGreyscaleLadder
         return options.IsHdr ? HdrOrder(anchors) : SdrOrder(options, anchors);
     }
 
+    /// <summary>
+    /// The 100 % white of video levels, which the super-white ladder passes between its 99 and 105 %
+    /// points; null for a ladder that already ends at 100 %.
+    /// </summary>
+    public static LgGreyscaleStep? LegalWhite(LgGreyscaleOptions options)
+    {
+        if (!options.IsYccLimitedSdr) return null;
+        var (code, black, peak) = options.EffectiveBits == 10 ? (940, 64, 1023) : (235, 16, 255);
+        double fraction = (code - black) / (double)(peak - black);
+        return new LgGreyscaleStep
+        {
+            Ire = 100, Code = code, InputMax = peak, TargetStimulus = 109.0 * fraction,
+            DpgIndex = PerlInt(fraction * 1023.0 + 0.5),
+        };
+    }
+
     /// <summary>The DPG entry the panel samples for a Limited-domain 10-bit code.</summary>
     public static int SampleIndexForLimitedCode(double limitedCode)
     {

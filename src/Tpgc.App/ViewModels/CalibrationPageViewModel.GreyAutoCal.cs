@@ -1067,6 +1067,7 @@ public partial class CalibrationPageViewModel
             var run = new LgGreyscaleAutoCal(options, device)
             {
                 Progress = progress,
+                Log = StartupLog.Write,
             };
             var result = await Task.Run(() => run.RunAsync(ct), CancellationToken.None);
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
