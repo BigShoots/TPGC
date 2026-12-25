@@ -546,7 +546,7 @@ public partial class CalibrationPageViewModel : IAutomationHost
         {
             var worst = _greyReport?.Points.Where(p => p.StimulusPercent > 0 && p.DeltaE is not null).MaxBy(p => p.DeltaE);
             return new(key, "Greyscale 21pt", before, Round(_greyReport?.AverageDeltaE), Round(_greyReport?.MaxDeltaE), worst is null ? null : string.Create(CultureInfo.InvariantCulture, $"{worst.StimulusPercent:0.#}%"),
-                _currentRunId, Round(_greyReport?.WhiteLuminance), _greyReport?.BlackLuminance, _greyReport?.DeltaEName ?? "ΔE ITP");
+                _currentRunId, Round(_greyReport?.WhiteLuminance), _greyReport?.BlackLuminance, (_greyReport?.DeltaEName ?? "ΔE ITP") + (GreyRefIncludesGamma ? "" : " without luminance"));
         }
         var report = ColorAnalysis.Analyze(_colorReadings, _runSignal != SignalMode.Sdr, options: ColorOptions() with { Formula = DeltaEFormula.De2000 });
         return new(key, key == "sat" ? "Sat Sweep" : "ColorChecker", before, Round(report.AverageDeltaE), Round(report.MaxDeltaE), report.Points.Where(p => p.DeltaE is not null).MaxBy(p => p.DeltaE)?.Name,

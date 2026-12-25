@@ -116,7 +116,7 @@ public partial class CalibrationPageViewModel
             options.IsHdr ? 0 : options.TargetBlackLuminance ?? 0) with
         {
             Formula = DeltaEFormula.Itp,
-            Reference = GreyReference.AbsoluteWithGamma,
+            Reference = DeltaEFormulas.ParseGreyReference(SelectedGreyReference?.Key),
         };
     }
 

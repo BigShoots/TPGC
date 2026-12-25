@@ -136,7 +136,13 @@
       </Border>
     </StackPanel>
 
-    <Grid Grid.Row="2" ColumnDefinitions="*,6,440">
+    <Grid Grid.Row="2">
+      <!-- The charts take about a third of the window; the splitter changes that. -->
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="2.08*" MinWidth="420" />
+        <ColumnDefinition Width="6" />
+        <ColumnDefinition Width="*" MinWidth="340" />
+      </Grid.ColumnDefinitions>
       <!-- Queue, recipes, live run and history -->
       <DockPanel>
         <TabStrip DockPanel.Dock="Top" SelectedIndex="{Binding Tab}" Margin="0,0,0,8">
@@ -391,10 +397,13 @@
                           ToolTip.Tip="How the chart shows an error. Absolute: the plain L* difference per channel. Perceptual: the same, magnified up to 20 times near black. Chromaticity: linear RGB at unit luminance. The Calibration page uses the same setting" />
               </Grid>
               <c:LineChart x:Name="SideBalance" Data="{Binding Calibration.BalanceChart}" Height="170" AutomationProperties.Name="Live RGB balance" />
+              <TextBlock Classes="label" Text="{Binding Calibration.GreyDeltaELabel}" TextWrapping="Wrap" />
               <WrapPanel ItemSpacing="12">
-                <TextBlock Classes="label" Text="{Binding Calibration.GreyDeltaELabel}" VerticalAlignment="Center" />
+                <CheckBox Content="Include luminance error" FontSize="12" MinHeight="22" IsChecked="{Binding Calibration.GreyIncludeLuminance}"
+                          AutomationProperties.Name="Live include luminance error grey"
+                          ToolTip.Tip="Count the luminance error in the greyscale ΔE and RGB balance. It switches Grey ref on the Calibration page, and applies to the results and charts saved from now on. The calibration itself always corrects luminance" />
                 <CheckBox Content="Separate luminance error" FontSize="12" MinHeight="22" IsChecked="{Binding Calibration.GreySeparateLuminance}"
-                          IsVisible="{Binding Calibration.GreyHasLuminanceError}" AutomationProperties.Name="Live separate luminance error grey"
+                          IsVisible="{Binding Calibration.GreyIncludeLuminance}" AutomationProperties.Name="Live separate luminance error grey"
                           ToolTip.Tip="Split each greyscale ΔE bar into the colour-only error and a luminance cap" />
               </WrapPanel>
               <c:BarChart x:Name="SideGreyError" Data="{Binding Calibration.ErrorChart}" LiveLabel="{Binding Calibration.LiveBar}" Height="140" AutomationProperties.Name="Live greyscale ΔE" />

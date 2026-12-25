@@ -73,10 +73,22 @@ public partial class CalibrationPageViewModel
     /// <summary>True when the greyscale reference counts the luminance error (Absolute Y w/gamma).</summary>
     public bool GreyRefIncludesGamma => SelectedGreyReference?.Key == "eotf";
 
-    /// <summary>The greyscale ΔE holds a luminance part to split off. Auto Cal always scores it with luminance.</summary>
-    public bool GreyHasLuminanceError => GreyRefIncludesGamma || _wizardChartSeries is { Type: "greyscale" };
+    /// <summary>
+    /// Counts the luminance error in the greyscale ΔE and RGB balance: the same choice as Grey ref,
+    /// where only Absolute Y w/gamma has it. Auto Cal's charts follow it too; its solver does not.
+    /// </summary>
+    public bool GreyIncludeLuminance
+    {
+        get => GreyRefIncludesGamma;
+        set
+        {
+            if (value == GreyRefIncludesGamma) return;
+            var key = DeltaEFormulas.Key(value ? GreyReference.AbsoluteWithGamma : GreyReference.AbsoluteWithoutGamma);
+            SelectedGreyReference = GreyReferenceChoices.First(c => c.Key == key);
+        }
+    }
 
-    /// <summary>The same for the colour ΔE.</summary>
+    /// <summary>The colour ΔE holds a luminance part to split off.</summary>
     public bool ColorHasLuminanceError => ColorIncludeLuminance || IsAutoCalColorProfile;
 
     /// <summary>Auto Cal's own colour readings always include luminance, so there is nothing to choose then.</summary>
@@ -167,6 +179,7 @@ public partial class CalibrationPageViewModel
     partial void OnSelectedGreyReferenceChanged(KeyChoice? value)
     {
         OnPropertyChanged(nameof(GreyRefIncludesGamma));
+        OnPropertyChanged(nameof(GreyIncludeLuminance));
         AnalysisChanged();
     }
 

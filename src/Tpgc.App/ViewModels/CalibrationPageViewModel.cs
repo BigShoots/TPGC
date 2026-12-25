@@ -403,8 +403,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         var current = report;
         if (_previousGreyPlot is not null)
             report = report with { Points = SeriesPlot.Greys(_previousGreyPlot.Points, current.Points) };
-        OnPropertyChanged(nameof(GreyHasLuminanceError));
-        var greySplit = GreySeparateLuminance && (autoCalTarget is not null || GreyRefIncludesGamma);
+        var greySplit = GreySeparateLuminance && GreyRefIncludesGamma;
         _greyHover = GreyHoverDetails(report, greySplit);
         GreyDeltaELabel = greySplit ? report.DeltaELabel.Replace(")", " + luminance split)") : report.DeltaELabel;
         var pq = target.IsPq;
