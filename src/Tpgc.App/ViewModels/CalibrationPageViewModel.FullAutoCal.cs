@@ -578,8 +578,6 @@ public partial class CalibrationPageViewModel
         var chosen = only is null ? ReportSeries : ReportSeries.Where(s => only.Contains(s.Key)).ToArray();
         into.Clear();
         int tab = SeriesTab;
-        var grey = SelectedGreyscale;
-        var color = SelectedColor;
         var eotf = SelectedEotf;
         var gamut = SelectedGamut;
         GreyWizardOpen = false;
@@ -662,8 +660,8 @@ public partial class CalibrationPageViewModel
             _fullSeriesRunning = false;
             ReportReadsText = "";
             SeriesTab = tab;
-            if (grey is not null) SelectedGreyscale = grey;
-            if (color is not null) SelectedColor = color;
+            // The series that were read stay selected: the charts hold their readings, and another series
+            // would be drawn as targets without any.
             if (eotf is not null) SelectedEotf = eotf;
             if (gamut is not null) SelectedGamut = gamut;
             if (observerHeld) await ReleaseStandardObserverAsync();
