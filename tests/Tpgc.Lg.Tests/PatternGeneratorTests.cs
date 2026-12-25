@@ -52,6 +52,23 @@ public class PatternGeneratorTests
         Assert.Equal(expected, LgPatternCommands.ToTenBit(code, inputMax, range));
     }
 
+    // A 2022 C2 in SDR: codes 64, 256, 512, 940 and 1023 read 0, 4.20, 31.5, 157.4 and 195.6 cd/m2, a 2.4 curve of video levels.
+    [Theory]
+    [InlineData(0, 255, SignalRange.Full, SignalMode.Sdr, 64)]
+    [InlineData(255, 255, SignalRange.Full, SignalMode.Sdr, 940)]
+    [InlineData(1023, 1023, SignalRange.Full, SignalMode.Sdr, 940)]
+    [InlineData(16, 255, SignalRange.Limited, SignalMode.Sdr, 64)]
+    [InlineData(235, 255, SignalRange.Limited, SignalMode.Sdr, 940)]
+    [InlineData(84, 1023, SignalRange.Limited, SignalMode.Sdr, 84)]
+    [InlineData(1023, 1023, SignalRange.Limited, SignalMode.Sdr, 1023)]
+    [InlineData(520, 1023, SignalRange.Full, SignalMode.Hdr10, 520)]
+    [InlineData(940, 1023, SignalRange.Limited, SignalMode.Hdr10, 1023)]
+    [InlineData(256, 4095, SignalRange.Full, SignalMode.DolbyVision, 64)]
+    public void The_tv_takes_video_levels_in_sdr_and_full_range_in_hdr(double code, int inputMax, SignalRange range, SignalMode signal, int expected)
+    {
+        Assert.Equal(expected, LgPatternCommands.ToTvCode(code, inputMax, range, signal));
+    }
+
     [Fact]
     public async Task A_window_patch_sends_background_patch_and_switch()
     {
@@ -98,7 +115,7 @@ public class PatternGeneratorTests
     }
 
     [Fact]
-    public async Task Limited_range_patches_are_expanded_to_full_range_on_a_black_background()
+    public async Task Limited_range_sdr_patches_keep_their_video_levels_on_a_black_background()
     {
         var (tv, session, generator) = await OpenAsync();
         await using var _ = session;
@@ -108,11 +125,11 @@ public class PatternGeneratorTests
 
         var sent = Pattern(tv);
         Assert.Equal(0, (int)sent[0]["fillR"]!);
-        Assert.Equal(1023, (int)sent[1]["fillR"]!);
+        Assert.Equal(940, (int)sent[1]["fillR"]!);
     }
 
     [Fact]
-    public async Task A_background_colours_the_full_panel_box_in_ten_bit_full_range()
+    public async Task A_background_colours_the_full_panel_box_in_ten_bit_video_levels()
     {
         var (tv, session, generator) = await OpenAsync();
         await using var _ = session;
@@ -127,11 +144,11 @@ public class PatternGeneratorTests
         var sent = Pattern(tv);
         Assert.Equal(0, (int)sent[0]["winId"]!);
         Assert.Equal(3840, (int)sent[0]["width"]!);
-        Assert.Equal(LgPatternCommands.ToTenBit(126, 255, SignalRange.Limited), (int)sent[0]["fillR"]!);
-        Assert.Equal(0, (int)sent[0]["fillG"]!);
-        Assert.Equal(1023, (int)sent[0]["fillB"]!);
+        Assert.Equal(504, (int)sent[0]["fillR"]!);
+        Assert.Equal(64, (int)sent[0]["fillG"]!);
+        Assert.Equal(940, (int)sent[0]["fillB"]!);
         Assert.Equal(1920, (int)sent[1]["width"]!);
-        Assert.Equal(1023, (int)sent[1]["fillR"]!);
+        Assert.Equal(940, (int)sent[1]["fillR"]!);
     }
 
     [Fact]
@@ -147,7 +164,7 @@ public class PatternGeneratorTests
         });
 
         var sent = Pattern(tv);
-        Assert.Equal(LgPatternCommands.ToTenBit(51, 255, SignalRange.Full), (int)sent[0]["fillR"]!);
+        Assert.Equal(LgPatternCommands.ToTvCode(51, 255, SignalRange.Full, SignalMode.Sdr), (int)sent[0]["fillR"]!);
         Assert.Equal(LgPatternCommands.CenteredBox(10, 3840, 2160).Width, (int)sent[1]["width"]!);
     }
 
@@ -167,7 +184,7 @@ public class PatternGeneratorTests
         Assert.Equal(0, (int)sent[0]["fillB"]!);
         Assert.Equal(["PTN_SINGLE_WINBOX_ATTR", "PTN_SINGLE_WINBOX_ATTR", "PTN_CTRL", "PTN_SINGLE_WINBOX_ATTR", "PTN_CTRL"],
             sent.Select(p => (string)p["command"]!));
-        Assert.Equal(401, (int)sent[3]["fillR"]!);
+        Assert.Equal(408, (int)sent[3]["fillR"]!);
     }
 
     [Fact]
@@ -327,16 +344,16 @@ public class PatternBoxTests
         await generator.ConnectAsync();
 
         var boxes = DiagnosticPatterns.Boxes(DiagnosticPattern.ColorBars)!;
-        await generator.ShowBoxesAsync(boxes);
+        await generator.ShowBoxesAsync(boxes, SignalMode.Sdr);
 
         var sent = tv.RequestsFor(Route).Select(m => (JsonObject)m["payload"]!).ToList();
         Assert.Equal(boxes.Count + 1, sent.Count);
         Assert.Equal("PTN_CTRL", (string)sent[^1]["command"]!);
         Assert.Equal(boxes.Count, (int)sent[^1]["numOfBox"]!);
         Assert.Equal(3840, (int)sent[0]["width"]!);
-        // The first bar is 75% white: 191 of 255, so 766 of 1023.
+        // The first bar is 75% white: 191 of 255, so 720 between 64 and 940.
         Assert.Equal(1, (int)sent[1]["winId"]!);
-        Assert.Equal(766, (int)sent[1]["fillR"]!);
+        Assert.Equal(720, (int)sent[1]["fillR"]!);
         Assert.All(sent.Take(boxes.Count), p =>
         {
             Assert.True((int)p["width"]! >= LgPatternCommands.MinWidth);
@@ -355,6 +372,6 @@ public class PatternBoxTests
         var generator = new LgTvPatternGenerator(session);
         await generator.ConnectAsync();
         var many = Enumerable.Range(0, 11).Select(i => new PatternBox(0, 0, 0.1, 0.1, i, i, i)).ToList();
-        await Assert.ThrowsAsync<PatternGeneratorException>(() => generator.ShowBoxesAsync(many));
+        await Assert.ThrowsAsync<PatternGeneratorException>(() => generator.ShowBoxesAsync(many, SignalMode.Sdr));
     }
 }

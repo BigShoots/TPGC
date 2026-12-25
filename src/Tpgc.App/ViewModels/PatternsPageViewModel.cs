@@ -536,7 +536,7 @@ public partial class PatternsPageViewModel : PageViewModel
                     Info = DiagnosticPatterns.Description(pattern, signal);
                     var boxes = DiagnosticPatterns.Boxes(pattern, signal, _settings.HdrMasteringPeakNits)
                         ?? throw new PatternGeneratorException($"The TV cannot draw {tile.Title}: it needs lines finer than the TV's smallest box.");
-                    await tv.ShowBoxesAsync(boxes);
+                    await tv.ShowBoxesAsync(boxes, signal);
                     break;
                 }
                 default:

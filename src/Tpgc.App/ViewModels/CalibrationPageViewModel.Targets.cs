@@ -409,16 +409,19 @@ public partial class CalibrationPageViewModel
         Signal != SignalMode.DolbyVision && _generators.Current is PGeneratorRemoteGenerator { CurrentConfig: { } config }
         && config.Signal == Signal ? config : null;
 
-    /// <summary>Code range of the series: the PGenerator's applied range, else Full for SDR and Limited for HDR.</summary>
-    private SignalRange SeriesRange => Signal == SignalMode.DolbyVision ? (ManualDvFull ? SignalRange.Full : SignalRange.Limited) : OutputConfig?.Range ?? (IsHdr ? SignalRange.Limited : SignalRange.Full);
+    /// <summary>True when an SDR run is drawn by the TV itself, which takes 10-bit video levels with super-white.</summary>
+    private bool TvDrawsSdr => Signal == SignalMode.Sdr && _generators.Current is Tpgc.Lg.Patterns.LgTvPatternGenerator;
+
+    /// <summary>Code range of the series: the PGenerator's applied range, else Limited for HDR and the TV's own generator, Full for other SDR.</summary>
+    private SignalRange SeriesRange => Signal == SignalMode.DolbyVision ? (ManualDvFull ? SignalRange.Full : SignalRange.Limited) : OutputConfig?.Range ?? (IsHdr || TvDrawsSdr ? SignalRange.Limited : SignalRange.Full);
 
     /// <summary>Code depth of the series: the PGenerator's max bpc (12 is sent as 10-bit codes, as the
-    /// PGenerator+ meter does), else 8-bit SDR and 10-bit HDR.</summary>
+    /// PGenerator+ meter does), else 10-bit HDR and TV-drawn SDR, 8-bit for other SDR.</summary>
     private int SeriesBitDepth => OutputConfig?.BitDepth switch
     {
         8 => 8,
         10 or 12 => 10,
-        _ => IsHdr ? 10 : 8,
+        _ => IsHdr || TvDrawsSdr ? 10 : 8,
     };
 
     /// <summary>Signal settings shared by every series: code range and depth of the signal mode.</summary>

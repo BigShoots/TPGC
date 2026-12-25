@@ -940,10 +940,11 @@ public partial class CalibrationPageViewModel
         }
         else
         {
-            // Without a PGenerator, the computer's output is RGB Full (10-bit in HDR).
-            bits = IsHdr ? 10 : 8;
-            limited = false;
-            ycc = false;
+            // Without a PGenerator, the computer's output is RGB Full (10-bit in HDR). The TV's own
+            // generator takes video levels in SDR, super-white included, as a YCbCr Limited signal does.
+            bits = IsHdr || TvDrawsSdr ? 10 : 8;
+            limited = TvDrawsSdr;
+            ycc = TvDrawsSdr;
         }
         if (Signal == SignalMode.DolbyVision)
         {

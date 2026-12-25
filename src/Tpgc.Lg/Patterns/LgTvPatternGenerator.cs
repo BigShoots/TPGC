@@ -70,7 +70,7 @@ public static class LgPatternCommands
     }
 
     /// <summary>
-    /// Turns a code value of a patch into the full-range 10-bit code the TV takes
+    /// Turns a code value of a patch into the full-range 10-bit code the TV takes in HDR
     /// (0 is black, 1023 is the top of the signal). A 2022 C2 in HDR10 was measured
     /// to take full-range codes: 520 gave 99 cd/m2, as PQ code 520 should.
     /// Full-range codes are scaled to 0 to 1023; limited-range codes are expanded
@@ -91,6 +91,21 @@ public static class LgPatternCommands
         {
             value = code / inputMax * 1023;
         }
+        return Math.Clamp((int)Math.Round(value, MidpointRounding.AwayFromZero), 0, 1023);
+    }
+
+    /// <summary>
+    /// The code to send for a patch in the TV's signal mode. In HDR the TV reads full-range codes, in SDR
+    /// video levels: 64 is black, 940 is 100 % white and 1023 the 109 % super-white peak. Measured on a
+    /// 2022 C2, where SDR stayed at video levels whatever format and range its HDMI input carried.
+    /// </summary>
+    public static int ToTvCode(double code, int inputMax, SignalRange range, SignalMode signal)
+    {
+        if (signal != SignalMode.Sdr) return ToTenBit(code, inputMax, range);
+        if (inputMax <= 0) return 64;
+        double value = range == SignalRange.Limited
+            ? code * 1024 / (inputMax + 1)
+            : 64 + code / inputMax * 876;
         return Math.Clamp((int)Math.Round(value, MidpointRounding.AwayFromZero), 0, 1023);
     }
 
@@ -182,9 +197,9 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
         if (patch.AplPercent is not null && background is null)
             throw new PatternGeneratorException("The TV's pattern generator cannot hold a constant average picture level. Use a window size instead.");
 
-        var red = LgPatternCommands.ToTenBit(patch.R, patch.InputMax, patch.Range);
-        var green = LgPatternCommands.ToTenBit(patch.G, patch.InputMax, patch.Range);
-        var blue = LgPatternCommands.ToTenBit(patch.B, patch.InputMax, patch.Range);
+        var red = LgPatternCommands.ToTvCode(patch.R, patch.InputMax, patch.Range, patch.Signal);
+        var green = LgPatternCommands.ToTvCode(patch.G, patch.InputMax, patch.Range, patch.Signal);
+        var blue = LgPatternCommands.ToTvCode(patch.B, patch.InputMax, patch.Range, patch.Signal);
         var whole = new LgPatternBox(0, 0, _options.PanelWidth, _options.PanelHeight);
         var window = patch.AplPercent is not null ? PatchBackground.SurroundWindowPercent : patch.WindowPercent;
         var fullField = window >= 100;
@@ -192,9 +207,9 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
         int boxes = fullField ? 1 : 2;
         var surround = background is { } bg
             ? LgPatternCommands.WindowBox(0,
-                LgPatternCommands.ToTenBit(bg.R, patch.InputMax, patch.Range),
-                LgPatternCommands.ToTenBit(bg.G, patch.InputMax, patch.Range),
-                LgPatternCommands.ToTenBit(bg.B, patch.InputMax, patch.Range), whole)
+                LgPatternCommands.ToTvCode(bg.R, patch.InputMax, patch.Range, patch.Signal),
+                LgPatternCommands.ToTvCode(bg.G, patch.InputMax, patch.Range, patch.Signal),
+                LgPatternCommands.ToTvCode(bg.B, patch.InputMax, patch.Range, patch.Signal), whole)
             : LgPatternCommands.WindowBox(0, 0, 0, 0, whole);
 
         async Task ProgramBoxesAsync()
@@ -243,19 +258,19 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
 
     /// <summary>
     /// Shows up to ten flat boxes, the first usually a full-screen background. Positions are
-    /// fractions of the panel and colours full-range 8-bit codes; each box is made at least as
+    /// fractions of the panel and colours full-range 8-bit codes, shown in the TV's signal mode; each box is made at least as
     /// large as the TV draws.
     /// </summary>
-    public async Task ShowBoxesAsync(IReadOnlyList<PatternBox> boxes, CancellationToken cancellationToken = default)
+    public async Task ShowBoxesAsync(IReadOnlyList<PatternBox> boxes, SignalMode signal, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(boxes);
         if (!IsConnected) throw new PatternGeneratorException("The TV's pattern generator is not connected.");
         if (boxes.Count is 0 or > LgPatternCommands.MaxBoxes)
             throw new PatternGeneratorException($"The TV's pattern generator draws 1 to {LgPatternCommands.MaxBoxes} boxes.");
         var requests = boxes.Select((b, i) => LgPatternCommands.WindowBox(i,
-            LgPatternCommands.ToTenBit(b.R, 255, SignalRange.Full),
-            LgPatternCommands.ToTenBit(b.G, 255, SignalRange.Full),
-            LgPatternCommands.ToTenBit(b.B, 255, SignalRange.Full),
+            LgPatternCommands.ToTvCode(b.R, 255, SignalRange.Full, signal),
+            LgPatternCommands.ToTvCode(b.G, 255, SignalRange.Full, signal),
+            LgPatternCommands.ToTvCode(b.B, 255, SignalRange.Full, signal),
             PanelBox(b))).ToList();
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
