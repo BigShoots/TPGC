@@ -77,6 +77,10 @@ public sealed partial class LutBuild : ObservableObject
 
     public void Done(string name, double? error) => Points = [.. Points.Select(p => p.Name == name ? p with { Read = true, IsCurrent = false, Error = error } : p)];
 
+    /// <summary>Shows the results of an earlier LUT again, after a correction was thrown away.</summary>
+    public void Restore(IReadOnlyDictionary<string, double> errors) =>
+        Points = [.. Points.Select(p => errors.TryGetValue(p.Name, out double e) ? p with { Error = e } : p)];
+
     /// <summary>A new LUT is on its way to the TV.</summary>
     public void Move(ushort[] lut, string caption)
     {

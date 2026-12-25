@@ -39,6 +39,9 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
     private double _livePeak, _liveScale;
     private double[] _liveWhite = [1, 1, 1];
 
+    /// <summary>Called when a correction is thrown away, with the ΔE 2000 per colour of the LUT that stays the best.</summary>
+    public Action<IReadOnlyDictionary<string, double>>? Discarded { get; set; }
+
     /// <summary>Where a colour lies in the LUT, 0..1 per channel. In HDR10 the LUT sits behind the TV's tone curve.</summary>
     public double[] Position(Patch patch) => hdr && patch.Light.Length > 0 && _livePeak > 0
         ? Map(patch.Light, x => Math.Pow(Math.Clamp(x / _livePeak, 0, 1), 1 / 2.2)) : patch.Signal;
@@ -286,6 +289,8 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
                 double improvement = pass.Score.Mean - check.Score.Mean;
                 if (!pass.Score.Accepts(check.Score))
                 {
+                    // What follows starts from the best LUT, so a live view shows its results again.
+                    Discarded?.Invoke(pass.Rows.ToDictionary(r => r.Name, r => r.Error));
                     if (held || improvement <= .02) break;
                     // The average is better but the worst colour is not: try once more and leave the
                     // colours that got worse as they were.

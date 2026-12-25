@@ -212,7 +212,10 @@ public partial class LutPageViewModel
             }
             LiveCube.Begin("Measuring colours through the LUT", payload);
             await Task.Delay(1100,stop.Token);
-            engine = new LutFineTune(signal=="hdr10",gamut,gamma,white,session.Generation.LegacyNeutralGuard, inferWhite: saved is { TargetWhite: null }, thorough: thorough);
+            engine = new LutFineTune(signal=="hdr10",gamut,gamma,white,session.Generation.LegacyNeutralGuard, inferWhite: saved is { TargetWhite: null }, thorough: thorough)
+            {
+                Discarded = errors => LiveCube.Restore(errors),
+            };
             var best = await engine.RunAsync(payload,session.Capabilities.LutGrid,Read,Upload,Status,stop.Token,StartupLog.Write);
             string summary = $"Fine tune kept {(best.Round==0 ? "the original LUT" : "pass "+best.Round)}. Mean ΔE00 {best.Before.Mean:F2} → {best.After.Mean:F2}, highest {best.Before.Max:F2} → {best.After.Max:F2}.";
             // The readings leave an OLED warm, which is easy to mistake for a greyscale error.
