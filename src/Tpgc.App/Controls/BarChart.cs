@@ -64,7 +64,7 @@ public sealed record BarChartData
 
     /// <summary>The usual thresholds of a colour error: 1 (not visible) and 3 (just visible).</summary>
     public static IReadOnlyList<ChartGuide> ErrorGuides { get; } =
-        [new(1, Color.FromArgb(0x90, 0x4C, 0xAF, 0x50)), new(3, Color.FromArgb(0x90, 0xFF, 0x98, 0x00))];
+        [new(1, Color.FromArgb(0x80, 0x4C, 0xAF, 0x50)), new(3, Color.FromArgb(0x80, 0xFF, 0x98, 0x00))];
 }
 
 /// <summary>
@@ -121,18 +121,6 @@ public sealed class BarChart : Control
 
     /// <summary>Colour of a bar for a colour error: green below 1, amber below 3, red above.</summary>
     public static Color ErrorColor(double deltaE) => ChartTheme.ErrorColor(deltaE);
-
-    /// <summary>The luminance part of a split bar: a light blue that brightens towards its top.</summary>
-    private static readonly IBrush LuminanceCap = new LinearGradientBrush
-    {
-        StartPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-        EndPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-        GradientStops =
-        {
-            new GradientStop(Color.FromArgb(0x70, 0x88, 0xDD, 0xFF), 0),
-            new GradientStop(Color.FromArgb(0xE0, 0xB8, 0xEC, 0xFF), 1),
-        },
-    };
 
     /// <summary>The label of the bar in focus; the other bars are dimmed. Null for none.</summary>
     public static readonly StyledProperty<string?> FocusLabelProperty =
@@ -420,13 +408,13 @@ public sealed class BarChart : Control
                 var rect = new Rect(cx - barWidth / 2, y, barWidth, Math.Max(1.5, plot.Bottom - y));
                 if (bar.Base is { } b && b >= 0 && b < value)
                 {
-                    // Colour-only base, then the luminance part as a lit cap on top of it.
+                    // As in PGenerator+: the base in the colour of the chroma error alone, then the
+                    // luminance part as a glowing cap in the colour of the whole error, divided by a line.
                     var by = Y(b);
                     context.DrawRectangle(new SolidColorBrush(bar.BaseColor ?? bar.Color), null, new Rect(rect.X, by, rect.Width, Math.Max(1, plot.Bottom - by)));
                     var cap = new Rect(rect.X, y, rect.Width, Math.Max(1, by - y));
-                    context.DrawRectangle(LuminanceCap, null, cap);
-                    context.DrawRectangle(null, new Pen(new SolidColorBrush(ChartTheme.DeltaLuminance), 1), cap.Deflate(0.5));
-                    context.DrawLine(new Pen(new SolidColorBrush(Color.FromArgb(0x90, 0x12, 0x13, 0x14)), 1), new Point(rect.X, by), new Point(rect.Right, by));
+                    context.DrawRectangle(new SolidColorBrush(bar.Color), null, cap, 0, 0, new BoxShadows(new BoxShadow { Blur = 6, Color = bar.Color }));
+                    context.DrawRectangle(new SolidColorBrush(Color.FromArgb(0xD0, 0xFF, 0xFF, 0xFF)), null, new Rect(rect.X, Math.Max(y, by - 1), rect.Width, 1));
                 }
                 else
                 {

@@ -91,9 +91,10 @@ public static class ChartTheme
         DeltaY = Pick("#FFDD44", "#B89400");
         DeltaLuminance = Pick("#88DDFF", "#1F95C8");
         Muted = Pick("#888888", "#8A8F98");
-        Good = Pick("#4CAF50", "#2E8B3A");
-        Fair = Pick("#FF9800", "#D97A00");
-        Poor = Pick("#F44336", "#D32F2F");
+        // The error colours of PGenerator+, in both themes.
+        Good = Color.Parse("#4CAF50");
+        Fair = Color.Parse("#FF9800");
+        Poor = Color.Parse("#FF4444");
         Accent = Pick("#4AA3D6", "#22719A");
         Locus = Pick("#8A8A8A", "#7A7F87");
         Gamut = Pick("#E8E8E8", "#3A3F45");

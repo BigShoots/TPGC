@@ -461,7 +461,7 @@ public sealed class LineChart : Control
                     var at = points[0];
                     context.DrawLine(pen, at, at + new Vector(5, 0));
                 }
-                if (ShowUnselectedMeasurements && line.Markers)
+                if (patch is null && (ShowUnselectedMeasurements || zoomed) && line.Markers)
                 {
                     var outline = new Pen(ChartTheme.PlotBrush, 1);
                     foreach (var point in points) context.DrawEllipse(brush, outline, point, 3.2, 3.2);
@@ -485,7 +485,15 @@ public sealed class LineChart : Control
         if (patch is { } level)
         {
             double px = MapX(level), py = plot.Top + plot.Height/2;
-            context.DrawRectangle(null, new Pen(ChartTheme.ReferenceBrush, 1.5), new Rect(px-5,py-5,10,10));
+            context.DrawRectangle(null, new Pen(ChartTheme.TextBrush, 1.6), new Rect(px-5,py-5,10,10));
+            // The readings as dots over the target box, the zoomed patch the largest, as in PGenerator+.
+            using (context.PushClip(plot))
+                foreach (var line in data.Lines.Where(l => !l.Dashed))
+                    foreach (var point in line.Points.Where(p => double.IsFinite(p.X) && double.IsFinite(p.Y)))
+                    {
+                        double radius = Math.Abs(point.X - level) < 1e-6 ? 4.2 : 2.6;
+                        context.DrawEllipse(new SolidColorBrush(line.Color), null, new Point(MapX(point.X), MapY(point.Y)), radius, radius);
+                    }
         }
         else if (FocusX is { } focus) DrawFocus(context, data, plot, MapX, MapY, focus);
         if (LiveX is { } live && InPlot(MapX(live), plot))
