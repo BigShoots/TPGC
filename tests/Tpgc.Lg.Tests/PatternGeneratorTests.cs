@@ -70,6 +70,35 @@ public class PatternGeneratorTests
     }
 
     [Fact]
+    public async Task A_patch_goes_out_again_when_the_connection_to_the_tv_drops()
+    {
+        var (tv, session, generator) = await OpenAsync();
+        await using var _ = session;
+        await using var __ = tv;
+        int restored = 0;
+        session.Restored += attempts => restored++;
+        await generator.ShowPatchAsync(new PatchRequest { R = 100, G = 100, B = 100, InputMax = 1023, WindowPercent = 10 });
+        var before = Pattern(tv).Count;
+
+        tv.CloseAllConnections();
+        await generator.ShowPatchAsync(new PatchRequest { R = 200, G = 200, B = 200, InputMax = 1023, WindowPercent = 10 });
+
+        Assert.Equal(1, restored);
+        Assert.Equal(before + 3, Pattern(tv).Count);
+        Assert.True(session.Connection.IsOpen);
+    }
+
+    [Fact]
+    public async Task A_closed_session_is_not_opened_again()
+    {
+        var (tv, session, generator) = await OpenAsync();
+        await using var __ = tv;
+        await session.DisposeAsync();
+        await Assert.ThrowsAsync<PatternGeneratorException>(() => generator.ShowPatchAsync(new PatchRequest { R = 1, G = 1, B = 1, InputMax = 1023 }));
+        Assert.False(session.Connection.IsOpen);
+    }
+
+    [Fact]
     public async Task A_window_patch_sends_background_patch_and_switch()
     {
         var (tv, session, generator) = await OpenAsync();

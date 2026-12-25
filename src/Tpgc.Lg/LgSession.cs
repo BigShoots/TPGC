@@ -55,6 +55,11 @@ public sealed class LgSessionOptions
     /// <summary>The pause before the single automatic reconnect attempt.</summary>
     public TimeSpan ReconnectDelay { get; set; } = TimeSpan.FromMilliseconds(350);
 
+    /// <summary>
+    /// How long a session whose connection dropped keeps trying to open it again. Zero never tries.
+    /// </summary>
+    public TimeSpan RestoreTime { get; set; } = TimeSpan.FromSeconds(20);
+
     internal TimeSpan Plus(double seconds) => ConnectTimeout + TimeSpan.FromSeconds(seconds);
 }
 
@@ -322,6 +327,7 @@ public sealed partial class LgSession : IAsyncDisposable
 
             await session.RefreshInfoAsync(cancellationToken).ConfigureAwait(false);
             await session.CheckExpectedContextAsync(cancellationToken).ConfigureAwait(false);
+            session._ready = true;
             return session;
         }
         catch (LgException ex) when (needsPin && !ex.NeedsPinPairing)
@@ -346,14 +352,77 @@ public sealed partial class LgSession : IAsyncDisposable
     /// <param name="timeout">How long to wait for the reply.</param>
     /// <param name="cancellationToken">Cancels the wait.</param>
     public Task<LgMessage?> RequestAsync(string id, string uri, JsonObject? payload, TimeSpan timeout, CancellationToken cancellationToken = default)
-        => Connection.RequestAsync(NextId(id), "ssap://" + uri, payload, timeout, cancellationToken);
+        => RequestCoreAsync(id, "ssap://" + uri, payload, timeout, cancellationToken);
 
     /// <summary>
     /// Sends a request under the older <c>palm://</c> scheme, which some
     /// pre-2022 TVs route to internal services directly.
     /// </summary>
     public Task<LgMessage?> PalmRequestAsync(string id, string serviceUri, JsonObject? payload, TimeSpan timeout, CancellationToken cancellationToken = default)
-        => Connection.RequestAsync(NextId(id), "palm://" + serviceUri, payload, timeout, cancellationToken);
+        => RequestCoreAsync(id, "palm://" + serviceUri, payload, timeout, cancellationToken);
+
+    // Calibration mode, the pattern on screen and the picture settings all live in the TV, so a request
+    // that a dropped connection lost can go out again on a new one.
+    private async Task<LgMessage?> RequestCoreAsync(string id, string uri, JsonObject? payload, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var reply = await Connection.RequestAsync(NextId(id), uri, payload, timeout, cancellationToken).ConfigureAwait(false);
+        if (reply is { IsClose: false } || !_ready || _restoring.Value || Connection.IsOpen) return reply;
+        if (!await RestoreAsync(cancellationToken).ConfigureAwait(false)) return reply;
+        return await Connection.RequestAsync(NextId(id), uri, payload, timeout, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Raised after a dropped connection was opened again, with the number of attempts it took.</summary>
+    public event Action<int>? Restored;
+
+    private readonly SemaphoreSlim _restoreGate = new(1, 1);
+    private readonly AsyncLocal<bool> _restoring = new();
+    // True once the session is registered, until it is closed or a dropped connection stays away.
+    private volatile bool _ready;
+
+    private async Task<bool> RestoreAsync(CancellationToken cancellationToken)
+    {
+        await _restoreGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        _restoring.Value = true;
+        try
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (var attempt = 1; _ready; attempt++)
+            {
+                // Another request may have restored it while this one waited.
+                if (Connection.IsOpen) return true;
+                if (clock.Elapsed >= Options.RestoreTime) break;
+                try
+                {
+                    if (await Connection.ReconnectAsync(Options.ConnectTimeout, cancellationToken).ConfigureAwait(false))
+                    {
+                        await HelloAsync(Connection, Options.Plus(2), cancellationToken).ConfigureAwait(false);
+                        var registration = await LgRegistration.RegisterAsync(this, LgPairingType.Prompt, false, cancellationToken).ConfigureAwait(false);
+                        using var stream = registration.Stream;
+                        if (registration.Response.Type == "registered")
+                        {
+                            Restored?.Invoke(attempt);
+                            return true;
+                        }
+                        // The TV no longer knows the pairing; asking again would only repeat its prompt.
+                        break;
+                    }
+                }
+                catch (LgException)
+                {
+                    // The network may not be fully back yet.
+                }
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+            }
+            _ready = false;
+            await Connection.CloseAsync(CancellationToken.None).ConfigureAwait(false);
+            return false;
+        }
+        finally
+        {
+            _restoring.Value = false;
+            _restoreGate.Release();
+        }
+    }
 
     /// <summary>
     /// Calls an internal service through the notification bridge. The public
@@ -470,7 +539,11 @@ public sealed partial class LgSession : IAsyncDisposable
     }
 
     /// <summary>Closes the connection. Safe to call more than once.</summary>
-    public ValueTask DisposeAsync() => Connection.DisposeAsync();
+    public ValueTask DisposeAsync()
+    {
+        _ready = false;
+        return Connection.DisposeAsync();
+    }
 
     internal void ReplaceConnection(LgConnection connection) => Connection = connection;
 
