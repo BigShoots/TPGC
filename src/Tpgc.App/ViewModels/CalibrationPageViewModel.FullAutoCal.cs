@@ -625,7 +625,7 @@ public partial class CalibrationPageViewModel
                     {
                         var opts = WizardGreyOptions();
                         await _generators.ShowPatchAsync(GreyPatch(Tpgc.Lg.Calibration.Greyscale.LgGreyscaleLadder.Black(opts), opts));
-                        for (int remaining = i == 0 ? CalibrationLevels.RestSeconds : 25; remaining > 0; remaining--)
+                        for (int remaining = i == 0 ? CalibrationLevels.RestSeconds(Signal != SignalMode.Sdr) : 25; remaining > 0; remaining--)
                         {
                             if (_fullStopRequested) return false;
                             ReportReads($"Panel cooldown before {chosen[i].Label} · {remaining} s left", 100.0 * i / chosen.Length);
