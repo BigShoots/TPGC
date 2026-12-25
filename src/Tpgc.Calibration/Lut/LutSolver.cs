@@ -291,13 +291,13 @@ public static class LutSolver
             && (force == "wrgb" || (force == "" && chromaticWhiteY < whiteY * 0.9999))
             && chromaticWhiteY >= whiteY * 0.90 && chromaticWhiteY <= whiteY * 1.10;
         if (useWhite) chromaticWhiteY = whiteY;
-        bool midSat = !useWhite && volumeMethod && (request.MidSatMatrixBlend ?? true);
+        bool midSat = volumeMethod && (request.MidSatMatrixBlend ?? !useWhite);
 
         // LG uses a separate 1D LUT. Only standalone cubes that own greyscale
         // should compensate the panel white and reserve headroom for that correction.
         bool retarget = request.SolveOnly && request.IncludeGreyscale != false && gamut != "p3dci";
         var drive = BuildGamutDriveMatrix(contrib, targetMatrix, signal, gamma,
-            retarget ? Sub(white100, black) : null, out double factor);
+            retarget ? Sub(white100, black) : null, custom, out double factor);
         if (factor > 0)
         {
             var unit = Multiply(targetMatrix, [1, 1, 1]);
@@ -363,7 +363,7 @@ public static class LutSolver
     // A white-preserving 3x3 that maps the target primaries onto the measured native primaries,
     // applied in the calibration gamma domain.
     private static double[][]? BuildGamutDriveMatrix(Dictionary<string, Dictionary<int, double[]>> contrib, double[][] target, string mode, string gamma,
-        double[]? measured, out double factor)
+        double[]? measured, Tpgc.Core.Color.Chromaticity? selectedWhite, out double factor)
     {
         factor = 0;
         bool useMatrix = gamma is "2.2" or "2.4" || (mode == "sdr" && gamma == "bt1886");
@@ -375,7 +375,9 @@ public static class LutSolver
         var m = FromColumns(r, g, b);
         var inv = Inverse(m);
         if (inv is null) return null;
-        var white = Multiply(target, [1, 1, 1]);
+        // Without a retarget the panel's own white is taken to be the selected white or D65, whatever the
+        // white of the target gamut: with P3-DCI the greys then move from D65 to the DCI white.
+        var white = selectedWhite is { } sw ? XyToXyzUnit(sw.X, sw.Y) : XyToXyzUnit(0.3127, 0.3290);
         if (measured is not null && measured[1] > 0)
         {
             var gains = Multiply(inv, Scale(measured, 1 / measured[1]));
@@ -722,8 +724,10 @@ public static class LutSolver
             var d = Sub(n.Xyz, add);
             double mag2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
             int hot = (n.Fr > monoThreshold ? 1 : 0) + (n.Fg > monoThreshold ? 1 : 0) + (n.Fb > monoThreshold ? 1 : 0);
-            if (hot <= 1 && mag2 < 0.05) continue;
+            // The pure primaries count as samples too, with next to no difference. Without them the correction
+            // measured on mixes spreads onto them, and the cube asks for less light than they need.
             fm.NonAdditive.Add(([n.Fr, n.Fg, n.Fb], d));
+            if (hot <= 1 && mag2 < 0.05) continue;
             sum += mag2;
             count++;
         }

@@ -761,7 +761,8 @@ public partial class LutPageViewModel : PageViewModel
             Method = hdr ? "matrix" : profile.Method,
             CubeSize = cubeSize,
             IncludeGreyscale = solveOnly ? includeGreyscale : false,
-            MidSatMatrixBlend = !hdr,
+            // As PGenerator+: a LUT built on its own asks for the blend, an Auto Cal leaves it to the solver.
+            MidSatMatrixBlend = solveOnly ? !hdr : null,
             MatrixOnly = hdr,
             SolveOnly = solveOnly,
             // An AutoCal for an older LG set leaves the near-neutral nodes to the greyscale stage.
