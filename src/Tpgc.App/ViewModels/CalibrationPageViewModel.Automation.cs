@@ -520,10 +520,6 @@ public partial class CalibrationPageViewModel : IAutomationHost
         var job = record.Job;
         var keys = before ? job.BeforeSeries : job.AfterSeries;
         var results = new List<AutomationSeriesResult>();
-        // The rest before the first sweep depends on the 3D LUT the job built.
-        FullProfilingChoices = LutChoices(job.Mode == SignalMode.Hdr10);
-        FullProfiling = FullProfilingChoices.FirstOrDefault(c => c.Key == job.Lut) ?? FullProfilingChoices[0];
-        FullTuneAfter = job.TuneAfter;
         int done = 0;
         bool ok;
         using (Follow(progress, () => new(IsRunningSeries && ProgressText.Length > 0 ? $"{AutoCalStatus} · {ProgressText}" : AutoCalStatus, 100 * done + (IsRunningSeries ? (int)ProgressPercent : 0), 100 * keys.Count, "%"),

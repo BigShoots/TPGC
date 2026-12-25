@@ -49,8 +49,8 @@ public static class CalibrationLevels
     /// <summary>True for the profiles that can be followed by a fine tune of their own.</summary>
     public static bool CanTuneAfter(string? choice) => choice is not (null or "" or "finetune" or "thorough" or "matrix" or "imported");
 
-    /// <summary>An OLED reads high near black after bright patches; this halves about every 100 s.</summary>
-    public static int RestSeconds(SignalMode signal, LutPlan plan) => signal == SignalMode.Hdr10 && plan is { Tune: true, IsThorough: true } ? 90 : 20;
+    /// <summary>How long an OLED cools on black before the after readings. It reads high near black after bright patches; this halves about every 100 s.</summary>
+    public const int RestSeconds = 90;
 
     public static string Describe(SignalMode signal, string level) => (signal, Normalize(level, signal)) switch
     {

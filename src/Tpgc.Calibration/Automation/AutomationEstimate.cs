@@ -28,7 +28,7 @@ public static class AutomationEstimate
             case AutomationStage.Select: return 30;
             case AutomationStage.Settings: return 25;
             case AutomationStage.Before: return Sweeps(job.BeforeSeries);
-            case AutomationStage.After: return Sweeps(job.AfterSeries) + (job.AutoCal ? CalibrationLevels.RestSeconds(job.Mode, job.Plan) + 25 : 0);
+            case AutomationStage.After: return Sweeps(job.AfterSeries) + (job.AutoCal ? CalibrationLevels.RestSeconds + 25 : 0);
             case AutomationStage.Reset: return 60;
             case AutomationStage.PanelLight: return job.PanelToTarget ? 60 : 20;
             case AutomationStage.ApplyAll: return 20;
