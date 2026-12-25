@@ -125,6 +125,8 @@ public partial class DisplayProfilingPageViewModel
         private readonly string _name = Mhc2ClosedLoop.OutputName(parent);
         private bool _installed;
 
+        public Tpgc.Core.Color.Chromaticity? TargetWhite => saved.BuildConfig?.TargetWhite;
+
         private IccBuildConfig BaseConfig()
         {
             var build = saved.BuildConfig ?? new IccBuildConfig();

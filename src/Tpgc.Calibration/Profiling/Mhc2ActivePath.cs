@@ -149,10 +149,10 @@ public static class Mhc2ActivePath
 
     /// <summary>
     /// Seven refine patches around the measured best peak: the candidate readings give a local
-    /// Jacobian, and the delta within ±16 codes that lands closest to D65 (keeping at least 80%
+    /// Jacobian, and the delta within ±16 codes that lands closest to the white the profile aims at (keeping at least 80%
     /// of the centre luminance) becomes the refine centre.
     /// </summary>
-    public static List<ProfilePatch> PeakRefineSteps(IReadOnlyList<ProfileReading> readings)
+    public static List<ProfilePatch> PeakRefineSteps(IReadOnlyList<ProfileReading> readings, Tpgc.Core.Color.Chromaticity? targetWhite = null)
     {
         ProfileReading? By(string name) => readings.FirstOrDefault(r => r.Name == name);
         var center = By("ICC MHC2 Peak Candidate");
@@ -168,6 +168,7 @@ public static class Mhc2ActivePath
             pairs[c] = [(high.X - low.X) / span, (high.Y - low.Y) / span, (high.Z - low.Z) / span];
         }
         double[] origin = [center!.X, center.Y, center.Z];
+        var white = targetWhite is { IsValid: true } xy ? xy : Tpgc.Core.Color.Illuminants.D65;
         double bestError = double.PositiveInfinity;
         int[] best = [0, 0, 0];
         for (int dr = -16; dr <= 16; dr++)
@@ -178,7 +179,7 @@ public static class Mhc2ActivePath
                     for (int a = 0; a < 3; a++) xyz[a] = origin[a] + pairs[0][a] * dr + pairs[1][a] * dg + pairs[2][a] * db;
                     double sum = xyz[0] + xyz[1] + xyz[2];
                     if (!(sum > 0) || xyz[1] < origin[1] * 0.80) continue;
-                    double dx = xyz[0] / sum - 0.3127, dy = xyz[1] / sum - 0.3290;
+                    double dx = xyz[0] / sum - white.X, dy = xyz[1] / sum - white.Y;
                     double error = Math.Sqrt(dx * dx + dy * dy) + 1e-8 * (Math.Abs(dr) + Math.Abs(dg) + Math.Abs(db));
                     if (error < bestError)
                     {

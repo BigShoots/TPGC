@@ -373,7 +373,9 @@ public static partial class WindowsHdrMhc2
         var fitted = new double[samples.Count];
         foreach (var (start, end, total, weight) in blocks)
         {
-            double value = Clamp01(total / weight);
+            // Not capped at 1: where white is brighter than red, green and blue together the neutral
+            // responses run above it, and the division by the peak below brings the top to 1.
+            double value = Math.Max(0.0, total / weight);
             for (int index = start; index <= end; index++) fitted[index] = value;
         }
         double peak = fitted[^1];

@@ -72,7 +72,7 @@ public static class IccFineTuneMath
     /// Pools adjacent violators into a non-decreasing sequence limited to 0..1. A local reversal is
     /// spread over its neighbourhood instead of being carried to every later entry.
     /// </summary>
-    public static double[] IsotonicValues(IReadOnlyList<double> values)
+    public static double[] IsotonicValues(IReadOnlyList<double> values, double ceiling = 1.0)
     {
         var blocks = new List<(int Start, int End, double Total, double Weight)>();
         for (int index = 0; index < values.Count; index++)
@@ -89,7 +89,7 @@ public static class IccFineTuneMath
         var fitted = new double[values.Count];
         foreach (var (start, end, total, weight) in blocks)
         {
-            double value = Math.Max(0.0, Math.Min(1.0, total / weight));
+            double value = Math.Max(0.0, Math.Min(ceiling, total / weight));
             for (int index = start; index <= end; index++) fitted[index] = value;
         }
         return fitted;
@@ -110,7 +110,8 @@ public static class IccFineTuneMath
         }
         var collapsed = grouped.Select(g => (g.Code, Value: Median(g.Responses))).ToList();
         if (collapsed.Count < 5) return null;
-        var fitted = IsotonicValues(collapsed.Select(c => c.Value).ToList());
+        // Where white is brighter than red, green and blue together the responses run above 1.
+        var fitted = IsotonicValues(collapsed.Select(c => c.Value).ToList(), double.PositiveInfinity);
         double peak = fitted[^1];
         if (peak <= 1e-9) return null;
         return collapsed.Select((c, index) => (c.Code, fitted[index] / peak)).ToList();

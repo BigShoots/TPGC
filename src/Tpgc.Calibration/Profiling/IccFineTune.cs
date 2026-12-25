@@ -43,7 +43,7 @@ public static partial class IccFineTune
 
     private const double RefNits = 203.0;
 
-    /// <summary>The 203 cd/m2 diffuse white colour acceptance is judged against.</summary>
+    /// <summary>The 203 cd/m2 diffuse white colour acceptance is judged against when the profile aims at D65.</summary>
     private static readonly CieXyz LabWhite = new(0.95047 * RefNits, 1.0 * RefNits, 1.08883 * RefNits);
 
     /// <summary>D65 XYZ at Y = 1 as used for the Bradford adaptation into the D50 PCS.</summary>
@@ -361,8 +361,20 @@ public static partial class IccFineTune
     private static double DeItp(double[] a, double[] b) => ColorDifference.DeltaEItp(new CieXyz(a[0], a[1], a[2]), new CieXyz(b[0], b[1], b[2]));
 
     /// <summary>CIEDE2000 against a 203 cd/m2 diffuse white, the metric colour acceptance is judged in.</summary>
-    private static double De2000(double[] a, double[] b) =>
-        ColorDifference.DeltaE2000(new CieXyz(a[0], a[1], a[2]), new CieXyz(b[0], b[1], b[2]), LabWhite, LabRatioPolicy.RatioFloor1eMinus9);
+    private static double De2000(double[] a, double[] b, CieXyz labWhite) =>
+        ColorDifference.DeltaE2000(new CieXyz(a[0], a[1], a[2]), new CieXyz(b[0], b[1], b[2]), labWhite, LabRatioPolicy.RatioFloor1eMinus9);
+
+    /// <summary>
+    /// Maps D65 wire colorimetry to the gamut the profile asks the display for: the wire primaries with
+    /// the target white in place of D65. Null for D65.
+    /// </summary>
+    private static Matrix3? WireWhiteAdaptation(bool hdr, Chromaticity white)
+    {
+        if (white == Illuminants.D65) return null;
+        (double X, double Y)[] primaries = hdr ? [(0.708, 0.292), (0.170, 0.797), (0.131, 0.046)] : [(0.640, 0.330), (0.300, 0.600), (0.150, 0.060)];
+        static Matrix3 From(double[][] m) => new(m[0][0], m[0][1], m[0][2], m[1][0], m[1][1], m[1][2], m[2][0], m[2][1], m[2][2]);
+        return Inverse(From(WindowsHdrMhc2.WireMatrix(hdr))) is { } inverse ? From(WindowsHdrMhc2.XyMatrix(primaries, (white.X, white.Y))) * inverse : null;
+    }
 
     // ---- Neutral samples ----
 
@@ -462,10 +474,10 @@ public static partial class IccFineTune
 
     /// <summary>
     /// A small measured-XYZ to target-XYZ correction for MHC2, which has no 3D table. Samples are
-    /// fitted chromaticity-normalised with a weak identity prior, D65 is kept invariant and the move
+    /// fitted chromaticity-normalised with a weak identity prior, the target white is kept invariant and the move
     /// per pass is bounded. Null when there are too few samples or the ΔE2000 gain is negligible.
     /// </summary>
-    private static Matrix3? Mhc2ResidualMatrix(List<(double[] Measured, double[] Target)> samples, double damping, double[] white)
+    private static Matrix3? Mhc2ResidualMatrix(List<(double[] Measured, double[] Target)> samples, double damping, double[] white, CieXyz labWhite)
     {
         if (samples.Count < 6) return null;
         var gram = new double[3, 3];
@@ -493,13 +505,13 @@ public static partial class IccFineTune
         if (Inverse(ToMatrix(gram)) is not { } inverse) return null;
         var fitted = ToArray(ToMatrix(cross) * inverse);
         double whiteNorm = white.Sum(v => v * v);
-        // Project onto C * D65 = D65 so colour reads cannot fight the neutral ladder.
+        // Project onto C * white = white so colour reads cannot fight the neutral ladder.
         var fittedWhite = Apply(ToMatrix(fitted), white);
         var whiteError = Enumerable.Range(0, 3).Select(row => white[row] - fittedWhite[row]).ToArray();
         for (int row = 0; row < 3; row++) for (int column = 0; column < 3; column++) fitted[row, column] += whiteError[row] * white[column] / whiteNorm;
         var delta = new double[3, 3];
         for (int row = 0; row < 3; row++) for (int column = 0; column < 3; column++) delta[row, column] = damping * (fitted[row, column] - (row == column ? 1.0 : 0.0));
-        // Re-project the damped delta so it has exactly zero effect on D65.
+        // Re-project the damped delta so it has exactly zero effect on white.
         var drift = Apply(ToMatrix(delta), white);
         for (int row = 0; row < 3; row++) for (int column = 0; column < 3; column++) delta[row, column] -= drift[row] * white[column] / whiteNorm;
         const double diagonalBound = 0.04, crossBound = 0.025;
@@ -516,8 +528,8 @@ public static partial class IccFineTune
         for (int row = 0; row < 3; row++) for (int column = 0; column < 3; column++) correctionArray[row, column] = (row == column ? 1.0 : 0.0) + delta[row, column] * limit;
         var correction = ToMatrix(correctionArray);
         if (Inverse(correction) is null) return null;
-        double beforeMean = samples.Sum(s => De2000(s.Measured, s.Target)) / samples.Count;
-        double afterMean = samples.Sum(s => De2000(Apply(correction, s.Measured), s.Target)) / samples.Count;
+        double beforeMean = samples.Sum(s => De2000(s.Measured, s.Target, labWhite)) / samples.Count;
+        double afterMean = samples.Sum(s => De2000(Apply(correction, s.Measured), s.Target, labWhite)) / samples.Count;
         // A least-squares XYZ improvement is not automatically a perceptual one.
         double minimumGain = Math.Max(0.01, beforeMean * 0.01);
         if (afterMean > beforeMean - minimumGain) return null;
@@ -809,6 +821,10 @@ public static partial class IccFineTune
 
         var whiteTarget = request.TargetWhite is { IsValid: true } xy ? xy : Illuminants.D65;
         double[] Neutral(double y) => [y * whiteTarget.X / whiteTarget.Y, y, y * (1 - whiteTarget.X - whiteTarget.Y) / whiteTarget.Y];
+        // Colour errors are judged against the white the profile aims at.
+        var labWhite = whiteTarget == Illuminants.D65 ? LabWhite
+            : new CieXyz(RefNits * whiteTarget.X / whiteTarget.Y, RefNits, RefNits * (1 - whiteTarget.X - whiteTarget.Y) / whiteTarget.Y);
+        var whiteAdaptation = WireWhiteAdaptation(isHdr, whiteTarget);
         double mastering = 1000.0;
         foreach (var row in request.Readings)
         {
@@ -855,7 +871,7 @@ public static partial class IccFineTune
                 Name = row.Name ?? "",
                 TargetNits = R3(target[1]),
                 MeasuredNits = R3(measured[1]),
-                De2000 = R3(De2000(measured, target)),
+                De2000 = R3(De2000(measured, target, labWhite)),
                 Gains = Round(gains, 4),
             });
             bool chromatic = Math.Abs(tx - whiteTarget.X) > 0.002 || Math.Abs(ty - whiteTarget.Y) > 0.002;
@@ -1095,12 +1111,16 @@ public static partial class IccFineTune
                 S15(data, off + matrixOffset + 32), S15(data, off + matrixOffset + 36), S15(data, off + matrixOffset + 40));
             var originalMatrix = currentMatrix;
             var matrixSamples = colorSamples.Select(s => (s.Measured, s.Target)).ToList();
-            matrixCorrection = Mhc2ResidualMatrix(matrixSamples, damping, Neutral(1));
+            matrixCorrection = Mhc2ResidualMatrix(matrixSamples, damping, Neutral(1), labWhite);
             if (matrixCorrection is { } correction)
             {
                 // The builder's MHC2 direction is physical * inverse(wire) * matrix; a correction
                 // mapping measured XYZ back to target XYZ belongs on the right of the matrix.
-                var updatedMatrix = currentMatrix * correction;
+                // That side is the D65 wire domain, where a neutral source is D65, while the fit lives in
+                // the measured domain, where neutral is the target white. S maps one to the other, so the
+                // correction is carried across as S^-1 * C * S and keeps wire D65 fixed.
+                var inputCorrection = whiteAdaptation is { } s && Inverse(s) is { } inverseS ? inverseS * (correction * s) : correction;
+                var updatedMatrix = currentMatrix * inputCorrection;
                 if (updatedMatrix.ToArray().All(v => double.IsFinite(v) && Math.Abs(v) < 4.0))
                 {
                     for (int row = 0; row < 3; row++)
@@ -1114,7 +1134,7 @@ public static partial class IccFineTune
                     foreach (var sample in colorSamples)
                     {
                         var predicted = Apply(correction, sample.Measured);
-                        colorLevels[sample.LevelIndex] = colorLevels[sample.LevelIndex] with { PredictedDe2000 = R3(De2000(predicted, sample.Target)) };
+                        colorLevels[sample.LevelIndex] = colorLevels[sample.LevelIndex] with { PredictedDe2000 = R3(De2000(predicted, sample.Target, labWhite)) };
                     }
                 }
                 else matrixCorrection = null;
@@ -1329,6 +1349,9 @@ public static partial class IccFineTune
         if (colorSamples.Count > 0 && tags.ContainsKey("B2A0"))
         {
             var adapt = ChromaticAdaptation.AdaptationMatrix(D65White, Illuminants.IccD50Xyz) ?? Matrix3.Identity;
+            // Each patch is looked up where a colour-managed app sends its source, so a target in the
+            // white-adapted gamut is first taken back to that D65 source.
+            if (whiteAdaptation is { } wireToTarget && Inverse(wireToTarget) is { } targetToWire) adapt *= targetToWire;
             const double encode = 32768.0 / 65535.0;
 
             double LocalSlope(double wire)
@@ -1348,7 +1371,7 @@ public static partial class IccFineTune
                 var gains = MaskWeakChannels(ChannelGains(measured, target), measured);
                 if (hasMhc2 && matrixCorrection is { } correction)
                 {
-                    colorLevels[sample.LevelIndex] = colorLevels[sample.LevelIndex] with { PostMatrixDe2000 = R3(De2000(Apply(correction, measured), target)) };
+                    colorLevels[sample.LevelIndex] = colorLevels[sample.LevelIndex] with { PostMatrixDe2000 = R3(De2000(Apply(correction, measured), target, labWhite)) };
                 }
                 // Fine-tune moves only: a colour cell never shifts by more than a few percent per pass.
                 var effective = gains.Select(g => Math.Max(0.90, Math.Min(1.11, 1.0 + damping * (g - 1.0)))).ToArray();

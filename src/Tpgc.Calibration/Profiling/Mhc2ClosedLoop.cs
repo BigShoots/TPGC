@@ -20,6 +20,9 @@ public sealed record Mhc2StageBuild(
 /// <summary>The hardware and builder side of a closed-loop MHC2 refine.</summary>
 public interface IMhc2ClosedLoopHost
 {
+    /// <summary>The white the profile was made for; null is D65.</summary>
+    Tpgc.Core.Color.Chromaticity? TargetWhite { get; }
+
     /// <summary>
     /// Builds the profile of a stage (mhc2-seed, mhc2-provisional, mhc2-feedback-provisional or
     /// mhc2-final) from the saved characterization and the active-path rows measured so far.
@@ -209,7 +212,7 @@ public static class Mhc2ClosedLoop
             mhc2.AddRange(peak);
 
             host.Status("Peak response measured. Refining the neutral shoulder...");
-            var refine = await MeasureStageAsync(host, Mhc2ActivePath.PeakRefineSteps(peak), "MHC2 peak refinement", "The Windows MHC2 peak refinement", token);
+            var refine = await MeasureStageAsync(host, Mhc2ActivePath.PeakRefineSteps(peak, host.TargetWhite), "MHC2 peak refinement", "The Windows MHC2 peak refinement", token);
             mhc2.AddRange(refine);
 
             host.Status("Building the provisional final MHC2 profile for applied-path verification...");
