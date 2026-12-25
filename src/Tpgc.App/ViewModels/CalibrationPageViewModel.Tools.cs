@@ -101,6 +101,7 @@ public partial class CalibrationPageViewModel
         ClearAutoCalChartSeries();
         ClearReadingRows();
         ClearSavedPatches();
+        ForgetPlottedRuns();
         // Cleared charts leave nothing for the report either.
         ClearReportSnapshots();
         ResetThumbStates();

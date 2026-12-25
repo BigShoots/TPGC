@@ -304,6 +304,7 @@ public partial class CalibrationPageViewModel
         OnPropertyChanged(nameof(IsAutoCalTab));
         if (value == 2) RefreshAutoCalChoices();
         OnPropertyChanged(nameof(ShowAveragesTable));
+        ShowPlottedRun(value);
         RebuildThumbs();
         OnPropertyChanged(nameof(IsTwoPoint));
         OnPropertyChanged(nameof(ShowCustomGreyscale));

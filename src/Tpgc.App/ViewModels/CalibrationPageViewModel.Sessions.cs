@@ -242,6 +242,9 @@ public partial class CalibrationPageViewModel
         ClearReportSnapshots();
         ClearReadingRows();
         ClearSavedPatches();
+        ForgetPlottedRuns();
+        _greys.Clear();
+        _colorReadings.Clear();
         // The run to show goes last, so it stays on the charts.
         foreach (var run in runs.Where(r => r.Id != shown.Id).Append(shown))
         {
@@ -322,6 +325,9 @@ public partial class CalibrationPageViewModel
         {
             ClearReadingRows();
             ClearSavedPatches();
+            ForgetPlottedRuns();
+            _greys.Clear();
+            _colorReadings.Clear();
         }
         // Use the run's category. Color runs can include neutral patches and white/black references.
         bool color = record.Type switch
@@ -330,6 +336,7 @@ public partial class CalibrationPageViewModel
             "" or "custom" => record.Readings.Any(r => r.Kind is not (SeriesStepKind.Greyscale or SeriesStepKind.Reference)),
             _ => true,
         };
+        BeginPlot(color);
         _savedColorSeries = color ? ColorSeriesKey : null;
         var readings = ReadingRows(color);
         readings.Clear();
@@ -392,7 +399,9 @@ public partial class CalibrationPageViewModel
             _colorReadings.Add(new ColorInput(step, xyz));
             index++;
         }
+        _openingRun = true;
         SeriesTab = color ? 1 : 0;
+        _openingRun = false;
         if (_greys.Count > 0) UpdateCharts();
         UpdateColorCharts();
         var patches = new SavedPatchRun(_runKey, _colorReadings.ToArray(), _greyReport, _colorReport);

@@ -28,6 +28,7 @@ public partial class CalibrationPageViewModel
     private void BeginAutoCalCharts(MeasurementSeries series, bool color)
     {
         SaveAutoCalSession();
+        BeginPlot(color);
         _wizardChartSeries = series;
         _autoCalSession = new SessionRunBuffer(new SessionRecord
         {
