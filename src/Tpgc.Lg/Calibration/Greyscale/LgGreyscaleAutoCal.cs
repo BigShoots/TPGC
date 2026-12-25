@@ -136,6 +136,12 @@ public sealed class LgGreyscaleAutoCal
     /// <summary>The unit of the retry pauses (one second on hardware; zero in tests).</summary>
     public TimeSpan RetryDelayUnit { get; set; } = TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// The luminance check of each grey and the touch-up at the end, which PGenerator+ does not have.
+    /// Without them a run makes the same reads and uploads as PGenerator+.
+    /// </summary>
+    public bool LuminanceTouchUp { get; set; } = true;
+
     /// <summary>Optional status lines for a log.</summary>
     public Action<string>? Log { get; set; }
 
@@ -227,7 +233,7 @@ public sealed class LgGreyscaleAutoCal
             }
 
             bool upload = exit is "converged" or "max_inner";
-            if (upload && _options.Signal != LgGreyscaleSignal.DolbyVision)
+            if (upload && LuminanceTouchUp && _options.Signal != LgGreyscaleSignal.DolbyVision)
             {
                 var ladder = (int[])_cur.Clone();
                 try
@@ -499,7 +505,7 @@ public sealed class LgGreyscaleAutoCal
     {
         if (!(xyz.Y > 0) || !double.IsFinite(xyz.X + xyz.Y + xyz.Z)) return false;
         double sum = xyz.X + xyz.Y + xyz.Z;
-        if (xyz.Y < 0.5 && sum > 0 && Math.Abs(xyz.X / sum - 1.0 / 3) < 0.002 && Math.Abs(xyz.Y / sum - 1.0 / 3) < 0.002) return false;
+        if (xyz.Y < 0.5 && sum > 0 && Math.Abs(xyz.X / sum - 0.333333) < 0.0002 && Math.Abs(xyz.Y / sum - 0.333333) < 0.0002) return false;
         return true;
     }
 
@@ -530,8 +536,8 @@ public sealed class LgGreyscaleAutoCal
     private const int LuminanceAttempts = 6;
 
     // A small ΔE still allows about 1 % of luminance, which adds up with what the panel does later.
-    private static bool OnLuminance(LgGreyscaleStep step, bool white, double y, double target, int attempt) =>
-        white || step.Ire < LuminanceFromIre || attempt >= LuminanceAttempts || !(target > 0)
+    private bool OnLuminance(LgGreyscaleStep step, bool white, double y, double target, int attempt) =>
+        !LuminanceTouchUp || white || step.Ire < LuminanceFromIre || attempt >= LuminanceAttempts || !(target > 0)
         || Math.Abs(y / target - 1) <= LuminanceTolerance;
 
     private static string AttemptText(LgGreyscaleStep step, int attempt, int budget, double de, double y, double target) =>

@@ -320,98 +320,150 @@ public sealed class LgShadowFix(LgShadowFixOptions options, ILgShadowFixDevice d
         Progress?.Report(_progress);
     }
 
-    // A calibrated HDR grey locates its own sample on the 2.2 curve. If the
-    // panel does not respond to those moves, fall back to probing its zones.
+    /// <summary>
+    /// The next curve index for a grey sampled at <paramref name="j"/>. Its own response, measured
+    /// from the reads so far, is trusted more the further the curve has moved.
+    /// </summary>
+    public static double ToneNextIndex(double ire, double j, double uPrev, double yFirst, double yPrev, double target)
+    {
+        double g = ire <= 7 ? 3.0 : 2.5;
+        double moved = Math.Log(uPrev / j);
+        if (Math.Abs(moved) > 0.002 && yFirst > 0 && yPrev > 0)
+        {
+            double own = Math.Clamp(Math.Log(yPrev / yFirst) / moved, 1.5, 5);
+            g += (own - g) * Math.Min(1, Math.Abs(moved) / (ire <= 7 ? 0.04 : 0.02));
+        }
+        double limit = ire <= 30 ? 0.20 : 0.08;
+        return Math.Clamp(uPrev * Math.Pow(target / yPrev, 1 / g), j * (1 - limit), j * (1 + limit));
+    }
+
+    /// <summary>How far off its target a grey may be, as a fraction: wider near black.</summary>
+    public static double ToneTolerance(double ire, double tolerance) =>
+        (tolerance > 0 ? tolerance : 0.01) * (ire <= 7 ? 3 : ire <= 12 ? 2 : ire <= 17 ? 1.5 : 1);
+
+    private sealed class ToneGrey(LgShadowStep step, double target, double tolerance)
+    {
+        public readonly LgShadowStep Step = step;
+        public readonly double Target = target, Tolerance = tolerance;
+        public double First, Last, At, U, Error, BestU, BestError;
+        public bool Read, Moved;
+    }
+
+    // The tone mapping fix of PGenerator+ (hdr20_postcal_run_tone_fix), step by step: a calibrated HDR
+    // grey locates its own sample on the 2.2 curve, so no zone probe is needed. Null when it cannot be
+    // used on this panel; the zone probe then takes over.
     private async Task<LgShadowFixResult?> ToneAsync(CancellationToken ct)
     {
-        var steps = Enumerable.Range(1,13).Select(i => Step(i*5,options.InputMax,options.Limited,$"HDR {i*5}% grey"))
-            .Where(s => Target(s,options.Peak) > 0 && Target(s,options.Peak) <= .95*Ceiling(options.Peak,options.MaxLuma)).ToArray();
-        if (steps.Length == 0) return null;
-        static int[] Smooth(int[] curve) => MonotoneClamp(LgDpgCurve.SmoothLowEnd(curve).Item1);
+        const int maxPasses = 4;
+        double lift = options.TargetLift > 0 ? options.TargetLift : 1;
+        double ceiling = Ceiling(options.Peak, options.MaxLuma);
+        var greys = Enumerable.Range(1, 13)
+            .Select(i => Step(i * 5, options.InputMax, options.Limited, $"HDR {i * 5}% grey"))
+            .Where(s => Target(s, options.Peak) is > 0 and var nits && nits <= 0.95 * ceiling)
+            .Select(s => new ToneGrey(s, Target(s, options.Peak) * lift, ToneTolerance(s.Ire, options.TrimTolerance)))
+            .ToList();
+        if (greys.Count == 0) return null;
+        static int[] Smooth(int[] curve) => MonotoneClamp(LgDpgCurve.SmoothLowEnd(curve).Dpg);
         var start = Smooth(options.BaseDpg.ToArray());
-        var target = steps.Select(s=>Target(s,options.Peak)*options.TargetLift).ToArray();
-        var tol = steps.Select(s=>options.TrimTolerance*(s.Ire<=7 ? 3 : s.Ire<=12 ? 2 : s.Ire<=17 ? 1.5 : 1)).ToArray();
-        var levels = steps.Select(s=>s.Ire).ToArray();
-        int count = steps.Length;
-        double[] first = new double[count], at = new double[count], pos = new double[count], last = new double[count];
-        double[] best = new double[count], errors = new double[count];
-        var lifts = new Dictionary<int,IReadOnlyDictionary<double,double>>();
-        var all = Enumerable.Range(0,count).ToArray();
-        int[] Curve(double[] u) => Smooth(TrimWarp(start,all.Select(i=>(at[i],u[i])).ToArray(),true));
-        int pass = 0;
-        double before = 0;
-        for (; pass <= 4; pass++)
+        var levels = greys.Select(g => g.Step.Ire).ToArray();
+        var lifts = new Dictionary<int, IReadOnlyDictionary<double, double>>();
+
+        async Task<bool> LoadAsync(int[] curve)
         {
-            var todo = new HashSet<int>();
-            foreach (int i in all)
+            var (bound, message) = await device.BindAsync(curve, ct).ConfigureAwait(false);
+            if (!bound)
             {
-                if (pass==0) { todo.Add(i); continue; }
-                double error = Math.Abs(last[i]/target[i]-1);
-                if (error <= tol[i]*(pass==1 ? .5 : 1) || errors[i] > (levels[i]<=30 ? .60 : .20)) continue;
-                double g = levels[i]<=7 ? 3 : 2.5;
-                double moved = Math.Log(pos[i]/at[i]);
-                if (Math.Abs(moved) > .002)
-                {
-                    double measured = Math.Clamp(Math.Log(last[i]/first[i])/moved,1.5,5);
-                    g += (measured-g)*Math.Min(1,Math.Abs(moved)/(levels[i]<=7 ? .04 : .02));
-                }
-                double limit = levels[i]<=30 ? .20 : .08;
-                pos[i] = Math.Clamp(pos[i]*Math.Pow(target[i]/last[i],1/g),at[i]*(1-limit),at[i]*(1+limit));
-                todo.Add(i);
+                Log?.Invoke($"shadow fix: the TV did not confirm the curve ({message})");
+                return false;
             }
-            if (todo.Count==0) break;
-            if (pass==1)
-                foreach (int i in all.Where(i=>Math.Abs(pos[i]/at[i]-1)>.02))
-                {
-                    if (i>0) todo.Add(i-1);
-                    if (i+1<count) todo.Add(i+1);
-                }
-            var bind = await device.BindAsync(pass==0 ? start : Curve(pos),ct).ConfigureAwait(false);
-            if (!bind.Bound) throw new InvalidOperationException("HDR curve upload unconfirmed. "+bind.Message);
             await Settle(ct).ConfigureAwait(false);
-            var readings = new Dictionary<double,double>();
-            foreach (int i in todo.Order())
+            return true;
+        }
+
+        // Reads greys; one that fails keeps what it had. The key of the lifts is the pass, 1 for the start.
+        async Task<List<ToneGrey>> ReadAsync(IEnumerable<ToneGrey> todo, int pass)
+        {
+            var done = new List<ToneGrey>();
+            var row = new Dictionary<double, double>();
+            foreach (var g in todo)
             {
                 ct.ThrowIfCancellationRequested();
-                var y = await device.ReadAsync(steps[i],ct).ConfigureAwait(false);
+                var y = await device.ReadAsync(g.Step, ct).ConfigureAwait(false);
                 if (y is not > 0 || !double.IsFinite(y.Value))
                 {
-                    Log?.Invoke($"shadow fix: no reading at {levels[i]}% in pass {pass}, probing the zones instead");
-                    return null;
+                    Log?.Invoke($"shadow fix: {g.Step.Ire}% read failed in pass {pass - 1}");
+                    continue;
                 }
-                last[i] = y.Value;
-                readings[levels[i]] = last[i]/target[i]*options.TargetLift;
-                lifts[pass+1] = new Dictionary<double,double>(readings);
-                Progress?.Report(new() { Stage="tone", Message=$"HDR tone mapping · {levels[i]}% grey", Pass=pass+1,
-                    MaxPasses=5, Anchors=levels, Tolerance=options.TrimTolerance, TargetLift=options.TargetLift,
-                    Lifts=new Dictionary<int,IReadOnlyDictionary<double,double>>(lifts) });
-                if (pass==0)
-                {
-                    first[i] = last[i];
-                    best[i] = pos[i] = at[i] = TrimIndex(first[i],options.Peak);
-                    errors[i] = Math.Abs(last[i]/target[i]-1);
-                }
-                else
-                {
-                    double expected = (levels[i]<=7 ? 3 : 2.5)*Math.Log(pos[i]/at[i]);
-                    if (Math.Abs(expected)>3*tol[i] && Math.Log(last[i]/first[i])/expected < .25)
-                    {
-                        Log?.Invoke(FormattableString.Invariant($"shadow fix: {levels[i]}% did not follow the curve in pass {pass} ({first[i]:G4} to {last[i]:G4} cd/m2, index {at[i]:F1} to {pos[i]:F1}), probing the zones instead"));
-                        return null;
-                    }
-                    double error = Math.Abs(last[i]/target[i]-1);
-                    if (error<errors[i]) { best[i]=pos[i]; errors[i]=error; }
-                }
+                g.Last = y.Value;
+                g.Error = Math.Abs(g.Last / g.Target - 1);
+                done.Add(g);
+                row[g.Step.Ire] = g.Last / g.Target * lift;
+                lifts[pass] = new Dictionary<double, double>(row);
+                Progress?.Report(new() { Stage = "tone", Message = $"HDR tone mapping · {g.Step.Ire}% grey", Pass = pass,
+                    MaxPasses = maxPasses + 1, Anchors = levels, Tolerance = options.TrimTolerance, TargetLift = lift,
+                    Lifts = new Dictionary<int, IReadOnlyDictionary<double, double>>(lifts) });
             }
-            Log?.Invoke($"shadow fix pass {pass}: " + string.Join(" ", readings.Select(r => FormattableString.Invariant($"{r.Key}%={r.Value:F3}"))));
-            if (pass==0) before=errors.Max();
-            if (all.All(i=>errors[i]<=tol[i])) break;
+            Log?.Invoke($"shadow fix pass {pass - 1}: " + string.Join(" ", row.Select(r => FormattableString.Invariant($"{r.Key}%={r.Value:F3}"))));
+            return done;
         }
-        bool changed = !best.SequenceEqual(at);
-        bool good = all.All(i=>errors[i]<=tol[i]);
-        return new() { Corrected=changed ? Curve(best) : start, ToneApplied=true, Changed=changed,
-            Status=good ? "converged" : "best_effort", WithinTolerance=good, BaselineWorst=before, BestWorst=errors.Max(),
-            Passes=Math.Min(pass+1,5), Summary=$"HDR tone mapping · worst measured error {before:P1} → {errors.Max():P1}." };
+
+        if (!await LoadAsync(start).ConfigureAwait(false)) return null;
+        foreach (var g in await ReadAsync(greys, 1).ConfigureAwait(false))
+        {
+            g.Read = true;
+            g.First = g.Last;
+            g.At = g.U = g.BestU = TrimIndex(g.First, options.Peak);
+            g.BestError = g.Error;
+        }
+        var ok = greys.Where(g => g.Read).ToList();
+        if (ok.Count < 0.75 * greys.Count)
+        {
+            Log?.Invoke("shadow fix: too many greys could not be read, probing the zones instead");
+            return null;
+        }
+        double before = ok.Max(g => g.Error);
+        int[] Curve(Func<ToneGrey, double> to) => Smooth(TrimWarp(start, ok.Select(g => (g.At, to(g))).ToArray(), true));
+        // A grey this far off is not a matter of the curve.
+        var fixable = ok.Where(g => g.BestError <= (g.Step.Ire <= 30 ? 0.60 : 0.20)).ToList();
+        int passes = 0;
+        for (int pass = 1; pass <= maxPasses; pass++)
+        {
+            var todo = fixable.Where(g => g.Error > g.Tolerance).ToList();
+            if (todo.Count == 0) break;
+            // Greys inside their tolerance, but by less than half of it, move along once without another read.
+            var nudge = pass == 1 ? fixable.Where(g => g.Error > g.Tolerance / 2 && g.Error <= g.Tolerance).ToList() : [];
+            foreach (var g in todo.Concat(nudge)) g.U = ToneNextIndex(g.Step.Ire, g.At, g.U, g.First, g.Last, g.Target);
+            foreach (var g in nudge) g.BestU = g.U;
+            // A dark grey beside one that moves far is carried along by the curve, so it is read again.
+            var beside = new List<ToneGrey>();
+            for (int i = 0; pass == 1 && i < ok.Count; i++)
+            {
+                if (todo.Contains(ok[i]) || ok[i].Step.Ire > 30) continue;
+                if (new[] { i - 1, i + 1 }.Any(n => n >= 0 && n < ok.Count && Math.Abs(ok[n].U / ok[n].At - 1) > 0.02)) beside.Add(ok[i]);
+            }
+            if (!await LoadAsync(Curve(g => g.U)).ConfigureAwait(false)) break;
+            passes = pass;
+            var stuck = new List<ToneGrey>();
+            foreach (var g in await ReadAsync(todo.Concat(beside).OrderBy(g => g.Step.Ire), pass + 1).ConfigureAwait(false))
+            {
+                if (g.Error < g.BestError || beside.Contains(g)) (g.BestError, g.BestU) = (g.Error, g.U);
+                if (g.Moved) continue;
+                g.Moved = true;
+                double expected = 2.2 * Math.Log(g.U / g.At);
+                if (Math.Abs(expected) > 3 * g.Tolerance && Math.Log(g.Last / g.First) / expected < 0.25) stuck.Add(g);
+            }
+            if (stuck.Count > 0)
+            {
+                Log?.Invoke($"shadow fix: {string.Join("/", stuck.Select(g => g.Step.Ire))}% did not follow the curve, probing the zones instead");
+                return null;
+            }
+        }
+        double after = ok.Max(g => g.BestError);
+        bool changed = ok.Any(g => Math.Abs(g.BestU - g.At) > 1e-6);
+        bool good = ok.All(g => g.BestError <= g.Tolerance);
+        return new() { Corrected = changed ? Curve(g => g.BestU) : start, ToneApplied = true, Changed = changed,
+            Status = good ? "converged" : "best_effort", WithinTolerance = good, BaselineWorst = before, BestWorst = after,
+            Passes = passes + 1, Summary = $"HDR tone mapping · worst measured error {before:P1} → {after:P1}." };
     }
 
     private async Task Settle(CancellationToken ct)

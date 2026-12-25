@@ -155,8 +155,11 @@ public static class LgGreyscaleMath
     {
         var rgb = p3 ? RgbP3(xyz) : Rgb709(xyz);
         if (options.WhiteX == .3127 && options.WhiteY == .329) return rgb;
+        // The scale is relative to D65, which the matrices turn into almost, not exactly, equal channels.
         var white = TargetXyz(options.WhiteX, options.WhiteY, 1);
-        var scale = p3 ? RgbP3(white) : Rgb709(white);
+        var d65 = TargetXyz(.3127, .329, 1);
+        var (scale, reference) = p3 ? (RgbP3(white), RgbP3(d65)) : (Rgb709(white), Rgb709(d65));
+        for (int i = 0; i < 3; i++) scale[i] /= reference[i];
         if (scale.All(v => v > 0))
             for (int i = 0; i < 3; i++) rgb[i] /= scale[i];
         return rgb;
