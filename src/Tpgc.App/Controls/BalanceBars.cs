@@ -71,24 +71,22 @@ public sealed class BalanceBars : Control
             Math.Max(0, bounds.Height - 10 - labelHeight - headHeight));
         if (plot.Width < 20 || plot.Height < 10) return;
 
-        // A rounded scale with headroom so the longest bar never touches the edge, at least ±5.
-        var maxAbs = 0.0;
-        foreach (var bar in bars)
-            if (bar.Deviation is { } d && double.IsFinite(d)) maxAbs = Math.Max(maxAbs, Math.Abs(d));
-        var deviation = ShowTracks ? Math.Max(2, maxAbs * 1.15) : Math.Max(5, NiceHalfRange(maxAbs * 1.6));
         var mid = plot.Y + plot.Height / 2;
-        var scale = plot.Height / 2 / deviation;
+        var half = plot.Height / 2;
 
         var grid = new Pen(ChartTheme.GridBrush, 1);
         var axis = new Pen(ChartTheme.ReferenceBrush, 1, new DashStyle([4, 3], 0));
         if (!ShowTracks)
         {
-            context.DrawLine(grid, new Point(plot.Left, plot.Top), new Point(plot.Right, plot.Top));
-            context.DrawLine(grid, new Point(plot.Left, plot.Bottom), new Point(plot.Right, plot.Bottom));
+            foreach (var mark in Marks)
+                foreach (var side in (ReadOnlySpan<int>)[1, -1])
+                {
+                    var y = mid - side * Share(mark) * half;
+                    context.DrawLine(grid, new Point(plot.Left, y), new Point(plot.Right, y));
+                    if (mark == Marks[^1]) Label(context, (100 + side * mark).ToString("0", CultureInfo.InvariantCulture), plot.Left - 4, y);
+                }
             context.DrawLine(axis, new Point(plot.Left, mid), new Point(plot.Right, mid));
-            Label(context, Number(100 + deviation), plot.Left - 4, plot.Top);
             Label(context, "100", plot.Left - 4, mid);
-            Label(context, Number(100 - deviation), plot.Left - 4, plot.Bottom);
         }
 
         var slot = plot.Width / bars.Count;
@@ -104,13 +102,21 @@ public sealed class BalanceBars : Control
                 var track = new Rect(cx - trackWidth / 2, plot.Top, trackWidth, plot.Height);
                 context.FillRectangle(ChartTheme.GridBrush, track, 4);
                 context.DrawLine(centreLine, new Point(track.Left + 3, mid), new Point(track.Right - 3, mid));
+                using (context.PushOpacity(0.35))
+                    foreach (var mark in Marks)
+                        foreach (var side in (ReadOnlySpan<int>)[1, -1])
+                        {
+                            var y = Math.Round(mid - side * Share(mark) * half) + 0.5;
+                            context.DrawLine(centreLine, new Point(track.Left + 1, y), new Point(track.Left + 6, y));
+                            context.DrawLine(centreLine, new Point(track.Right - 6, y), new Point(track.Right - 1, y));
+                        }
             }
             var head = ChartTheme.Format(bar.Label, 10, ShowTracks ? new SolidColorBrush(bar.Color) : ChartTheme.LabelBrush,
                 bold: ShowTracks);
             context.DrawText(head, new Point(cx - head.Width / 2, bounds.Y + 3));
             if (bar.Deviation is { } v && double.IsFinite(v))
             {
-                var h = Math.Clamp(v, -deviation, deviation) * scale;
+                var h = Math.Sign(v) * Share(v) * half;
                 var top = h >= 0 ? mid - h : mid;
                 context.FillRectangle(new SolidColorBrush(bar.Color), new Rect(cx - barWidth / 2, top, barWidth, Math.Max(1, Math.Abs(h))), 2);
             }
@@ -123,17 +129,20 @@ public sealed class BalanceBars : Control
         }
     }
 
-    /// <summary>The next 1, 2 or 5 step at or above the value.</summary>
-    private static double NiceHalfRange(double value)
+    /// <summary>
+    /// Length of a bar as a share of its half of the plot, 0 to 1. The scale is fixed: an error always
+    /// has the same length, whatever the other bars show, and a larger one is always longer. It is
+    /// close to a straight line for the first few percent and then flattens.
+    /// </summary>
+    internal static double Share(double deviation)
     {
-        if (!(value > 0)) return 1;
-        var magnitude = Math.Pow(10, Math.Floor(Math.Log10(value)));
-        var normalized = value / magnitude;
-        var step = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
-        return step * magnitude;
+        const double knee = 15;
+        var v = Math.Min(100, Math.Abs(deviation));
+        return v / (v + knee) * (100 + knee) / 100;
     }
 
-    private static string Number(double v) => v.ToString(Math.Abs(v - Math.Round(v)) < 1e-9 ? "0" : "0.#", CultureInfo.InvariantCulture);
+    /// <summary>Marks on the scale, in percent.</summary>
+    private static readonly double[] Marks = [5, 20];
 
     private static void Label(DrawingContext context, string value, double right, double centreY)
     {
