@@ -123,15 +123,14 @@ public partial class LutPageViewModel : PageViewModel
 
     private SeriesOptions SignalOptions()
     {
-        // The TV's own generator takes 10-bit video levels in SDR.
-        bool video = Signal != SignalMode.Sdr || _generators.Current is Tpgc.Lg.Patterns.LgTvPatternGenerator;
+        var (range, depth) = PatchFormat.For(_generators.Current, Signal);
         double peak = _settings.HdrMasteringPeakNits is >= 100 and <= 10000 ? _settings.HdrMasteringPeakNits : 1000;
         return new SeriesOptions
         {
             Signal = Signal,
             Gamma = Eotf,
-            Range = video ? SignalRange.Limited : SignalRange.Full,
-            BitDepth = video ? 10 : 8,
+            Range = range,
+            BitDepth = depth,
             MaxLuminance = peak,
             WindowPercent = Math.Clamp(_settings.PatchWindowPercent, 1, 100),
             AplPercent = _settings.MeasurementAplPercent,

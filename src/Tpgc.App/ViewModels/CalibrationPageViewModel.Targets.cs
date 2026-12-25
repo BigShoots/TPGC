@@ -1,3 +1,4 @@
+using Tpgc.App.Services;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -404,25 +405,16 @@ public partial class CalibrationPageViewModel
         HdrRollOff,
         MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000) with { PqScale = DiffuseScale };
 
-    /// <summary>The PGenerator's applied output when it carries this page's signal (not Dolby Vision).</summary>
-    private PGeneratorConfig? OutputConfig =>
-        Signal != SignalMode.DolbyVision && _generators.Current is PGeneratorRemoteGenerator { CurrentConfig: { } config }
-        && config.Signal == Signal ? config : null;
-
     /// <summary>True when an SDR run is drawn by the TV itself, which takes 10-bit video levels with super-white.</summary>
     private bool TvDrawsSdr => Signal == SignalMode.Sdr && _generators.Current is Tpgc.Lg.Patterns.LgTvPatternGenerator;
 
-    /// <summary>Code range of the series: the PGenerator's applied range, else Limited for HDR and the TV's own generator, Full for other SDR.</summary>
-    private SignalRange SeriesRange => Signal == SignalMode.DolbyVision ? (ManualDvFull ? SignalRange.Full : SignalRange.Limited) : OutputConfig?.Range ?? (IsHdr || TvDrawsSdr ? SignalRange.Limited : SignalRange.Full);
+    /// <summary>Code range of the series. Dolby Vision follows the patch range of the TV.</summary>
+    private SignalRange SeriesRange => Signal == SignalMode.DolbyVision
+        ? (ManualDvFull ? SignalRange.Full : SignalRange.Limited)
+        : PatchFormat.For(_generators.Current, Signal).Range;
 
-    /// <summary>Code depth of the series: the PGenerator's max bpc (12 is sent as 10-bit codes, as the
-    /// PGenerator+ meter does), else 10-bit HDR and TV-drawn SDR, 8-bit for other SDR.</summary>
-    private int SeriesBitDepth => OutputConfig?.BitDepth switch
-    {
-        8 => 8,
-        10 or 12 => 10,
-        _ => IsHdr || TvDrawsSdr ? 10 : 8,
-    };
+    /// <summary>Code depth of the series.</summary>
+    private int SeriesBitDepth => PatchFormat.For(_generators.Current, Signal).BitDepth;
 
     /// <summary>Signal settings shared by every series: code range and depth of the signal mode.</summary>
     private SeriesOptions SignalOptions() => new()
