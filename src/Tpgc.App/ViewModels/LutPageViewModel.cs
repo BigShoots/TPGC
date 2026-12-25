@@ -688,13 +688,8 @@ public partial class LutPageViewModel : PageViewModel
             var schedule = driftAnchors && VolumeDrift.AppliesTo(profile.Method) ? AnchorSchedule() : null;
             // The Measurement Options apply here too: pattern delay, insertion rests, low-light averaging.
             var options = MeasurementRunOptions.From(_settings, Signal != SignalMode.Sdr, _meters.CurrentSettings?.CorrectionFile);
-            var minimumSettle = TimeSpan.FromMilliseconds(Signal == SignalMode.Hdr10 ? 1000 : 1800);
-            options = options with
-            {
-                Anchors = schedule,
-                InsertionBeforeFirstRead = autoCal,
-                SettleDelay = autoCal && options.SettleDelay < minimumSettle ? minimumSettle : options.SettleDelay,
-            };
+            if (autoCal) options = ForAutoCal(options);
+            options = options with { Anchors = schedule };
             var result = await Task.Run(() => runner.RunAsync(series, options, progress, _run.Token));
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             if (!result.Completed)

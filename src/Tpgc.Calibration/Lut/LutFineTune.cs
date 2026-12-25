@@ -169,6 +169,7 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
             if (hdr) refs.Add(new("Grey", [.5, .5, .5], [], 0, false, Reference: true));
             var anchors = await read(refs, ct);
             var grey = anchors[^1];
+            log?.Invoke(FormattableString.Invariant($"fine tune {label}: white reads {anchors[0][1]:F2} cd/m2, grey {grey[1]:F2}"));
             double sum = grey.Sum();
             if (inferWhite && peak == 0 && sum > 0)
             {

@@ -172,7 +172,7 @@ public partial class LutPageViewModel
             CheckMode();
             var series = SeriesBuilder.BuildPoints(options, patches.Select(p=>(p.Signal[0],p.Signal[1],p.Signal[2])), "3D LUT fine tune");
             var runner = new SeriesRunner(_generators.Selected,meter);
-            var run = MeasurementRunOptions.From(_settings,signal=="hdr10",_meters.CurrentSettings?.CorrectionFile);
+            var run = ForAutoCal(MeasurementRunOptions.From(_settings,signal=="hdr10",_meters.CurrentSettings?.CorrectionFile));
             var progress = new Progress<SeriesProgress>(p=>
             {
                 if (p.Index >= patches.Count || !IsMeasuring) return;
@@ -239,6 +239,20 @@ public partial class LutPageViewModel
                 IsMeasuring = IsBusy = false;
             }
         }
+    }
+
+    /// <summary>
+    /// The timing of every Auto Cal reading. The insertion comes before the first patch too: without it
+    /// a C2 showed the white that follows a LUT upload 11% too dark.
+    /// </summary>
+    private SeriesRunOptions ForAutoCal(SeriesRunOptions options)
+    {
+        var minimumSettle = TimeSpan.FromMilliseconds(Signal == SignalMode.Hdr10 ? 1000 : 1800);
+        return options with
+        {
+            InsertionBeforeFirstRead = true,
+            SettleDelay = options.SettleDelay < minimumSettle ? minimumSettle : options.SettleDelay,
+        };
     }
 
     private bool CanOpenAutoCal() => !IsBusy && _lg is not null;
