@@ -446,7 +446,17 @@ public partial class CalibrationPageViewModel
         MaxLuminance = MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000,
         TargetGamut = SelectedGamut?.Key is { } key && key != "auto" ? key : null,
         CustomWhite = CustomWhiteOverride,
+        WrgbDisplay = IsWrgbType(),
     };
+
+    // The display type owns this. A plain "OLED" counts only while an LG OLED that is not a QD-OLED is connected.
+    private bool IsWrgbType()
+    {
+        var key = (SelectedDisplayType?.Key ?? "").ToLowerInvariant();
+        var model = _lg?.Session?.ModelName ?? "";
+        return key == "oled_generic" || key.Contains("wrgb") || key.Contains("woled")
+            || (key == "oled" && model.Contains("oled", StringComparison.OrdinalIgnoreCase) && !System.Text.RegularExpressions.Regex.IsMatch(model, @"qd[-_\s]*oled", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+    }
 
     /// <summary>The series of the open tab with the signal and targets applied, and its name.</summary>
     private (SeriesOptions Options, string Label) CurrentSeries()

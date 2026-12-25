@@ -208,6 +208,9 @@ public sealed record SeriesOptions
     /// <summary>Window area as a percentage of the screen, 1 to 100.</summary>
     public int WindowPercent { get; init; } = 10;
 
+    /// <summary>True for an OLED with a white subpixel, whose saturated colours are dimmer under relative Dolby Vision mapping.</summary>
+    public bool WrgbDisplay { get; init; }
+
     /// <summary>Average picture level for constant-APL patches, or null for a plain window.</summary>
     public int? AplPercent { get; init; }
 

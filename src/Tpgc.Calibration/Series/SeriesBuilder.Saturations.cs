@@ -113,7 +113,7 @@ public static partial class SeriesBuilder
                         rl = solved.Rgb.R;
                         gl = solved.Rgb.G;
                         bl = solved.Rgb.B;
-                        relative = solved.TargetY * (mode == SignalMode.Sdr ? 1
+                        relative = solved.TargetY * (mode == SignalMode.Sdr || c.DvRelative ? 1
                             : whiteReference > 0 ? 10000 / whiteReference : 1);
                     }
                     double scale = constant ? constantLevel : 1;

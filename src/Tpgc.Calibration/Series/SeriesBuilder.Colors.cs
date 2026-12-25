@@ -251,10 +251,22 @@ public static partial class SeriesBuilder
             bl /= peak;
             scale = 1 / peak;
         }
+        bool outside = Math.Min(rl, Math.Min(gl, bl)) < -1e-9;
         rl = Math.Max(0, rl);
         gl = Math.Max(0, gl);
         bl = Math.Max(0, bl);
         double scaled = yn * scale;
+        if (outside && c.Mode == SignalMode.Sdr)
+        {
+            // An SDR reference outside the target gamut (ColorChecker Cyan in BT.709) is sent as the
+            // nearest colour the gamut has, so that is its target.
+            var shown = w.Gamuts.Solve.ToXyz(new LinearRgb(rl, gl, bl));
+            if (shown.Y > 0)
+            {
+                var xy = shown.ToChromaticity();
+                (x, y, scaled) = (xy.X, xy.Y, shown.Y);
+            }
+        }
         double target = scaled;
         double r, g, b;
         if (c.PqCoded)
@@ -377,6 +389,26 @@ public static partial class SeriesBuilder
         }
         if (neutral) return new SolvedColor(fixedCodes[0], fixedCodes[1], fixedCodes[2], white, v.B, v.B);
         return SolveReferenceColor(w, new Chromaticity(v.A / total, v.B / total), v.B);
+    }
+
+    /// <summary>
+    /// The target luminance of a stored HDR10 "100% Red" to "100% Yellow" reading whose record still holds that
+    /// of the gamut corner. The patch is sent with its strongest container channel at the reference white,
+    /// so it asks for more light than that. Null when the record needs no correction.
+    /// </summary>
+    public static double? SentCornerLuminance(SignalMode signal, Sessions.SessionReading r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        if (signal != SignalMode.Hdr10 || r.HasAuthoredLuminance || r.Kind is not (SeriesStepKind.Primary or SeriesStepKind.Secondary)
+            || !r.Name.StartsWith("100% ", StringComparison.Ordinal)
+            || r.TargetLuminance is not > 0 || r.TargetX is not { } x || r.TargetY is not (> 0 and { } y)) return null;
+        double unit = (r.InputMax + 1) / 256.0;
+        double min = r.Range == SignalRange.Limited ? 16 * unit : 0, max = r.Range == SignalRange.Limited ? 235 * unit : r.InputMax;
+        double sent = TransferFunctions.PqDecode(Clamp01((Math.Max(r.R, Math.Max(r.G, r.B)) - min) / (max - min)));
+        double luminance = r.TargetLuminance.Value;
+        var rgb = RgbColorSpace.Bt2020.FromXyz(new Chromaticity(x, y).ToXyz(luminance));
+        double factor = sent / Math.Max(rgb.R, Math.Max(rgb.G, rgb.B));
+        return double.IsFinite(factor) && factor > 1.03 ? luminance * factor : null;
     }
 
     // The six full primaries and secondaries of the target gamut, at the level of the series.

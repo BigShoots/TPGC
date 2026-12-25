@@ -34,6 +34,7 @@ public static partial class SeriesBuilder
             case SeriesType.Colors:
                 drafts = BuildColors(context);
                 if (context.Mode == SignalMode.Hlg) RetargetHlg(context, drafts);
+                if (context.Mode is SignalMode.Hdr10 or SignalMode.DolbyVision) RetargetHdr(context, drafts);
                 AddReferenceSteps(context, drafts);
                 type = "colors";
                 title = options.Colors switch
@@ -47,7 +48,9 @@ public static partial class SeriesBuilder
                 break;
             case SeriesType.Saturations:
                 drafts = BuildSaturations(context);
+                if (context.Mode == SignalMode.Sdr && options.Saturations == SaturationSet.ConstantLuminance) RetargetConstantSdr(context, drafts);
                 if (context.Mode == SignalMode.Hlg) RetargetHlg(context, drafts);
+                if (context.Mode is SignalMode.Hdr10 or SignalMode.DolbyVision) RetargetHdr(context, drafts);
                 AddReferenceSteps(context, drafts);
                 type = "saturations";
                 title = options.Saturations == SaturationSet.ConstantLuminance
@@ -330,8 +333,9 @@ public static partial class SeriesBuilder
             // Dolby Vision with relative mapping are solved in the target gamut itself.
             Solve = c.Mode == SignalMode.Hlg || c.PqCoded ? container : Target;
             Chromaticity? custom = o.CustomWhite is { } w && w.X > 0 && w.Y > 0 && w.X < 1 && w.Y < 1 && w.X + w.Y < 1
-                ? w : null;
-            TargetWhite = custom is not null && AcceptsCustomWhite(Target) ? custom.Value : Target.White;
+                // P3-DCI has a white of its own, so a custom white is not in force there at all.
+                && AcceptsCustomWhite(Target) ? w : null;
+            TargetWhite = custom ?? Target.White;
             SolveWhite = custom is not null && AcceptsCustomWhite(Solve) ? TargetWhite : Solve.White;
             Target = Target.WithWhite(TargetWhite);
             Solve = Solve.WithWhite(SolveWhite);
@@ -381,6 +385,72 @@ public static partial class SeriesBuilder
             d.RelativeLuminance = xyz.Y > 0 ? xyz.Y : 0;
             double sum = xyz.X + xyz.Y + xyz.Z;
             if (sum > 0 && !d.IsNeutral) d.Target = new Chromaticity(xyz.X / sum, xyz.Y / sum);
+        }
+    }
+
+    // HDR10 and Dolby Vision codes stand for light, so a coloured patch asks for the luminance its codes
+    // decode to: PQ in the container, or for Dolby Vision with relative mapping gamma 2.2 in the target
+    // gamut. Some patches are authored with their strongest container channel at the reference
+    // white, which is brighter than the gamut corner itself: a P3 red sent that way asks for 30.4
+    // cd/m2, not 22.9. White and black keep their own targets.
+    private static void RetargetHdr(BuildContext c, List<Draft> drafts)
+    {
+        var range = ResolveChromaRange(c);
+        if (!(range.Span > 0) || !(c.PqWhiteReference > 0)) return;
+        var container = new GamutSetup(c).Solve;
+        foreach (var d in drafts)
+        {
+            if (d.RelativeLuminance is null || (d.IsNeutral && (d.R <= range.Min || d.R >= range.Max))) continue;
+            double Light(double code)
+            {
+                double signal = Clamp01((code - range.Min) / range.Span);
+                return c.DvRelative ? Math.Pow(signal, 2.2) : TransferFunctions.PqDecode(signal) / c.PqWhiteReference;
+            }
+            double r = Light(d.R), g = Light(d.G), b = Light(d.B);
+            double y = container.ToXyz(new LinearRgb(r, g, b)).Y;
+            if (c.DvRelative && c.Options.WrgbDisplay) y = WrgbRelativeLuminance(c, range, container, d, r, g, b, y);
+            d.RelativeLuminance = Math.Max(0, y);
+        }
+    }
+
+    // With relative mapping a WRGB OLED shows saturated colours dimmer than their light level: its filtered
+    // primaries reach about 65% of what the white subpixel gives. The sweep runs at one fixed drive, so it
+    // takes that in full; other patches move towards it with their saturation and drive.
+    private static double WrgbRelativeLuminance(BuildContext c, ChromaRange range, RgbColorSpace gamut, Draft d, double r, double g, double b, double full)
+    {
+        double common = Math.Min(r, Math.Min(g, b));
+        var m = gamut.RgbToXyz;
+        double commonY = common * (m.M10 + m.M11 + m.M12);
+        double chromaticY = m.M10 * (r - common) + m.M11 * (g - common) + m.M12 * (b - common);
+        double most = Math.Max(r, Math.Max(g, b));
+        if (c.Options.Type == SeriesType.Saturations)
+        {
+            bool cyan = most > 0 && g > r && b > r && Math.Abs(g - b) <= most * 0.002;
+            return commonY + (0.65 + (cyan ? 0.2 * common / most : 0)) * chromaticY;
+        }
+        double hi = Clamp01((Math.Max(d.R, Math.Max(d.G, d.B)) - range.Min) / range.Span);
+        double lo = Clamp01((Math.Min(d.R, Math.Min(d.G, d.B)) - range.Min) / range.Span);
+        if (!(hi > 0)) return full;
+        double drive = hi / ((2813.0 - 256) / 3504);
+        double weight = Clamp01((hi - lo) / hi * drive * drive);
+        return full + (commonY + 0.65 * chromaticY - full) * weight;
+    }
+
+    // HCFR encodes the constant-luminance patches with a fixed 2.22 power on the 219 steps of 8-bit video.
+    // The display shows them on the target curve, so that light is their target.
+    private static void RetargetConstantSdr(BuildContext c, List<Draft> drafts)
+    {
+        var range = ResolveChromaRange(c);
+        if (!(range.Span > 0)) return;
+        var gamut = new GamutSetup(c).Solve;
+        foreach (var d in drafts)
+        {
+            if (d.RelativeLuminance is null || (d.IsNeutral && (d.R <= range.Min || d.R >= range.Max))) continue;
+            double Light(double code) => c.SignalToLinear(Clamp01((code - range.Min) / range.Span));
+            var xyz = gamut.ToXyz(new LinearRgb(Light(d.R), Light(d.G), Light(d.B)));
+            if (!(xyz.Y > 0)) continue;
+            d.RelativeLuminance = xyz.Y;
+            if (!d.IsNeutral) d.Target = xyz.ToChromaticity();
         }
     }
 

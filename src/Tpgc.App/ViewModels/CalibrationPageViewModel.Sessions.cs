@@ -377,7 +377,7 @@ public partial class CalibrationPageViewModel
                 },
                 TargetChromaticity = r.TargetX is { } tx && r.TargetY is { } ty ? new Chromaticity(tx, ty) : null,
                 TargetRelativeLuminance = r.TargetRelativeLuminance,
-                TargetLuminance = r.TargetLuminance,
+                TargetLuminance = SeriesBuilder.SentCornerLuminance(record.Signal, r) ?? r.TargetLuminance,
                 HasAuthoredLuminance = r.HasAuthoredLuminance,
                 HasAuthoredChromaticity = r.HasAuthoredChromaticity,
                 IsWhiteReference = r.IsWhiteReference,
