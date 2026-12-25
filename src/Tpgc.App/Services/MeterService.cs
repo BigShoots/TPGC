@@ -153,7 +153,10 @@ public sealed class MeterService : IAsyncDisposable
             if (key != _linkKey) Link.Reset();
             _linkKey = key;
             if (meter is SpotreadMeter spotread)
+            {
                 spotread.LinkFailed += error => Link.Record(error.Message.TrimEnd('.'), DateTimeOffset.Now);
+                spotread.SessionLost += error => StartupLog.Write($"meter session lost: {error.GetType().Name}: {error.Message.ReplaceLineEndings(" ")}");
+            }
             Current = meter;
             CurrentChoice = choice;
             CurrentSettings = settings;

@@ -59,6 +59,12 @@ public sealed class SpotreadMeter : ISeriesMeter
     /// <summary>Raised when a reading fails because the link to the instrument was lost (see <see cref="MeterLinkMonitor.IsLinkFailure"/>).</summary>
     public event Action<Exception>? LinkFailed;
 
+    /// <summary>Raised when a failed reading ended the session, with the reason. The next reading opens a new one.</summary>
+    public event Action<Exception>? SessionLost;
+
+    // A failed reading ended the session; nobody closed the meter.
+    private volatile bool _lost;
+
     /// <inheritdoc />
     public async Task OpenAsync(MeterSettings settings, CancellationToken cancellationToken = default)
     {
@@ -74,6 +80,7 @@ public sealed class SpotreadMeter : ISeriesMeter
             }
 
             _session = null;
+            _lost = false;
             int port = _options.Port ?? await FindFirstPortAsync(cancellationToken).ConfigureAwait(false);
             string instrumentId = _options.UsbId ?? _options.Model ?? "unknown";
             bool spectrometer = _options.Kind == MeterKind.Spectrometer;
@@ -108,6 +115,7 @@ public sealed class SpotreadMeter : ISeriesMeter
             catch (Exception ex)
             {
                 Retire(session);
+                _lost = Settings is not null;
                 if (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
                 {
                     throw new MeterException("The meter was closed while it was starting.", ex);
@@ -143,6 +151,7 @@ public sealed class SpotreadMeter : ISeriesMeter
                 Retire(session);
             }
 
+            _lost = false;
             await _retirement.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -173,6 +182,10 @@ public sealed class SpotreadMeter : ISeriesMeter
     public async Task<SpotreadReading> ReadAsync(SpotreadReadRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (_lost && !IsOpen && CanRestartUnattended && Settings is { } settings)
+        {
+            await OpenAsync(settings, cancellationToken).ConfigureAwait(false);
+        }
         Session session = await EnterAsync(cancellationToken).ConfigureAwait(false);
         Task<SpotreadReading> reading = FinishReadAsync(session, request, cancellationToken);
         // Nobody may be waiting for a reading its caller cancelled.
@@ -196,6 +209,8 @@ public sealed class SpotreadMeter : ISeriesMeter
         {
             Retire(session);
             var translated = Translate(ex, cancellationToken, "reading");
+            _lost = true;
+            if (!cancellationToken.IsCancellationRequested) SessionLost?.Invoke(translated);
             if (!cancellationToken.IsCancellationRequested && MeterLinkMonitor.IsLinkFailure(translated))
                 LinkFailed?.Invoke(translated);
             throw translated;
