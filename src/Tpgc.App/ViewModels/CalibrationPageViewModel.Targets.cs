@@ -406,7 +406,12 @@ public partial class CalibrationPageViewModel
         TargetWhiteFollowsMeasured ? null : TargetWhiteNits,
         TargetBlackFollowsMeasured ? null : TargetBlackNits,
         HdrRollOff,
-        MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000) with { PqScale = DiffuseScale };
+        MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000) with { PqScale = DiffuseScale, DvMap = ChartDvMap };
+
+    // The map mode the readings on the charts were taken in, else the one the next reading will use.
+    private bool _runDvAbsolute = true;
+    private DvMapMode ChartDvMap => (_greys.Count + _colorReadings.Count > 0 && _runSignal == SignalMode.DolbyVision ? _runDvAbsolute : DvAbsoluteOutput)
+        ? DvMapMode.Absolute : DvMapMode.Relative;
 
     /// <summary>
     /// The target of a run in <paramref name="signal"/>. A run opened from another signal than the page
@@ -422,7 +427,7 @@ public partial class CalibrationPageViewModel
             _ => (TargetGamma.Bt1886, RgbColorSpace.Bt709),
         };
         return GreyscaleTarget.ForEotf(signal, eotf, space, CustomWhiteOverride ?? space.White, null, null, HdrRollOff,
-            MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000);
+            MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000) with { DvMap = _runDvAbsolute ? DvMapMode.Absolute : DvMapMode.Relative };
     }
 
     /// <summary>True when an SDR run is drawn by the TV itself, which takes 10-bit video levels with super-white.</summary>

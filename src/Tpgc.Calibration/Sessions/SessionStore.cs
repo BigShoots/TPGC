@@ -119,6 +119,9 @@ public sealed record SessionRecord
     public bool Completed { get; init; }
     public bool IsAutoCal { get; init; }
 
+    /// <summary>Dolby Vision: true when read in the Absolute map mode, false in Relative; null for older runs.</summary>
+    public bool? DvAbsolute { get; init; }
+
     /// <summary>Name of the pattern generator used.</summary>
     public string Generator { get; init; } = "";
 

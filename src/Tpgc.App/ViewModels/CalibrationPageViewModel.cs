@@ -673,6 +673,7 @@ public partial class CalibrationPageViewModel : PageViewModel
     private string TargetLabel(GreyscaleTarget target)
     {
         var name = EotfLabel(target.Mode);
+        if (target.Mode == SignalMode.DolbyVision) return target.DvMap == DvMapMode.Absolute ? "Target (ST 2084, absolute)" : "Target (gamma 2.2, relative)";
         if (target.IsPq) return target.RollOff ? $"Target ({name}, roll-off from {target.MasteringPeakNits:F0})" : $"Target ({name}, clipped)";
         return $"Target ({name})";
     }
@@ -1039,6 +1040,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         _savedColorSeries = null;
         _lastSeriesCompleted = false;
         _runSignal = series.Signal;
+        _runDvAbsolute = DvAbsoluteOutput;
         series = series with { Title = seriesLabel };
         // Colour rows keep the order of the full series, whichever steps a run measures.
         var order = new Dictionary<string, int>();

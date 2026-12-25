@@ -34,6 +34,7 @@ public partial class CalibrationPageViewModel
         {
             Title = series.Title,
             IsAutoCal = true,
+            DvAbsolute = series.Signal == SignalMode.DolbyVision ? false : null,
             Type = color ? "colors" : "greyscale",
             Signal = series.Signal,
             Started = DateTimeOffset.Now,
@@ -41,6 +42,8 @@ public partial class CalibrationPageViewModel
             Meter = _meters.CurrentChoice?.Label ?? "",
         });
         _runSignal = series.Signal;
+        // Calibration runs in the Relative map mode.
+        _runDvAbsolute = false;
         _runKey = $"{SignalKey(series.Signal)}-autocal-{(color ? "color" : "grey")}";
         _runLabel = series.Title;
         _runMeasured = DateTime.Now;

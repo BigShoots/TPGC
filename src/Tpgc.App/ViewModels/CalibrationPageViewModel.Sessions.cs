@@ -158,6 +158,7 @@ public partial class CalibrationPageViewModel
     {
         if (_sessions is null || record.Readings.Count == 0) return;
         var session = CurrentSession();
+        if (record.Signal == SignalMode.DolbyVision) record = record with { DvAbsolute = record.DvAbsolute ?? _runDvAbsolute };
         _pendingSessionRuns.Enqueue((record with { Session = session, SessionName = CurrentSessionName() }, merge ? _currentRunId : null, seriesPoints));
         if (SavePendingSessionRuns() is { } problem) ErrorText = problem;
     }
@@ -354,6 +355,7 @@ public partial class CalibrationPageViewModel
         HasColors = false;
         SummaryText = "";
         _runSignal = record.Signal;
+        _runDvAbsolute = record.DvAbsolute ?? !record.IsAutoCal;
         _runLabel = record.Title;
         // Its own report entry: an opened run must not replace the snapshot of the live series.
         _runKey = "saved-" + (record.Id.Length > 0 ? record.Id : record.Started.ToString("O", CultureInfo.InvariantCulture));

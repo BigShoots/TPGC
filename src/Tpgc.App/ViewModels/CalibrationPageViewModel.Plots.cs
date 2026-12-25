@@ -8,7 +8,7 @@ namespace Tpgc.App.ViewModels;
 public partial class CalibrationPageViewModel
 {
     private sealed record PlottedRun(string? Key, string Label, DateTime? Measured, string Meter, string? Id, SignalMode Signal,
-        GreyscaleInput[] Greys, ColorInput[] Colors, string? SavedColorSeries, ReadingRow[] Rows, SavedPatchRun? Patches);
+        GreyscaleInput[] Greys, ColorInput[] Colors, string? SavedColorSeries, ReadingRow[] Rows, SavedPatchRun? Patches, bool DvAbsolute);
 
     // The last run of the greyscale tab and of the colour tab in each signal mode, apart from the one on the charts.
     private readonly Dictionary<(SignalMode Signal, bool Color), PlottedRun> _plottedRuns = [];
@@ -19,7 +19,7 @@ public partial class CalibrationPageViewModel
     {
         if (_greys.Count + _colorReadings.Count == 0) return;
         _plottedRuns[(_runSignal, _plotIsColor)] = new(_runKey, _runLabel, _runMeasured, _runMeter, _currentRunId, _runSignal,
-            [.. _greys], [.. _colorReadings], _savedColorSeries, [.. ReadingRows(_plotIsColor)], _plotIsColor ? _savedColorPatches : _savedGreyPatches);
+            [.. _greys], [.. _colorReadings], _savedColorSeries, [.. ReadingRows(_plotIsColor)], _plotIsColor ? _savedColorPatches : _savedGreyPatches, _runDvAbsolute);
     }
 
     /// <summary>Called before the charts are emptied for a run of a tab; the run of the other tab stays available.</summary>
@@ -101,6 +101,7 @@ public partial class CalibrationPageViewModel
         SummaryText = "";
         (_runKey, _runLabel, _runMeasured, _runMeter, _currentRunId, _runSignal, _savedColorSeries) =
             (run.Key, run.Label, run.Measured, run.Meter, run.Id, run.Signal, run.SavedColorSeries);
+        _runDvAbsolute = run.DvAbsolute;
         _greys.AddRange(run.Greys);
         _colorReadings.AddRange(run.Colors);
         if (_greys.Count > 0) UpdateCharts();

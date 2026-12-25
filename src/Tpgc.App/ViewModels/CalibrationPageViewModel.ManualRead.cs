@@ -142,6 +142,7 @@ public partial class CalibrationPageViewModel
             _runMeter = _meters.CurrentChoice?.Label ?? "";
         }
         _runSignal = step.Patch.Signal;
+        _runDvAbsolute = DvAbsoluteOutput;
         if (IsColorTab) _savedColorSeries = null;
         MergeReading(readings, step, measurement, ManualRead.RowKey(step, _thumbSeriesSteps));
         SetThumbState(step.Name, ThumbState.Done);

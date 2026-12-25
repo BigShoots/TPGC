@@ -64,6 +64,12 @@ public sealed record GreyscaleTarget
     /// <summary>EOTF curve only: the signal mode the series was sent in.</summary>
     public SignalMode Mode { get; init; } = SignalMode.Sdr;
 
+    /// <summary>
+    /// Dolby Vision only: the map mode the readings were taken in. Absolute follows ST 2084;
+    /// Relative, which calibration uses, follows gamma 2.2 to the measured white.
+    /// </summary>
+    public DvMapMode DvMap { get; init; } = DvMapMode.Relative;
+
     /// <summary>Target white in cd/m2; null follows the measured white (the peak for PQ).</summary>
     public double? WhiteNits { get; init; }
 
@@ -267,6 +273,7 @@ public static class GreyscaleAnalysis
                 Gamma = target.Eotf,
                 TargetGamut = target.Gamut?.Key ?? "auto",
                 PqScale = target.PqScale,
+                DvMapMode = target.Mode == SignalMode.DolbyVision ? target.DvMap : null,
             }) ?? throw new ArgumentException("The target curve does not fit the signal mode.", nameof(target));
         }
         // In PQ the brightest reading is the display's peak, which the roll-off aims at.

@@ -264,6 +264,7 @@ public partial class CalibrationPageViewModel
             Gamma = Eotf,
             TargetGamut = TargetSpace.Key,
             PqScale = DiffuseScale,
+            DvMapMode = patch.Signal == SignalMode.DolbyVision ? ChartDvMap : null,
         });
         if (context is null) return "";
         double? master = HdrRollOff && MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : null;
