@@ -28,7 +28,7 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
     private record Pass(List<LutCorrection.Row> Rows, double[] White, double Scale, Score Score);
 
     /// <summary>Colours in the set, for the estimates and hints of the pages.</summary>
-    public static int ColourCount(bool hdr, bool thorough) => hdr ? (thorough ? 93 : 50) : thorough ? 96 : 36;
+    public static int ColourCount(bool hdr, bool thorough) => hdr ? (thorough ? 98 : 53) : thorough ? 96 : 36;
 
     public Chromaticity TargetWhite => white;
     private double[][] matrix = GamutRgbToXyz(hdr ? "bt2020" : gamut, white);
@@ -114,12 +114,18 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
             ("Orange", [1, half, 0]), ("Yellow green", [half, 1, 0]), ("Blue green", [0, 1, half]),
             ("Azure", [0, half, 1]), ("Violet", [half, 0, 1]), ("Rose", [1, 0, half]),
         ];
+        // Some sets (seen on a C2) lose a quarter of the light at once when a red or an orange reaches the
+        // edge of the gamut. Just inside it they behave like the colours before, and nearly all real
+        // colours lie there. So both are also read at 97%, or everything on the way to the edge would be
+        // raised by what only the edge needs.
+        int[] WithEdge(string name, int[] saturations) => hdr && (name is "Red" or "Orange") && saturations.Contains(100) ? [.. saturations[..^1], 97, 100] : saturations;
+
         foreach (var (name, rgb) in main)
             for (int i = 0; i < levels.Count; i++)
-                foreach (int s in levels[i].Saturations) Colour(name, rgb, i, s);
+                foreach (int s in levels[i].Name == " dim" ? levels[i].Saturations : WithEdge(name, levels[i].Saturations)) Colour(name, rgb, i, s);
         foreach (var (name, rgb) in between)
             for (int i = 0; i < levels.Count; i++)
-                foreach (int s in levels[i].Between) Colour(name, rgb, i, s);
+                foreach (int s in WithEdge(name, levels[i].Between)) Colour(name, rgb, i, s);
         if (!hdr) return patches;
 
         // Golden yellow, where gold, wood and sunlight lie, needs clearly less red than the orange
