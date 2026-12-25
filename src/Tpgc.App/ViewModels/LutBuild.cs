@@ -66,10 +66,11 @@ public sealed partial class LutBuild : ObservableObject
         IsVisible = true;
     }
 
-    /// <summary>The colours of the next readings. Those already there under the same name keep their result until they are read again.</summary>
+    /// <summary>The colours of the next readings. Those already there keep their result until they are read again.</summary>
     public void Expect(IEnumerable<LutBuildPoint> points)
     {
-        var next = points.ToDictionary(p => p.Name);
+        var shown = Points.Where(p => p.Read).ToDictionary(p => p.Name);
+        var next = points.Select(p => shown.TryGetValue(p.Name, out var old) ? p with { Read = true, Error = old.Error } : p).ToDictionary(p => p.Name);
         Points = [.. Points.Where(p => !next.ContainsKey(p.Name)).Select(p => p with { IsCurrent = false }), .. next.Values];
     }
 

@@ -44,7 +44,8 @@ public partial class CalibrationPageViewModel
     public partial bool CubeExpanded { get; set; }
 
     public bool Cie2D => !Cie3D;
-    public bool ShowDeltaEBars => !CieExpanded && !IsCubeSeries;
+    // Not while the cube shows a LUT being built: the bars would hold the raw panel.
+    public bool ShowDeltaEBars => !CieExpanded && !IsCubeSeries && !LutBuild.IsVisible;
     public bool ShowCube => IsCubeSeries && (!CieExpanded || CubeExpanded);
     public bool ShowCieChart => !(IsCubeSeries && CubeExpanded);
     public int CubeColumn => CubeExpanded ? 0 : 1;

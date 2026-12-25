@@ -150,7 +150,18 @@ public partial class CalibrationPageViewModel
     public Func<ushort[], bool, Action<string>, CancellationToken, Task<LutWorkflowResult>>? TuneFullLut { get; set; }
 
     /// <summary>The live cube of the 3D LUT stage and the fine tune.</summary>
-    public LutBuild LutBuild { get; set; } = new();
+    public LutBuild LutBuild
+    {
+        get;
+        set
+        {
+            field = value;
+            value.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(LutBuild.IsVisible)) OnPropertyChanged(nameof(ShowDeltaEBars));
+            };
+        }
+    } = new();
 
     /// <summary>One choice that sets Dark Detail, the shadow fix and the 3D LUT; Advanced shows them.</summary>
     [ObservableProperty]

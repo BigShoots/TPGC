@@ -413,6 +413,8 @@
               <v:LutBuildPanel x:Name="SideCube" DataContext="{Binding Calibration.LutBuild}" Height="240" IsVisible="{Binding IsVisible}" />
               <TextBlock Classes="label" Text="{Binding Calibration.CieChartLabel}" IsVisible="{Binding !Calibration.LutBuild.IsVisible}" />
               <c:CieChart x:Name="SideCie" IsVisible="{Binding !Calibration.LutBuild.IsVisible}" Data="{Binding Calibration.CieData}" LiveName="{Binding Calibration.LiveBar}" Height="240" AutomationProperties.Name="Live chromaticity" />
+              <!-- The bars would hold the raw panel while the cube shows the LUT being built. -->
+              <StackPanel Spacing="4" IsVisible="{Binding !Calibration.LutBuild.IsVisible}">
               <TextBlock Classes="label" Text="{Binding Calibration.ColorDeltaELabel}" TextWrapping="Wrap" />
               <WrapPanel ItemSpacing="12">
                 <CheckBox Content="Include luminance error" FontSize="12" MinHeight="22" IsChecked="{Binding Calibration.ColorIncludeLuminance}"
@@ -423,6 +425,7 @@
                           ToolTip.Tip="Split each colour ΔE bar into the colour-only error and a luminance cap" />
               </WrapPanel>
               <c:BarChart x:Name="SideColorError" Data="{Binding Calibration.DeltaEBars}" LiveLabel="{Binding Calibration.LiveBar}" Height="140" AutomationProperties.Name="Live colour ΔE" />
+              </StackPanel>
             </StackPanel>
           </StackPanel>
         </Expander>
