@@ -141,9 +141,13 @@ public static class ChartTheme
     /// <summary>How the plot zoom works, shown by the "?" next to the vertical axis.</summary>
     public const string ZoomHelp = "Drag a box inside the plot to show only that section. Scroll on the Y axis to zoom vertically. Double-click the plot or the Y axis to reset.";
 
+    /// <summary>True while a chart is drawn into a report, where there is nothing to point at or zoom.</summary>
+    internal static bool IsPicture { get; set; }
+
     /// <summary>The "?" by the axis; its help box opens while the pointer is over it.</summary>
     public static void DrawZoomHelp(DrawingContext context, Avalonia.Rect glyph, Avalonia.Point? pointer, double width)
     {
+        if (IsPicture) return;
         context.DrawEllipse(null, new Pen(MutedBrush, 1), glyph.Center, 6, 6);
         var q = Format("?", 9, MutedBrush, bold: true);
         context.DrawText(q, new Avalonia.Point(glyph.Center.X - q.Width / 2, glyph.Center.Y - q.Height / 2));

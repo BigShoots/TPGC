@@ -28,7 +28,9 @@ public static class ChartImage
         root.Measure(size);
         root.Arrange(new Rect(size));
         using var bitmap = new RenderTargetBitmap(new PixelSize((int)size.Width, (int)size.Height), new Vector(96, 96));
-        bitmap.Render(root);
+        ChartTheme.IsPicture = true;
+        try { bitmap.Render(root); }
+        finally { ChartTheme.IsPicture = false; }
         using var stream = new MemoryStream();
         bitmap.Save(stream);
         return stream.ToArray();

@@ -342,13 +342,13 @@ public partial class CalibrationPageView : UserControl
         return await new ReportDialogWindow { DataContext = dialog }.ShowDialog<bool>(owner);
     }
 
-    /// <summary>The report pictures of a series, drawn by the same chart controls as the page.</summary>
+    /// <summary>The report pictures of a series, drawn by the same chart controls, in the same style, as the page.</summary>
     private static IReadOnlyList<ReportImage> RenderReportCharts(ReportSnapshot s)
     {
         var images = new List<ReportImage>();
         void Line(string title, ChartData? data)
         {
-            if (data is not null) images.Add(new ReportImage(title, ChartImage.Render(new LineChart { Data = data }, 640, 340)));
+            if (data is not null) images.Add(new ReportImage(title, ChartImage.Render(new LineChart { Data = data, ShowUnselectedMeasurements = false }, 640, 340)));
         }
         void Bars(string title, BarChartData? data, bool wide = false)
         {

@@ -101,7 +101,7 @@ public sealed record ChartData
 public sealed class LineChart : Control
 {
     public static readonly StyledProperty<bool> ShowUnselectedMeasurementsProperty =
-        AvaloniaProperty.Register<LineChart, bool>(nameof(ShowUnselectedMeasurements), true);
+        AvaloniaProperty.Register<LineChart, bool>(nameof(ShowUnselectedMeasurements));
 
     public bool ShowUnselectedMeasurements
     {
