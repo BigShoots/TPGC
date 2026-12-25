@@ -174,6 +174,20 @@ public sealed class SpotreadMeter : ISeriesMeter
     {
         ArgumentNullException.ThrowIfNull(request);
         Session session = await EnterAsync(cancellationToken).ConfigureAwait(false);
+        Task<SpotreadReading> reading = FinishReadAsync(session, request, cancellationToken);
+        // Nobody may be waiting for a reading its caller cancelled.
+        _ = reading.ContinueWith(static t => t.Exception, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return await reading.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Runs one reading to its end. A caller that cancels gets its answer at once, but the instrument
+    /// cannot stop halfway: the reading finishes here and the meter stays open, and the next operation
+    /// waits for it. Closing the meter still ends it.
+    /// </summary>
+    private async Task<SpotreadReading> FinishReadAsync(Session session, SpotreadReadRequest request, CancellationToken cancellationToken)
+    {
         try
         {
             return await ReadCoreAsync(session, request, cancellationToken).ConfigureAwait(false);
@@ -530,8 +544,10 @@ public sealed class SpotreadMeter : ISeriesMeter
 
     private async Task<SpotreadReading> ReadCoreAsync(Session session, SpotreadReadRequest request, CancellationToken callerToken)
     {
+        // Only a calibration, which asks the user to do something, stops with the caller.
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(callerToken, session.Token);
-        CancellationToken token = linked.Token;
+        CancellationToken promptToken = linked.Token;
+        CancellationToken token = session.Token;
         bool spectrometer = _options.Kind == MeterKind.Spectrometer;
         bool spyder = SpotreadCommandLine.IsSpyderFamily(_options.UsbId);
         TimeSpan timeout = request.Timeout ?? _options.ReadTimeout;
@@ -558,7 +574,7 @@ public sealed class SpotreadMeter : ISeriesMeter
                 if (SpotreadResultParser.TryParseLastComplete(text, out SpotreadResult? result, out _) && result is not null)
                 {
                     bool isNull = request.PatchDrivesLight && SpotreadReadPolicy.IsNullReading(result.Luminance, result.x, result.y);
-                    if (isNull && nullDiscards < _options.NullReadRetries)
+                    if (isNull && nullDiscards < _options.NullReadRetries && !callerToken.IsCancellationRequested)
                     {
                         // Another key is a new measurement; reading the same output again would not be.
                         nullDiscards++;
@@ -627,7 +643,7 @@ public sealed class SpotreadMeter : ISeriesMeter
 
                 if (!spectrometer && SpotreadPrompts.IsDarkCalibration(text))
                 {
-                    await DarkCalibrationAsync(session, token).ConfigureAwait(false);
+                    await DarkCalibrationAsync(session, promptToken).ConfigureAwait(false);
                     clock.Restart();
                     timeout += _options.CalibrationExtension;
                     offset = session.Length;
@@ -638,7 +654,7 @@ public sealed class SpotreadMeter : ISeriesMeter
 
                 if (spectrometer && !spyder && SpotreadPrompts.IsReferenceCalibration(text))
                 {
-                    await ReferenceCalibrationAsync(session, token).ConfigureAwait(false);
+                    await ReferenceCalibrationAsync(session, promptToken).ConfigureAwait(false);
                     clock.Restart();
                     timeout += _options.CalibrationExtension;
                     offset = session.Length;
