@@ -380,20 +380,20 @@
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" AutomationProperties.Name="Resize live charts and activity log" />
 
       <!-- Live charts and activity log -->
-      <Grid Grid.Column="2" RowDefinitions="Auto,*" RowSpacing="8" Margin="4,0,0,0">
+      <Grid Grid.Column="2" RowDefinitions="Auto,*" RowSpacing="8" Margin="4,0,0,0" SizeChanged="OnSideSizeChanged">
         <Expander Header="Live charts" IsExpanded="True">
           <StackPanel Spacing="8">
             <StackPanel IsVisible="{Binding LiveIsGrey}" Spacing="4">
               <TextBlock Classes="label" Text="RGB balance (%)" />
-              <c:LineChart Data="{Binding Calibration.BalanceChart}" Height="170" AutomationProperties.Name="Live RGB balance" />
+              <c:LineChart x:Name="SideBalance" Data="{Binding Calibration.BalanceChart}" Height="170" AutomationProperties.Name="Live RGB balance" />
               <TextBlock Classes="label" Text="{Binding Calibration.GreyDeltaELabel}" />
-              <c:BarChart Data="{Binding Calibration.ErrorChart}" LiveLabel="{Binding Calibration.LiveBar}" Height="140" AutomationProperties.Name="Live greyscale ΔE" />
+              <c:BarChart x:Name="SideGreyError" Data="{Binding Calibration.ErrorChart}" LiveLabel="{Binding Calibration.LiveBar}" Height="140" AutomationProperties.Name="Live greyscale ΔE" />
             </StackPanel>
             <StackPanel IsVisible="{Binding LiveIsColor}" Spacing="4">
               <TextBlock Classes="label" Text="{Binding Calibration.CieChartLabel}" />
-              <c:CieChart Data="{Binding Calibration.CieData}" LiveName="{Binding Calibration.LiveBar}" Height="240" AutomationProperties.Name="Live chromaticity" />
+              <c:CieChart x:Name="SideCie" Data="{Binding Calibration.CieData}" LiveName="{Binding Calibration.LiveBar}" Height="240" AutomationProperties.Name="Live chromaticity" />
               <TextBlock Classes="label" Text="{Binding Calibration.ColorDeltaELabel}" />
-              <c:BarChart Data="{Binding Calibration.DeltaEBars}" LiveLabel="{Binding Calibration.LiveBar}" Height="140" AutomationProperties.Name="Live colour ΔE" />
+              <c:BarChart x:Name="SideColorError" Data="{Binding Calibration.DeltaEBars}" LiveLabel="{Binding Calibration.LiveBar}" Height="140" AutomationProperties.Name="Live colour ΔE" />
             </StackPanel>
           </StackPanel>
         </Expander>

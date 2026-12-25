@@ -66,6 +66,23 @@ public partial class AutomationPageView : UserControl
     private async Task<bool> ConfirmAsync(string title, string message, string ok) =>
         TopLevel.GetTopLevel(this) is Window owner && await MessageWindow.ConfirmAsync(owner, title, message, ok);
 
+    // ---- Live charts ----
+
+    // The charts grow taller with the width of the panel, the CIE diagram close to square. The
+    // activity log below them always keeps some room.
+    private void OnSideSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        const double logRoom = 150, headers = 130, usualWidth = 440;
+        double width = e.NewSize.Width, room = e.NewSize.Height - logRoom - headers;
+        double scale = Math.Max(1, Math.Min(width / usualWidth, room / (170 + 140)));
+        SideBalance.Height = Math.Round(170 * scale);
+        SideGreyError.Height = Math.Round(140 * scale);
+        // The diagram takes the height first; the error bars get what it leaves.
+        double cie = Math.Max(240, Math.Min(0.85 * width, room - 140));
+        SideCie.Height = Math.Round(cie);
+        SideColorError.Height = Math.Round(Math.Clamp(room - cie, 140, 220));
+    }
+
     // ---- Activity log ----
 
     private bool _scrolling;
