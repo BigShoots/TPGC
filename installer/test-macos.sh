@@ -24,7 +24,7 @@ for f in "$bin"/*.dylib "$resources"/patchgen/*.dylib; do
   codesign --verify --strict "$f"
   otool -L "$f" >> diagnostics/libraries.log
 done
-for model in C6 G6; do
+for model in 42C6 55G6; do
   profiles=("$resources"/argyll/ccss/LG_"$model"_*.ccss)
   test -s "${profiles[0]}"
   grep -q '^CCSS' "${profiles[0]}"

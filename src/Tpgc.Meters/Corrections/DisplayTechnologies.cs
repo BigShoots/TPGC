@@ -70,6 +70,9 @@ public static partial class DisplayTechnologies
         "projector_rgb" => "DLP Projector RGB Filter Wheel",
         "projector_rgbw" => "DLP Projector RGBW Filter Wheel",
         "projector_rgbcmy" => "DLP Projector RGBCMY Filter Wheel",
+        "projector_laser" => "Laser Projector",
+        "projector_laser_dual" => "Dual Laser Projector",
+        "projector_laser_rgb" => "RGB Laser Projector",
         "crt" => "CRT",
         "unknown" => "Unknown",
         var other => CleanHeaderValue(other) is { Length: > 0 } cleaned ? cleaned : "Unknown",
@@ -156,6 +159,9 @@ public static partial class DisplayTechnologies
         list.Add(new("projector_rgb", "DLP Projector, RGB Filter Wheel", projector));
         list.Add(new("projector_rgbw", "DLP Projector, RGBW Filter Wheel", projector));
         list.Add(new("projector_rgbcmy", "DLP Projector, RGBCMY Filter Wheel", projector));
+        list.Add(new("projector_laser", "Laser Projector, Phosphor", projector));
+        list.Add(new("projector_laser_dual", "Laser Projector, Dual Laser", projector));
+        list.Add(new("projector_laser_rgb", "Laser Projector, RGB Laser", projector));
         list.Add(new("unknown", "Unknown", "Other"));
         return list;
     }

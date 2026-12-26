@@ -18,6 +18,15 @@ Section "TPGC" SEC_APP
   SectionIn RO
   SetShellVarContext current
   SetOutPath "$INSTDIR\app"
+  ; Meter profiles that were renamed; an upgrade would leave the old files in the list.
+  Delete "$INSTDIR\app\argyll\ccss\LG_C6_(WRGB_OLED)_-_X-Rite_ColorChecker_Studio_10nm.ccss"
+  Delete "$INSTDIR\app\argyll\ccss\LG_G6_(WRGB_OLED)_-_X-Rite_i1_Pro_2_3nm.ccss"
+  Delete "$INSTDIR\app\argyll\ccss\LG_B6_(WRGB_OLED)_-_JETI_1501_45nm.ccss"
+  Delete "$INSTDIR\app\argyll\ccss\LG_55G6_(WRGB_OLED)_-_Colorimetry_Research_CR-250_4nm.ccss"
+  Delete "$INSTDIR\app\argyll\ccss\LG_65G6_(WRGB_OLED)_-_Colorimetry_Research_CR-300_2nm.ccss"
+  Delete "$INSTDIR\app\argyll\ccss\LG_77G6_(WRGB_OLED)_-_Colorimetry_Research_CR-300_2nm.ccss"
+  Delete "$INSTDIR\app\argyll\ccss\LG_83G6_(WRGB_OLED)_-_Colorimetry_Research_CR-300_2nm.ccss"
+  Delete "$INSTDIR\app\argyll\ccss\LG_77C6H_(Primary_RGB_Tandem_WRGB_OLED_20)_-_Colorimetry_Research_CR-300_2nm.ccss"
   File /r "$%TPGC_SETUP_PAYLOAD%/*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 

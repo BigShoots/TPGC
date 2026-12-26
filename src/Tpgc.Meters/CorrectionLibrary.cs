@@ -96,6 +96,38 @@ public sealed record CorrectionSelection(string? DisplayType, string? Correction
 /// </summary>
 public sealed partial class CorrectionLibrary
 {
+    /// <summary>
+    /// Shipped files that were renamed or replaced, old name then current name. Saved settings can
+    /// still hold the old one. The LG G6 profile measured with an i1 Pro 2 was made on a 55G6, so it
+    /// leads to the 55G6 profile.
+    /// </summary>
+    private static readonly Dictionary<string, string> Renamed = new(StringComparer.Ordinal)
+    {
+        ["LG_C6_(WRGB_OLED)_-_X-Rite_ColorChecker_Studio_10nm.ccss"] =
+            "LG_42C6_(2026)_(WRGB_OLED)_-_X-Rite_ColorChecker_Studio_10nm.ccss",
+        ["LG_G6_(WRGB_OLED)_-_X-Rite_i1_Pro_2_3nm.ccss"] =
+            "LG_55G6_(2026)_(WRGB_OLED)_-_Colorimetry_Research_CR-250_4nm.ccss",
+        ["LG_B6_(WRGB_OLED)_-_JETI_1501_45nm.ccss"] =
+            "LG_B6_(2026)_(WRGB_OLED)_-_JETI_1501_45nm.ccss",
+        ["LG_55G6_(WRGB_OLED)_-_Colorimetry_Research_CR-250_4nm.ccss"] =
+            "LG_55G6_(2026)_(WRGB_OLED)_-_Colorimetry_Research_CR-250_4nm.ccss",
+        ["LG_65G6_(WRGB_OLED)_-_Colorimetry_Research_CR-300_2nm.ccss"] =
+            "LG_65G6_(2026)_(WRGB_OLED)_-_Colorimetry_Research_CR-300_2nm.ccss",
+        ["LG_77G6_(WRGB_OLED)_-_Colorimetry_Research_CR-300_2nm.ccss"] =
+            "LG_77G6_(2026)_(WRGB_OLED)_-_Colorimetry_Research_CR-300_2nm.ccss",
+        ["LG_83G6_(WRGB_OLED)_-_Colorimetry_Research_CR-300_2nm.ccss"] =
+            "LG_83G6_(2026)_(WRGB_OLED)_-_Colorimetry_Research_CR-300_2nm.ccss",
+        ["LG_77C6H_(Primary_RGB_Tandem_WRGB_OLED_20)_-_Colorimetry_Research_CR-300_2nm.ccss"] =
+            "LG_77C6H_(2026)_(Primary_RGB_Tandem_WRGB_OLED_20)_-_Colorimetry_Research_CR-300_2nm.ccss",
+    };
+
+    /// <summary>A saved correction choice under the current name of a shipped file; any other choice unchanged.</summary>
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(token))]
+    public static string? CurrentToken(string? token) =>
+        token is not null && token.StartsWith("ccss_", StringComparison.Ordinal) && Renamed.TryGetValue(token[5..], out string? name)
+            ? "ccss_" + name
+            : token;
+
     /// <summary>Display technology key, then the base display type and the default correction file.</summary>
     private static readonly Dictionary<string, (string Flag, string File)> Technologies = new(StringComparer.Ordinal)
     {
@@ -142,6 +174,11 @@ public sealed partial class CorrectionLibrary
         ["projector_rgb"] = ("l", ""),
         ["projector_rgbw"] = ("l", ""),
         ["projector_rgbcmy"] = ("l", ""),
+        // Laser light sources: blue laser with a yellow phosphor (Epson, JVC, Sony), blue and red
+        // lasers with a green phosphor (LG HU810P), and three lasers.
+        ["projector_laser"] = ("l", "JVC_DLA-NZ9_(Laser_Projector_-_High_Laser_-_Filter_Off)_-_Qalif_Spectro_18nm.ccss"),
+        ["projector_laser_dual"] = ("l", "XGIMI_Titan_(Dual_Laser_Projector)_-_Qalif_Spectro_18nm.ccss"),
+        ["projector_laser_rgb"] = ("l", "Hisense_C2_Ultra_(RGB_Laser_-_Brightness_100)_-_Qalif_Spectro_18nm.ccss"),
         ["unknown"] = ("l", ""),
         ["crt"] = ("c", "CRT.ccss"),
         ["l"] = ("l", ""),
@@ -162,7 +199,8 @@ public sealed partial class CorrectionLibrary
         ["lcd_wled_ips"] = "8", ["lcd_wled_pva"] = "9", ["lcd_wled_tft"] = "d",
         ["oled"] = "o", ["oled_generic"] = "w", ["qdoled"] = "o", ["amoled"] = "a", ["plasma"] = "m",
         ["projector"] = "p", ["projector_ccss"] = "p", ["projector_rgb"] = "A", ["projector_rgbw"] = "B",
-        ["projector_rgbcmy"] = "C", ["unknown"] = "u", ["crt"] = "c", ["l"] = "l", ["c"] = "c", ["p"] = "p",
+        ["projector_rgbcmy"] = "C", ["projector_laser"] = "p", ["projector_laser_dual"] = "p", ["projector_laser_rgb"] = "p",
+        ["unknown"] = "u", ["crt"] = "c", ["l"] = "l", ["c"] = "c", ["p"] = "p",
     };
 
     private static readonly string[] HeaderFields =
@@ -234,7 +272,7 @@ public sealed partial class CorrectionLibrary
     /// <returns>The -y value, and the correction file path or null.</returns>
     public (string DisplayType, string? CorrectionFile) ResolveDisplayType(string? key)
     {
-        key ??= string.Empty;
+        key = CurrentToken(key) ?? string.Empty;
         Match token = TokenRegex().Match(key);
         if (token.Success)
         {
@@ -265,7 +303,7 @@ public sealed partial class CorrectionLibrary
     /// </summary>
     public string? ResolveOverride(string? token)
     {
-        string trimmed = (token ?? string.Empty).Trim();
+        string trimmed = CurrentToken((token ?? string.Empty).Trim());
         if (trimmed.Length == 0)
         {
             return null;

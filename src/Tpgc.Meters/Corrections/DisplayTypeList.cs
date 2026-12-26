@@ -60,7 +60,8 @@ public static class DisplayTypeList
     /// <param name="refreshOfFile">Whether a correction token was made on a refresh display, when known.</param>
     public static (string Type, string? Profile) Migrate(string? type, string? profile, Func<string, bool?>? refreshOfFile = null)
     {
-        type ??= string.Empty;
+        type = CorrectionLibrary.CurrentToken(type) ?? string.Empty;
+        profile = CorrectionLibrary.CurrentToken(profile);
         if (type.StartsWith("ccss_", StringComparison.Ordinal) || type.StartsWith("custom_", StringComparison.Ordinal))
         {
             return (refreshOfFile?.Invoke(type) == true ? "refresh" : DefaultDisplayType, string.IsNullOrEmpty(profile) ? type : profile);

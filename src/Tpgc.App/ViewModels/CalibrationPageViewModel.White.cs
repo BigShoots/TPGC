@@ -53,8 +53,8 @@ public partial class CalibrationPageViewModel
     {
         // A first-time AWP choice may still be waiting for a spectrum. Refreshing the
         // catalog must keep those pending choices even though the saved target is older.
-        var display = createdDisplay ?? WhiteDisplay?.Key ?? _settings.WhiteDisplay;
-        var reference = WhiteReference?.Key ?? _settings.WhiteReference;
+        var display = createdDisplay ?? WhiteDisplay?.Key ?? CorrectionLibrary.CurrentToken(_settings.WhiteDisplay);
+        var reference = WhiteReference?.Key ?? CorrectionLibrary.CurrentToken(_settings.WhiteReference);
         _loadingWhite = true;
         try
         {
