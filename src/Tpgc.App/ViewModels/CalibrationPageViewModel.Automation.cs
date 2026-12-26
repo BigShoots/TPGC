@@ -476,7 +476,7 @@ public partial class CalibrationPageViewModel : IAutomationHost
         FullProfilingChoices = LutChoices(job.Mode == SignalMode.Hdr10);
         FullProfiling = FullProfilingChoices.FirstOrDefault(c => c.Key == job.Lut) ?? FullProfilingChoices[0];
         FullLattice = job.Lut == "lattice" ? FullLatticeSeries?.Invoke().FirstOrDefault(c => c.Key == job.Lattice) : null;
-        (FullDarkDetail, FullShadowFix, FullTuneAfter) = (job.DarkDetail, job.ShadowFix && job.Mode == SignalMode.Hdr10, job.TuneAfter);
+        (FullDarkDetail, FullShadowFix, FullTuneAfter) = (job.DarkDetail, job.RunsShadowFix, job.TuneAfter);
         (WizardTargetDe, _wizardFull, _wizardResult) = (job.TargetDeltaE, true, null);
         (FullResultsOpen, FullRetryOpen, WizardRetryOffered) = (false, false, false);
         WizardResultSummary = "";

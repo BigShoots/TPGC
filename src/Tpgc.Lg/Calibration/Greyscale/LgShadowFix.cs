@@ -41,6 +41,12 @@ public sealed record LgShadowFixOptions
     public double SeedCounts { get; init; }
 
     public bool UseMeasuredToneCurve { get; init; }
+
+    /// <summary>
+    /// Dolby Vision: only the measured tone curve is used. The zone probe is made for the HDR10 tone
+    /// mapping, so when the tone curve cannot be used the calibrated curve is kept as it is.
+    /// </summary>
+    public bool ToneOnly { get; init; }
     public bool TrimEnable { get; init; } = true;
     public double TrimTolerance { get; init; } = 0.01;
     public int TrimMaxPasses { get; init; } = 2;
@@ -477,6 +483,8 @@ public sealed class LgShadowFix(LgShadowFixOptions options, ILgShadowFixDevice d
     {
         if (options.BaseDpg.Count != Length) throw new ArgumentException("The Shadow Fix needs the 3072-value committed DPG.");
         if (options.UseMeasuredToneCurve && await ToneAsync(ct).ConfigureAwait(false) is { } tone) return tone;
+        if (options.ToneOnly)
+            return new() { Corrected = options.BaseDpg.ToArray(), Status = "reverted", Summary = "The greys did not follow the curve, so the calibrated curve was kept." };
         var baseDpg = options.BaseDpg.ToArray();
         double peak = options.Peak;
         double tol = options.Tolerance > 0 ? options.Tolerance : 0.05;

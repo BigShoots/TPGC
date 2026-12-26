@@ -1048,12 +1048,15 @@ public partial class CalibrationPageViewModel
             return;
         }
         string? restoreMapMode = null;
+        _dvUserMapMode = null;
         try
         {
             if (Signal == SignalMode.DolbyVision && _generators.Current is PGeneratorRemoteGenerator)
             {
                 SetWizardStatus("Switching the Dolby Vision map mode to Relative...");
                 restoreMapMode = await SetDvMapModeAsync("2", ct);
+                // Relative was the user's own setting when nothing had to change.
+                _dvUserMapMode = restoreMapMode is null ? "2" : null;
             }
             calibration = await _lg!.RunAsync("Entering LG calibration mode", async _ =>
             {

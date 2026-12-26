@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Tpgc.App.Services;
+using Tpgc.Calibration.Lut;
 using Tpgc.Calibration.Runner;
 using Tpgc.Core.Color;
 using Tpgc.Core.Patterns;
@@ -26,9 +27,9 @@ public sealed record ShadowFixCell(string Label, string Value, string Detail, st
     public bool IsMuted => State is "prev" or "wait";
 }
 
-// Tone Mapping Shadow Fix (HDR10): after the 3D LUT and tone map are committed, measures the
-// 5-30 % greys and trims the HDR tone curve so the shadows land on the PQ target, then trims
-// the mid-tones below the roll-off. Runs as a Full Auto Cal stage or on its own from the Tone
+// Tone Mapping Shadow Fix (HDR10 and Dolby Vision): after the 3D LUT and tone map, or the Dolby Vision
+// profile, are committed, measures the 5-65 % greys through the TV's own tone mapping and trims the
+// calibrated curve so they land on the PQ target. Runs as a Full Auto Cal stage or on its own from the Tone
 // Map panel, reloading the newest saved calibration of the picture mode.
 public partial class CalibrationPageViewModel
 {
@@ -47,6 +48,9 @@ public partial class CalibrationPageViewModel
     public ObservableCollection<ShadowFixCell> ShadowFixCells { get; } = [];
 
     private CancellationTokenSource? _shadowCts;
+
+    // The Dolby Vision map mode to go back to after the shadow fix; null when Absolute was already set.
+    private string? _dvUserMapMode;
 
     /// <summary>The stage line of the panel (PGenerator+ meterShadowFixStageText).</summary>
     internal static string ShadowStageText(LgShadowFixProgress p)
@@ -124,7 +128,7 @@ public partial class CalibrationPageViewModel
     }
 
     /// <summary>Binds DPG curves and reads greys for the Shadow Fix engine.</summary>
-    private sealed class ShadowDevice(CalibrationPageViewModel owner, double peak) : ILgShadowFixDevice
+    private sealed class ShadowDevice(CalibrationPageViewModel owner, double peak, bool dv = false) : ILgShadowFixDevice
     {
         private ReadInsertion? _insertion;
         private SeriesRunOptions? _run;
@@ -135,6 +139,7 @@ public partial class CalibrationPageViewModel
             var values = dpg.Select(v => (double)v).ToArray();
             try
             {
+                if (dv) return await BindDvAsync(values, cancellationToken);
                 var result = await owner._lg!.RunAsync("Committing the HDR tone curve", async _ =>
                 {
                     // Its own HDR session each bind, as the reference's DPG upload helper does: CAL_START
@@ -155,17 +160,37 @@ public partial class CalibrationPageViewModel
             }
         }
 
+        // A TV that refuses calibration mode still accepts the curve and then ignores it, so the start is checked here.
+        private async Task<(bool Bound, string Message)> BindDvAsync(double[] values, CancellationToken ct)
+        {
+            // The TV refuses calibration mode from an idle screen; a mid grey keeps Dolby Vision up.
+            await Dispatcher.UIThread.InvokeAsync(() => owner._generators.ShowPatchAsync(owner.DvMidGrey(), ct));
+            await Task.Delay(1500, ct);
+            return await owner._lg!.RunAsync("Committing the Dolby Vision tone curve", async _ =>
+            {
+                var calibration = await owner.AutoCalSessionAsync("dv", owner._wizardTv?.PictureMode);
+                var start = await calibration.StartAsync(calibration.UploadSessionBlock, ct);
+                if (!start.Ok) return (false, start.Message);
+                await calibration.DisableGammaStagesAsync(ct);
+                var upload = await calibration.Upload1dLutAsync(values, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true }, ct);
+                var end = await calibration.EndAsync(CancellationToken.None);
+                return (upload.Ok && end.Ok, upload.Ok ? end.Message : upload.Message);
+            }, ct);
+        }
+
         public async Task<double?> ReadAsync(LgShadowStep step, CancellationToken cancellationToken)
         {
             var settings = owner._settings;
+            // The engine works in 10-bit limited codes; Dolby Vision takes the same levels in 12 bits.
+            int code = dv ? step.Code * 4 : step.Code;
             var patch = new PatchRequest
             {
-                R = step.Code,
-                G = step.Code,
-                B = step.Code,
-                InputMax = step.InputMax,
+                R = code,
+                G = code,
+                B = code,
+                InputMax = dv ? 4095 : step.InputMax,
                 Range = step.Limited ? SignalRange.Limited : SignalRange.Full,
-                Signal = SignalMode.Hdr10,
+                Signal = dv ? SignalMode.DolbyVision : SignalMode.Hdr10,
                 WindowPercent = Math.Clamp(settings.PatchWindowPercent, 1, 100),
                 AplPercent = settings.MeasurementAplPercent,
                 MaxLuminance = owner.MasteringPeakNits is >= 100 and <= 10000 ? owner.MasteringPeakNits : 1000,
@@ -366,6 +391,90 @@ public partial class CalibrationPageViewModel
         ShadowFixVisible = false;
         return (true, result.Summary);
     }
+
+    /// <summary>
+    /// The Shadow Fix of Dolby Vision, after its profile is on the TV: measured in the Absolute map mode, which is
+    /// how the picture is watched, and corrected in the 1D LUT, the only curve a TV takes in Dolby Vision.
+    /// </summary>
+    private async Task<(bool Ok, string Message)> DvShadowFixAsync(IReadOnlyList<int> dpg, double peak, bool demo, CancellationToken ct)
+    {
+        if (!(peak > 0) || peak > 10000) return (false, "Skipped, because the peak luminance of this calibration is not known.");
+        ShadowFixVisible = true;
+        ShadowFixCells.Clear();
+        ShadowFixStageText = "Loading the calibrated tone curve";
+        ShadowFixActivity = "";
+        string? restoreMapMode = null;
+        ShadowDevice? shadowDevice = demo ? null : new ShadowDevice(this, peak, dv: true);
+        try
+        {
+            if (!demo)
+            {
+                SetWizardStatus("Switching the Dolby Vision map mode to Absolute...");
+                await SetDvMapModeAsync("1", ct);
+                restoreMapMode = _dvUserMapMode;
+                // The profile ends on bright patches, which lift the dark greys for a while. Correcting that lift
+                // would leave them too dark once the panel has cooled.
+                if (IsOledType())
+                {
+                    await _generators.ShowPatchAsync(DvGrey(256, "Black"), ct);
+                    for (int remaining = CalibrationLevels.RestSeconds(true); remaining > 0; remaining--)
+                    {
+                        SetWizardStatus($"Panel cooldown before the shadow fix · {remaining} s left");
+                        await Task.Delay(1000, ct);
+                    }
+                }
+            }
+            ILgShadowFixDevice device = shadowDevice is null ? new DemoShadowPanel(peak) : shadowDevice;
+            var options = ShadowOptions(dpg, peak, demo) with { InputMax = 1023, Limited = true, SeedCounts = 0, ToneOnly = true };
+            var engine = new LgShadowFix(options, device) { Progress = new Progress<LgShadowFixProgress>(OnShadowProgress), Log = StartupLog.Write };
+            var result = await Task.Run(() => engine.RunAsync(ct), CancellationToken.None);
+            var summary = result.Summary.Replace("HDR tone mapping", "Dolby Vision tone mapping", StringComparison.Ordinal);
+            if (!demo) StartupLog.Write($"DV shadow fix status={result.Status} passes={result.Passes} {summary}");
+            ShadowFixStageText = "Saving the corrected tone curve to the TV";
+            if (shadowDevice is not null)
+            {
+                var (bound, why) = await shadowDevice.BindAsync(result.Corrected, CancellationToken.None);
+                if (!bound) return (false, "The corrected curve was not saved: " + why);
+                if (result.Changed) ArchiveCalibration("shadow_fix", result.Corrected, peak, null, summary);
+            }
+            return (true, summary);
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, await KeepCalibratedDvCurveAsync(shadowDevice, dpg, "Stopped."));
+        }
+        catch (Exception error)
+        {
+            return (false, await KeepCalibratedDvCurveAsync(shadowDevice, dpg, error.Message));
+        }
+        finally
+        {
+            ShadowFixVisible = false;
+            if (shadowDevice is not null) await shadowDevice.RestoreSessionAsync();
+            await ClearPanelQuietlyAsync();
+            if (restoreMapMode is not null)
+            {
+                try { await SetDvMapModeAsync(restoreMapMode, CancellationToken.None); }
+                catch (Exception error) { StartupLog.Write("DV map mode not restored: " + error.Message); }
+            }
+        }
+    }
+
+    // A pass can be on the TV when the fix ends early; the greyscale result goes back.
+    private static async Task<string> KeepCalibratedDvCurveAsync(ShadowDevice? device, IReadOnlyList<int> dpg, string why)
+    {
+        if (device is null) return why;
+        var (bound, message) = await device.BindAsync(dpg, CancellationToken.None);
+        return why + (bound ? " The calibrated curve is back on the TV." : " The calibrated curve could not be put back: " + message);
+    }
+
+    private PatchRequest DvMidGrey() => DvGrey(2008, "50% grey");
+
+    private PatchRequest DvGrey(int code, string name) => new()
+    {
+        R = code, G = code, B = code, InputMax = 4095, Range = SignalRange.Limited, Signal = SignalMode.DolbyVision,
+        WindowPercent = 100, MaxLuminance = MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000, Name = name,
+    };
 
     /// <summary>One HDR session: the 3D LUT (verified), then the tone map with the curve, which ends calibration mode.</summary>
     private async Task<(bool Ok, string Message)> CommitHdrCalibrationAsync(ushort[]? lut3d, IReadOnlyList<int> dpg, double peak, CancellationToken ct)

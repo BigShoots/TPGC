@@ -160,7 +160,7 @@ public sealed partial class AutomationJobEditorViewModel : ObservableObject
     public bool IsAdvanced => Level?.Key == CalibrationLevels.Advanced;
     public bool ShowsLut => ShowsAutoCal && IsAdvanced && !IsDv;
     public bool ShowsDarkDetail => ShowsAutoCal && IsAdvanced;
-    public bool ShowsShadowFix => ShowsAutoCal && IsAdvanced && IsHdr10;
+    public bool ShowsShadowFix => ShowsAutoCal && IsAdvanced && (IsHdr10 || IsDv);
     public bool IsLattice => ShowsLut && Lut?.Key == "lattice";
     public bool CanTuneAfter => ShowsLut && CalibrationLevels.CanTuneAfter(Lut?.Key);
     public string LevelHint => CalibrationLevels.Describe(Mode, Level?.Key ?? "");
@@ -432,7 +432,7 @@ public sealed partial class AutomationJobEditorViewModel : ObservableObject
         job.BeforeSeries = [.. Sweeps.Where(s => s.Before).Select(s => s.Key)];
         job.AfterSeries = [.. Sweeps.Where(s => s.After).Select(s => s.Key)];
         job.Level = Level?.Key ?? CalibrationLevels.Standard;
-        (job.DarkDetail, job.ShadowFix, job.TuneAfter) = (DarkDetail, ShadowFix && IsHdr10, TuneAfter && CalibrationLevels.CanTuneAfter(Lut?.Key));
+        (job.DarkDetail, job.ShadowFix, job.TuneAfter) = (DarkDetail, ShadowFix && (IsHdr10 || IsDv), TuneAfter && CalibrationLevels.CanTuneAfter(Lut?.Key));
         job.Lut = Lut?.Key ?? "finetune";
         job.Lattice = Lattice?.Key ?? "cube5";
         (job.DisplayType, job.MeterProfile) = (DisplayType?.Key ?? "", DisplayType?.Key is { Length: > 0 } ? MeterProfile?.Key ?? "" : "");

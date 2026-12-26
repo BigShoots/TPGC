@@ -5,7 +5,7 @@ namespace Tpgc.Calibration.Lut;
 /// <summary>
 /// The calibration level of an LG Auto Cal: one choice that sets Dark Detail, the Tone Mapping
 /// Shadow Fix and how the 3D LUT is made. "advanced" shows those settings instead. Dolby Vision has
-/// no 3D LUT, so only Dark Detail separates its levels.
+/// no 3D LUT: both its levels run the Shadow Fix, and Thorough adds Dark Detail.
 /// </summary>
 public static class CalibrationLevels
 {
@@ -31,7 +31,7 @@ public static class CalibrationLevels
     public static Preset? For(SignalMode signal, string level) => (signal, Normalize(level, signal)) switch
     {
         (_, Advanced) => null,
-        (SignalMode.DolbyVision, var l) => new("", l == Thorough, false),
+        (SignalMode.DolbyVision, var l) => new("", l == Thorough, true),
         (_, Fast) => new("matrix", false, false),
         (var s, Standard) => new("finetune", false, s == SignalMode.Hdr10),
         (var s, _) => new("thorough", true, s == SignalMode.Hdr10),
@@ -55,7 +55,7 @@ public static class CalibrationLevels
     public static string Describe(SignalMode signal, string level) => (signal, Normalize(level, signal)) switch
     {
         (_, Advanced) => "Choose each setting yourself.",
-        (SignalMode.DolbyVision, Standard) => "Greyscale and the Dolby Vision profile.",
+        (SignalMode.DolbyVision, Standard) => "Greyscale, the Dolby Vision profile, then the Tone Mapping Shadow Fix.",
         (SignalMode.DolbyVision, _) => "The same as Standard with Dark Detail. About 20 minutes longer.",
         (_, Fast) => "Greyscale, then a matrix 3D LUT from 5 patches. The shortest run.",
         (SignalMode.Hdr10, Standard) => "Greyscale, the Tone Mapping Shadow Fix, then a matrix 3D LUT that is fine tuned with 53 colours measured on the TV. About 20 minutes longer than Fast.",

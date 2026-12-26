@@ -254,6 +254,7 @@ public partial class CalibrationPageViewModel
             "Reset clears the active LG greyscale DDC state.",
             "HDR greyscale AutoCal.",
             "Builds the Dolby Vision profile and uploads it to the TV.",
+            "Tone Mapping Shadow Fix: measures the 5 to 65% greys as the TV shows them and corrects the 1D LUT.",
         },
         SignalMode.Hdr10 => new[]
         {
@@ -769,6 +770,13 @@ public partial class CalibrationPageViewModel
             }
             if (ok && !demo) ArchiveCalibration("full", grey.Dpg, grey.WhiteReference, null, "Full Auto Cal (Dolby Vision)");
             stageText = ok ? "Full Auto Cal complete: greyscale and Dolby Vision profile finished. " + stageText : "The Dolby Vision profile stage failed: " + stageText;
+            if (ok && FullShadowFix)
+            {
+                WizardTitle = "Full Auto Cal · Tone mapping";
+                WizardProgress = 75;
+                var shadow = await DvShadowFixAsync(grey.Dpg, grey.WhiteReference, demo, ct);
+                stageText += " Shadow Fix: " + shadow.Message;
+            }
         }
         else
         {

@@ -38,9 +38,10 @@ public static class AutomationReference
         var job = New(setup.Signal, setup.Mode, setup.Name);
         job.Template = id;
         job.ApplyToAllInputs = true;
-        job.Level = CalibrationLevels.Advanced;
+        // Dolby Vision has no Advanced level; Thorough is the same setup.
+        job.Level = dv ? CalibrationLevels.Thorough : CalibrationLevels.Advanced;
         job.DarkDetail = true;
-        job.ShadowFix = hdr;
+        job.ShadowFix = hdr || dv;
         job.Lut = "finetune";
         job.Gamma = gamma;
         job.Settings = PictureDefaults(setup.Signal, gamma);

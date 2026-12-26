@@ -471,11 +471,7 @@ public partial class CalibrationPageViewModel
         await device.SetConfigAsync(new PGeneratorConfigChange { Extra = new Dictionary<string, string> { ["dv_map_mode"] = mode } }, ct);
         // The generator answers before the TV has Dolby Vision back. Until then the TV refuses calibration mode
         // and still accepts LUT writes that do nothing.
-        await _generators.ShowPatchAsync(new PatchRequest
-        {
-            R = 2008, G = 2008, B = 2008, InputMax = 4095, Range = SignalRange.Limited, Signal = SignalMode.DolbyVision,
-            WindowPercent = 100, MaxLuminance = MasteringPeakNits is >= 100 and <= 10000 ? MasteringPeakNits : 1000, Name = "50% grey",
-        }, ct);
+        await _generators.ShowPatchAsync(DvMidGrey(), ct);
         await Task.Delay(DvSignalReturn, ct);
         return current;
     }
