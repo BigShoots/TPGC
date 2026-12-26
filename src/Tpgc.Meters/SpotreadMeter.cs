@@ -59,8 +59,14 @@ public sealed class SpotreadMeter : ISeriesMeter
     /// <summary>Raised when a reading fails because the link to the instrument was lost (see <see cref="MeterLinkMonitor.IsLinkFailure"/>).</summary>
     public event Action<Exception>? LinkFailed;
 
-    /// <summary>Raised when a failed reading ended the session, with the reason. The next reading opens a new one.</summary>
+    /// <summary>
+    /// Raised when a failed reading ended the session, or a session could not be opened again, with the
+    /// reason. The next reading opens a new one.
+    /// </summary>
     public event Action<Exception>? SessionLost;
+
+    /// <summary>Raised when the measurement tool did not quit when asked and had to be stopped, for logs.</summary>
+    public event Action? QuitForced;
 
     // A failed reading ended the session; nobody closed the meter.
     private volatile bool _lost;
@@ -116,6 +122,7 @@ public sealed class SpotreadMeter : ISeriesMeter
             {
                 Retire(session);
                 _lost = Settings is not null;
+                if (_lost && !cancellationToken.IsCancellationRequested) SessionLost?.Invoke(ex);
                 if (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
                 {
                     throw new MeterException("The meter was closed while it was starting.", ex);
@@ -361,6 +368,7 @@ public sealed class SpotreadMeter : ISeriesMeter
             if (!exited.IsCompleted)
             {
                 process.Kill();
+                QuitForced?.Invoke();
                 await Task.WhenAny(exited, Task.Delay(_options.KillGrace)).ConfigureAwait(false);
             }
         }

@@ -261,7 +261,7 @@ public sealed class SeriesRunner
         try
         {
             if (!_generator.IsConnected) throw new PatternGeneratorException("The pattern generator is not running.");
-            if (!_meter.IsOpen) throw new MeterException("The meter is not connected.");
+            if (!_meter.IsOpen) await ReconnectAsync(cancellationToken).ConfigureAwait(false);
 
             var sinceTimeInsert = System.Diagnostics.Stopwatch.StartNew();
             var autoCalInsertions = options.InsertionBeforeFirstRead
@@ -630,6 +630,28 @@ public sealed class SeriesRunner
                 $"The meter integration mode could not be changed at step {index + 1} ({step.Name}) after {RestartAttempts} attempts. Check the meter's USB connection and run the series again. ({problem})");
         }
         return wanted;
+    }
+
+    /// <summary>
+    /// Opens a meter again whose session was lost after the last run, so the next run does not need it
+    /// to be connected by hand. A spectrometer asks for its white tile, so it is not opened unattended.
+    /// </summary>
+    private async Task ReconnectAsync(CancellationToken cancellationToken)
+    {
+        if (_meter is not ISeriesMeter { CanRestartUnattended: true, Settings: { } settings } control)
+            throw new MeterException("The meter is not connected.");
+        string? problem;
+        try
+        {
+            problem = await RestartAsync(control, settings, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // It was disconnected in the meantime.
+            throw new MeterException("The meter is not connected.");
+        }
+        if (problem is not null)
+            throw new MeterException($"The meter connection was lost and could not be opened again. Unplug the meter, plug it back in and connect it again. ({problem})");
     }
 
     /// <summary>Closes the meter and opens it again with <paramref name="settings"/>; returns the problem, or null when it is open.</summary>

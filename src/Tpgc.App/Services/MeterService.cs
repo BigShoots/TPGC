@@ -156,6 +156,7 @@ public sealed class MeterService : IAsyncDisposable
             {
                 spotread.LinkFailed += error => Link.Record(error.Message.TrimEnd('.'), DateTimeOffset.Now);
                 spotread.SessionLost += error => StartupLog.Write($"meter session lost: {error.GetType().Name}: {error.Message.ReplaceLineEndings(" ")}");
+                spotread.QuitForced += () => StartupLog.Write("meter tool did not quit when asked and was stopped");
             }
             Current = meter;
             CurrentChoice = choice;
