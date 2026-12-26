@@ -96,9 +96,13 @@ public partial class CalibrationPageViewModel
                 return string.Create(CultureInfo.InvariantCulture,
                     $"OLED profile: patch size 10% Window, pattern insertion enabled ({freq:0.#} s frequency, {_settings.TimeInsertDurationSeconds:0.#} s duration, {_settings.TimeInsertLevel:0.#}% level).");
             }
+            if (IsProjectorType)
+                return "Projector profile: full-field patches, pattern insertion disabled. Set Energy Saving to its brightest choice and leave the laser level alone during the run.";
             return "LCD/QNED profile: patch size 10% APL (window on black), pattern insertion disabled.";
         }
     }
+
+    private bool IsProjectorType => SelectedDisplayType?.Key.StartsWith("projector", StringComparison.Ordinal) == true;
 
     private bool IsOledType()
     {
@@ -413,12 +417,14 @@ public partial class CalibrationPageViewModel
         ShowCalibrationTargets();
     }
 
-    // OLED: a window with pattern insertion; LCD/QNED: 10 % APL without insertion.
-    private void ApplyDisplayTypeProfile(int window = 10)
+    // OLED: a window with pattern insertion; LCD/QNED: 10 % APL without insertion. A projector gets
+    // full-field patches: a small window on black lets its automatic laser or iris dimming change
+    // the light between patches.
+    private void ApplyDisplayTypeProfile(int? window = null)
     {
-        bool oled = IsOledType();
-        _settings.PatchWindowPercent = window;
-        _settings.PatchAplPreset = oled ? 0 : 10;
+        bool oled = IsOledType(), projector = !oled && IsProjectorType;
+        _settings.PatchWindowPercent = window ?? (projector ? 100 : 10);
+        _settings.PatchAplPreset = oled || projector ? 0 : 10;
         _settings.PatternInsertion = oled;
         if (oled)
         {

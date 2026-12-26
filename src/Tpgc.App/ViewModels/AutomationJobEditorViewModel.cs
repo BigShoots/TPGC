@@ -213,6 +213,14 @@ public sealed partial class AutomationJobEditorViewModel : ObservableObject
 
     public IReadOnlyList<KeyChoice> DisplayTypes { get; }
     [ObservableProperty] public partial KeyChoice? DisplayType { get; set; }
+
+    // As the wizard does: a projector is measured with full-field patches.
+    partial void OnDisplayTypeChanged(KeyChoice? oldValue, KeyChoice? newValue)
+    {
+        static bool Projector(KeyChoice? c) => c?.Key.StartsWith("projector", StringComparison.Ordinal) == true;
+        if (!_loading && Projector(oldValue) != Projector(newValue)) PatchWindow = Projector(newValue) ? 100 : 10;
+    }
+
     public IReadOnlyList<KeyChoice> MeterProfiles { get; }
     [ObservableProperty] public partial KeyChoice? MeterProfile { get; set; }
 
