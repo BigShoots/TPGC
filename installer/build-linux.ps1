@@ -23,6 +23,7 @@ New-Item -ItemType Directory -Force -Path $stage, (Split-Path $OutputPath) | Out
 $payload = Join-Path $stage 'payload'
 dotnet publish (Join-Path $repo 'src/Tpgc.App/Tpgc.App.csproj') -c Release -r linux-x64 --self-contained true -o $payload
 if ($LASTEXITCODE) { throw 'TPGC publish failed.' }
+& (Join-Path $PSScriptRoot 'check-paths.ps1') $payload
 
 # The Linux patch generator, checked against the release's own checksum list.
 $icc = Join-Path $stage 'icc'

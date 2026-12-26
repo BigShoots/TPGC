@@ -64,6 +64,7 @@ if ((Get-AuthenticodeSignature -LiteralPath $driver).Status -ne 'Valid') {
 
 dotnet publish (Join-Path $repo 'src/Tpgc.App/Tpgc.App.csproj') -c Release -r win-x64 --self-contained true -o $payload
 if ($LASTEXITCODE) { throw 'TPGC publish failed.' }
+& (Join-Path $PSScriptRoot 'check-paths.ps1') $payload
 $argyllDest = Join-Path $payload 'argyll'
 $patchgenDest = Join-Path $payload 'patchgen'
 New-Item -ItemType Directory -Force -Path $argyllDest,$patchgenDest | Out-Null

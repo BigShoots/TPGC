@@ -10,5 +10,8 @@
     <TpgcBuildRoot Condition="'$(TpgcBuildRoot)' == '' And '$(LOCALAPPDATA)' != ''">$(LOCALAPPDATA)\TPGC-dev\build</TpgcBuildRoot>
     <BaseIntermediateOutputPath Condition="'$(TpgcBuildRoot)' != ''">$(TpgcBuildRoot)\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
     <BaseOutputPath Condition="'$(TpgcBuildRoot)' != ''">$(TpgcBuildRoot)\bin\$(MSBuildProjectName)\</BaseOutputPath>
+    <!-- Released files carry neutral paths instead of the folders of the PC that built them. -->
+    <PathMap Condition="'$(TpgcBuildRoot)' != ''">$(TpgcBuildRoot)\=/_/build/,$(MSBuildThisFileDirectory)=/_/</PathMap>
+    <PathMap Condition="'$(USERPROFILE)' != '' And '$(PathMap)' != ''">$(PathMap),$(USERPROFILE)\=/_/home/</PathMap>
   </PropertyGroup>
 </Project>
