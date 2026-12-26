@@ -211,6 +211,9 @@ public sealed class LgService : IAsyncDisposable
         Session = session;
         Client = new LgTvClient(session);
         Address = address;
+        var g = session.Generation;
+        StartupLog.Write($"LG connected model={g.ModelName} platform={g.PlatformModel} webOS={g.WebOsRelease} firmware={g.SoftwareVersion} "
+            + $"profile={session.Capabilities.ProfileId} projector={session.Capabilities.IsProjector} 3D LUT={session.Capabilities.LutGrid}{(session.Capabilities.LutGridAssumed ? " (assumed)" : "")}");
     }
 
     /// <summary>

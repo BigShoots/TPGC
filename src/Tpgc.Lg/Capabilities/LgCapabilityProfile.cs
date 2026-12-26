@@ -25,6 +25,23 @@ public sealed partial record LgCapabilityIdentity
     /// <summary>The device's unique id, or an empty string.</summary>
     public string DeviceId { get; init; } = string.Empty;
 
+    /// <summary>The device class of LG's webOS projectors.</summary>
+    public const string Projector = "projector";
+
+    /// <summary>"projector" for LG's webOS projectors, or an empty string for a TV.</summary>
+    public string DeviceClass { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Projectors report a projector platform (HE_PJT_W20Z_...) or a projector model name
+    /// (HU810PW, AU810PB). TVs use neither form.
+    /// </summary>
+    public static string DeviceClassOf(string? platform, string? model) =>
+        ProjectorPlatformRegex().IsMatch(platform ?? string.Empty)
+        || ProjectorTokenRegex().IsMatch(PlatformTokenOf(platform))
+        || ProjectorModelRegex().IsMatch(model ?? string.Empty)
+            ? Projector
+            : string.Empty;
+
     /// <summary>Extracts the platform token ("W" + two digits + a letter) from an internal platform name.</summary>
     public static string PlatformTokenOf(string? value)
     {
@@ -86,19 +103,38 @@ public sealed partial record LgCapabilityIdentity
             FirmwareVersion = firmware,
             ModelYear = year,
             DeviceId = generation.DeviceUuid.Length != 0 ? generation.DeviceUuid : generation.DeviceId,
+            DeviceClass = DeviceClassOf(generation.PlatformModel, generation.ModelName),
         };
     }
 
     /// <summary>The identity as the JSON object that goes into the profile fingerprint.</summary>
-    public JsonObject ToJson() => new()
+    public JsonObject ToJson()
     {
-        ["platform_model"] = PlatformModel,
-        ["platform_token"] = PlatformToken,
-        ["retail_series"] = RetailSeries,
-        ["firmware_version"] = FirmwareVersion,
-        ["model_year"] = ModelYear,
-        ["device_id"] = DeviceId,
-    };
+        var json = new JsonObject
+        {
+            ["platform_model"] = PlatformModel,
+            ["platform_token"] = PlatformToken,
+            ["retail_series"] = RetailSeries,
+            ["firmware_version"] = FirmwareVersion,
+            ["model_year"] = ModelYear,
+            ["device_id"] = DeviceId,
+        };
+        if (DeviceClass.Length != 0)
+        {
+            json["device_class"] = DeviceClass;
+        }
+
+        return json;
+    }
+
+    [GeneratedRegex(@"(?:^|_)PJT(?:_|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex ProjectorPlatformRegex();
+
+    [GeneratedRegex(@"^W\d{2}Z$")]
+    private static partial Regex ProjectorTokenRegex();
+
+    [GeneratedRegex(@"^(?:HU|AU|HF|PF|PH|PL|BU|BF|FU|GRU)\d{2,3}[A-Z]", RegexOptions.IgnoreCase)]
+    private static partial Regex ProjectorModelRegex();
 
     [GeneratedRegex(@"(?:^|_)W(\d{2}[A-Za-z])(?:_|$)")]
     private static partial Regex DelimitedTokenRegex();
@@ -244,6 +280,15 @@ public sealed partial class LgCapabilityProfile
             return PlatformProfileApplied && grid is 17 or 33 ? grid : 0;
         }
     }
+
+    /// <summary>
+    /// True when the grid size is inferred and has not been seen on this kind of device. The
+    /// size the device itself returns must then be compared before a table is written.
+    /// </summary>
+    public bool LutGridAssumed => LgJson.IsTruthy((Calibration["three_d_lut"] as JsonObject)?["size_assumed"]);
+
+    /// <summary>True for LG's webOS projectors.</summary>
+    public bool IsProjector => Identity.DeviceClass == LgCapabilityIdentity.Projector;
 
     /// <summary>The bit depth of 3D table values (12 unless the database says otherwise).</summary>
     public int LutBitDepth => LgJson.Int((Calibration["three_d_lut"] as JsonObject)?["bit_depth"]) is var depth and not 0 ? depth : 12;

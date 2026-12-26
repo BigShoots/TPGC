@@ -116,6 +116,7 @@ public partial class CalibrationPageViewModel
         if (_meters.Current is null) return "No meter detected";
         if (_lg is null || !_lg.IsConnected) return AutoCalTvConnectionHint;
         if (_generators.Current is null) return "Start a pattern generator in Devices, Pattern Generator first.";
+        if (Signal == SignalMode.DolbyVision && _lg.Session?.Capabilities.IsProjector == true) return "LG projectors take SDR and HDR10, not Dolby Vision.";
         return null;
     }
 

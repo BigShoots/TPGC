@@ -19,6 +19,7 @@ using Tpgc.Lg;
 using Tpgc.Lg.Calibration;
 using Tpgc.Lg.Calibration.Greyscale;
 using Tpgc.Lg.Patterns;
+using Tpgc.Lg.Protocol;
 using Tpgc.Meters.Corrections;
 
 namespace Tpgc.App.ViewModels;
@@ -251,13 +252,15 @@ public partial class CalibrationPageViewModel
 
     private async Task LogResetLutsAsync(LgCalibrationSession calibration, string phase)
     {
-        if (_lg?.Session is not { } session || !session.Capabilities.ReadbackSupported(session.Generation)) return;
+        if (_lg?.Session is not { } session || (!session.Capabilities.ReadbackSupported(session.Generation) && !session.Capabilities.IsProjector)) return;
         try
         {
             var one = await calibration.GetAsync("reset_read_1d", LgCalibrationCommands.GetLut1d, TimeSpan.FromSeconds(6));
             var three = await calibration.GetAsync("reset_read_3d", LgCalibrationCommands.GetLut3d, TimeSpan.FromSeconds(6));
             var dpg = LgLuts.Decode1d(one?.Payload);
             var cube = LgLuts.Decode3d(three?.Payload, out var n);
+            if (session.Capabilities.IsProjector)
+                StartupLog.Write($"run={_calibrationLogId} reset={phase} projector 1D values={LgLuts.DeclaredValueCount(one?.Payload)} ({LgResponses.Failure(one).Message}), 3D values={LgLuts.DeclaredValueCount(three?.Payload)} ({LgResponses.Failure(three).Message})");
             string moved = "unknown";
             if (cube != null && n is 17 or 33)
             {
@@ -631,6 +634,13 @@ public partial class CalibrationPageViewModel
                 {
                     StartupLog.Write($"run={_calibrationLogId} reset mode={calibration.CalibrationMode} signal={SignalToken} format={_wizardOutput?.ColorFormat} range={_wizardOutput?.Range} bits={_wizardOutput?.BitDepth}");
                     await LogResetLutsAsync(calibration,"before");
+                    if (await calibration.CheckAssumedLutSizeAsync() is { } sizeProblem)
+                    {
+                        StartupLog.Write($"run={_calibrationLogId} projector 3D LUT size {calibration.AssumedLutSizeReport}");
+                        await calibration.EndAsync();
+                        return new LgCalibrationResult { Message = sizeProblem };
+                    }
+                    if (calibration.AssumedLutSizeReport.Length > 0) StartupLog.Write($"run={_calibrationLogId} projector 3D LUT size {calibration.AssumedLutSizeReport}");
                     var refused = await calibration.ClearFactorySlotsAsync();
                     StartupLog.Write($"run={_calibrationLogId} factory reset refused={string.Join(",", refused)}");
                     if (refused.Count > 0) notes.Add("Factory reset refused for " + string.Join(", ", refused));
@@ -674,6 +684,12 @@ public partial class CalibrationPageViewModel
                         ? await calibration.Reset3dLutAsync(options: new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true })
                         : await calibration.Reset3dLutAsync(LgCalibrationCommands.Bt2020Lut3d, LgCalibrationCommands.GetLut3d, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true });
                     if (!lut.Ok) notes.Add("3D LUT baseline not confirmed: " + lut.Message);
+                    if (!lut.Ok && _wizardFull && calibration.Session.Capabilities.IsProjector)
+                    {
+                        StartupLog.Write($"run={_calibrationLogId} projector refused the 3D LUT: {lut.Message}");
+                        await calibration.EndAsync();
+                        return new LgCalibrationResult { Message = "The projector refused the 3D LUT, so a full calibration cannot finish: " + lut.Message + ". Greyscale Auto Cal can still be tried." };
+                    }
                     var identity = LgDpgCurve.Identity().Select(v => (double)v).ToArray();
                     var baseline = await calibration.Upload1dLutAsync(identity, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true });
                     if (baseline.Ok) await LogResetLutsAsync(calibration,"after");

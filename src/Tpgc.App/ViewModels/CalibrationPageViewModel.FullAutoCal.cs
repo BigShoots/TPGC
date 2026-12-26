@@ -14,6 +14,7 @@ using Tpgc.Calibration.Lut;
 using Tpgc.Calibration.Reports;
 using Tpgc.Calibration.Runner;
 using Tpgc.Calibration.Series;
+using Tpgc.App.Services;
 using Tpgc.Calibration.Sessions;
 using Tpgc.Core.Patterns;
 using Tpgc.Lg;
@@ -943,6 +944,8 @@ public partial class CalibrationPageViewModel
                 return await calibration.UploadToneMapAsync(grey.WhiteReference, dpg,
                     new Tpgc.Lg.Calibration.LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = _fullHoldSession });
             });
+            if (result.Skipped) StartupLog.Write("Projector tone map: " + result.Message);
+            if (result is { Ok: true, Skipped: true }) return (true, " The projector refused the tone map and keeps its own.");
             if (result.Ok) ToneMapLiveY = grey.WhiteReference;
             return result.Ok
                 ? (true, string.Create(CultureInfo.InvariantCulture, $" Tone map uploaded at {grey.WhiteReference:0} cd/m²."))

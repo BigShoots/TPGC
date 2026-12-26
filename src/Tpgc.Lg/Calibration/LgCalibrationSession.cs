@@ -71,6 +71,9 @@ public record LgCalibrationResult
     /// </summary>
     public bool RecoveryRequired { get; init; }
 
+    /// <summary>True when a projector refused optional data and keeps its own; the rest of the session is complete.</summary>
+    public bool Skipped { get; init; }
+
     /// <summary>How many times CAL_START was sent.</summary>
     public int StartAttempts { get; init; }
 
@@ -742,6 +745,22 @@ public sealed partial class LgCalibrationSession
 
         var upload = await SendAsync("hdr_tone_map_upload", LgCalibrationCommands.ToneMap, LgCalibrationData.UInt16(ToneMapParameters(peak)), 1, _session.Timeout(6), false, cancellationToken).ConfigureAwait(false);
         var uploadFailure = LgResponses.Failure(upload);
+        // A projector may keep its own tone mapping. The LUTs are in place, so a clear refusal
+        // finishes the session instead of failing the calibration.
+        if (uploadFailure.Failed && upload is not null && _session.Capabilities.IsProjector)
+        {
+            var skipEnd = await SendEndAsync("hdr_tone_map_cal_end", block, true, cancellationToken).ConfigureAwait(false);
+            var skipFailure = LgResponses.Failure(skipEnd);
+            result = result with { UploadResponse = upload, EndResponse = skipEnd, Skipped = true };
+            if (!LgResponses.IsCalibrationEndConfirmed(skipEnd, skipFailure.Failed, false))
+            {
+                return EndUnconfirmed(result, skipFailure.Message.Length != 0 ? skipFailure.Message : "The projector refused the tone map and did not confirm calibration mode end.");
+            }
+
+            IsActive = false;
+            return result with { Ok = true, Message = "The projector refused the HDR tone map, so it keeps its own. The calibration is in place. (" + uploadFailure.Message + ")" };
+        }
+
         if (uploadFailure.Failed || upload is null)
         {
             var cleanup = active ? null : await SendEndAsync("hdr_tone_map_cal_end_cleanup", block, true, cancellationToken).ConfigureAwait(false);
@@ -828,6 +847,40 @@ public sealed partial class LgCalibrationSession
         return result with { Ok = true, Message = "LG Dolby Vision display configuration uploaded." };
     }
 
+    private string? _assumedSizeProblem;
+    private bool _assumedSizeChecked;
+
+    /// <summary>What the device answered when asked for its 3D LUT size, for the log; empty until it was asked.</summary>
+    public string AssumedLutSizeReport { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// The 3D LUT size of a projector is inferred, so before the first write it is asked for the
+    /// LUT it holds. A different size stops the write; no answer lets it go ahead, because the
+    /// write carries its own size and sets from 2020 and 2021 do not answer. Calibration mode
+    /// must be held. Returns the problem, or null to continue.
+    /// </summary>
+    public async Task<string?> CheckAssumedLutSizeAsync(CancellationToken cancellationToken = default)
+    {
+        if (_assumedSizeChecked || !_session.Capabilities.LutGridAssumed)
+        {
+            return _assumedSizeProblem;
+        }
+
+        var expected = Lut3dSize();
+        var reply = await GetAsync("assumed_3d_lut_size", LgCalibrationCommands.GetLut3d, _session.Timeout(6), cancellationToken).ConfigureAwait(false);
+        var failure = LgResponses.Failure(reply);
+        var values = failure.Failed ? 0 : LgLuts.DeclaredValueCount(reply?.Payload);
+        var size = Enumerable.Range(5, 61).FirstOrDefault(n => (long)n * n * n * 3 == values);
+        _assumedSizeChecked = true;
+        AssumedLutSizeReport = $"expected={expected} reported={size} values={values} type={LgJson.TextIfSet(reply?.Payload, "dataType")} message={failure.Message}";
+        if (size != 0 && size != expected)
+        {
+            _assumedSizeProblem = $"This projector holds a {size}-point 3D LUT, but TPGC expected {expected} points. No LUT was written. Send the log to the developer so this size can be added.";
+        }
+
+        return _assumedSizeProblem;
+    }
+
     private int Lut3dSize() => _session.Capabilities.LutGrid is 17 or 33 ? _session.Capabilities.LutGrid : 0;
 
     private async Task<LgLut3dUploadResult> Upload3dLutOnceAsync(ReadOnlyMemory<ushort> lut, string? uploadCommand, string? getCommand, LgCalibrationStepOptions options, CancellationToken cancellationToken)
@@ -863,6 +916,12 @@ public sealed partial class LgCalibrationSession
         {
             await SendAsync("3d_lut_upload_disable_degamma", LgCalibrationCommands.DeGammaEnable, LgCalibrationData.UInt16([0.0]), 1, t4, true, cancellationToken).ConfigureAwait(false);
             await SendAsync("3d_lut_upload_disable_regamma", LgCalibrationCommands.ReGammaEnable, LgCalibrationData.UInt16([0.0]), 1, t4, true, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await CheckAssumedLutSizeAsync(cancellationToken).ConfigureAwait(false) is { } sizeProblem)
+        {
+            var sizeEnd = !active && begin.Confirmed ? await SendEndAsync("3d_lut_upload_cal_end", null, true, cancellationToken).ConfigureAwait(false) : null;
+            return fail with { ErrorCode = "lg-3d-lut-size-mismatch", Message = sizeProblem, StartResponse = begin.Response, EndResponse = sizeEnd, CalibrationModeHeld = IsActive };
         }
 
         var bt2020 = uploadCommand == LgCalibrationCommands.Bt2020Lut3d;
@@ -1042,7 +1101,7 @@ public sealed partial class LgCalibrationSession
             return false;
         }
 
-        return !NotRetryable().IsMatch(result.Message) && !result.Message.Contains("platform geometry", StringComparison.Ordinal) && !result.Message.Contains("complete 17x17x17", StringComparison.Ordinal);
+        return result.ErrorCode != "lg-3d-lut-size-mismatch" && !NotRetryable().IsMatch(result.Message) && !result.Message.Contains("platform geometry", StringComparison.Ordinal) && !result.Message.Contains("complete 17x17x17", StringComparison.Ordinal);
     }
 
     private readonly record struct BeginOutcome(LgMessage? Response, bool Confirmed, bool Tolerated, LgCalibrationResult? Failure);

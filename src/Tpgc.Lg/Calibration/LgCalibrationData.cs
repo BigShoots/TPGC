@@ -341,6 +341,17 @@ public static partial class LgLuts
         return ToUInt16(raw.AsSpan(0, Lut1dValueCount * 2));
     }
 
+    /// <summary>How many values a read reply says it holds, or how many its data holds when it does not say; 0 for neither.</summary>
+    public static long DeclaredValueCount(JsonObject? payload)
+    {
+        if (payload is null)
+        {
+            return 0;
+        }
+
+        return LgJson.TryNumber(payload["dataCount"], out var count) && count > 0 ? (long)count : (DecodeData(payload)?.Length ?? 0) / 2;
+    }
+
     /// <summary>
     /// Decodes a 3D LUT from a read reply's payload. The grid size is taken
     /// from the reply's value count, or from the data length when the count

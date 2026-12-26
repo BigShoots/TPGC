@@ -22,7 +22,7 @@ public sealed partial class LgCapabilityLibrary
 {
     private const string EmbeddedPrefix = "Tpgc.Lg.Data/tv/";
     private static readonly Lazy<LgCapabilityLibrary> EmbeddedLibrary = new(() => Load(ReadEmbedded));
-    private static readonly string[] MatchKeys = { "platform_tokens", "retail_series", "firmware_versions", "year_min", "year_max" };
+    private static readonly string[] MatchKeys = { "platform_tokens", "retail_series", "device_classes", "firmware_versions", "year_min", "year_max" };
     private static readonly string[] SupportStates = { "unknown", "unsupported", "inventory", "supported", "verified" };
     private static readonly string[] SchemaTypes =
     {
@@ -469,7 +469,7 @@ public sealed partial class LgCapabilityLibrary
             }
         }
 
-        foreach (var key in new[] { "platform_tokens", "retail_series", "firmware_versions" })
+        foreach (var key in new[] { "platform_tokens", "retail_series", "device_classes", "firmware_versions" })
         {
             if (match.ContainsKey(key) && !IsArrayOfStrings(match[key]))
             {
@@ -482,6 +482,14 @@ public sealed partial class LgCapabilityLibrary
             if (!PlatformTokenRegex().IsMatch(LgJson.Text(token)))
             {
                 _errors.Add($"invalid platform token {LgJson.Text(token)} for {id}");
+            }
+        }
+
+        foreach (var deviceClass in match["device_classes"] as JsonArray ?? new JsonArray())
+        {
+            if (LgJson.Text(deviceClass) != LgCapabilityIdentity.Projector)
+            {
+                _errors.Add($"invalid device class {LgJson.Text(deviceClass)} for {id}");
             }
         }
 
@@ -659,6 +667,11 @@ public sealed partial class LgCapabilityLibrary
                         || ((JsonArray)policy["unverified_write_signals"]!).Any(s => LgJson.Text(s) is not ("sdr" or "hdr10" or "hlg" or "dv"))))
                 {
                     _errors.Add($"invalid unverified_write_signals for {id}");
+                }
+
+                if (policy.ContainsKey("manual_keys") && !IsArrayOfStrings(policy["manual_keys"]))
+                {
+                    _errors.Add($"invalid best_available manual_keys for {id}");
                 }
 
                 foreach (var flag in new[] { "enabled", "manual_on_unavailable_read" })
@@ -872,6 +885,11 @@ public sealed partial class LgCapabilityLibrary
         }
 
         if (match["retail_series"] is JsonArray series && !ContainsIgnoreCase(series, identity.RetailSeries))
+        {
+            return false;
+        }
+
+        if (match["device_classes"] is JsonArray classes && !ContainsIgnoreCase(classes, identity.DeviceClass))
         {
             return false;
         }

@@ -139,7 +139,8 @@ public static class LgDisplayControls
         var key = writable.FirstOrDefault() ?? readable.FirstOrDefault() ?? string.Empty;
         var oled = (modelName ?? string.Empty).Contains("OLED", StringComparison.OrdinalIgnoreCase)
             || (generationId ?? string.Empty).EndsWith("_oled", StringComparison.Ordinal);
-        return new LgPanelLightBinding(key, oled ? "OLED Pixel Brightness" : "Panel brightness", key.Length != 0, writable.Count != 0);
+        var projector = LgCapabilityIdentity.DeviceClassOf(null, modelName).Length != 0;
+        return new LgPanelLightBinding(key, projector ? "Laser brightness" : oled ? "OLED Pixel Brightness" : "Panel brightness", key.Length != 0, writable.Count != 0);
     }
 
     /// <summary>
