@@ -78,3 +78,7 @@ for window in windows where window[kCGWindowOwnerPID as String] as? Int == pid {
 print("No visible TPGC main window")
 exit(1)
 SWIFT
+# The menu bar shows the app's own name. Runners may block this query, so it only reports.
+menu=$(osascript -e "tell application \"System Events\" to get name of menu bar item 2 of menu bar 1 of (first process whose unix id is $pid)" 2>&1) || true
+echo "Application menu: $menu"
+[[ $menu == TPGC ]] || echo "::warning::Application menu name not confirmed: $menu"
