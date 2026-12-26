@@ -24,6 +24,9 @@ for f in "$bin"/*.dylib "$resources"/patchgen/*.dylib; do
   codesign --verify --strict "$f"
   otool -L "$f" >> diagnostics/libraries.log
 done
+for name in WRGB_OLED_LG QD-OLED_Generic WLEDFamily_07Feb11 PlasmaFamily_20Jul12 CRT; do
+  grep -q '^CCSS' "$resources/argyll/ccss/$name.ccss"
+done
 for model in 42C6 55G6; do
   profiles=("$resources"/argyll/ccss/LG_"$model"_*.ccss)
   test -s "${profiles[0]}"

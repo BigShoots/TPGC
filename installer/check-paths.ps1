@@ -9,4 +9,9 @@ $found = foreach ($file in Get-ChildItem -LiteralPath $Payload -Recurse -File -F
         if ($encoding.GetString($bytes).IndexOf($env:USERPROFILE, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $file.Name; break }
     }
 }
+# Without its files, a display type's Auto profile measures uncorrected.
+$profiles = Join-Path $Payload 'argyll/ccss'
+foreach ($name in 'WRGB_OLED_LG', 'QD-OLED_Generic', 'AMOLED_Generic', 'WLEDFamily_07Feb11', 'RGBLEDFamily_07Feb11', 'PlasmaFamily_20Jul12', 'CRT') {
+    if (-not (Test-Path -LiteralPath (Join-Path $profiles "$name.ccss") -PathType Leaf)) { throw "The package has no $name meter profile." }
+}
 if ($found) { throw "These files name a user folder: $($found -join ', '). Set TPGC_BUILD_ROOT to a folder outside C:\Users and build again." }
