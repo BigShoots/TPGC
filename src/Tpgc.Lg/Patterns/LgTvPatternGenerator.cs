@@ -109,7 +109,7 @@ public static class LgPatternCommands
         return Math.Clamp((int)Math.Round(value, MidpointRounding.AwayFromZero), 0, 1023);
     }
 
-    private static int Even(int value) => value - value % 2;
+    internal static int Even(int value) => value - value % 2;
 }
 
 /// <summary>Settings of <see cref="LgTvPatternGenerator"/>.</summary>
@@ -277,7 +277,7 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
         try
         {
             for (var i = 0; i < requests.Count; i++)
-                await SendAsync($"ptn_box{i}", requests[i], "set a box", cancellationToken).ConfigureAwait(false);
+                await SendAsync($"ptn_box{i}", requests[i], $"set box {i + 1} of {requests.Count}", cancellationToken).ConfigureAwait(false);
             await SwitchAsync(true, requests.Count, cancellationToken).ConfigureAwait(false);
             _enabled = true;
             _boxes = requests.Count;
@@ -288,15 +288,24 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
         }
     }
 
-    /// <summary>A box in panel pixels, no smaller than the TV draws and inside the panel.</summary>
+    /// <summary>
+    /// A box in panel pixels, no smaller than the TV draws and inside the panel. Its edges are even
+    /// numbers, as in <see cref="LgPatternCommands.CenteredBox"/>, and boxes side by side still touch.
+    /// </summary>
     private LgPatternBox PanelBox(PatternBox box)
     {
         int pw = _options.PanelWidth, ph = _options.PanelHeight;
-        var width = Math.Clamp((int)Math.Round(box.Width * pw), LgPatternCommands.MinWidth, pw);
-        var height = Math.Clamp((int)Math.Round(box.Height * ph), LgPatternCommands.MinHeight, ph);
-        var x = Math.Clamp((int)Math.Round(box.X * pw), 0, pw - width);
-        var y = Math.Clamp((int)Math.Round(box.Y * ph), 0, ph - height);
+        var (x, width) = Span(box.X, box.Width, LgPatternCommands.MinWidth, pw);
+        var (y, height) = Span(box.Y, box.Height, LgPatternCommands.MinHeight, ph);
         return new LgPatternBox(x, y, width, height);
+
+        static (int Start, int Size) Span(double start, double size, int least, int whole)
+        {
+            var from = LgPatternCommands.Even((int)Math.Round(start * whole));
+            var to = LgPatternCommands.Even((int)Math.Round((start + size) * whole));
+            var length = Math.Clamp(to - from, least, whole);
+            return (Math.Clamp(from, 0, whole - length), length);
+        }
     }
 
     /// <summary>Turns the pattern off; the TV shows its input again.</summary>
