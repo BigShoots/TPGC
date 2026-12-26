@@ -418,6 +418,30 @@ public sealed class LgService : IAsyncDisposable
         RunAsync("Changing " + label, c => c.WriteSettingVerifiedAsync(key, value, contract, scope, observed, cancellationToken), cancellationToken);
 
     /// <summary>
+    /// Puts the TV's Colour Gamut back to Auto when a calibration has finished; the TV sets it to Wide itself.
+    /// Does nothing while a calibration session is open. Never throws: a calibration is not failed for it.
+    /// </summary>
+    /// <returns>A sentence for the user when the TV kept another value, otherwise empty.</returns>
+    public async Task<string> RestoreAutoGamutAsync(string signal)
+    {
+        if (!IsConnected || CalibrationModeActive || signal is "dv" or "") return "";
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            var tv = await GetStatusAsync(limit.Token);
+            var scope = new LgPictureScope { TvInput = tv.InputKey, PictureMode = tv.PictureMode, SignalMode = signal };
+            var note = await RunAsync("Setting Colour Gamut back to Auto", c => c.RestoreAutoGamutAsync(scope, limit.Token), limit.Token);
+            StartupLog.Write("LG Colour Gamut after calibration: " + (note.Length > 0 ? note : "auto"));
+            return note;
+        }
+        catch (Exception error)
+        {
+            StartupLog.Failure("LG Colour Gamut could not be set back to Auto", error);
+            return "";
+        }
+    }
+
+    /// <summary>
     /// Resets the picture settings of the current picture mode to the TV's defaults. Without a mode
     /// the TV is asked; a TV that cannot say resets the mode this connection last switched to, or
     /// the reference's fallbacks.

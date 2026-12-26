@@ -249,6 +249,8 @@ public partial class LutPageViewModel
                 _run = null;
                 IsMeasuring = IsBusy = false;
             }
+            // A fine tune from Calibration History is a run of its own; any other is part of one that does this at its end.
+            if (saved != null) await _lg.RestoreAutoGamutAsync(signal);
         }
     }
 
@@ -341,6 +343,7 @@ public partial class LutPageViewModel
                 return;
             }
             await UploadToTvAsync(payload, "Uploading " + choice.Key);
+            await _lg.RestoreAutoGamutAsync(SignalKey);
             return;
         }
 
@@ -357,6 +360,7 @@ public partial class LutPageViewModel
         finally
         {
             LiveCube.End();
+            await _lg.RestoreAutoGamutAsync(SignalKey);
         }
     }
 

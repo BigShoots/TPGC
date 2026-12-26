@@ -200,6 +200,22 @@ public sealed partial class LgTvClient
         };
     }
 
+    /// <summary>
+    /// Puts the TV's Colour Gamut back to Auto after a calibration. Opening calibration mode makes the TV
+    /// set it to Wide, and closing it leaves it there; the calibration data decides the colours either way.
+    /// Call it once the last calibration session has closed.
+    /// </summary>
+    /// <returns>A sentence for the user when the TV kept another value, otherwise empty.</returns>
+    public async Task<string> RestoreAutoGamutAsync(LgPictureScope scope, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        // The control does not exist in Dolby Vision.
+        if (LgSignal.Normalize(scope.SignalMode) == "dv") return "";
+        var contract = LgSettingContracts.For(_session.Capabilities, ["colorGamut"], scope.SignalMode, scope.PictureMode).GetValueOrDefault("colorGamut");
+        var write = await WriteSettingVerifiedAsync("colorGamut", JsonValue.Create("auto"), contract, scope, null, cancellationToken).ConfigureAwait(false);
+        return write.Verified || write.Readback is null ? "" : $"The TV's Colour Gamut is still {Shown(write.Readback)}. Set it to Auto in the TV menu.";
+    }
+
     private static string Shown(JsonNode? value) => value is JsonObject map && map["unknown"] is { } active
         ? LgJson.Text(active)
         : value is JsonObject or JsonArray ? value.ToJsonString() : LgJson.Text(value);

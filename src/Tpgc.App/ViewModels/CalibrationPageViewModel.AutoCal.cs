@@ -560,6 +560,7 @@ public partial class CalibrationPageViewModel
         }
         finally
         {
+            if (_lg is not null) await _lg.RestoreAutoGamutAsync("hdr10");
             await ReleaseStandardObserverAsync();
             IsBusy = false;
         }

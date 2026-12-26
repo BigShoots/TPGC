@@ -1153,6 +1153,8 @@ public partial class CalibrationPageViewModel
                     WizardResultSummary += " The Dolby Vision map mode could not be restored. " + error.Message;
                 }
             }
+            // Every stage has closed its calibration session by now, whether the run finished or not.
+            if (_lg is not null && await _lg.RestoreAutoGamutAsync(SignalToken) is { Length: > 0 } gamut) WizardResultSummary += " " + gamut;
             IsBusy = false;
             LiveStimulus = null;
             LiveBar = null;

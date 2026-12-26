@@ -35,7 +35,7 @@ public static class AutomationEstimate
             case AutomationStage.Save: return 3;
         }
         double minutes = (hdr ? 18 : 15) + (job.DarkDetail ? 20 : 0);
-        if (job.Signal == "dv") return (minutes + 2 + 8) * 60;
+        if (job.Signal == "dv") return (minutes + 2 + (job.RunsShadowFix ? 8 : 0)) * 60;
         var plan = job.Plan;
         minutes += plan.Method switch { "skeleton" => 5, "hybrid3" => 7, "hybrid5" => 17, "hybrid9" => 80, "lattice" => job.Lattice switch { "cube3" => 4, "cube9" => 75, _ => 14 }, _ => 1 };
         if (job is { Signal: "hdr10", ShadowFix: true }) minutes += 5;

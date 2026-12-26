@@ -663,6 +663,7 @@ public partial class CalibrationPageViewModel
         }
         finally
         {
+            if (_lg is not null) await _lg.RestoreAutoGamutAsync(SignalToken);
             if (observerProblem is null) await ReleaseStandardObserverAsync();
             _shadowCts.Dispose();
             _shadowCts = null;

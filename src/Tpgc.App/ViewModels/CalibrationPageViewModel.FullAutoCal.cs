@@ -254,7 +254,7 @@ public partial class CalibrationPageViewModel
             "Reset clears the active LG greyscale DDC state.",
             "HDR greyscale AutoCal.",
             "Builds the Dolby Vision profile and uploads it to the TV.",
-            "Tone Mapping Shadow Fix: measures the 5 to 65% greys as the TV shows them and corrects the 1D LUT.",
+            "Tone Mapping Shadow Fix, unless the level is Fast: measures the 5 to 65% greys as the TV shows them and corrects the 1D LUT.",
         },
         SignalMode.Hdr10 => new[]
         {
@@ -972,6 +972,7 @@ public partial class CalibrationPageViewModel
         try
         {
             var result = await RetryFull3dUpload(payload);
+            if (_lg is not null) await _lg.RestoreAutoGamutAsync(SignalToken);
             if (result.Ok)
             {
                 FullRetryOpen = false;

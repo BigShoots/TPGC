@@ -93,9 +93,9 @@ public sealed class AutomationJob
     [JsonIgnore]
     public CalibrationLevels.LutPlan Plan => Signal == "dv" ? new("", false, false) : CalibrationLevels.Plan(Lut, TuneAfter);
 
-    /// <summary>True when the calibration ends with the Tone Mapping Shadow Fix. Every Dolby Vision level has it, also in jobs saved before it did.</summary>
+    /// <summary>True when the calibration ends with the Tone Mapping Shadow Fix. In Dolby Vision the level decides, also in jobs saved before the fix existed.</summary>
     [JsonIgnore]
-    public bool RunsShadowFix => AutoCal && (Signal == "dv" || (Signal == "hdr10" && ShadowFix));
+    public bool RunsShadowFix => AutoCal && (Signal == "dv" ? CalibrationLevels.For(Mode, Level)?.ShadowFix == true : Signal == "hdr10" && ShadowFix);
 
     /// <summary>Puts the options of the level in place; Advanced leaves them as they are.</summary>
     public void ApplyLevel()
