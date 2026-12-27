@@ -1381,7 +1381,7 @@
               <!-- Luminance -->
               <StackPanel Spacing="8" IsVisible="{Binding WizardIsLuminance}">
                 <TextBlock Classes="small muted" TextWrapping="Wrap"
-                           Text="Set OLED pixel brightness (OLED) or Backlight (LCD) so the live 100% white luminance reads at your target peak. After Auto Cal the calibrated 100% typically lands about 15% lower than the value set here, so set the peak a little higher than your post-cal goal if that matters." />
+                           Text="Set OLED pixel brightness (OLED) or Backlight (LCD) while you watch the live 100% white luminance. In SDR, white usually ends up about 15% lower after Auto Cal, so set it higher than your goal: about 118 for 100 cd/m². Auto Cal does not use the Target White box; the panel light sets how bright white is." />
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Classes="muted small" Text="100% WHITE LUMINANCE" VerticalAlignment="Bottom" />
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
@@ -1390,7 +1390,10 @@
                   </StackPanel>
                 </Grid>
                 <ProgressBar Minimum="0" Maximum="100" Value="{Binding WizardLiveFill}" Height="6" Foreground="{DynamicResource ProgressFillBrush}" />
-                <TextBlock Classes="muted small" Text="{Binding WizardLiveScaleText}" HorizontalAlignment="Right" />
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="small" Text="{Binding WizardExpectedText}" AutomationProperties.Name="Expected white after Auto Cal" />
+                  <TextBlock Grid.Column="1" Classes="muted small" Text="{Binding WizardLiveScaleText}" />
+                </Grid>
                 <Border Classes="sub">
                   <StackPanel Spacing="4">
                     <TextBlock Classes="small" Text="{Binding WizardPanelLightText}" AutomationProperties.Name="Panel light value" />

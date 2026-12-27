@@ -145,12 +145,20 @@ public partial class CalibrationPageViewModel
 
     // Luminance setup.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WizardLiveText), nameof(WizardLiveFill))]
+    [NotifyPropertyChangedFor(nameof(WizardLiveText), nameof(WizardLiveFill), nameof(WizardExpectedText))]
     public partial double? WizardLiveY { get; set; }
 
     private double _wizardLiveScale = 100;
 
     public string WizardLiveText => WizardLiveY is { } y ? y.ToString("0.00", CultureInfo.InvariantCulture) : "--";
+
+    /// <summary>
+    /// What 100% white usually measures after an SDR Auto Cal, from its luminance at the panel light
+    /// step: the white balance correction takes some light away.
+    /// </summary>
+    public string WizardExpectedText => Signal == SignalMode.Sdr && WizardLiveY is > 0 and { } y
+        ? string.Create(CultureInfo.InvariantCulture, $"Expected after Auto Cal: about {y * 0.85:0} cd/m²")
+        : "";
 
     public double WizardLiveFill => WizardLiveY is { } y ? Math.Clamp(y / _wizardLiveScale, 0, 1) * 100 : 0;
 
@@ -984,10 +992,11 @@ public partial class CalibrationPageViewModel
             TargetDeltaE = Math.Round(Math.Clamp(double.IsFinite(WizardTargetDe) && WizardTargetDe > 0 ? WizardTargetDe : 0.5, 0.1, 10), 1),
             DarkDetail = _wizardFull ? FullDarkDetail : WizardDarkDetail,
             FullWorkflow = _wizardFull,
-            // The Targets card: a custom white point, and manual white/black levels when not following the meter.
+            // The Targets card: a custom white point, and a manual black level. Target White is for charts and
+            // normal readings: this run measures the peak and calibrates down from it, so a typed level would be
+            // taken as that peak and leave every grey below it wrong. The panel light sets how bright white is.
             WhiteX = TargetWhitePoint.X,
             WhiteY = TargetWhitePoint.Y,
-            TargetWhiteLuminance = !TargetWhiteFollowsMeasured && TargetWhiteNits is > 0 ? TargetWhiteNits : null,
             TargetBlackLuminance = !TargetBlackFollowsMeasured && TargetBlackNits is >= 0 ? TargetBlackNits : null,
             FallbackWhiteLuminance = Signal == SignalMode.Sdr && _wizardSetupY > 0 ? _wizardSetupY : null,
         };
