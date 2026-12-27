@@ -1099,6 +1099,8 @@ public partial class CalibrationPageViewModel
         var path = await PickSaveFile($"tpgc_full_autocal_report_{DateTime.Now:yyyyMMdd_HHmm}.html", ".html");
         if (string.IsNullOrEmpty(path)) return;
         var sections = new List<ReportSection>();
+        if (Signal == SignalMode.DolbyVision && TvDrawsPatterns)
+            sections.Add(Notice("About these measurements", "The TV drew these patterns itself. They skip the Dolby Vision tone mapping and follow gamma 2.2 of the peak, so they are scored against that curve. To check ST 2084 tracking in Absolute mode, measure with an external pattern generator such as PGenerator."));
         if (_fullPreRestoredFrom is { } restored)
             sections.Add(Notice("Pre-Cal Measurements", string.Create(CultureInfo.CurrentCulture, $"The Pre-Cal measurements were restored from the runs saved {restored.ToLocalTime():yyyy-MM-dd HH:mm}, before TPGC was restarted during this Full Auto Cal.")));
         else if (_fullPreCalSkipped)
