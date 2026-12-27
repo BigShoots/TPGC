@@ -374,12 +374,21 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
     private static PatternGeneratorException Rejected(string doing, string reason) =>
         new($"The TV refused the request to {doing}: {reason}");
 
+    private const int Attempts = 3;
+
     private async Task<LgFailure> RequestAsync(string id, JsonObject request, string doing, CancellationToken cancellationToken)
     {
-        LgMessage? reply;
+        LgMessage? reply = null;
         try
         {
-            reply = await _session.RequestAsync(id, LgPatternCommands.Uri, request, _options.RequestTimeout, cancellationToken).ConfigureAwait(false);
+            // The TV now and then leaves one request unanswered (a C2 did, seven minutes into a calibration).
+            // Setting the same pattern again is harmless, so a missed answer is asked for again.
+            for (var attempt = 1; attempt <= Attempts && reply is null; attempt++)
+            {
+                // Two misses in a row can be a connection that looks open and carries nothing; use a new one.
+                if (attempt == Attempts) await _session.DropConnectionAsync().ConfigureAwait(false);
+                reply = await _session.RequestAsync(id, LgPatternCommands.Uri, (JsonObject)request.DeepClone(), _options.RequestTimeout, cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (Exception error) when (error is LgException or IOException or System.Net.WebSockets.WebSocketException)
         {

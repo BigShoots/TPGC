@@ -380,6 +380,12 @@ public sealed partial class LgSession : IAsyncDisposable
         return await Connection.RequestAsync(NextId(id), uri, payload, timeout, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Closes a connection that no longer gets answers. The next request opens a new one, as after a
+    /// connection the TV or the network dropped.
+    /// </summary>
+    public Task DropConnectionAsync() => Connection.CloseAsync(CancellationToken.None);
+
     /// <summary>Raised after a dropped connection was opened again, with the number of attempts it took.</summary>
     public event Action<int>? Restored;
 
