@@ -1082,12 +1082,21 @@ public sealed partial class LgCalibrationSession
             LgCalibrationCommands.Bt709Lut3d, LgCalibrationCommands.Bt2020Lut3d, LgCalibrationCommands.Lut1d];
         if (SignalMode == "hdr10") slots.Add(LgCalibrationCommands.ToneMap);
         var refused = new List<string>();
+        var silent = 0;
         foreach (var slot in slots)
         {
+            // One slot a TV ignores does not cost the others; two in a row without an answer means it is not listening.
+            if (silent >= 2)
+            {
+                refused.Add(slot);
+                continue;
+            }
+
             var data = slot is LgCalibrationCommands.Bt709Matrix or LgCalibrationCommands.Bt2020Matrix
                 ? LgCalibrationData.Float([], 2) : LgCalibrationData.UInt16(Array.Empty<double>(), 2);
             var result = await SendAsync("factory_clear_" + slot, slot, data, 2, _session.Timeout(6), true, ct).ConfigureAwait(false);
-            if (LgResponses.Failure(result).Failed) refused.Add(slot);
+            silent = result is null ? silent + 1 : 0;
+            if (result is null || LgResponses.Failure(result).Failed) refused.Add(slot);
             if (!_session.Connection.IsOpen) throw new InvalidOperationException("TV disconnected while clearing calibration.");
         }
         return refused;

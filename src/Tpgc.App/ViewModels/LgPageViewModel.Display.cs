@@ -179,48 +179,53 @@ public partial class LgPageViewModel
             return;
         }
         Ask("Remove SDR calibration?", $"Remove the stored calibration for {mode}? This restores factory colour data and replaces the current LUTs. Picture controls stay as they are.",
-            "Remove Calibration", async () =>
+            "Remove Calibration", () => RemoveStoredCalibrationAsync(mode));
+    }
+
+    private async Task RemoveStoredCalibrationAsync(string mode)
+    {
+        if (Signal != "sdr" || mode != PictureModeValue || _lg.CalibrationModeActive) return;
+        DisplayPending = true;
+        ErrorText = NoticeText = "";
+        try
+        {
+            var refused = await _lg.RunAsync("Removing SDR calibration", async _ =>
             {
-                if (Signal != "sdr" || mode != PictureModeValue || _lg.CalibrationModeActive) return;
-                DisplayPending = true;
-                ErrorText = NoticeText = "";
-                try
+                var cal = await Tpgc.Lg.Calibration.LgCalibrationSession.ForPictureModeAsync(_lg.Session!, mode, "sdr");
+                var start = await cal.StartAsync(cal.UploadSessionBlock);
+                if (!start.Ok) throw new InvalidOperationException(start.Message);
+                try { return await cal.ClearFactorySlotsAsync(); }
+                finally
                 {
-                    var refused = await _lg.RunAsync("Removing SDR calibration", async _ =>
-                    {
-                        var cal = await Tpgc.Lg.Calibration.LgCalibrationSession.ForPictureModeAsync(_lg.Session!, mode, "sdr");
-                        var start = await cal.StartAsync(cal.UploadSessionBlock);
-                        if (!start.Ok) throw new InvalidOperationException(start.Message);
-                        try { return await cal.ClearFactorySlotsAsync(); }
-                        finally
-                        {
-                            if (!(await cal.EndAsync()).Ok)
-                                throw new InvalidOperationException("Calibration exit unconfirmed. Check the TV before continuing.");
-                        }
-                    });
-                    if (refused.Count == 0) NoticeText = "The TV accepted the factory calibration reset.";
-                    else ErrorText = "Incomplete reset. The TV refused " + string.Join(", ", refused);
+                    if (!(await cal.EndAsync()).Ok)
+                        throw new InvalidOperationException("Calibration exit unconfirmed. Check the TV before continuing.");
                 }
-                catch (Exception e) { ErrorText = e.Message; }
-                finally { DisplayPending = false; }
             });
+            if (refused.Count == 0) NoticeText = "The TV accepted the factory calibration reset.";
+            else ErrorText = "Incomplete reset. The TV refused " + string.Join(", ", refused);
+        }
+        catch (Exception e) { ErrorText = e.Message; }
+        finally { DisplayPending = false; }
     }
 
     [RelayCommand(CanExecute = nameof(CanRunModeAction))]
     private void ResetPictureMode()
     {
-        var label = SelectedPictureMode?.Label ?? _lg.PictureModeLabel(PictureModeValue, Signal);
+        var mode = PictureModeValue;
+        var label = SelectedPictureMode?.Label ?? _lg.PictureModeLabel(mode, Signal);
         Ask("Reset picture mode?",
-            $"Restore the TV's default picture settings for {label} on this input? Brightness, contrast, panel light, colour, sharpness, gamma, the white balance menu and the other picture controls go back to the TV's defaults; on SDR the reference brightness and contrast are also written through calibration mode. Calibration data uploaded to the TV (1D and 3D LUTs) is not wiped.",
+            $"Restore the TV's default picture settings for {label} on this input? Brightness, contrast, panel light, colour, sharpness, gamma, the white balance menu and the other picture controls go back to the TV's defaults; on SDR the reference brightness and contrast are also written through calibration mode. Calibration data stored in the TV (1D and 3D LUTs) stays; on SDR you are asked about it next.",
             "Reset Picture Mode",
             async () =>
             {
                 ErrorText = NoticeText = "";
                 DisplayPending = true;
                 UpdateDisplayBadge();
+                var answered = false;
                 try
                 {
                     var result = await _lg.ResetPictureModeAsync(CurrentScope());
+                    answered = result.ErrorCode != "calibration-capability-unavailable";
                     if (result.Ok) NoticeText = result.Message;
                     else ErrorText = result.Message;
                 }
@@ -233,6 +238,11 @@ public partial class LgPageViewModel
                     DisplayPending = false;
                 }
                 await RefreshDisplayControlsAsync();
+                // The TV keeps its LUTs through a picture reset and uses them again when calibration mode opens.
+                // The mode is the one shown here, so sets that cannot report theirs (2020 and 2021) are asked too.
+                if (answered && mode == PictureModeValue && CanRemoveCalibration())
+                    Ask("Remove the stored calibration too?", $"Picture settings are reset. The TV still holds the 1D and 3D LUTs stored in {label} and uses them again when calibration mode opens. Removing them cannot be undone.",
+                        "Remove Calibration", () => RemoveStoredCalibrationAsync(mode));
             });
     }
 
