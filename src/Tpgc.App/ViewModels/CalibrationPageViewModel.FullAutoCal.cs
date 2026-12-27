@@ -581,6 +581,9 @@ public partial class CalibrationPageViewModel
         (1, "sat", "Sat Sweep"),
     ];
 
+    /// <summary>The curve the HDR reports are scored against. The TV's own Dolby Vision patterns never leave gamma 2.2.</summary>
+    private string ReportEotf => Signal == SignalMode.DolbyVision && TvDrawsPatterns ? "2.2" : "st2084";
+
     /// <summary>
     /// Measures the report series with the wizard hidden, and keeps a copy of each as a snapshot;
     /// <paramref name="runs"/>, when given, collects the saved run of each series.
@@ -614,7 +617,7 @@ public partial class CalibrationPageViewModel
             // As the reference, the before/after reads are scored against fixed targets: ST 2084 for HDR10 and
             // Dolby Vision, and for Dolby Vision the P3-D65 gamut with the DV engine in Absolute map mode.
             if (Signal is SignalMode.Hdr10 or SignalMode.DolbyVision)
-                SelectedEotf = EotfChoices.FirstOrDefault(c => c.Key == "st2084") ?? SelectedEotf;
+                SelectedEotf = EotfChoices.FirstOrDefault(c => c.Key == ReportEotf) ?? SelectedEotf;
             if (Signal == SignalMode.DolbyVision)
             {
                 SelectedGamut = GamutChoices.FirstOrDefault(c => c.Key == "p3d65") ?? SelectedGamut;
@@ -1156,7 +1159,7 @@ public partial class CalibrationPageViewModel
         try
         {
             if (Signal is SignalMode.Hdr10 or SignalMode.DolbyVision)
-                SelectedEotf = EotfChoices.FirstOrDefault(c => c.Key == "st2084") ?? SelectedEotf;
+                SelectedEotf = EotfChoices.FirstOrDefault(c => c.Key == ReportEotf) ?? SelectedEotf;
             if (Signal == SignalMode.DolbyVision)
                 SelectedGamut = GamutChoices.FirstOrDefault(c => c.Key == "p3d65") ?? SelectedGamut;
             foreach (var (run, record) in records)

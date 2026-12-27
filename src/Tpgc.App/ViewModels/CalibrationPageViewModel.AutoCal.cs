@@ -190,7 +190,9 @@ public partial class CalibrationPageViewModel
         if (AutoCalShowsDv) RebuildThumbs();
     }
 
-    private bool DvAbsoluteOutput => AutoCalShowsDv && (_fullSeriesRunning
+    // The TV's own patterns skip the Dolby Vision mapping: a C2 drew them at gamma 2.2 of the peak
+    // whatever map mode its HDMI signal asked for.
+    private bool DvAbsoluteOutput => AutoCalShowsDv && !TvDrawsPatterns && (_fullSeriesRunning
         || (_generators.Current is PGeneratorRemoteGenerator { CurrentConfig: { } config }
             && config.Raw.TryGetValue("dv_map_mode", out var mode) && mode == "1"));
     private bool ManualDvFull => AutoCalShowsDv && !DvAbsoluteOutput && ResolveDvFull();

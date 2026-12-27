@@ -183,13 +183,25 @@ public partial class CalibrationPageViewModel
             var settings = owner._settings;
             // The engine works in 10-bit limited codes; Dolby Vision takes the same levels in 12 bits.
             int code = dv ? step.Code * 4 : step.Code;
+            int inputMax = dv ? 4095 : step.InputMax;
+            var range = step.Limited ? SignalRange.Limited : SignalRange.Full;
+            double scale = 1;
+            if (dv && owner.TvDrawsPatterns)
+            {
+                // The TV's own patterns stay at gamma 2.2 of the peak and ignore the Absolute map mode. Send the
+                // code that asks for the same light, and take its rounding back out of the reading.
+                double target = LgShadowFix.Target(step, peak);
+                code = Math.Clamp((int)Math.Round(1023 * Math.Pow(target / peak, 1 / 2.2)), 1, 1023);
+                (inputMax, range) = (1023, SignalRange.Full);
+                scale = target / (peak * Math.Pow(code / 1023.0, 2.2));
+            }
             var patch = new PatchRequest
             {
                 R = code,
                 G = code,
                 B = code,
-                InputMax = dv ? 4095 : step.InputMax,
-                Range = step.Limited ? SignalRange.Limited : SignalRange.Full,
+                InputMax = inputMax,
+                Range = range,
                 Signal = dv ? SignalMode.DolbyVision : SignalMode.Hdr10,
                 WindowPercent = Math.Clamp(settings.PatchWindowPercent, 1, 100),
                 AplPercent = settings.MeasurementAplPercent,
@@ -217,7 +229,7 @@ public partial class CalibrationPageViewModel
                 {
                     var reading = await meter.ReadAsync(cancellationToken);
                     Dispatcher.UIThread.Post(() => owner.Show(reading));
-                    if (reading.Y > 0) return reading.Y;
+                    if (reading.Y > 0) return reading.Y * scale;
                     // Deep greys can read zero on a dark panel: accept it after the retries.
                     if (attempt == 3) return 0;
                     await Task.Delay(400, cancellationToken);
@@ -409,7 +421,7 @@ public partial class CalibrationPageViewModel
         {
             if (!demo)
             {
-                SetWizardStatus("Switching the Dolby Vision map mode to Absolute...");
+                if (!TvDrawsPatterns) SetWizardStatus("Switching the Dolby Vision map mode to Absolute...");
                 await SetDvMapModeAsync("1", ct);
                 restoreMapMode = _dvUserMapMode;
                 // The profile ends on bright patches, which lift the dark greys for a while. Correcting that lift
