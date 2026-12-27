@@ -186,6 +186,12 @@ public sealed partial class LgTvClient
             agree = LgJson.Text(toSend) == LgJson.Text(readback);
         }
 
+        // Set by a finished run or by the user: what was noted before the calibration is used up.
+        if (key == "colorGamut" && (agree || readback is null))
+        {
+            _session.Options.GamutBeforeCalibration.Clear(_session.Host, mode.Length != 0 ? mode : scope.PictureMode);
+        }
+
         return new LgVerifiedSettingWrite
         {
             Accepted = true,
@@ -201,19 +207,49 @@ public sealed partial class LgTvClient
     }
 
     /// <summary>
-    /// Puts the TV's Colour Gamut back to Auto after a calibration. Opening calibration mode makes the TV
-    /// set it to Wide, and closing it leaves it there; the calibration data decides the colours either way.
-    /// Call it once the last calibration session has closed.
+    /// Notes the TV's Colour Gamut before calibration mode is opened: the TV sets it to Wide itself when
+    /// it opens and leaves it there. Never throws for a TV that does not answer.
+    /// </summary>
+    internal async Task NoteGamutBeforeCalibrationAsync(string calibrationMode, CancellationToken cancellationToken)
+    {
+        // The control does not exist in Dolby Vision.
+        if (calibrationMode.Contains("dolby", StringComparison.OrdinalIgnoreCase)) return;
+        LgMessage? reply;
+        try
+        {
+            reply = await _session.RequestAsync("get_gamut_before_calibration", "settings/getSystemSettings",
+                new JsonObject { ["category"] = "picture", ["keys"] = new JsonArray("pictureMode", "colorGamut") },
+                TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is LgException or IOException or System.Net.WebSockets.WebSocketException)
+        {
+            // The calibration start that follows reports a lost connection.
+            return;
+        }
+
+        var settings = reply?.Payload?["settings"] as JsonObject;
+        var mode = LgJson.TextIfSet(settings, "pictureMode") is { Length: > 0 } active ? active : calibrationMode;
+        if (mode.Length == 0 || mode.Contains("dolby", StringComparison.OrdinalIgnoreCase)) return;
+        _session.Options.GamutBeforeCalibration.Note(_session.Host, mode, LgJson.TextIfSet(settings, "colorGamut"));
+    }
+
+    /// <summary>
+    /// Puts the TV's Colour Gamut back to what it was before the calibration. Opening calibration mode makes
+    /// the TV set it to Wide, and closing it leaves it there; the calibration data decides the colours either
+    /// way. Call it once the last calibration session has closed. Does nothing when no calibration start was
+    /// noted since the gamut was last set.
     /// </summary>
     /// <returns>A sentence for the user when the TV kept another value, otherwise empty.</returns>
-    public async Task<string> RestoreAutoGamutAsync(LgPictureScope scope, CancellationToken cancellationToken = default)
+    public async Task<string> RestoreGamutAsync(LgPictureScope scope, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
         // The control does not exist in Dolby Vision.
         if (LgSignal.Normalize(scope.SignalMode) == "dv") return "";
+        var before = _session.Options.GamutBeforeCalibration.Before(_session.Host, scope.PictureMode);
+        if (before.Length == 0) return "";
         var contract = LgSettingContracts.For(_session.Capabilities, ["colorGamut"], scope.SignalMode, scope.PictureMode).GetValueOrDefault("colorGamut");
-        var write = await WriteSettingVerifiedAsync("colorGamut", JsonValue.Create("auto"), contract, scope, null, cancellationToken).ConfigureAwait(false);
-        return write.Verified || write.Readback is null ? "" : $"The TV's Colour Gamut is still {Shown(write.Readback)}. Set it to Auto in the TV menu.";
+        var write = await WriteSettingVerifiedAsync("colorGamut", JsonValue.Create(before), contract, scope, null, cancellationToken).ConfigureAwait(false);
+        return write.Verified || write.Readback is null ? "" : $"The TV's Colour Gamut is still {Shown(write.Readback)}. Set it to {before} in the TV menu.";
     }
 
     private static string Shown(JsonNode? value) => value is JsonObject map && map["unknown"] is { } active

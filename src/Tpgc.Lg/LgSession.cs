@@ -33,6 +33,9 @@ public sealed class LgSessionOptions
     /// <summary>Where the per-TV choice of registration identity is remembered. Defaults to a process-wide in-memory memo.</summary>
     public ILgManifestMemo ManifestMemo { get; set; } = SharedMemo;
 
+    /// <summary>What each picture mode's Colour Gamut was before calibration mode was opened. Defaults to one that lasts as long as these options.</summary>
+    public LgGamutMemory GamutBeforeCalibration { get; set; } = new();
+
     /// <summary>A field diagnostic: always register with the generic identity, whatever the TV reports.</summary>
     public bool ForceGenericManifest { get; set; }
 

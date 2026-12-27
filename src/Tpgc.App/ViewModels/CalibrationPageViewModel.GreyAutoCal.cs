@@ -1176,7 +1176,7 @@ public partial class CalibrationPageViewModel
                 }
             }
             // Every stage has closed its calibration session by now, whether the run finished or not.
-            if (_lg is not null && await _lg.RestoreAutoGamutAsync(SignalToken) is { Length: > 0 } gamut) WizardResultSummary += " " + gamut;
+            if (_lg is not null && await _lg.RestoreGamutAsync(SignalToken) is { Length: > 0 } gamut) WizardResultSummary += " " + gamut;
             IsBusy = false;
             LiveStimulus = null;
             LiveBar = null;

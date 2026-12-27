@@ -975,7 +975,7 @@ public partial class CalibrationPageViewModel
         try
         {
             var result = await RetryFull3dUpload(payload);
-            if (_lg is not null) await _lg.RestoreAutoGamutAsync(SignalToken);
+            if (_lg is not null) await _lg.RestoreGamutAsync(SignalToken);
             if (result.Ok)
             {
                 FullRetryOpen = false;

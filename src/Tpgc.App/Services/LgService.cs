@@ -44,6 +44,7 @@ public sealed class LgService : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly SemaphoreSlim _lane = new(1, 1);
     private readonly LgKeyStore _keys;
+    private readonly LgGamutMemory _gamut;
     private LgCalibrationSession? _calibration;
 
     public LgService(string dataDirectory)
@@ -51,6 +52,7 @@ public sealed class LgService : IAsyncDisposable
         var folder = Path.Combine(dataDirectory, "lg");
         Directory.CreateDirectory(folder);
         _keys = new LgKeyStore(Path.Combine(folder, "clients.json"));
+        _gamut = new LgGamutMemory(Path.Combine(folder, "gamut-before-calibration.json"));
     }
 
     public LgSession? Session { get; private set; }
@@ -154,6 +156,7 @@ public sealed class LgService : IAsyncDisposable
             {
                 AllowPairing = true,
                 PairingPromptShown = promptShown,
+                GamutBeforeCalibration = _gamut,
             }, cancellationToken);
             await AdoptAsync(session, address, cancellationToken);
         }
@@ -187,7 +190,7 @@ public sealed class LgService : IAsyncDisposable
                 // The key is still used for this connection.
             }
 
-            var session = await LgSession.OpenAsync(address, paired.ClientKey, new LgSessionOptions(), cancellationToken);
+            var session = await LgSession.OpenAsync(address, paired.ClientKey, new LgSessionOptions { GamutBeforeCalibration = _gamut }, cancellationToken);
             await AdoptAsync(session, address, cancellationToken);
         }
         finally
@@ -421,11 +424,11 @@ public sealed class LgService : IAsyncDisposable
         RunAsync("Changing " + label, c => c.WriteSettingVerifiedAsync(key, value, contract, scope, observed, cancellationToken), cancellationToken);
 
     /// <summary>
-    /// Puts the TV's Colour Gamut back to Auto when a calibration has finished; the TV sets it to Wide itself.
+    /// Puts the TV's Colour Gamut back to what it was before the calibration; the TV sets it to Wide itself.
     /// Does nothing while a calibration session is open. Never throws: a calibration is not failed for it.
     /// </summary>
     /// <returns>A sentence for the user when the TV kept another value, otherwise empty.</returns>
-    public async Task<string> RestoreAutoGamutAsync(string signal)
+    public async Task<string> RestoreGamutAsync(string signal)
     {
         if (!IsConnected || CalibrationModeActive || signal is "dv" or "") return "";
         try
@@ -433,13 +436,13 @@ public sealed class LgService : IAsyncDisposable
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(45));
             var tv = await GetStatusAsync(limit.Token);
             var scope = new LgPictureScope { TvInput = tv.InputKey, PictureMode = tv.PictureMode, SignalMode = signal };
-            var note = await RunAsync("Setting Colour Gamut back to Auto", c => c.RestoreAutoGamutAsync(scope, limit.Token), limit.Token);
-            StartupLog.Write("LG Colour Gamut after calibration: " + (note.Length > 0 ? note : "auto"));
+            var note = await RunAsync("Putting Colour Gamut back", c => c.RestoreGamutAsync(scope, limit.Token), limit.Token);
+            StartupLog.Write("LG Colour Gamut after calibration: " + (note.Length > 0 ? note : "as before"));
             return note;
         }
         catch (Exception error)
         {
-            StartupLog.Failure("LG Colour Gamut could not be set back to Auto", error);
+            StartupLog.Failure("LG Colour Gamut could not be put back", error);
             return "";
         }
     }

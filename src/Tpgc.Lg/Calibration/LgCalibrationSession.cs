@@ -276,6 +276,10 @@ public sealed partial class LgCalibrationSession
         {
             _session.NoteLut1dUpload();
         }
+        else if (command == LgCalibrationCommands.Start)
+        {
+            await new LgTvClient(_session).NoteGamutBeforeCalibrationAsync(CalibrationMode, cancellationToken).ConfigureAwait(false);
+        }
 
         var response = await _session.RequestAsync(id, LgCalibrationPayloads.WriteUri, payload, timeout, cancellationToken).ConfigureAwait(false);
         await _session.NoteCalibrationReplyAsync(response, command, timeout, cancellationToken).ConfigureAwait(false);
