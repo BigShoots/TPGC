@@ -408,6 +408,28 @@ public sealed partial class LgCalibrationSession
     }
 
     /// <summary>
+    /// Writes a Dolby Vision tone curve in a calibration session of its own. A TV that refuses calibration mode
+    /// still accepts the curve and then ignores it, so the start is checked first. The TV can also miss the reply
+    /// that ends calibration mode; the whole write, with its own start and end, is then sent once more on a new
+    /// connection.
+    /// </summary>
+    public async Task<LgCalibrationResult> CommitDolbyVisionCurveAsync(IReadOnlyList<double> lut, TimeSpan retryWait, CancellationToken cancellationToken = default)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var start = await StartAsync(UploadSessionBlock, cancellationToken).ConfigureAwait(false);
+            if (!start.Ok) return start;
+            await DisableGammaStagesAsync(cancellationToken).ConfigureAwait(false);
+            var upload = await Upload1dLutAsync(lut, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true }, cancellationToken).ConfigureAwait(false);
+            var end = await EndAsync(CancellationToken.None).ConfigureAwait(false);
+            if (!upload.Ok) return upload;
+            if (attempt == 2 || end.ErrorCode != "lg-calibration-end-unconfirmed") return end;
+            await _session.DropConnectionAsync().ConfigureAwait(false);
+            await Task.Delay(retryWait, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Leaves calibration mode for a picture mode without first requiring the mode to be a
     /// calibration target. CAL_END is always sent: with the picture mode when it maps to a
     /// calibration name, and without one when it is empty or does not map, so ending a session

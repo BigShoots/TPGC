@@ -160,7 +160,6 @@ public partial class CalibrationPageViewModel
             }
         }
 
-        // A TV that refuses calibration mode still accepts the curve and then ignores it, so the start is checked here.
         private async Task<(bool Bound, string Message)> BindDvAsync(double[] values, CancellationToken ct)
         {
             // The TV refuses calibration mode from an idle screen; a mid grey keeps Dolby Vision up.
@@ -169,12 +168,8 @@ public partial class CalibrationPageViewModel
             return await owner._lg!.RunAsync("Committing the Dolby Vision tone curve", async _ =>
             {
                 var calibration = await owner.AutoCalSessionAsync("dv", owner._wizardTv?.PictureMode);
-                var start = await calibration.StartAsync(calibration.UploadSessionBlock, ct);
-                if (!start.Ok) return (false, start.Message);
-                await calibration.DisableGammaStagesAsync(ct);
-                var upload = await calibration.Upload1dLutAsync(values, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true }, ct);
-                var end = await calibration.EndAsync(CancellationToken.None);
-                return (upload.Ok && end.Ok, upload.Ok ? end.Message : upload.Message);
+                var result = await calibration.CommitDolbyVisionCurveAsync(values, TimeSpan.FromSeconds(3), ct);
+                return (result.Ok, result.Message);
             }, ct);
         }
 
