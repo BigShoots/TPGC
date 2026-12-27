@@ -194,7 +194,8 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
         ArgumentNullException.ThrowIfNull(patch);
         if (!IsConnected) throw new PatternGeneratorException("The TV's pattern generator is not connected.");
         var background = PatchBackground.Visible(patch);
-        if (patch.AplPercent is not null && background is null)
+        // An average picture level of zero is a 10% window on black, as on the other generators.
+        if (patch.AplPercent is > 0 && background is null)
             throw new PatternGeneratorException("The TV's pattern generator cannot hold a constant average picture level. Use a window size instead.");
 
         var red = LgPatternCommands.ToTvCode(patch.R, patch.InputMax, patch.Range, patch.Signal);
