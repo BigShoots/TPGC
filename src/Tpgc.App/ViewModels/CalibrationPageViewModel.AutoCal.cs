@@ -12,6 +12,7 @@ using Tpgc.Calibration.Series;
 using Tpgc.Core.Color;
 using Tpgc.Core.Patterns;
 using Tpgc.Generators.PGenerator;
+using Tpgc.Lg.Patterns;
 using Tpgc.Lg.Calibration;
 
 namespace Tpgc.App.ViewModels;
@@ -193,13 +194,16 @@ public partial class CalibrationPageViewModel
         || (_generators.Current is PGeneratorRemoteGenerator { CurrentConfig: { } config }
             && config.Raw.TryGetValue("dv_map_mode", out var mode) && mode == "1"));
     private bool ManualDvFull => AutoCalShowsDv && !DvAbsoluteOutput && ResolveDvFull();
+    private bool TvDrawsPatterns => _generators.Current is LgTvPatternGenerator;
     private string DvTvKey
     {
         get
         {
             if (_lg?.Session?.Generation is not { } tv) return "";
             var device = !string.IsNullOrEmpty(tv.DeviceUuid) ? tv.DeviceUuid : tv.ModelName;
-            return string.IsNullOrEmpty(device) ? "" : $"{device}|{tv.SoftwareVersion}";
+            // The TV's own patterns take full-range codes where the same TV reads its HDMI input as legal,
+            // so the two answers are kept apart.
+            return string.IsNullOrEmpty(device) ? "" : $"{device}|{tv.SoftwareVersion}{(TvDrawsPatterns ? "|tv patterns" : "")}";
         }
     }
 
@@ -208,7 +212,7 @@ public partial class CalibrationPageViewModel
         "full" => true,
         "legal" => false,
         _ => DvTvKey.Length > 0 && _settings.DvMeasuredRanges.TryGetValue(DvTvKey, out var full)
-            ? full : LgDvPatchRange.DefaultFull(_lg?.Session?.Generation)
+            ? full : TvDrawsPatterns || LgDvPatchRange.DefaultFull(_lg?.Session?.Generation)
     };
 
     private async Task<bool> ProbeDvRangeAsync(Action<string> status, CancellationToken ct)

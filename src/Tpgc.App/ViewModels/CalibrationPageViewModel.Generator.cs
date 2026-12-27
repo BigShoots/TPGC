@@ -51,6 +51,12 @@ public partial class CalibrationPageViewModel
         PatchGeneratorText = current is null
             ? "None running"
             : current.Info.DisplayName;
+        if (AutoCalShowsDv)
+        {
+            // The TV's own patterns and an HDMI source have their own Dolby Vision range.
+            DvRangeStatus = "";
+            OnPropertyChanged(nameof(DvRangeSummary));
+        }
 
         var device = current as PGeneratorRemoteGenerator;
         if (_patchFormatDevice != device)
