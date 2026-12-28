@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Tpgc.Lg.Calibration;
 using Tpgc.Lg.Protocol;
 
 namespace Tpgc.Lg.Capabilities;
@@ -280,6 +281,27 @@ public sealed partial class LgCapabilityProfile
             return PlatformProfileApplied && grid is 17 or 33 ? grid : 0;
         }
     }
+
+    /// <summary>
+    /// The number range the TV takes its LUTs in. Without a reviewed platform profile it is the
+    /// application's own range, so nothing is converted.
+    /// </summary>
+    public LgLutRange LutRange
+    {
+        get
+        {
+            if (!PlatformProfileApplied) return LgLutRange.Standard;
+            var one = LgJson.Int((Calibration["one_d_lut"] as JsonObject)?["value_maximum"]);
+            var three = LgJson.Int((Calibration["three_d_lut"] as JsonObject)?["value_maximum"]);
+            return new LgLutRange(one > 0 ? one : 32767, three > 0 ? three : 4095);
+        }
+    }
+
+    /// <summary>
+    /// True when the TV reads the codes of its own SDR patterns from 0, with 944 for 100 % white,
+    /// instead of as video levels from 64 to 940. HDR10 patterns are full range on every set.
+    /// </summary>
+    public bool OwnSdrPatternsFromZero => LgJson.TextIfSet(Runtime, "own_pattern_sdr_range") == "full";
 
     /// <summary>
     /// True when the grid size is inferred and has not been seen on this kind of device. The

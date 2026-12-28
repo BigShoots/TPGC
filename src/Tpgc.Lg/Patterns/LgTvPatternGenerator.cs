@@ -109,6 +109,25 @@ public static class LgPatternCommands
         return Math.Clamp((int)Math.Round(value, MidpointRounding.AwayFromZero), 0, 1023);
     }
 
+    // Some sets read their own SDR patterns from 0 instead of as video levels. The two lists hold
+    // the same levels, so both land on the same 1D LUT entry: 504 and 474 are both 50 %.
+    private static readonly int[] VideoLevels = [64, 84, 92, 100, 108, 124, 152, 196, 240, 284, 328, 372, 416, 460, 504, 544, 588, 632, 676, 720, 764, 808, 852, 896, 932, 940, 984, 1023];
+    private static readonly int[] FromZero = [0, 21, 29, 38, 46, 64, 94, 141, 189, 236, 284, 331, 379, 426, 474, 517, 564, 612, 659, 707, 754, 802, 849, 897, 935, 944, 991, 1023];
+
+    /// <summary>The code of a video level on a TV that reads its own SDR patterns from 0.</summary>
+    public static int VideoLevelFromZero(int code)
+    {
+        if (code <= VideoLevels[0]) return 0;
+        for (var i = 1; i < VideoLevels.Length; i++)
+        {
+            if (code > VideoLevels[i]) continue;
+            var share = (code - VideoLevels[i - 1]) / (double)(VideoLevels[i] - VideoLevels[i - 1]);
+            return (int)Math.Round(FromZero[i - 1] + share * (FromZero[i] - FromZero[i - 1]), MidpointRounding.AwayFromZero);
+        }
+
+        return 1023;
+    }
+
     internal static int Even(int value) => value - value % 2;
 }
 
@@ -157,6 +176,13 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
     /// <summary>Name and abilities of this generator.</summary>
     public GeneratorInfo Info { get; }
 
+    // The code this TV takes: its SDR patterns may start from 0 instead of from video black.
+    private int TvCode(double code, int inputMax, SignalRange range, SignalMode signal)
+    {
+        var tv = LgPatternCommands.ToTvCode(code, inputMax, range, signal);
+        return signal == SignalMode.Sdr && _session.Capabilities.OwnSdrPatternsFromZero ? LgPatternCommands.VideoLevelFromZero(tv) : tv;
+    }
+
     /// <summary>True between connecting and disconnecting.</summary>
     public bool IsConnected => _connected && !_disposed;
 
@@ -198,9 +224,9 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
         if (patch.AplPercent is > 0 && background is null)
             throw new PatternGeneratorException("The TV's pattern generator cannot hold a constant average picture level. Use a window size instead.");
 
-        var red = LgPatternCommands.ToTvCode(patch.R, patch.InputMax, patch.Range, patch.Signal);
-        var green = LgPatternCommands.ToTvCode(patch.G, patch.InputMax, patch.Range, patch.Signal);
-        var blue = LgPatternCommands.ToTvCode(patch.B, patch.InputMax, patch.Range, patch.Signal);
+        var red = TvCode(patch.R, patch.InputMax, patch.Range, patch.Signal);
+        var green = TvCode(patch.G, patch.InputMax, patch.Range, patch.Signal);
+        var blue = TvCode(patch.B, patch.InputMax, patch.Range, patch.Signal);
         var whole = new LgPatternBox(0, 0, _options.PanelWidth, _options.PanelHeight);
         var window = patch.AplPercent is not null ? PatchBackground.SurroundWindowPercent : patch.WindowPercent;
         var fullField = window >= 100;
@@ -208,9 +234,9 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
         int boxes = fullField ? 1 : 2;
         var surround = background is { } bg
             ? LgPatternCommands.WindowBox(0,
-                LgPatternCommands.ToTvCode(bg.R, patch.InputMax, patch.Range, patch.Signal),
-                LgPatternCommands.ToTvCode(bg.G, patch.InputMax, patch.Range, patch.Signal),
-                LgPatternCommands.ToTvCode(bg.B, patch.InputMax, patch.Range, patch.Signal), whole)
+                TvCode(bg.R, patch.InputMax, patch.Range, patch.Signal),
+                TvCode(bg.G, patch.InputMax, patch.Range, patch.Signal),
+                TvCode(bg.B, patch.InputMax, patch.Range, patch.Signal), whole)
             : LgPatternCommands.WindowBox(0, 0, 0, 0, whole);
 
         async Task ProgramBoxesAsync()
@@ -269,9 +295,9 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
         if (boxes.Count is 0 or > LgPatternCommands.MaxBoxes)
             throw new PatternGeneratorException($"The TV's pattern generator draws 1 to {LgPatternCommands.MaxBoxes} boxes.");
         var requests = boxes.Select((b, i) => LgPatternCommands.WindowBox(i,
-            LgPatternCommands.ToTvCode(b.R, 255, SignalRange.Full, signal),
-            LgPatternCommands.ToTvCode(b.G, 255, SignalRange.Full, signal),
-            LgPatternCommands.ToTvCode(b.B, 255, SignalRange.Full, signal),
+            TvCode(b.R, 255, SignalRange.Full, signal),
+            TvCode(b.G, 255, SignalRange.Full, signal),
+            TvCode(b.B, 255, SignalRange.Full, signal),
             PanelBox(b))).ToList();
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);

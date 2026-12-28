@@ -97,7 +97,7 @@ public partial class CalibrationPageViewModel
                     $"OLED profile: patch size 10% Window, pattern insertion enabled ({freq:0.#} s frequency, {_settings.TimeInsertDurationSeconds:0.#} s duration, {_settings.TimeInsertLevel:0.#}% level).");
             }
             if (IsProjectorType)
-                return "Projector profile: full-field patches, pattern insertion disabled. Set Energy Saving to its brightest choice and leave the laser level alone during the run.";
+                return "Projector profile: full-field patches, pattern insertion disabled. Set Energy Saving to its brightest choice. The reset puts the light level at 0, so set the laser level after it and leave it alone during the run.";
             return "LCD/QNED profile: patch size 10% APL (window on black), pattern insertion disabled.";
         }
     }
@@ -434,6 +434,8 @@ public partial class CalibrationPageViewModel
         _settings.PatchWindowPercent = window ?? (projector ? 100 : 10);
         _settings.PatchAplPreset = oled || projector ? 0 : 10;
         _settings.PatternInsertion = oled;
+        // A projector settles more slowly after a patch change. A longer delay the user has set stays.
+        if (projector) _settings.PatternDelayMilliseconds = Math.Max(_settings.PatternDelayMilliseconds, 1500);
         if (oled)
         {
             _settings.TimeInsertEnabled = true;
@@ -661,33 +663,42 @@ public partial class CalibrationPageViewModel
                     if (!await calibration.DisableGammaStagesAsync()) notes.Add("The TV did not confirm turning its de-gamma/re-gamma stages off.");
                     if (Signal == SignalMode.Sdr)
                     {
-                        // The reference SDR picture defaults, written inside the session.
+                        // The reference SDR picture defaults, written inside the session. A projector takes
+                        // contrast 80 and light level 0; its owner sets the laser level afterwards.
+                        bool projector = calibration.Session.Capabilities.IsProjector;
+                        int contrastLevel = projector ? 80 : 85;
+                        string contrastText = contrastLevel.ToString(CultureInfo.InvariantCulture);
                         await calibration.SetMenuValueAsync(LgCalibrationCommands.BrightnessUi, 50);
-                        await calibration.SetMenuValueAsync(LgCalibrationCommands.ContrastUi, 85);
+                        await calibration.SetMenuValueAsync(LgCalibrationCommands.ContrastUi, contrastLevel);
                         if (_wizardFull)
                         {
                             for (int attempt = 1; attempt <= 3; attempt++)
                             {
-                                var defaults = new JsonObject { ["contrast"] = 85, ["brightness"] = 50 };
+                                var defaults = new JsonObject { ["contrast"] = contrastLevel, ["brightness"] = 50 };
                                 var write = await client.SetPictureSettingsAsync(defaults, WizardScope());
                                 var actual = await client.GetPictureSettingsAsync(["contrast", "brightness"], WizardScope());
                                 var contrast = actual["contrast"]?.ToString();
                                 var brightness = actual["brightness"]?.ToString();
                                 StartupLog.Write($"SDR defaults attempt={attempt} accepted={write.Accepted}, contrast={contrast ?? "unknown"}, brightness={brightness ?? "unknown"}");
-                                if (contrast == "85" && brightness == "50") break;
-                                bool wrong = contrast is not (null or "85") || brightness is not (null or "50");
+                                if (contrast == contrastText && brightness == "50") break;
+                                bool wrong = (contrast is not null && contrast != contrastText) || brightness is not (null or "50");
                                 if (!wrong && (write.Accepted || attempt == 3))
                                 {
-                                    notes.Add("The TV did not report both levels. Check contrast 85 and brightness 50.");
+                                    notes.Add($"The TV did not report both levels. Check contrast {contrastText} and brightness 50.");
                                     break;
                                 }
                                 if (attempt == 3)
-                                    throw new InvalidOperationException($"The TV reports contrast {contrast ?? "unknown"} and brightness {brightness ?? "unknown"}. Set contrast to 85 and brightness to 50 and retry.");
+                                    throw new InvalidOperationException($"The TV reports contrast {contrast ?? "unknown"} and brightness {brightness ?? "unknown"}. Set contrast to {contrastText} and brightness to 50 and retry.");
                                 await Task.Delay(1200 * attempt);
                             }
                         }
-                        await calibration.SetMenuValueAsync(LgCalibrationCommands.BacklightUi, 80);
+                        await calibration.SetMenuValueAsync(LgCalibrationCommands.BacklightUi, projector ? 0 : 80);
                         await calibration.SetMenuValueAsync(LgCalibrationCommands.ColorUi, 50);
+                        // Dynamic Contrast would move the greys while they are measured. A set that does not
+                        // take the setting this way keeps its own value.
+                        var dynamicContrast = await calibration.Session.RequestAsync("sdr_reset_dynamic_contrast_off", "settings/setSystemSettings",
+                            new JsonObject { ["category"] = "picture", ["settings"] = new JsonObject { ["dynamicContrast"] = "off" } }, TimeSpan.FromSeconds(6));
+                        StartupLog.Write($"run={_calibrationLogId} dynamic contrast off accepted={LgResponses.IsOk(dynamicContrast)}");
                         await calibration.SetColorMatrixAsync(false, [1, 0, 0, 0, 1, 0, 0, 0, 1], 0);
                     }
                     else

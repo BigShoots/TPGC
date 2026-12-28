@@ -271,7 +271,7 @@ public sealed partial class LgCalibrationSession
     /// <param name="cancellationToken">Cancels the wait.</param>
     public async Task<LgMessage?> SendAsync(string id, string command, LgCalibrationData? data, int? dataOpt, TimeSpan timeout, bool includePictureMode = true, CancellationToken cancellationToken = default)
     {
-        var payload = LgCalibrationPayloads.Write(command, data, dataOpt, includePictureMode ? CalibrationMode : null);
+        var payload = LgCalibrationPayloads.Write(command, _session.Capabilities.LutRange.ToTv(command, data), dataOpt, includePictureMode ? CalibrationMode : null);
         if (command == LgCalibrationCommands.Lut1d)
         {
             _session.NoteLut1dUpload();
@@ -291,6 +291,7 @@ public sealed partial class LgCalibrationSession
     {
         var response = await _session.RequestAsync(id, LgCalibrationPayloads.ReadUri, LgCalibrationPayloads.Read(command), timeout, cancellationToken).ConfigureAwait(false);
         await _session.NoteCalibrationReplyAsync(response, command, timeout, cancellationToken).ConfigureAwait(false);
+        _session.Capabilities.LutRange.FromTv(command, response?.Payload);
         return response;
     }
 
@@ -998,7 +999,7 @@ public sealed partial class LgCalibrationSession
                 ? (readFailure.Message.Length != 0 ? readFailure.Message : "LG TV rejected 3D LUT readback.")
                 : readLut is null ? "LG TV did not return a readable 17- or 33-point 3D LUT payload." : string.Empty;
             attempt = attempt with { UploadResponse = put, ReadResponse = read };
-            if (readLut is not null && LgLuts.Matches(readLut, lut.Span))
+            if (readLut is not null && LgLuts.Matches(readLut, _session.Capabilities.LutRange.AsStored(LgCalibrationCommands.GetLut3d, lut.Span)))
             {
                 attempt = attempt with { Ok = true, VerifyContract = "exact-readback", Message = "3D LUT upload verified by readback." };
             }

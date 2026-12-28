@@ -214,11 +214,16 @@ public sealed partial class AutomationJobEditorViewModel : ObservableObject
     public IReadOnlyList<KeyChoice> DisplayTypes { get; }
     [ObservableProperty] public partial KeyChoice? DisplayType { get; set; }
 
-    // As the wizard does: a projector is measured with full-field patches.
+    // As the wizard does: a projector is measured with full-field patches, at least 1.5 s after each
+    // change, and its SDR contrast is 80.
     partial void OnDisplayTypeChanged(KeyChoice? oldValue, KeyChoice? newValue)
     {
         static bool Projector(KeyChoice? c) => c?.Key.StartsWith("projector", StringComparison.Ordinal) == true;
-        if (!_loading && Projector(oldValue) != Projector(newValue)) PatchWindow = Projector(newValue) ? 100 : 10;
+        if (_loading || Projector(oldValue) == Projector(newValue)) return;
+        bool projector = Projector(newValue);
+        PatchWindow = projector ? 100 : 10;
+        if (projector) DelayMs = Math.Max(DelayMs ?? 0, 1500);
+        if (IsSdr && Settings.FirstOrDefault(r => r.Key == "contrast") is { } contrast && contrast.Value == (projector ? "85" : "80")) contrast.Value = projector ? "80" : "85";
     }
 
     public IReadOnlyList<KeyChoice> MeterProfiles { get; }
