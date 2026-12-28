@@ -19,6 +19,7 @@ using Tpgc.Calibration.Sessions;
 using Tpgc.Core.Patterns;
 using Tpgc.Lg;
 using Tpgc.Lg.Calibration.Greyscale;
+using Tpgc.PatchGenerator;
 
 namespace Tpgc.App.ViewModels;
 
@@ -603,6 +604,8 @@ public partial class CalibrationPageViewModel
         bool observerHeld = false;
         ReportReadsTitle = prefix == "Post-Cal" ? "Full Auto Cal: after readings" : "Full Auto Cal: before readings";
         ReportReads($"Preparing the {prefix} readings", 0);
+        // Held across all series: a bright TPGC window between them would undo an OLED's rest on black.
+        using var cover = _generators.Cover.Begin(PatchCoverage.Cover, WizardStop);
         try
         {
             // As the reference, the before/after reads are taken in the CIE 1931 2° observer the LG targets are

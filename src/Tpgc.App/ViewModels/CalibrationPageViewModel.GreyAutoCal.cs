@@ -21,6 +21,7 @@ using Tpgc.Lg.Calibration.Greyscale;
 using Tpgc.Lg.Patterns;
 using Tpgc.Lg.Protocol;
 using Tpgc.Meters.Corrections;
+using Tpgc.PatchGenerator;
 
 namespace Tpgc.App.ViewModels;
 
@@ -797,6 +798,8 @@ public partial class CalibrationPageViewModel
             return;
         }
         int reads = 0;
+        // The panel light is set in TPGC during this read, so TPGC is not covered.
+        using var cover = _generators.Cover.Begin(PatchCoverage.Shared, WizardStop);
         try
         {
             if (_generators.Current is not null) await _generators.ShowPatchAsync(GreyPatch(white, WizardGreyOptions()), ct);
@@ -1063,6 +1066,7 @@ public partial class CalibrationPageViewModel
         ErrorText = "";
         _wizardCts = new CancellationTokenSource();
         var ct = _wizardCts.Token;
+        using var cover = _generators.Cover.Begin(PatchCoverage.Cover, WizardStop);
         var progress = new Progress<LgGreyscaleProgress>(p =>
         {
             if (_wizardCts?.Token == ct && WizardIsRunning) OnGreyProgress(p);

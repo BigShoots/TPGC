@@ -40,6 +40,9 @@ public sealed record BuiltInPatchGeneratorOptions
     /// <summary>Cover the whole display. When false the patch fills an ordinary window.</summary>
     public bool Fullscreen { get; init; } = true;
 
+    /// <summary>Keep an ordinary window above other windows, so TPGC does not hide the patch.</summary>
+    public bool OnTop { get; init; }
+
     public ProfileCorrection Correction { get; init; } = ProfileCorrection.System;
 
     /// <summary>How long to wait for the generator's window to come up.</summary>
@@ -104,6 +107,8 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     private long _sequence;
     private long _settingsRevision = 1;
     private bool _fullscreen;
+    private bool _onTop;
+    private long _escapes;
     private ProfileCorrection _correction;
     private string _correctionSignal = "sdr";
     private PendingPatch? _pending;
@@ -117,6 +122,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     {
         _options = options;
         _fullscreen = options.Fullscreen;
+        _onTop = options.OnTop;
         _correction = options.Correction;
         Info = new GeneratorInfo(
             IsRemote ? "companion" : "builtin",
@@ -260,15 +266,31 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         get { lock (_gate) return _fullscreen; }
     }
 
+    /// <summary>
+    /// Raised when the user presses Esc in the patch window. The window has already stopped
+    /// covering the display. Raised on a worker thread.
+    /// </summary>
+    public event Action? EscapePressed;
+
     /// <summary>Switches between covering the display and an ordinary window.</summary>
     public void SetFullscreen(bool fullscreen)
     {
-        lock (_gate)
-        {
-            if (_fullscreen == fullscreen) return;
-            _fullscreen = fullscreen;
-            _settingsRevision++;
-        }
+        lock (_gate) SetWindowLocked(fullscreen, _onTop);
+    }
+
+    /// <summary>Sets whether the window covers the display, and whether an ordinary window stays above others.</summary>
+    public void SetWindow(bool fullscreen, bool onTop)
+    {
+        lock (_gate) SetWindowLocked(fullscreen, onTop);
+    }
+
+    private void SetWindowLocked(bool fullscreen, bool onTop)
+    {
+        if (_fullscreen == fullscreen && _onTop == onTop) return;
+        _fullscreen = fullscreen;
+        _onTop = onTop;
+        _settingsRevision++;
+        Log($"Window fullscreen={fullscreen} onTop={onTop}");
     }
 
     /// <summary>How the patch window treats the display's colour profile now.</summary>
@@ -318,6 +340,14 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
             R = 0, G = 0, B = 0, Range = SignalRange.Full, WindowPercent = 100, AplPercent = null, Background = null, Name = "black",
         };
         return ShowPatchAsync(black, cancellationToken);
+    }
+
+    /// <summary>Shows the last patch again, for example after the window changed size. Nothing when there was none.</summary>
+    public Task ReshowAsync(CancellationToken cancellationToken = default)
+    {
+        PatchRequest? last;
+        lock (_gate) last = _lastPatch;
+        return last is null ? Task.CompletedTask : ShowPatchAsync(last, cancellationToken);
     }
 
     /// <summary>Shows the alignment crosshair used to place the meter.</summary>
@@ -595,7 +625,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     {
         var correction = WireName(_correction);
         var signal = _correctionSignal;
-        return $"\"window_mode\":\"{(_fullscreen ? "fullscreen" : "window")}\",\"display_size\":100,\"settings_revision\":{_settingsRevision},\"correction_mode\":\"{correction}\",\"correction_signal_mode\":\"{signal}\",\"correction_lut\":\"\",\"correction_lut_id\":\"\"";
+        return $"\"window_mode\":\"{(_fullscreen ? "fullscreen" : "window")}\",\"window_on_top\":{(_onTop ? 1 : 0)},\"display_size\":100,\"settings_revision\":{_settingsRevision},\"correction_mode\":\"{correction}\",\"correction_signal_mode\":\"{signal}\",\"correction_lut\":\"\",\"correction_lut_id\":\"\"";
     }
 
     /// <summary>The generator's name for a correction mode.</summary>
@@ -675,6 +705,20 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
             RecordPoll(status, FromHex(Get("transform_note_hex")));
             _status = status;
         }
+        RecordEscapes((long)Number("escapes"));
+    }
+
+    // The window counts its Esc presses and repeats the count in every poll, so none is lost.
+    private void RecordEscapes(long count)
+    {
+        lock (_gate)
+        {
+            if (count <= _escapes) return;
+            _escapes = count;
+            SetWindowLocked(false, _onTop);
+            Log("Esc pressed in the patch window");
+        }
+        EscapePressed?.Invoke();
     }
 
     private static Dictionary<string, string> ParseQuery(string query)

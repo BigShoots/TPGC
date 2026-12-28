@@ -41,9 +41,17 @@ public partial class MainWindow : Window
             {
                 var name = string.IsNullOrWhiteSpace(screen.DisplayName) ? $"Display {index + 1}" : screen.DisplayName!;
                 var size = $"{screen.Bounds.Width} x {screen.Bounds.Height}";
-                return new DisplayChoice(name, $"{name} ({size}{(screen.IsPrimary ? ", main display" : "")})", screen.IsPrimary);
+                return new DisplayChoice(name, $"{name} ({size}{(screen.IsPrimary ? ", main display" : "")})", screen.IsPrimary) { Size = $"{screen.Bounds.Width}x{screen.Bounds.Height}" };
             })
             .ToList();
+        DisplayCatalog.AppDisplay = () =>
+        {
+            if (Screens.ScreenFromWindow(this) is not { } on) return null;
+            for (var i = 0; i < Screens.All.Count; i++)
+                if (Screens.All[i].Bounds == on.Bounds)
+                    return string.IsNullOrWhiteSpace(on.DisplayName) ? $"Display {i + 1}" : on.DisplayName;
+            return null;
+        };
         DataContextChanged += (_, _) =>
         {
             if (DataContext is not MainViewModel model) return;

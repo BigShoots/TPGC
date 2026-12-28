@@ -77,9 +77,8 @@ public partial class DisplayProfilingPageViewModel
         _run = new CancellationTokenSource();
         var token = _run.Token;
         var suspended = _generators.SuspendCorrections();
-        bool wasFullscreen = generator.IsFullscreen;
         // Windows MHC2 is graded on a fullscreen HDR swapchain.
-        generator.SetFullscreen(true);
+        var cover = _generators.Cover.Begin(PatchCoverage.Require, () => _run?.Cancel());
         generator.SetCorrection(ProfileCorrection.System);
         var host = new ClosedLoopHost(this, builder, generator, meter, saved, item.Name);
         string? final = null;
@@ -108,7 +107,7 @@ public partial class DisplayProfilingPageViewModel
             // Anything short of the refined profile applied puts the parent back.
             if (!applied) await host.RestoreParentAsync();
             generator.SetCorrection(ProfileCorrection.System);
-            generator.SetFullscreen(wasFullscreen);
+            cover.Dispose();
             suspended.Dispose();
             IsFineTuning = false;
             EndRun();

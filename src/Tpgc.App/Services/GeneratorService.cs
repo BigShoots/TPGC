@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Threading;
 using Tpgc.Calibration.Lut;
 using Tpgc.Core.Patterns;
 using Tpgc.Generators.MadTpg;
@@ -16,6 +17,36 @@ namespace Tpgc.App.Services;
 public sealed class GeneratorService : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private string? _display;
+
+    public GeneratorService() => Cover = new PatchWindowCover(IsDisplayShared, (fullscreen, onTop) =>
+        (Current as BuiltInPatchGenerator)?.SetWindow(fullscreen, onTop));
+
+    /// <summary>
+    /// When the TPGC patch window covers its display. Measurements register here, so a display TPGC
+    /// is on is covered only while they run, and Esc in the patch window stops them. Use it on the UI thread.
+    /// </summary>
+    public PatchWindowCover Cover { get; }
+
+    private bool IsDisplayShared() => Current is BuiltInPatchGenerator { IsRemote: false } && DisplayCatalog.SharesApp(_display);
+
+    /// <summary>
+    /// Asks the user something while TPGC can be reached: a patch window that covers TPGC gives the
+    /// display back for the question, then covers it and shows its patch again, settled for the meter.
+    /// </summary>
+    public async Task AskUncoveredAsync(Func<Task> ask, TimeSpan settle, CancellationToken cancellationToken)
+    {
+        var before = (Current as BuiltInPatchGenerator)?.IsFullscreen == true;
+        bool uncovered;
+        using (Cover.Uncover())
+        {
+            uncovered = before && Current is BuiltInPatchGenerator { IsFullscreen: false };
+            await ask();
+        }
+        if (!uncovered || Current is not BuiltInPatchGenerator { IsFullscreen: true } window) return;
+        await window.ReshowAsync(cancellationToken);
+        await Task.Delay(settle, cancellationToken);
+    }
 
     public IPatternGenerator? Current { get; private set; }
 
@@ -97,17 +128,22 @@ public sealed class GeneratorService : IAsyncDisposable
         public void Dispose() => Interlocked.Exchange(ref _action, null)?.Invoke();
     }
 
-    /// <summary>Starts the packaged patch generator on a display of this computer.</summary>
+    /// <summary>Starts the packaged patch generator on a display of this computer. On the display TPGC is on,
+    /// the window covers it only while a measurement runs (see <see cref="Cover"/>).</summary>
     public Task StartBuiltInAsync(string? display, bool fullscreen, CancellationToken cancellationToken = default)
     {
         var exe = AppPaths.PatchGeneratorExecutable
             ?? throw new PatternGeneratorException("The patch generator is missing from this installation.");
+        StartupLog.Write(DisplayCatalog.Describe(display));
+        var shared = DisplayCatalog.SharesApp(display);
+        _display = display;
         return StartAsync(new BuiltInPatchGenerator(new BuiltInPatchGeneratorOptions
         {
             ExecutablePath = exe,
             Diagnostic = StartupLog.Write,
             Display = display,
-            Fullscreen = fullscreen,
+            Fullscreen = fullscreen && !shared,
+            OnTop = shared,
         }), cancellationToken);
     }
 
@@ -136,6 +172,11 @@ public sealed class GeneratorService : IAsyncDisposable
                 throw;
             }
             Current = generator;
+            if (generator is BuiltInPatchGenerator window)
+                window.EscapePressed += () => Dispatcher.UIThread.Post(() =>
+                {
+                    if (ReferenceEquals(Current, window)) Cover.Escape();
+                });
             if (generator is BuiltInPatchGenerator builtIn)
                 builtIn.SetCorrection(Volatile.Read(ref _suspended) == 0 ? EffectiveProfileHandling : ProfileCorrection.None);
         }

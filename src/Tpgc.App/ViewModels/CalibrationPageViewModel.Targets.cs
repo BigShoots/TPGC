@@ -12,6 +12,7 @@ using Tpgc.Calibration.Series;
 using Tpgc.Core.Color;
 using Tpgc.Core.Patterns;
 using Tpgc.Generators.PGenerator;
+using Tpgc.PatchGenerator;
 
 namespace Tpgc.App.ViewModels;
 
@@ -545,15 +546,22 @@ public partial class CalibrationPageViewModel
         var step = series.Steps.FirstOrDefault(s => s.StimulusPercent == percent);
         if (step is null) return;
         IsBusy = true;
+        using var stop = new CancellationTokenSource();
+        using var cover = _generators.Cover.Begin(PatchCoverage.Cover, stop.Cancel);
         try
         {
-            await _generators.ShowPatchAsync(step.Patch);
-            await Task.Delay(Math.Max(0, SettleMilliseconds));
-            var reading = await meter.ReadAsync();
+            await _generators.ShowPatchAsync(step.Patch, stop.Token);
+            await Task.Delay(Math.Max(0, SettleMilliseconds), stop.Token);
+            var reading = await meter.ReadAsync(stop.Token);
+            stop.Token.ThrowIfCancellationRequested();
             Show(reading);
             keep(reading.Y);
             afterRead?.Invoke();
             TargetStatus = string.Create(CultureInfo.InvariantCulture, $"{(percent > 0 ? "White" : "Black")} measured: {reading.Y:0.####} cd/m².");
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            TargetStatus = "Stopped. The target was not changed.";
         }
         catch (Exception error)
         {

@@ -21,6 +21,7 @@ using Tpgc.Core.Meters;
 using Tpgc.Core.Patterns;
 using Tpgc.Core.Settings;
 using Tpgc.Meters;
+using Tpgc.PatchGenerator;
 
 namespace Tpgc.App.ViewModels;
 
@@ -1090,6 +1091,11 @@ public partial class CalibrationPageViewModel : PageViewModel
         });
         try
         {
+            using var cover = _generators.Cover.Begin(PatchCoverage.Cover, () =>
+            {
+                if (_fullSeriesRunning) WizardStop();
+                else StopRun();
+            });
             var runner = new SeriesRunner(_generators.Selected, meter);
             var runOptions = RunOptions(series.Signal != SignalMode.Sdr);
             if (UsesPqChecker(seriesOptions) && TargetWhiteFollowsMeasured)

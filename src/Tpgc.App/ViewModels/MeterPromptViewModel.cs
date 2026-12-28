@@ -71,7 +71,8 @@ public partial class MeterPromptViewModel : ObservableObject, IMeterPromptHandle
             await Task.Delay(Math.Max(300, _settings.SettleMilliseconds), cancellationToken);
             return;
         }
-        await Dispatcher.UIThread.InvokeAsync(() => AskAsync(prompt, cancellationToken));
+        await Dispatcher.UIThread.InvokeAsync(() => _generators.AskUncoveredAsync(() => AskAsync(prompt, cancellationToken),
+            TimeSpan.FromMilliseconds(Math.Max(300, _settings.SettleMilliseconds)), cancellationToken));
     }
 
     /// <summary>Opens the strip for a step and completes when the operator confirms it.</summary>

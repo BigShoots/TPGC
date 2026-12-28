@@ -92,6 +92,7 @@ public partial class GeneratorPageViewModel : PageViewModel
     private void ShowPGeneratorOutputSettings() => OpenPGeneratorOutputSettings?.Invoke();
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BuiltInModeNote))]
     public partial DisplayChoice? SelectedDisplay { get; set; }
 
     [ObservableProperty]
@@ -99,9 +100,15 @@ public partial class GeneratorPageViewModel : PageViewModel
     public partial bool Fullscreen { get; set; } = true;
 
     /// <summary>How the built-in window shows a patch in the chosen mode.</summary>
-    public string BuiltInModeNote => Fullscreen
-        ? "Borderless fullscreen on the chosen display. The patch is drawn at the window size set for the measurement (or as a constant-APL pattern) on black. Profile handling on the Calibration tab sets whether the display's ICC profile applies."
-        : "A movable window that each patch fills. Place it under the meter. Profile handling on the Calibration tab sets whether the display's ICC profile applies.";
+    public string BuiltInModeNote => (Fullscreen, IsBuiltIn && DisplayCatalog.SharesApp(SelectedDisplay?.Name)) switch
+    {
+        (true, true) => "TPGC is on this display too, so the patch window covers it only while a measurement runs. Until then it is a movable window that stays above TPGC. Press Esc in the patch window to stop a measurement. " + ProfileNote,
+        (false, true) => "A movable window that stays above TPGC. Place it under the meter and keep it clear of other windows. Press Esc in it to stop a measurement. " + ProfileNote,
+        (true, false) => "Borderless fullscreen on the chosen display. The patch is drawn at the window size set for the measurement (or as a constant-APL pattern) on black. Press Esc in it to stop a measurement and leave fullscreen. " + ProfileNote,
+        _ => "A movable window that each patch fills. Place it under the meter. " + ProfileNote,
+    };
+
+    private const string ProfileNote = "Profile handling on the Calibration tab sets whether the display's ICC profile applies.";
 
     [ObservableProperty]
     public partial string PGeneratorAddress { get; set; } = "";
@@ -268,6 +275,7 @@ public partial class GeneratorPageViewModel : PageViewModel
             switch (kind.Id)
             {
                 case "builtin":
+                    _generators.Cover.Wanted = Fullscreen;
                     await _generators.StartBuiltInAsync(SelectedDisplay?.Name, Fullscreen);
                     break;
                 case "companion":

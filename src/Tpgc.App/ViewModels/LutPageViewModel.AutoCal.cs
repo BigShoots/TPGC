@@ -13,6 +13,7 @@ using Tpgc.Calibration.Runner;
 using Tpgc.Calibration.Series;
 using Tpgc.Core.Patterns;
 using Tpgc.Lg.Calibration;
+using Tpgc.PatchGenerator;
 
 namespace Tpgc.App.ViewModels;
 
@@ -196,6 +197,7 @@ public partial class LutPageViewModel
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _run = stop;
         IsBusy = IsMeasuring = true;
+        using var cover = _generators.Cover.Begin(PatchCoverage.Cover, stop.Cancel);
         bool held = false;
         try
         {

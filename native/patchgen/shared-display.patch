@@ -1,0 +1,132 @@
+--- a/Common/pgen-icc-companion.c
++++ b/Common/pgen-icc-companion.c
+@@ -577,9 +577,12 @@
+     char command_mode[32];
+     bool settings_pending;
+     bool settings_fullscreen;
++    bool settings_on_top;
+     int settings_size;
+     uint64_t settings_revision;
+     uint64_t applied_settings_revision;
++    bool on_top;               /* an ordinary window stays above other windows */
++    SDL_AtomicInt escapes;     /* Esc presses, repeated to TPGC in every poll */
+     char correction_mode[16];
+     char correction_profile[192];
+ #ifdef _WIN32
+@@ -3928,8 +3931,11 @@
+ 
+ static void raise_pattern_window(void)
+ {
+-    SDL_SetWindowAlwaysOnTop(app.window, app.fullscreen);
++    SDL_SetWindowAlwaysOnTop(app.window, app.fullscreen || app.on_top);
+     SDL_ShowWindow(app.window);
++    /* TPGC is on this display and the user is working in it: the window is
++     * visible above it already, so leave the keyboard focus where it is. */
++    if (app.on_top && !app.fullscreen) return;
+     SDL_RaiseWindow(app.window);
+ #ifdef _WIN32
+     if (app.fullscreen) {
+@@ -3980,8 +3986,14 @@
+ #endif
+     if (patch_size < 1 || patch_size > 198) patch_size = 100;
+ #ifdef _WIN32
+-    if (app.fullscreen != fullscreen &&
+-        !windows_set_borderless_windowed(fullscreen)) return false;
++    if (app.fullscreen != fullscreen) {
++        if (!windows_set_borderless_windowed(fullscreen)) return false;
++        /* An HDR swapchain that was presented in a window keeps the desktop
++         * composition policy. Hand the foreground over before the next HDR
++         * patch is acknowledged, as after a change of correction path. */
++        if (fullscreen && app.hdr_swapchain)
++            SDL_SetAtomicInt(&app.correction_recovery_pending, 1);
++    }
+ #else
+     flags = SDL_GetWindowFlags(app.window);
+     app.fullscreen = (flags & SDL_WINDOW_FULLSCREEN) != 0;
+@@ -4792,6 +4804,7 @@
+     double max_luma = 1000.0, min_luma = 0.005, max_cll = 1000.0, max_fall = 400.0;
+     double settings_revision_value, display_size_value, patch_size_value;
+     double preserve_hdr_calibration_value = 0.0;
++    double on_top_value = 0.0;
+     uint64_t sequence;
+     bool is_alignment, reported_hdr_active = false;
+     double output_maximum_luminance = 0.0, output_full_frame_luminance = 0.0;
+@@ -4895,7 +4908,7 @@
+     profile_name_hex(app.selected_display, display_hex, sizeof(display_hex));
+     profile_name_hex(app.lut3d.format ? app.lut3d_loaded_id : "", lut_hex, sizeof(lut_hex));
+     SDL_snprintf(path, sizeof(path),
+-                 "/api/icc/companion/poll?token=%s&client=%s&version=%s&build=%s&platform=%s&renderer=%s&hdr=%d&profile_hex=%s&display_hex=%s&swapchain_cs=%s&presentation=%s&output_max=%.3f&output_full=%.3f&output_bits=%u&transform=%s&transform_ready=%d&transform_note_hex=%s&source_r=%.6f&source_g=%.6f&source_b=%.6f&submitted_r=%.6f&submitted_g=%.6f&submitted_b=%.6f&build_argyll=%s&build_targen=%d&lut_hex=%s",
++                 "/api/icc/companion/poll?token=%s&client=%s&version=%s&build=%s&platform=%s&renderer=%s&hdr=%d&profile_hex=%s&display_hex=%s&swapchain_cs=%s&presentation=%s&output_max=%.3f&output_full=%.3f&output_bits=%u&transform=%s&transform_ready=%d&transform_note_hex=%s&source_r=%.6f&source_g=%.6f&source_b=%.6f&submitted_r=%.6f&submitted_g=%.6f&submitted_b=%.6f&build_argyll=%s&build_targen=%d&lut_hex=%s&escapes=%d",
+                  app.config.token, app.config.client, APP_VERSION, APP_BUILD,
+                  companion_platform(),
+                  reported_renderer, reported_hdr_active ? 1 : 0, profile_hex,
+@@ -4906,7 +4919,8 @@
+                  app.correction_ready ? 1 : 0, transform_note_hex,
+                  app.source_r, app.source_g, app.source_b,
+                  app.submitted_r, app.submitted_g, app.submitted_b,
+-                 companion_argyll_version(), companion_targen_available() ? 1 : 0, lut_hex);
++                 companion_argyll_version(), companion_targen_available() ? 1 : 0, lut_hex,
++                 SDL_GetAtomicInt(&app.escapes));
+     status = http_request(&app.config, "GET", path, NULL, response, sizeof(response));
+     if (status != 200) {
+         char title[256];
+@@ -5070,6 +5084,8 @@
+             (!app.settings_pending || settings_revision != app.settings_revision)) {
+             app.settings_revision = settings_revision;
+             app.settings_fullscreen = !strcmp(window_mode, "fullscreen");
++            json_number(response, "window_on_top", &on_top_value);
++            app.settings_on_top = on_top_value != 0.0;
+             app.settings_size = (int)display_size_value;
+             app.settings_pending = true;
+         }
+@@ -5233,8 +5249,8 @@
+ {
+     bool have_command = false, alignment = false, status_dirty = false;
+     bool preserve_hdr_calibration = false;
+-    bool have_settings = false, settings_fullscreen = false;
+-    int command_size = 100, settings_size = 100;
++    bool have_settings = false, settings_fullscreen = false, settings_on_top = false;
++    int command_size = 100;
+     uint64_t settings_revision = 0;
+     uint64_t sequence = 0;
+     double r = 0.0, g = 0.0, b = 0.0;
+@@ -5249,7 +5265,7 @@
+     if (app.settings_pending) {
+         have_settings = true;
+         settings_fullscreen = app.settings_fullscreen;
+-        settings_size = app.settings_size;
++        settings_on_top = app.settings_on_top;
+         settings_revision = app.settings_revision;
+         app.settings_pending = false;
+     }
+@@ -5272,7 +5288,10 @@
+          * can fail or be asynchronous; retrying every poll (50-500 ms) made the
+          * window thrash in and out of the taskbar. One attempt per revision is
+          * enough: the operator can toggle the setting again if needed. */
+-        (void)apply_display_settings(settings_fullscreen, settings_size);
++        app.on_top = settings_on_top;
++        /* TPGC sends the patch size with each patch. Keep the size on screen,
++         * so a change of window never flashes a small patch at full field. */
++        (void)apply_display_settings(settings_fullscreen, app.displayed_size);
+         SDL_LockMutex(app.network_mutex);
+         app.applied_settings_revision = settings_revision;
+         SDL_UnlockMutex(app.network_mutex);
+@@ -5812,11 +5831,16 @@
+     }
+     if (event->type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) {
+         state->fullscreen = false;
+-        SDL_SetWindowAlwaysOnTop(state->window, false);
++        SDL_SetWindowAlwaysOnTop(state->window, state->on_top);
+         render_current_frame();
+     }
+     if (event->type == SDL_EVENT_KEY_DOWN) {
+-        if (event->key.key == SDLK_ESCAPE) return SDL_APP_SUCCESS;
++        /* Esc gives the display back and lets TPGC stop its measurement. The
++         * generator keeps running; the window's close button ends it. */
++        if (event->key.key == SDLK_ESCAPE && !event->key.repeat) {
++            if (state->fullscreen) apply_display_settings(false, state->displayed_size);
++            SDL_AddAtomicInt(&state->escapes, 1);
++        }
+         if (event->key.key == SDLK_F11) {
+ #ifdef _WIN32
+             bool fullscreen = !state->fullscreen;

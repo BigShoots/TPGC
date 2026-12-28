@@ -88,6 +88,7 @@ public partial class GeneratorPageViewModel
 
     private BuiltInPatchGenerator NewCompanionGenerator(string address, string host, int port)
     {
+        _generators.Cover.Wanted = Fullscreen;
         var known = _settings.CompanionComputers.FirstOrDefault(c => SameAddress(c.Address, host, port));
         var generator = new BuiltInPatchGenerator(new BuiltInPatchGeneratorOptions
         {

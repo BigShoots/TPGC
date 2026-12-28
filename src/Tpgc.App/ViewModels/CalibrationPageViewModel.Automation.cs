@@ -20,6 +20,7 @@ using Tpgc.Generators.PGenerator;
 using Tpgc.Lg;
 using Tpgc.Lg.Capabilities;
 using Tpgc.Lg.Display;
+using Tpgc.PatchGenerator;
 
 namespace Tpgc.App.ViewModels;
 
@@ -441,6 +442,7 @@ public partial class CalibrationPageViewModel : IAutomationHost
             return reading.Y > 0 ? reading.Y : throw new AutomationException("The meter read no light from 100% white. Check that it is on the screen, then resume.");
         }
         IsBusy = true;
+        using var cover = _generators.Cover.Begin(PatchCoverage.Cover, WizardStop);
         try
         {
             int level = job.PanelToTarget ? (int)Math.Round(WizardPanelLight) : job.PanelValue;

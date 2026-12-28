@@ -14,6 +14,7 @@ using Tpgc.Core.Patterns;
 using Tpgc.Generators.PGenerator;
 using Tpgc.Lg.Patterns;
 using Tpgc.Lg.Calibration;
+using Tpgc.PatchGenerator;
 
 namespace Tpgc.App.ViewModels;
 
@@ -495,14 +496,21 @@ public partial class CalibrationPageViewModel
     private async Task<double> MeasureHdrPeakAsync()
     {
         var meter = _meters.Current ?? throw new InvalidOperationException("No meter detected.");
+        using var stop = new CancellationTokenSource();
+        using var cover = _generators.Cover.Begin(PatchCoverage.Cover, stop.Cancel);
         try
         {
             await _generators.ShowPatchAsync(AutoCalPatch(LgAutoCalPatches.HdrPeakWhite(limited: true), SignalMode.Hdr10));
-            await Task.Delay(250 + LgAutoCalPatches.PeakFlashDelayMilliseconds(SettleMilliseconds));
-            var reading = await meter.ReadAsync();
+            await Task.Delay(250 + LgAutoCalPatches.PeakFlashDelayMilliseconds(SettleMilliseconds), stop.Token);
+            var reading = await meter.ReadAsync(stop.Token);
+            stop.Token.ThrowIfCancellationRequested();
             Show(reading);
             ToneMapLiveY = reading.Y > 0 ? reading.Y : ToneMapLiveY;
             return reading.Y;
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            return 0; // Esc in the patch window: no peak, which the callers report as a failed reading.
         }
         finally
         {
