@@ -105,6 +105,7 @@ public sealed class GeneratorService : IAsyncDisposable
         return StartAsync(new BuiltInPatchGenerator(new BuiltInPatchGeneratorOptions
         {
             ExecutablePath = exe,
+            Diagnostic = StartupLog.Write,
             Display = display,
             Fullscreen = fullscreen,
         }), cancellationToken);

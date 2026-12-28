@@ -31,7 +31,7 @@ public partial class SettingsPageViewModel : PageViewModel
     public override string Title => "Preferences";
     public override string Icon => Icons.Gear;
 
-    public string Version => typeof(SettingsPageViewModel).Assembly.GetName().Version?.ToString(3) ?? "";
+    public string Version => AppPaths.DisplayVersion;
     public string DataFolder { get; }
     public string PatchGeneratorText { get; }
     public string ArgyllText { get; }

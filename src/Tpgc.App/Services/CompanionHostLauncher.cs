@@ -12,7 +12,7 @@ public static class CompanionHostLauncher
     /// <summary>The argument that starts TPGC as TPGC Companion only.</summary>
     public const string Argument = "--companion";
 
-    private static string Version => typeof(CompanionHostLauncher).Assembly.GetName().Version?.ToString(3) ?? "";
+    private static string Version => AppPaths.DisplayVersion;
 
     /// <summary>
     /// The window for TPGC run as TPGC Companion only. Another TPGC may be running on this computer

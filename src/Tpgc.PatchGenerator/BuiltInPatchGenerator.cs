@@ -32,6 +32,7 @@ public sealed record BuiltInPatchGeneratorOptions
 {
     /// <summary>Full path of the packaged patch generator program.</summary>
     public required string ExecutablePath { get; init; }
+    public Action<string>? Diagnostic { get; init; }
 
     /// <summary>Name (or unique part of the name) of the display to use. Null lets the generator ask.</summary>
     public string? Display { get; init; }
@@ -146,6 +147,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
         if (IsConnected) return;
+        BeginDiagnostics();
         if (IsRemote)
         {
             await ConnectCompanionAsync(cancellationToken).ConfigureAwait(false);
@@ -164,6 +166,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         catch (TimeoutException)
         {
             var exited = _process is { HasExited: true };
+            Log($"First poll timed out after {_options.StartTimeout.TotalMilliseconds:F0} ms, exited={exited}");
             await DisconnectAsync(CancellationToken.None).ConfigureAwait(false);
             throw new PatternGeneratorException(exited
                 ? "The patch generator closed before it was ready."
@@ -186,6 +189,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         var start = new ProcessStartInfo(_options.ExecutablePath)
         {
             UseShellExecute = false,
+            RedirectStandardOutput = OperatingSystem.IsWindows() && _options.Diagnostic is not null,
             WorkingDirectory = Path.GetDirectoryName(_options.ExecutablePath)!,
         };
         start.ArgumentList.Add($"--server=http://127.0.0.1:{_server!.Port}");
@@ -193,16 +197,24 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         if (!string.IsNullOrWhiteSpace(_options.Display)) start.ArgumentList.Add($"--display={_options.Display}");
         try
         {
-            _process = Process.Start(start);
+            _process = Process.Start(start) ?? throw new InvalidOperationException();
+            Log($"Started pid={_process.Id}");
+            if (start.RedirectStandardOutput)
+            {
+                _process.OutputDataReceived += OnLoaderEvent;
+                _process.BeginOutputReadLine();
+            }
         }
         catch (Exception error)
         {
+            Log($"Launch failed {error.GetType().Name} HRESULT=0x{error.HResult:X8}");
             throw new PatternGeneratorException($"The patch generator could not be started: {error.Message}", error);
         }
     }
 
     public async Task DisconnectAsync(CancellationToken cancellationToken = default)
     {
+        if (IsConnected) Log($"Disconnecting after sequence={_sequence}");
         IsConnected = false;
         PendingPatch? abandoned;
         lock (_gate)
@@ -374,6 +386,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
             var sequence = ++_sequence;
             pending = new PendingPatch(sequence, buildCommand(sequence));
             _pending = pending;
+            if (sequence == 1) Log($"First command queued sequence={sequence}");
             _commandArrived.TrySetResult();
         }
         replaced?.Completion.TrySetException(new PatternGeneratorException("The patch was replaced before it was shown."));
@@ -384,6 +397,10 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         }
         catch (TimeoutException)
         {
+            lock (_gate)
+                Log($"Timeout sequence={pending.Sequence} elapsed={pending.ElapsedMs} ms responsePrepared={pending.Delivered} " +
+                    $"lastPollAge={Stopwatch.GetElapsedTime(_lastPoll).TotalMilliseconds:F0} ms polls={_polls} " +
+                    $"loader={_loaderState} exited={_process?.HasExited}");
             throw new PatternGeneratorException(_process is { HasExited: true }
                 ? "The patch generator window was closed."
                 : "The patch generator did not confirm the patch.");
@@ -567,6 +584,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     private string Deliver(PendingPatch pending)
     {
         pending.Delivered = true;
+        if (pending.Sequence == 1) Log($"First command response prepared sequence={pending.Sequence} after {pending.ElapsedMs} ms");
         return pending.Command + "," + SettingsFragment() + "}";
     }
 
@@ -619,6 +637,8 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
             }
             if (pending is not null)
             {
+                if (!ok || sequence == 1)
+                    Log($"Acknowledgement sequence={sequence} ok={ok} elapsed={pending.ElapsedMs} ms");
                 if (ok) pending.Completion.TrySetResult();
                 else pending.Completion.TrySetException(new PatternGeneratorException(
                     message.Length > 0 ? message + CorrectionHint(message, Correction) : "The patch generator could not show the patch."));
@@ -650,7 +670,11 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
             TransformReady = Get("transform_ready") == "1",
             LastSeen = DateTimeOffset.UtcNow,
         };
-        lock (_gate) _status = status;
+        lock (_gate)
+        {
+            RecordPoll(status, FromHex(Get("transform_note_hex")));
+            _status = status;
+        }
     }
 
     private static Dictionary<string, string> ParseQuery(string query)
@@ -692,6 +716,8 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
 
     private sealed class PendingPatch(long sequence, string command)
     {
+        private readonly long _started = Stopwatch.GetTimestamp();
+        public long ElapsedMs => (long)Stopwatch.GetElapsedTime(_started).TotalMilliseconds;
         public long Sequence { get; } = sequence;
         public string Command { get; } = command;
         public bool Delivered { get; set; }
