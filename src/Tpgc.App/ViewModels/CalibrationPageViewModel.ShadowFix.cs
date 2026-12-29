@@ -523,12 +523,13 @@ public partial class CalibrationPageViewModel
         }
     }
 
-    private void ArchiveCalibration(string kind, IReadOnlyList<int>? dpg, double peak, ushort[]? lut3d, string note)
+    /// <summary>Saves a calibration to Calibration History. Returns its id, or null when it was not saved.</summary>
+    private string? ArchiveCalibration(string kind, IReadOnlyList<int>? dpg, double peak, ushort[]? lut3d, string note)
     {
-        if (LgArchive is null) return;
+        if (LgArchive is null) return null;
         try
         {
-            LgArchive.Save(new LgCalibrationRecord
+            return LgArchive.Save(new LgCalibrationRecord
             {
                 Model = _wizardTv?.Model ?? _lg?.Session?.ModelName ?? "",
                 PictureMode = _wizardTv?.PictureMode ?? _lg?.CalibrationPictureMode ?? "",
@@ -540,11 +541,12 @@ public partial class CalibrationPageViewModel
                 Gamma = _settings.TargetEotf, Gamut = _settings.TargetGamut,
                 Lut3d = lut3d,
                 Note = note,
-            });
+            }).Id;
         }
         catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
         {
             // History is best effort; the TV already holds the calibration.
+            return null;
         }
     }
 

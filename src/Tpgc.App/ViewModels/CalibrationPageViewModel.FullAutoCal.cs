@@ -850,7 +850,7 @@ public partial class CalibrationPageViewModel
             }
             ok = lut.Ok;
             stageText = "";
-            if (ok && !demo) ArchiveCalibration("full", grey.Dpg, grey.WhiteReference, lut.Payload, "Full Auto Cal");
+            var unsmoothed = ok && !demo ? ArchiveCalibration("full", grey.Dpg, grey.WhiteReference, lut.Payload, "Full Auto Cal") : null;
             var curveFinal = false;
             if (ok && Signal == SignalMode.Hdr10)
             {
@@ -892,7 +892,7 @@ public partial class CalibrationPageViewModel
             {
                 WizardProgress = 82;
                 SetWizardStatus("Smoothing the low end of the tone curve...");
-                stageText += await FullSmoothCurveAsync(grey, lut.Payload, demo);
+                stageText += await FullSmoothCurveAsync(grey, lut.Payload, demo, unsmoothed);
             }
             if (ok && !demo && FullPlan.Tune && lut.Verified && lut.Payload is { } original && TuneFullLut != null)
             {
@@ -937,7 +937,7 @@ public partial class CalibrationPageViewModel
     /// Smooths the low end of the calibrated curve and binds it on its own (CAL_START, gamma stages off, curve,
     /// CAL_END), then saves it to Calibration History. The unsmoothed curve stays on the TV if this fails.
     /// </summary>
-    private async Task<string> FullSmoothCurveAsync(LgGreyscaleResult grey, ushort[]? lut3d, bool demo)
+    private async Task<string> FullSmoothCurveAsync(LgGreyscaleResult grey, ushort[]? lut3d, bool demo, string? unsmoothed)
     {
         var (smoothed, changed) = LgDpgCurve.SmoothLowEnd(grey.Dpg);
         if (changed == 0) return "";
@@ -951,7 +951,10 @@ public partial class CalibrationPageViewModel
                 return await calibration.Upload1dLutAsync(smoothed.Select(v => (double)v).ToArray(), CurveBindOptions());
             });
             if (!result.Ok) return " The smoothed tone curve was not accepted, so the unsmoothed curve stays: " + result.Message;
-            ArchiveCalibration("smoothed", smoothed, grey.WhiteReference, lut3d, "Full Auto Cal, low end smoothed");
+            var saved = ArchiveCalibration("smoothed", smoothed, grey.WhiteReference, lut3d, "Full Auto Cal, low end smoothed");
+            // In SDR the first record is the same calibration before this step. In HDR10 it is the one from before
+            // the shadow fix, which is worth keeping.
+            if (Signal == SignalMode.Sdr && saved is not null && unsmoothed is not null) LgArchive?.Delete(unsmoothed);
             return done;
         }
         catch (Exception error) when (error is not OperationCanceledException)
