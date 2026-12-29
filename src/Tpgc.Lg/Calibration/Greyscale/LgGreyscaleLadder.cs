@@ -88,6 +88,9 @@ public sealed record LgGreyscaleStep
     /// <summary>The 1D DPG entry the panel samples for this patch.</summary>
     public int DpgIndex { get; init; }
 
+    /// <summary>The luminance the patch should read, in cd/m², when the white is known. Tells the meter which patches are dark.</summary>
+    public double? ExpectedLuminance { get; init; }
+
     /// <summary>True for the white peak, which is graded on chromaticity only.</summary>
     public bool IsPeak { get; init; }
 

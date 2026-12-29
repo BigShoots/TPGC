@@ -39,7 +39,7 @@ public sealed record MeterSettings
     public IntegrationMode Integration { get; init; }
 }
 
-/// <summary>Integration mode used for dim patches (the spotread -Y low-light flag).</summary>
+/// <summary>How dim patches are read: ArgyllCMS's averaging modes (spotread -Y a, aa and aaa).</summary>
 public enum IntegrationMode
 {
     /// <summary>Normal integration.</summary>
@@ -59,8 +59,7 @@ public enum IntegrationMode
 public static class IntegrationModes
 {
     /// <summary>
-    /// The integration of a low-light choice saved as the reads it was once labelled with:
-    /// 2 is mode a, 3 is aa and 5 is aaa. Each low-light patch is read once in that mode.
+    /// The averaging mode of a low-light choice saved as its number of reads: 2 is mode a, 3 is aa and 5 is aaa.
     /// </summary>
     public static IntegrationMode FromReadCount(int reads) => reads switch
     {

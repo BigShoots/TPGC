@@ -1150,7 +1150,15 @@ public partial class CalibrationPageViewModel
                 Progress = progress,
                 Log = StartupLog.Write,
             };
-            var result = await Task.Run(() => run.RunAsync(ct), CancellationToken.None);
+            LgGreyscaleResult result;
+            try
+            {
+                result = await Task.Run(() => run.RunAsync(ct), CancellationToken.None);
+            }
+            finally
+            {
+                await device.RestoreSessionAsync();
+            }
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             _wizardResult = result;
             // A standalone Tone Map later in this session sends this curve with the peak, as the reference does.
@@ -1360,6 +1368,8 @@ public partial class CalibrationPageViewModel
         private readonly ReadInsertion _insertion = AutoCalInsertion(owner._settings, options.IsHdr);
         private PatchRequest? _confirmedPatch;
         private long _firstPatchShown;
+        private readonly SeriesRunOptions _run = MeasurementRunOptions.From(owner._settings, options.IsHdr);
+        private Tpgc.Core.Meters.MeterSettings? _sessionBefore;
         private bool _noticeGone = !calibration.Session.Capabilities.IsProjector;
 
         private static ReadInsertion AutoCalInsertion(Tpgc.Core.Settings.AppSettings settings, bool hdr)
@@ -1373,6 +1383,10 @@ public partial class CalibrationPageViewModel
         {
             var settings = owner._settings;
             var patch = owner.GreyPatch(step, options);
+            // The Low Light Handler of the Measurement Options: a patch whose target is below the trigger is averaged.
+            var wanted = MeterSessionSwitch.LowLightMode(step.ExpectedLuminance, _run);
+            var before = await MeterSessionSwitch.ChangeAsync(owner._meters.Current, s => s with { Integration = wanted }, unattended: true, cancellationToken);
+            _sessionBefore ??= before;
             var inserted = await _insertion.RunAsync((frame, token) => Dispatcher.UIThread.InvokeAsync(async () =>
             {
                 _confirmedPatch = null;
@@ -1399,6 +1413,22 @@ public partial class CalibrationPageViewModel
             var reading = await meter.ReadAsync(cancellationToken);
             Dispatcher.UIThread.Post(() => owner.Show(reading));
             return new CieXyz(reading.X, reading.Y, reading.Z);
+        }
+
+        /// <summary>Puts the meter back on the mode it was opened with, after a low-light read.</summary>
+        public async Task RestoreSessionAsync()
+        {
+            if (_sessionBefore is not { } before) return;
+            _sessionBefore = null;
+            try
+            {
+                if (owner._meters.Current is { IsOpen: true } meter)
+                    await MeterSessionSwitch.RestoreAsync(meter, before, CancellationToken.None);
+            }
+            catch (Tpgc.Core.Meters.MeterException)
+            {
+                // The next series or read reopens the meter as it needs it.
+            }
         }
 
         // A projector shows a notice in a corner for a few seconds when calibration mode starts. Its

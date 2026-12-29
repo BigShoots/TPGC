@@ -127,8 +127,8 @@ public partial class MeasurementOptionsViewModel : PageViewModel
         new("CIE 170-2 (2015) 2°", "2015_2"), new("CIE 170-2 (2015) 10°", "2015_10"),
     ];
 
-    /// <summary>The low-light integration modes, saved as the reads each stood for (2, 3, 5).</summary>
-    public IReadOnlyList<IntChoice> SampleChoices { get; } = [new("Mode a", 2), new("Mode aa", 3), new("Mode aaa", 5)];
+    /// <summary>The averaging modes of the Low Light Handler, saved as their number of reads (2, 3, 5).</summary>
+    public IReadOnlyList<IntChoice> SampleChoices { get; } = [new("2 reads (a)", 2), new("3 reads (aa)", 3), new("5 reads (aaa)", 5)];
 
     [ObservableProperty] public partial IntChoice? PatchWindowPercent { get; set; }
     [ObservableProperty] public partial double MeterDelaySeconds { get; set; }

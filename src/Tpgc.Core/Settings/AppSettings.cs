@@ -189,18 +189,17 @@ public sealed class AppSettings
     public string MeterObserver { get; set; } = "1931_2";
 
     /// <summary>
-    /// Read patches whose expected luminance is below <see cref="LowLightTrigger"/> once with the
-    /// meter's low-light integration (colorimeters only).
+    /// Average several readings of patches whose expected luminance is below <see cref="LowLightTrigger"/>
+    /// (colorimeters only). Best left off with an i1 Display Pro, which reads dark patches longer by itself.
     /// </summary>
     public bool LowLightEnabled { get; set; }
 
     /// <summary>
-    /// The low-light integration, saved as the reads each mode stood for: 2 is spotread -Y a,
-    /// 3 is aa and 5 is aaa. Every patch is still read once.
+    /// How many readings are averaged: 2 is ArgyllCMS's averaging mode -Y a, 3 is aa and 5 is aaa.
     /// </summary>
     public int LowLightSamples { get; set; } = 3;
 
-    /// <summary>Expected luminance in cd/m² below which the low-light integration is used.</summary>
+    /// <summary>Expected luminance in cd/m² below which readings are averaged.</summary>
     public double LowLightTrigger { get; set; } = 5;
 
     /// <summary>Start an i1 Display 3 with its AIO mode switched off (I1D3_DISABLE_AIO). Off by default.</summary>

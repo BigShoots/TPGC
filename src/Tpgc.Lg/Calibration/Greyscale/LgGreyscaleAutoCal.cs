@@ -392,7 +392,8 @@ public sealed class LgGreyscaleAutoCal
     {
         try
         {
-            var reading = await _device.ReadAsync(step, ct).ConfigureAwait(false);
+            double? expected = step.IsBlack ? 0 : ExpectedY(step) is > 0 and var y ? y : null;
+            var reading = await _device.ReadAsync(step with { ExpectedLuminance = expected }, ct).ConfigureAwait(false);
             if (show && double.IsFinite(reading.Sum) && (step.IsBlack || reading.Y > 0))
                 Report("sample", "", step, reading);
             return reading;
