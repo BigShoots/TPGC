@@ -252,6 +252,43 @@ public sealed partial class LgTvClient
         return write.Verified || write.Readback is null ? "" : $"The TV's Colour Gamut is still {Shown(write.Readback)}. Set it to {before} in the TV menu.";
     }
 
+    /// <summary>What the TV's Colour Gamut was before the calibration, or empty when nothing is noted.</summary>
+    public string GamutBeforeCalibration(LgPictureScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        return LgSignal.Normalize(scope.SignalMode) == "dv" ? "" : _session.Options.GamutBeforeCalibration.Before(_session.Host, scope.PictureMode);
+    }
+
+    /// <summary>
+    /// Sets the Colour Gamut of the calibrated picture mode while the TV shows the other resolution. A TV keeps
+    /// separate picture settings, the picture mode included, for 4K and for lower resolutions. The mode the
+    /// viewer uses at this resolution is put back.
+    /// </summary>
+    /// <returns>True when the TV took the value.</returns>
+    public async Task<bool> SetGamutAtOtherResolutionAsync(LgPictureScope scope, string gamut, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        ArgumentException.ThrowIfNullOrEmpty(gamut);
+        var was = await GetCurrentPictureModeAsync(cancellationToken).ConfigureAwait(false);
+        var change = scope.PictureMode.Length != 0 && !string.Equals(was, scope.PictureMode, StringComparison.OrdinalIgnoreCase);
+        if (change)
+        {
+            var selected = await SelectPictureModeAsync(scope.PictureMode, scope.TvInput, scope.SignalMode, cancellationToken).ConfigureAwait(false);
+            if (!selected.Verified && !selected.Switched) return false;
+        }
+
+        try
+        {
+            var contract = LgSettingContracts.For(_session.Capabilities, ["colorGamut"], scope.SignalMode, scope.PictureMode).GetValueOrDefault("colorGamut");
+            var write = await WriteSettingVerifiedAsync("colorGamut", JsonValue.Create(gamut), contract, scope, null, cancellationToken).ConfigureAwait(false);
+            return write.Accepted && (write.Verified || write.Readback is null);
+        }
+        finally
+        {
+            if (change && was.Length != 0) await SelectPictureModeAsync(was, scope.TvInput, scope.SignalMode, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
     private static string Shown(JsonNode? value) => value is JsonObject map && map["unknown"] is { } active
         ? LgJson.Text(active)
         : value is JsonObject or JsonArray ? value.ToJsonString() : LgJson.Text(value);

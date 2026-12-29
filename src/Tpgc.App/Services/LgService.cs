@@ -424,6 +424,46 @@ public sealed class LgService : IAsyncDisposable
         RunAsync("Changing " + label, c => c.WriteSettingVerifiedAsync(key, value, contract, scope, observed, cancellationToken), cancellationToken);
 
     /// <summary>
+    /// Sends the output to the other resolution (4K or 1080p) for a moment and returns what brings it back, or
+    /// null when the pattern generator cannot do that.
+    /// </summary>
+    public Func<CancellationToken, Task<Func<Task>?>>? VisitOtherResolution { get; set; }
+
+    // Calibration mode sets the gamut to Wide in both resolutions; a menu write reaches only the one on screen.
+    private async Task<bool> RestoreGamutAtOtherResolutionAsync(LgPictureScope scope, string gamut)
+    {
+        if (VisitOtherResolution is null) return false;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        Func<Task>? back = null;
+        var done = false;
+        try
+        {
+            back = await VisitOtherResolution(limit.Token);
+            if (back is null) return false;
+            for (var attempt = 1; attempt <= 3 && !done; attempt++)
+            {
+                if (attempt > 1) await Task.Delay(TimeSpan.FromSeconds(2), limit.Token);
+                done = await RunAsync("Setting Colour Gamut for the other resolution", c => c.SetGamutAtOtherResolutionAsync(scope, gamut, limit.Token), limit.Token);
+            }
+        }
+        catch (Exception error)
+        {
+            StartupLog.Failure("LG Colour Gamut could not be set for the other resolution", error);
+        }
+        finally
+        {
+            if (back is not null)
+            {
+                try { await back(); }
+                catch (Exception error) { StartupLog.Failure("The output could not return to the resolution of the calibration", error); }
+            }
+        }
+
+        StartupLog.Write($"LG Colour Gamut for the other resolution: {(done ? gamut : "not set")}");
+        return done;
+    }
+
+    /// <summary>
     /// Puts the TV's Colour Gamut back to what it was before the calibration; the TV sets it to Wide itself.
     /// Does nothing while a calibration session is open. Never throws: a calibration is not failed for it.
     /// </summary>
@@ -436,9 +476,12 @@ public sealed class LgService : IAsyncDisposable
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(45));
             var tv = await GetStatusAsync(limit.Token);
             var scope = new LgPictureScope { TvInput = tv.InputKey, PictureMode = tv.PictureMode, SignalMode = signal };
+            var before = Client?.GamutBeforeCalibration(scope) ?? "";
             var note = await RunAsync("Putting Colour Gamut back", c => c.RestoreGamutAsync(scope, limit.Token), limit.Token);
             StartupLog.Write("LG Colour Gamut after calibration: " + (note.Length > 0 ? note : "as before"));
-            return note;
+            if (before.Length == 0 || note.Length > 0) return note;
+            return await RestoreGamutAtOtherResolutionAsync(scope, before) ? ""
+                : $"The TV keeps separate settings for 4K and for 1080p. Check that Colour Gamut is on {char.ToUpperInvariant(before[0])}{before[1..]} in the one you did not calibrate in.";
         }
         catch (Exception error)
         {

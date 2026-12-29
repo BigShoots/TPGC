@@ -64,7 +64,7 @@ public partial class MainViewModel : ViewModelBase
         Meters = new MeterService(generators);
         MeterPrompt = new MeterPromptViewModel(generators, Settings);
         Meters.PromptHandler = MeterPrompt;
-        Lg = new LgService(AppPaths.DataDirectory);
+        Lg = new LgService(AppPaths.DataDirectory) { VisitOtherResolution = generators.VisitOtherResolutionAsync };
         Sessions = new SessionStore(System.IO.Path.Combine(AppPaths.DataDirectory, "sessions"));
 
         SessionsPage = new SessionPageViewModel(Sessions);

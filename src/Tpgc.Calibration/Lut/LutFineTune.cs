@@ -28,7 +28,7 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
     private record Pass(List<LutCorrection.Row> Rows, double[] White, double Scale, Score Score);
 
     /// <summary>Colours in the set, for the estimates and hints of the pages.</summary>
-    public static int ColourCount(bool hdr, bool thorough) => hdr ? (thorough ? 98 : 53) : thorough ? 96 : 36;
+    public static int ColourCount(bool hdr, bool thorough) => hdr ? (thorough ? 98 : 59) : thorough ? 96 : 36;
 
     public Chromaticity TargetWhite => white;
 
@@ -108,7 +108,7 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
             bright = Math.Min(bright, Linear(.75));
         }
         else if (hdr)
-            levels = [new(Linear(.38), " low", [50, 100], [50], true), new(Middle, "", [50, 75, 100], [], true)];
+            levels = [new(Linear(.38), " low", [50, 100], [50], true), new(Middle, "", [25, 50, 75, 100], [], true)];
         else
             levels = [new(Linear(.75), "", [25, 50, 75, 100], [25]), new(Linear(.40), " low", [100], [])];
         if (hdr && bright > 1.5 * Middle)

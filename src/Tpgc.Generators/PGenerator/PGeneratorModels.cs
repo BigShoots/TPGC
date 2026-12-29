@@ -73,7 +73,25 @@ public enum PGeneratorColorFormat
 /// <param name="RefreshHz">Refresh rate in hertz.</param>
 /// <param name="ClockKhz">Pixel clock in kilohertz.</param>
 /// <param name="Flags">Sync flags as reported by the device.</param>
-public sealed record PGeneratorDisplayMode(int Index, string Resolution, double RefreshHz, int ClockKhz, string Flags);
+public sealed record PGeneratorDisplayMode(int Index, string Resolution, double RefreshHz, int ClockKhz, string Flags)
+{
+    private int Height => int.TryParse(Resolution.Split('x')[^1], out var height) ? height : 0;
+
+    /// <summary>
+    /// The mode for a short visit to the other class of resolution: 1080p from 4K, 4K from anything lower. 4K
+    /// stays at 30 Hz or less, which every bit depth and format fits. The nearest refresh rate wins.
+    /// </summary>
+    /// <returns>Its number, or null when the display has none.</returns>
+    public static int? OtherResolution(IReadOnlyList<PGeneratorDisplayMode> modes, int current)
+    {
+        ArgumentNullException.ThrowIfNull(modes);
+        if (modes.FirstOrDefault(m => m.Index == current) is not { } now) return null;
+        var (resolution, limit) = now.Height > 1200 ? ("1920x1080", 61) : ("3840x2160", 30.5);
+        return modes.Where(m => m.Resolution == resolution && m.RefreshHz <= limit)
+            .OrderBy(m => Math.Abs(m.RefreshHz - now.RefreshHz)).ThenBy(m => m.Flags.Contains("nhsync", StringComparison.Ordinal) ? 1 : 0).ThenBy(m => m.Index)
+            .FirstOrDefault()?.Index;
+    }
+}
 
 /// <summary>The signal settings of a PGenerator, read from the device.</summary>
 public sealed record PGeneratorConfig

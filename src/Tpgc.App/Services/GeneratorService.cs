@@ -53,6 +53,38 @@ public sealed class GeneratorService : IAsyncDisposable
     /// <summary>The patch now on screen, or null when none is shown.</summary>
     public PatchRequest? LastPatch { get; private set; }
 
+    /// <summary>
+    /// Switches a PGenerator to the other class of resolution, 1080p from 4K and 4K from anything lower, and
+    /// returns what switches it back. Null when another generator is in use or the display has no such mode.
+    /// </summary>
+    public async Task<Func<Task>?> VisitOtherResolutionAsync(CancellationToken cancellationToken)
+    {
+        if (Current is not PGeneratorRemoteGenerator device) return null;
+        var config = await device.GetConfigAsync(cancellationToken);
+        var modes = await device.GetModesAsync(cancellationToken);
+        if (config.ModeIndex is not { } home || PGeneratorDisplayMode.OtherResolution(modes, home) is not { } away) return null;
+
+        // The TV needs a moment with a new signal before it takes settings for it.
+        async Task GoAsync(int mode, CancellationToken token)
+        {
+            await device.SetConfigAsync(new PGeneratorConfigChange { ModeIndex = mode }, token);
+            await Task.Delay(TimeSpan.FromSeconds(5), token);
+        }
+
+        Task BackAsync() => GoAsync(home, CancellationToken.None);
+        try
+        {
+            await GoAsync(away, cancellationToken);
+        }
+        catch
+        {
+            await BackAsync();
+            throw;
+        }
+
+        return BackAsync;
+    }
+
     /// <summary>When the picture last changed (a patch shown or the screen cleared), in UTC; null before the first.</summary>
     public DateTime? ScreenChangedAt { get; private set; }
 
