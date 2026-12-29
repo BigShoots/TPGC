@@ -952,9 +952,9 @@ public partial class CalibrationPageViewModel
             });
             if (!result.Ok) return " The smoothed tone curve was not accepted, so the unsmoothed curve stays: " + result.Message;
             var saved = ArchiveCalibration("smoothed", smoothed, grey.WhiteReference, lut3d, "Full Auto Cal, low end smoothed");
-            // In SDR the first record is the same calibration before this step. In HDR10 it is the one from before
-            // the shadow fix, which is worth keeping.
-            if (Signal == SignalMode.Sdr && saved is not null && unsmoothed is not null) LgArchive?.Delete(unsmoothed);
+            // The first record is the same calibration before this step. A run with a shadow fix does not come
+            // here and keeps the record from before the fix.
+            if (saved is not null && unsmoothed is not null) LgArchive?.Delete(unsmoothed);
             return done;
         }
         catch (Exception error) when (error is not OperationCanceledException)
