@@ -703,7 +703,8 @@ public partial class CalibrationPageViewModel
                     var lut = Signal == SignalMode.Sdr
                         ? await calibration.Reset3dLutAsync(options: new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true })
                         : await calibration.Reset3dLutAsync(LgCalibrationCommands.Bt2020Lut3d, LgCalibrationCommands.GetLut3d, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true });
-                    if (!lut.Ok) notes.Add("3D LUT baseline not confirmed: " + lut.Message);
+                    // A TV does not keep a 3D LUT in Dolby Vision, so there is nothing to read back.
+                    if (!lut.Ok && Signal != SignalMode.DolbyVision) notes.Add("3D LUT baseline not confirmed: " + lut.Message);
                     if (!lut.Ok && _wizardFull && calibration.Session.Capabilities.IsProjector)
                     {
                         StartupLog.Write($"run={_calibrationLogId} projector refused the 3D LUT: {lut.Message}");
