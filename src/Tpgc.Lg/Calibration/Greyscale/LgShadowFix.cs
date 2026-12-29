@@ -161,21 +161,6 @@ public sealed class LgShadowFix(LgShadowFixOptions options, ILgShadowFixDevice d
         return Math.Min(nits, peak);
     }
 
-    // In calibration mode a Dolby Vision grey follows gamma 2.2 of the peak instead of PQ.
-    private static double CalibrationModeLight(LgShadowStep step, double peak) => peak * Math.Pow(step.Ire / 100, 2.2);
-
-    /// <summary>True when a grey is at least three times brighter in calibration mode, so one reading tells which it is.</summary>
-    public static bool TellsCalibrationMode(LgShadowStep step, double peak) =>
-        Target(step, peak) is > 0 and var normal && CalibrationModeLight(step, peak) >= 3 * normal;
-
-    /// <summary>True when a Dolby Vision grey reads as it does outside calibration mode. A dark or failed reading proves nothing.</summary>
-    public static bool LeftCalibrationMode(LgShadowStep step, double peak, double? measured)
-    {
-        if (!TellsCalibrationMode(step, peak) || measured is not { } y || !double.IsFinite(y)) return false;
-        double normal = Target(step, peak);
-        return y > 0.25 * normal && y * y < normal * CalibrationModeLight(step, peak);
-    }
-
     /// <summary>Normalised PQ EOTF (0..1).</summary>
     public static double PqDecode(double s)
     {

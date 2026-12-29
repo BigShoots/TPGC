@@ -169,25 +169,9 @@ public partial class CalibrationPageViewModel
             return await owner._lg!.RunAsync("Committing the Dolby Vision tone curve", async _ =>
             {
                 var calibration = await owner.AutoCalSessionAsync("dv", owner._wizardTv?.PictureMode);
-                // The TV's own patterns look the same in and out of calibration mode, so they cannot tell.
-                var result = await calibration.CommitDolbyVisionCurveAsync(values, TimeSpan.FromSeconds(3),
-                    owner.TvDrawsPatterns ? null : LeftCalibrationAsync, StartupLog.Write, ct);
+                var result = await calibration.CommitDolbyVisionCurveAsync(values, TimeSpan.FromSeconds(3), StartupLog.Write, ct);
                 return (result.Ok, result.Message);
             }, ct);
-        }
-
-        // Reads a 20% grey: outside calibration mode it is what the Absolute map mode asks for, inside it follows
-        // gamma 2.2 of the peak and is many times brighter.
-        private async Task<bool> LeftCalibrationAsync(CancellationToken ct)
-        {
-            var step = LgShadowFix.Step(20, 1023, true, "20% grey, checking calibration mode");
-            if (!LgShadowFix.TellsCalibrationMode(step, peak)) return false;
-            await Task.Delay(2000, ct);
-            var y = await ReadAsync(step, ct);
-            var left = LgShadowFix.LeftCalibrationMode(step, peak, y);
-            StartupLog.Write(FormattableString.Invariant(
-                $"DV curve: 20% grey reads {y ?? 0:0.000} cd/m2 ({LgShadowFix.Target(step, peak):0.00} outside calibration mode), left calibration mode={left}"));
-            return left;
         }
 
         public async Task<double?> ReadAsync(LgShadowStep step, CancellationToken cancellationToken)
