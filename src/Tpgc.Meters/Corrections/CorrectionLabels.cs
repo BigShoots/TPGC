@@ -25,10 +25,11 @@ public static partial class CorrectionLabels
             return instrument.Length > 0 ? matrixDisplay + " - " + instrument : matrixDisplay;
         }
 
-        string display = CleanPart(file.Display);
+        string display = IsUnknown(file.Display) ? string.Empty : CleanPart(file.Display);
         string technology = PrettyTechnology(file.Technology);
         string fromName = FromFileName(file.FileName);
-        bool knownTechnology = technology.Length > 0 && !technology.Equals("unknown", StringComparison.OrdinalIgnoreCase);
+        // A name that already says the technology does not get it twice.
+        bool knownTechnology = !IsUnknown(technology) && !display.Contains(technology, StringComparison.OrdinalIgnoreCase);
         bool displayComplete = TrailingBracketRegex().IsMatch(display) && !LooksIncomplete(display);
         string fromHeader = displayComplete ? display : display.Length > 0 && knownTechnology ? display + " (" + technology + ")" : display;
         bool headerBad = display.Length == 0 || LooksIncomplete(display) || LooksGeneric(display);
@@ -41,6 +42,12 @@ public static partial class CorrectionLabels
 
         return fromHeader.Length > 0 ? fromHeader : fromName;
     }
+
+    /// <summary>True for a header value that says nothing: empty, "Unknown" or "Not specified".</summary>
+    public static bool IsUnknown(string? text) =>
+        CleanPart(text) is var value && (value.Length == 0
+            || value.Equals("unknown", StringComparison.OrdinalIgnoreCase)
+            || value.Equals("not specified", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>A readable name from a correction file name such as "Sony_A95K_(QD-OLED)_-_JETI_1511_2nm.ccss".</summary>
     public static string FromFileName(string? fileName)

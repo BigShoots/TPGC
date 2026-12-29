@@ -25,6 +25,14 @@ internal static partial class LgRegistration
     [GeneratedRegex(@"pairing[^a-z]*(?:denied|rejected|cancel)|(?:denied|cancel)[^a-z]*pairing|user[^a-z]*(?:denied|cancel)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PairingDeclined();
 
+    // "403 Pairing rejected: blacklisted certificate detected": the TV's firmware no longer accepts
+    // the certificate of the identity that was sent. It arrives before any prompt, so it is not the
+    // viewer declining, although it says "Pairing rejected".
+    [GeneratedRegex(@"blacklist|black-list|revoked", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CertificateBlacklisted();
+
+    private static bool IsDeclined(string error) => !CertificateBlacklisted().IsMatch(error) && PairingDeclined().IsMatch(error);
+
     /// <summary>
     /// Sends the registration request and returns the TV's first answer,
     /// which is either "registered" or a "response" announcing a pairing
@@ -54,6 +62,12 @@ internal static partial class LgRegistration
             {
                 stream.Dispose();
                 memo.Clear(memoKey);
+                // A firmware that stops accepting this identity's certificate still takes one without a certificate.
+                if (forced is null && style == LgManifestStyle.TestRemote && response is { IsClose: false } && CertificateBlacklisted().IsMatch(response.Error))
+                {
+                    return await RetryAsync(session, pairingType, forcePairing, LgManifestStyle.Generic, memoKey, response.Error, cancellationToken).ConfigureAwait(false);
+                }
+
                 throw new LgException(response is not null && !response.IsClose ? (response.Error.Length != 0 ? response.Error : "LG registration failed") : "No LG registration response") { Response = response };
             }
 
@@ -93,9 +107,23 @@ internal static partial class LgRegistration
 
         // A pairing the viewer declined must not be retried: the retry would
         // show the prompt a second time for a single action.
-        if (PairingDeclined().IsMatch(legacyError))
+        if (IsDeclined(legacyError))
         {
             throw new LgException(legacyError) { Response = legacy };
+        }
+
+        // The test remote identity has another certificate and keeps the calibration permissions,
+        // so a blacklisted certificate tries it before the unsigned one.
+        if (CertificateBlacklisted().IsMatch(legacyError))
+        {
+            try
+            {
+                return await RetryAsync(session, pairingType, forcePairing, LgManifestStyle.TestRemote, memoKey, legacyError, cancellationToken).ConfigureAwait(false);
+            }
+            catch (LgException error) when (error.Response?.Type == "error" && !IsDeclined(error.Message))
+            {
+                // The TV answered and refused this one as well.
+            }
         }
 
         return await RetryAsync(session, pairingType, forcePairing, LgManifestStyle.Unsigned, memoKey, legacyError, cancellationToken).ConfigureAwait(false);
@@ -106,13 +134,14 @@ internal static partial class LgRegistration
         var options = session.Options;
         var wait = options.Plus(2);
         var generic = style == LgManifestStyle.Generic;
-        var label = generic ? "generic" : "unsigned";
+        var label = LgRegistrationManifest.StyleName(style);
+        var blacklisted = CertificateBlacklisted().IsMatch(firstError);
 
         if (!await session.Connection.ReconnectAsync(wait, cancellationToken).ConfigureAwait(false))
         {
-            throw new LgException(generic
+            throw new LgException(generic && !blacklisted
                 ? "LG issued a zero-permission key for the signed registration manifest and the generic retry could not reconnect."
-                : "LG rejected the signed registration manifest and the unsigned retry could not reconnect.");
+                : $"LG rejected the signed registration manifest and the {label} retry could not reconnect.");
         }
 
         JsonObject hello;
@@ -139,7 +168,13 @@ internal static partial class LgRegistration
             throw new LgException(response.Error.Length != 0 ? response.Error : "LG registration failed", new LgException(firstError)) { Response = response };
         }
 
-        if (generic)
+        if (blacklisted)
+        {
+            // Remembered, so the blacklisted certificate is not sent first on every connection.
+            options.ManifestMemo.Store(memoKey, style, "certificate-blacklisted", persist: true);
+            session.ApplyRegistration(hello, system, style, "certificate-blacklisted", style == LgManifestStyle.Unsigned);
+        }
+        else if (generic)
         {
             options.ManifestMemo.Store(memoKey, LgManifestStyle.Generic, "zero-permission-legacy-key", persist: true);
             session.ApplyRegistration(hello, system, LgManifestStyle.Generic, "zero-permission-legacy-key", false);

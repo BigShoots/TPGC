@@ -586,6 +586,21 @@ public partial class MeterProfilingPageViewModel : PageViewModel
         if (path is null) return;
         ImportPath = path;
         ImportName = Path.GetFileNameWithoutExtension(path).Replace('_', ' ');
+        // A CCSS that names no technology gets the one in the list, so the list starts at Unknown for
+        // it and the user picks. Other files keep the usual default.
+        bool unnamed = false;
+        if (path.EndsWith(".ccss", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                unnamed = CorrectionLabels.IsUnknown(SpectralCorrection.Load(path).Technology);
+            }
+            catch (Exception error) when (error is FormatException or IOException or UnauthorizedAccessException)
+            {
+                // The import itself reports what is wrong with the file.
+            }
+        }
+        ImportTechnology = Technologies.FirstOrDefault(t => t.Key == (unnamed ? "unknown" : DisplayTechnologies.DefaultKey));
     }
 
     private bool CanImport() => !IsImporting && ImportPath.Length > 0 && ImportName.Trim().Length > 0;

@@ -108,7 +108,7 @@ public sealed partial class CorrectionStore
     /// <param name="content">The file's bytes.</param>
     /// <param name="originalFileName">Name of the file the user picked.</param>
     /// <param name="profileName">Name to save the profile under.</param>
-    /// <param name="technologyKey">Display technology, needed to convert a TI3 file.</param>
+    /// <param name="technologyKey">Display technology: needed to convert a TI3 file, and written into a CCSS file that does not name one.</param>
     /// <param name="overwrite">Replace a file of the same name instead of refusing.</param>
     /// <param name="cancellationToken">Stops a conversion tool.</param>
     /// <exception cref="CorrectionImportException">The file could not be imported; the message says why.</exception>
@@ -163,7 +163,8 @@ public sealed partial class CorrectionStore
                     throw new CorrectionImportException("Invalid CCSS file: " + ex.Message);
                 }
 
-                string name = Save(profileName, CorrectionFormat.Ccss, CorrectionLibrary.NormalizeKeywords(text), overwrite);
+                string named = FillUnknownHeader(CorrectionLibrary.NormalizeKeywords(text), profileName, technologyKey);
+                string name = Save(profileName, CorrectionFormat.Ccss, named, overwrite);
                 return new ImportResult(name, CorrectionFormat.Ccss, "CCSS profile saved");
             }
 
@@ -212,6 +213,58 @@ public sealed partial class CorrectionStore
         }
     }
 
+    /// <summary>
+    /// Writes the profile name and the chosen technology into a CCSS header that leaves them out or
+    /// says "Unknown". What the file does name is kept.
+    /// </summary>
+    internal static string FillUnknownHeader(string text, string profileName, string? technologyKey)
+    {
+        string filled = Fill(text, DisplayRegex(), "DISPLAY", profileName);
+        bool refresh = false;
+        if (DisplayTechnologies.Find(technologyKey) is { Key: not "unknown" } technology)
+        {
+            string named = Fill(filled, TechnologyRegex(), "TECHNOLOGY", DisplayTechnologies.MatrixTechnologyName(technology.Key));
+            refresh = named != filled && DisplayTechnologies.IsRefreshDisplay(technology.Key);
+            filled = named;
+        }
+
+        return KeepMeterMode(text, filled, refresh);
+
+        static string Fill(string text, Regex field, string keyword, string value)
+        {
+            value = DisplayTechnologies.CleanHeaderValue(value);
+            Match match = field.Match(text);
+            if (value.Length == 0 || (match.Success && !CorrectionLabels.IsUnknown(match.Groups[1].Value)))
+            {
+                return text;
+            }
+
+            string line = $"{keyword} \"{value}\"";
+            if (match.Success)
+            {
+                return text[..match.Index] + line + text[(match.Index + match.Length)..];
+            }
+
+            // After the signature line, which has to stay first.
+            int end = text.IndexOf('\n', StringComparison.Ordinal);
+            return end < 0 ? text : text[..(end + 1)] + line + "\n" + text[(end + 1)..];
+        }
+    }
+
+    // The meter's refresh or non-refresh mode is guessed from these fields when the file does not
+    // state it. A name must not change it, so the file then states the mode it had.
+    private static string KeepMeterMode(string before, string after, bool refresh)
+    {
+        string mode = refresh ? "c" : CorrectionLibrary.DisplayTypeFlagForHeader(before);
+        if (CorrectionLibrary.DisplayTypeFlagForHeader(after) == mode)
+        {
+            return after;
+        }
+
+        int end = after.IndexOf('\n', StringComparison.Ordinal);
+        return end < 0 ? after : after[..(end + 1)] + $"DISPLAY_TYPE_REFRESH \"{(mode == "c" ? "YES" : "NO")}\"\n" + after[(end + 1)..];
+    }
+
     /// <summary>Saves correction text under a profile name.</summary>
     /// <returns>The file name used.</returns>
     /// <exception cref="CorrectionImportException">A file of that name exists and <paramref name="overwrite"/> is false.</exception>
@@ -246,8 +299,8 @@ public sealed partial class CorrectionStore
     }
 
     /// <summary>
-    /// Renames a file, keeping its extension. The DESCRIPTOR of the file is changed to the new
-    /// name as well, so lists that show it follow the rename.
+    /// Renames a file, keeping its extension. The DESCRIPTOR and DISPLAY of the file are changed to
+    /// the new name as well, so lists that show them follow the rename.
     /// </summary>
     /// <returns>The new file name.</returns>
     /// <exception cref="CorrectionImportException">The new name is taken or the file is missing.</exception>
@@ -272,6 +325,7 @@ public sealed partial class CorrectionStore
         string updated = DescriptorRegex().IsMatch(text)
             ? DescriptorRegex().Replace(text, "DESCRIPTOR \"" + DisplayTechnologies.CleanHeaderValue(newName).Replace("$", "$$") + "\"", 1)
             : text;
+        updated = KeepMeterMode(text, DisplayRegex().Replace(updated, "DISPLAY \"" + DisplayTechnologies.CleanHeaderValue(newName).Replace("$", "$$") + "\"", 1), false);
         if (sameFile)
         {
             File.WriteAllText(from, updated, new UTF8Encoding(false));
@@ -405,6 +459,12 @@ public sealed partial class CorrectionStore
 
     [GeneratedRegex(@"^[a-zA-Z0-9._\-()\[\] ]+\.(?:ccss|ccmx)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CorrectionFileRegex();
+
+    [GeneratedRegex(@"^DISPLAY[ \t]+""([^""\r\n]*)""", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex DisplayRegex();
+
+    [GeneratedRegex(@"^TECHNOLOGY[ \t]+""([^""\r\n]*)""", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex TechnologyRegex();
 
     [GeneratedRegex(@"^CCSS\s", RegexOptions.CultureInvariant)]
     private static partial Regex CcssSignatureRegex();

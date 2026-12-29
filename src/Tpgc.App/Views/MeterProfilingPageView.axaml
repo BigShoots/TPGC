@@ -89,7 +89,7 @@
               <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ImportName}" PlaceholderText="Profile name" />
               <TextBlock Grid.Row="2" Classes="label" Text="Technology" />
               <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding Technologies}" SelectedItem="{Binding ImportTechnology}"
-                        ToolTip.Tip="Display technology ccxxmake uses when a TI3 file is converted" />
+                        ToolTip.Tip="The display technology of this profile. A TI3 file needs it to be converted, and a CCSS that names none is saved with it" />
             </Grid>
             <CheckBox Content="Replace a profile with the same name" IsChecked="{Binding ImportReplace}" />
             <StackPanel Orientation="Horizontal" Spacing="6">

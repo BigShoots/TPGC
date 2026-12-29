@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -1323,11 +1324,16 @@ public partial class CalibrationPageViewModel
         }
     }
 
+    /// <summary>How long after calibration mode starts a projector's first reading may begin.</summary>
+    private static readonly TimeSpan ProjectorNotice = TimeSpan.FromSeconds(15);
+
     /// <summary>Shows patches and reads the meter for the greyscale engine, and uploads its curves to the TV.</summary>
     private sealed class WizardDevice(CalibrationPageViewModel owner, LgCalibrationSession calibration, LgGreyscaleOptions options) : ILgGreyscaleDevice
     {
         private readonly ReadInsertion _insertion = AutoCalInsertion(owner._settings, options.IsHdr);
         private PatchRequest? _confirmedPatch;
+        private readonly long _started = Stopwatch.GetTimestamp();
+        private bool _noticeGone = !calibration.Session.Capabilities.IsProjector;
 
         private static ReadInsertion AutoCalInsertion(Tpgc.Core.Settings.AppSettings settings, bool hdr)
         {
@@ -1360,10 +1366,25 @@ public partial class CalibrationPageViewModel
             int settle = Math.Max(Math.Max(1000, settings.SettleMilliseconds), options.IsHdr ? 1000 : 1800);
             if (step.IsPeak && !options.IsHdr) settle = Math.Max(settle, 3000);
             await Task.Delay(settle, cancellationToken);
+            await WaitForNoticeAsync(cancellationToken);
             var meter = owner._meters.Current ?? throw new InvalidOperationException("The meter was disconnected.");
             var reading = await meter.ReadAsync(cancellationToken);
             Dispatcher.UIThread.Post(() => owner.Show(reading));
             return new CieXyz(reading.X, reading.Y, reading.Z);
+        }
+
+        // A projector shows a notice in a corner for a few seconds when calibration mode starts. Its
+        // patches fill the picture, so the notice lies on them: the first patch stays up until it is gone.
+        private async Task WaitForNoticeAsync(CancellationToken cancellationToken)
+        {
+            if (_noticeGone) return;
+            while (ProjectorNotice - Stopwatch.GetElapsedTime(_started) is var left && left > TimeSpan.Zero)
+            {
+                Dispatcher.UIThread.Post(() => owner.SetWizardStatus(
+                    $"Waiting for the projector's on-screen notice to clear · {Math.Ceiling(left.TotalSeconds):0} s left"));
+                await Task.Delay(left < TimeSpan.FromSeconds(1) ? left : TimeSpan.FromSeconds(1), cancellationToken);
+            }
+            _noticeGone = true;
         }
 
         public async Task UploadAsync(IReadOnlyList<int> dpg, CancellationToken cancellationToken)

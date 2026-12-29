@@ -498,7 +498,8 @@ public sealed partial class LgManifestMemo : ILgManifestMemo
         try
         {
             var record = LgJson.ParseObject(File.ReadAllText(path, Encoding.UTF8));
-            return LgJson.TextIfSet(record, "manifest") == "generic" ? LgManifestStyle.Generic : null;
+            var style = LgRegistrationManifest.ParseStyleName(LgJson.TextIfSet(record, "manifest"));
+            return style == LgManifestStyle.LegacySigned ? null : style;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
