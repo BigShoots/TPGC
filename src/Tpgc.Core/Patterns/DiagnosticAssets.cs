@@ -92,7 +92,7 @@ public static class DiagnosticAssets
             "AVS HD 709 Black Clipping (SDR video). Set Brightness so the bars from 17 up flash and the bars below video black do not.",
             DiagnosticPattern.BlackClipping),
         new("avs_hd_709_white_clipping", "White Clipping", "Contrast",
-            "AVS HD 709 White Clipping (SDR video). Set Contrast so near-white detail is not crushed: the bars up to 234 should flash.",
+            "AVS HD 709 White Clipping (SDR video). Set Contrast so the bars up to 234 flash. The bars from 235 up are brighter than reference white: over YCbCr a display that shows levels above white flashes them too, and that is correct. Over RGB they stay still.",
             DiagnosticPattern.WhiteClipping),
         new("avs_hd_709_apl_clipping", "APL Clipping", "Contrast",
             "AVS HD 709 APL Clipping (SDR video). Checks black and white clipping while an average picture level load is on screen.",
