@@ -231,6 +231,8 @@ public static partial class SeriesBuilder
         public Chromaticity? Target { get; set; }
         public double? RelativeLuminance { get; set; }
         public double? AuthoredLuminance { get; init; }
+        public double? ExpectedLuminance { get; set; }
+        public double? ExpectedRelativeLuminance { get; set; }
         public bool HasAuthoredChromaticity { get; init; }
         public bool IsWhite { get; set; }
         public bool IsBlack { get; set; }
@@ -257,6 +259,8 @@ public static partial class SeriesBuilder
             SaturationPercent = Saturation,
             TargetChromaticity = Target,
             TargetRelativeLuminance = RelativeLuminance,
+            ExpectedLuminance = ExpectedLuminance,
+            ExpectedRelativeLuminance = ExpectedRelativeLuminance,
             IsWhiteReference = IsWhite,
             IsBlackReference = IsBlack,
             SettleOverride = Settle,

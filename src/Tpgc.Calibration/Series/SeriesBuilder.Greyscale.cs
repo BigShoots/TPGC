@@ -212,6 +212,12 @@ public static partial class SeriesBuilder
                 }
                 draft.RelativeLuminance = c.SignalToLinear(Clamp01(signal));
             }
+            else if (r == g && g == b)
+            {
+                double signal = Clamp01(stimulus[i] / 100);
+                if (c.PqCoded) draft.ExpectedLuminance = TransferFunctions.PqDecode(signal);
+                else if (c.DvRelative) draft.ExpectedRelativeLuminance = Math.Pow(signal, 2.2);
+            }
             steps.Add(draft);
         }
 

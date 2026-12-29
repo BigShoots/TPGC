@@ -775,6 +775,7 @@ public partial class DisplayProfilingPageViewModel : PageViewModel
     private SeriesRunOptions ProfilingRunOptions(bool hdr) =>
         MeasurementRunOptions.From(_settings, hdr, _meters.CurrentSettings?.CorrectionFile, PatternInsertion) with
         {
+            ExpectMeasuredWhite = false,
             ExpectedWhiteLuminance = null,
             ExpectedBlackLuminance = null,
         };

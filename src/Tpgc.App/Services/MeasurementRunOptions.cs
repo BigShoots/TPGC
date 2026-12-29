@@ -32,8 +32,9 @@ public static class MeasurementRunOptions
             FullFieldInsertion = true,
             LowLightIntegration = settings.LowLightEnabled ? IntegrationModes.FromReadCount(settings.LowLightSamples) : IntegrationMode.Off,
             LowLightTrigger = settings.LowLightTrigger,
-            // A step's expected luminance is its target scaled by a fixed target white; with the
-            // white following the measurement only absolute and zero targets are known up front.
+            // A step's expected luminance is its target scaled by a fixed target white, or by the
+            // white the series has measured.
+            ExpectMeasuredWhite = true,
             ExpectedWhiteLuminance = settings.TargetWhiteNits is > 0 ? settings.TargetWhiteNits : null,
             ExpectedBlackLuminance = settings.TargetBlackNits is >= 0 ? settings.TargetBlackNits : null,
             ZeroOledBlack = SeriesRunOptions.IsOledCorrection(correctionFile),

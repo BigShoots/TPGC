@@ -79,6 +79,12 @@ public sealed record SeriesRunOptions
     /// </summary>
     public double? ExpectedWhiteLuminance { get; init; }
 
+    /// <summary>
+    /// Takes the white measured in the series as <see cref="ExpectedWhiteLuminance"/> when none is given, so the
+    /// dark steps after it are known and read in low light.
+    /// </summary>
+    public bool ExpectMeasuredWhite { get; init; }
+
     /// <summary>The expected luminance of black, in cd/m²; the floor of every expected luminance. Null is zero.</summary>
     public double? ExpectedBlackLuminance { get; init; }
 
@@ -279,6 +285,7 @@ public sealed class SeriesRunner
             if (schedule is not null) await AnchorAsync("start", -1).ConfigureAwait(false);
 
             IReadOnlyDictionary<string, SeriesStep>? resolved = null;
+            double? measuredWhite = null;
             for (var index = 0; index < series.Steps.Count; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -286,7 +293,9 @@ public sealed class SeriesRunner
                 if (resolved != null && resolved.TryGetValue(step.Name, out var adjusted)) step = adjusted;
 
                 // The integration a step needs is known before it is read, from its target.
-                var integration = await EnsureIntegrationAsync(run, index, step, LowLightModeFor(step, options)).ConfigureAwait(false);
+                var known = measuredWhite is { } w && options.ExpectMeasuredWhite && options.ExpectedWhiteLuminance is null
+                    ? options with { ExpectedWhiteLuminance = w } : options;
+                var integration = await EnsureIntegrationAsync(run, index, step, LowLightModeFor(step, known)).ConfigureAwait(false);
 
                 // Grey inserts: by time and by patch count, both in the same step when both are
                 // due. Only the timed one restarts its clock.
@@ -338,6 +347,7 @@ public sealed class SeriesRunner
                 progress?.Report(new SeriesProgress(SeriesPhase.Reading, index, series.Steps.Count, step));
                 var reading = await MeasureAsync(run, index, step, settle, integration).ConfigureAwait(false);
                 readings.Add(reading);
+                if (step.IsWhiteReference && reading.Measurement.Y > 0) measuredWhite = reading.Measurement.Y;
                 if (step.IsWhiteReference && reading.Measurement.Y > 0 && options.ResolveWhite is { } resolve)
                     resolved = resolve(reading.Measurement.Y);
                 progress?.Report(new SeriesProgress(SeriesPhase.StepDone, index, series.Steps.Count, step, reading));
@@ -445,7 +455,9 @@ public sealed class SeriesRunner
         if (step.TargetLuminance is { } absolute)
             return double.IsFinite(absolute) && absolute >= 0 ? absolute : null;
         var floor = black is { } b && double.IsFinite(b) && b >= 0 ? b : 0;
-        if (step.TargetRelativeLuminance is not { } relative || !double.IsFinite(relative) || relative < 0) return null;
+        if (step.TargetRelativeLuminance is null && step.ExpectedLuminance is { } code && double.IsFinite(code) && code >= 0)
+            return Math.Max(floor, white is { } peak && double.IsFinite(peak) && peak > 0 ? Math.Min(peak, code) : code);
+        if ((step.TargetRelativeLuminance ?? step.ExpectedRelativeLuminance) is not { } relative || !double.IsFinite(relative) || relative < 0) return null;
         if (relative == 0) return floor;
         return white is { } w && double.IsFinite(w) && w > 0 ? Math.Max(floor, relative * w) : null;
     }

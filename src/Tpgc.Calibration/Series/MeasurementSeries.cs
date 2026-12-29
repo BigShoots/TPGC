@@ -57,6 +57,15 @@ public sealed record SeriesStep
     /// <summary>Luminance the patch should measure in cd/m2, when the target is absolute.</summary>
     public double? TargetLuminance { get; init; }
 
+    /// <summary>
+    /// The light in cd/m2 the code of an HDR10 or Dolby Vision Absolute grey stands for, before the display's peak
+    /// limits it. It has no target of its own; this only tells which greys are dark enough for low-light reading.
+    /// </summary>
+    public double? ExpectedLuminance { get; init; }
+
+    /// <summary>The same for a Dolby Vision Relative grey, as a fraction of white.</summary>
+    public double? ExpectedRelativeLuminance { get; init; }
+
     /// <summary>Whether the supplied absolute luminance should bypass diffuse-white scaling.</summary>
     public bool HasAuthoredLuminance { get; init; }
 

@@ -433,10 +433,17 @@ public sealed partial class LgCalibrationSession
     /// <summary>
     /// Writes a Dolby Vision tone curve in a calibration session of its own. A TV that refuses calibration mode
     /// still accepts the curve and then ignores it, so the start is checked first. The TV can also miss the reply
-    /// that ends calibration mode; the whole write, with its own start and end, is then sent once more on a new
-    /// connection.
+    /// that ends calibration mode, and a 2026 C6 never gives a usable one: <paramref name="leftCalibration"/> can then
+    /// tell from the picture. Without that proof the whole write, with its own start and end, is sent once more on a
+    /// new connection.
     /// </summary>
-    public async Task<LgCalibrationResult> CommitDolbyVisionCurveAsync(IReadOnlyList<double> lut, TimeSpan retryWait, CancellationToken cancellationToken = default)
+    /// <param name="lut">The curve, three channels of 1024 values.</param>
+    /// <param name="retryWait">The pause before the curve is sent again.</param>
+    /// <param name="leftCalibration">Measures whether the TV left calibration mode, or null when that cannot be told.</param>
+    /// <param name="log">Takes what the TV answered when the end is not confirmed.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    public async Task<LgCalibrationResult> CommitDolbyVisionCurveAsync(IReadOnlyList<double> lut, TimeSpan retryWait,
+        Func<CancellationToken, Task<bool>>? leftCalibration = null, Action<string>? log = null, CancellationToken cancellationToken = default)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -444,12 +451,37 @@ public sealed partial class LgCalibrationSession
             if (!start.Ok) return start;
             await DisableGammaStagesAsync(cancellationToken).ConfigureAwait(false);
             var upload = await Upload1dLutAsync(lut, new LgCalibrationStepOptions { CalibrationModeActive = true, KeepCalibrationMode = true }, cancellationToken).ConfigureAwait(false);
+            var asked = System.Diagnostics.Stopwatch.GetTimestamp();
             var end = await EndAsync(CancellationToken.None).ConfigureAwait(false);
+            var waited = System.Diagnostics.Stopwatch.GetElapsedTime(asked);
             if (!upload.Ok) return upload;
-            if (attempt == 2 || end.ErrorCode != "lg-calibration-end-unconfirmed") return end;
+            if (end.ErrorCode != "lg-calibration-end-unconfirmed") return end;
+            log?.Invoke(FormattableString.Invariant($"DV curve: end of calibration mode not confirmed after {waited.TotalMilliseconds:0} ms, reply={DescribeReply(end.EndResponse)}"));
+            // A start the TV refused means it ignored the curve, whatever the screen shows.
+            if (!start.StartTolerated && leftCalibration is not null && await leftCalibration(cancellationToken).ConfigureAwait(false))
+            {
+                IsActive = false;
+                return end with
+                {
+                    Ok = true,
+                    ErrorCode = string.Empty,
+                    CalibrationModeHeld = false,
+                    RecoveryRequired = false,
+                    Message = "A meter reading confirmed that the TV left calibration mode.",
+                };
+            }
+
+            if (attempt == 2) return end;
             await _session.DropConnectionAsync().ConfigureAwait(false);
             await Task.Delay(retryWait, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private static string DescribeReply(LgMessage? reply)
+    {
+        if (reply is null) return "none";
+        if (reply.IsClose) return "none, the connection closed";
+        return $"{reply.Type} {reply.Payload?.ToJsonString() ?? "without a payload"}";
     }
 
     /// <summary>
