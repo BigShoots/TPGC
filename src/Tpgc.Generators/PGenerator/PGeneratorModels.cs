@@ -75,6 +75,17 @@ public enum PGeneratorColorFormat
 /// <param name="Flags">Sync flags as reported by the device.</param>
 public sealed record PGeneratorDisplayMode(int Index, string Resolution, double RefreshHz, int ClockKhz, string Flags)
 {
+    /// <summary>The timing as the device names it, for example "1920x1080@24.00/pp".</summary>
+    public string Name => FormattableString.Invariant($"{Resolution}@{RefreshHz:0.00}/{(Flags.Contains("nhsync", StringComparison.Ordinal) ? 'n' : 'p')}{(Flags.Contains("nvsync", StringComparison.Ordinal) ? 'n' : 'p')}");
+
+    /// <summary>The mode with that timing, in the same polarity when the display has it, or null.</summary>
+    public static PGeneratorDisplayMode? Named(IReadOnlyList<PGeneratorDisplayMode> modes, string? name)
+    {
+        ArgumentNullException.ThrowIfNull(modes);
+        if (string.IsNullOrEmpty(name)) return null;
+        return modes.FirstOrDefault(m => m.Name == name) ?? modes.FirstOrDefault(m => m.Name.Split('/')[0] == name.Split('/')[0]);
+    }
+
     private int Height => int.TryParse(Resolution.Split('x')[^1], out var height) ? height : 0;
 
     /// <summary>

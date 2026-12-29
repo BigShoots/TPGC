@@ -252,6 +252,9 @@ public sealed partial class LgTvClient
         return write.Verified || write.Readback is null ? "" : $"The TV's Colour Gamut is still {Shown(write.Readback)}. Set it to {before} in the TV menu.";
     }
 
+    /// <summary>How long the TV gets after a picture mode change at the other resolution.</summary>
+    internal TimeSpan OtherResolutionSettle { get; set; } = TimeSpan.FromSeconds(5);
+
     /// <summary>What the TV's Colour Gamut was before the calibration, or empty when nothing is noted.</summary>
     public string GamutBeforeCalibration(LgPictureScope scope)
     {
@@ -264,7 +267,7 @@ public sealed partial class LgTvClient
     /// separate picture settings, the picture mode included, for 4K and for lower resolutions. The mode the
     /// viewer uses at this resolution is put back.
     /// </summary>
-    /// <returns>True when the TV took the value.</returns>
+    /// <returns>True when the TV took the value and still reports it a little later.</returns>
     public async Task<bool> SetGamutAtOtherResolutionAsync(LgPictureScope scope, string gamut, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -279,9 +282,15 @@ public sealed partial class LgTvClient
 
         try
         {
+            // For a few seconds after the mode changes the TV still works on the settings of the resolution it
+            // came from, and a write there reads back as done.
+            if (change) await Task.Delay(OtherResolutionSettle, cancellationToken).ConfigureAwait(false);
             var contract = LgSettingContracts.For(_session.Capabilities, ["colorGamut"], scope.SignalMode, scope.PictureMode).GetValueOrDefault("colorGamut");
             var write = await WriteSettingVerifiedAsync("colorGamut", JsonValue.Create(gamut), contract, scope, null, cancellationToken).ConfigureAwait(false);
-            return write.Accepted && (write.Verified || write.Readback is null);
+            if (!write.Accepted || (!write.Verified && write.Readback is not null)) return false;
+            await Task.Delay(OtherResolutionSettle / 2, cancellationToken).ConfigureAwait(false);
+            var later = LgJson.TextIfSet(await GetPictureSettingsAsync(["colorGamut"], scope, cancellationToken: cancellationToken).ConfigureAwait(false), "colorGamut");
+            return later.Length == 0 || string.Equals(later, gamut, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

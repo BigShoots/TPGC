@@ -62,12 +62,17 @@ public sealed class GeneratorService : IAsyncDisposable
         if (Current is not PGeneratorRemoteGenerator device) return null;
         var config = await device.GetConfigAsync(cancellationToken);
         var modes = await device.GetModesAsync(cancellationToken);
-        if (config.ModeIndex is not { } home || PGeneratorDisplayMode.OtherResolution(modes, home) is not { } away) return null;
+        // The device keeps the chosen timing by name: a TV can offer another list after it wakes, and then a
+        // number means another mode. So both are looked up again before each switch.
+        if ((PGeneratorDisplayMode.Named(modes, config.Raw.GetValueOrDefault("mode_res")) ?? modes.FirstOrDefault(m => m.Index == config.ModeIndex)) is not { } home
+            || PGeneratorDisplayMode.OtherResolution(modes, home.Index) is not { } other || modes.First(m => m.Index == other) is not { } away) return null;
 
         // The TV needs a moment with a new signal before it takes settings for it.
-        async Task GoAsync(int mode, CancellationToken token)
+        async Task GoAsync(PGeneratorDisplayMode mode, CancellationToken token)
         {
-            await device.SetConfigAsync(new PGeneratorConfigChange { ModeIndex = mode }, token);
+            var now = PGeneratorDisplayMode.Named(await device.GetModesAsync(token), mode.Name)
+                ?? throw new InvalidOperationException($"The display no longer offers {mode.Resolution} at {mode.RefreshHz:0.##} Hz.");
+            await device.SetConfigAsync(new PGeneratorConfigChange { ModeIndex = now.Index }, token);
             await Task.Delay(TimeSpan.FromSeconds(5), token);
         }
 
