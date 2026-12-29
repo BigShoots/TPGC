@@ -381,12 +381,34 @@ public sealed partial class LgCalibrationSession
         }
 
         IsActive = true;
+        await SendNotedPanelLightAsync(timeout, cancellationToken).ConfigureAwait(false);
         return result with
         {
             Ok = true,
             CalibrationModeHeld = true,
             Message = "LG calibration mode enabled." + (attempt > 1 ? $" Accepted on attempt {attempt} after a transient driver rejection." : string.Empty),
         };
+    }
+
+    private async Task SendNotedPanelLightAsync(TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        if (_session.PanelLightToSend is not { } note
+            || LgCalibrationModeNames.WirePictureMode(LgPictureModes.CalibrationMode(note.PictureMode)) != WirePictureMode)
+        {
+            return;
+        }
+
+        _session.PanelLightToSend = null;
+        // The remote may have changed it since. A TV that cannot report it gets the noted value.
+        var now = await _session.RequestAsync("get_noted_panel_light", "settings/getSystemSettings", new JsonObject { ["category"] = "picture", ["keys"] = new JsonArray(note.Key) }, timeout, cancellationToken).ConfigureAwait(false);
+        var reported = LgJson.TextIfSet(now?.Payload?["settings"] as JsonObject, note.Key);
+        if (reported.Length != 0 && reported != note.Value.ToString(CultureInfo.InvariantCulture))
+        {
+            return;
+        }
+
+        // Best effort: a TV that refuses it keeps the value of the resolution on screen.
+        await SetMenuValueAsync(LgCalibrationCommands.BacklightUi, note.Value, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -558,7 +558,7 @@ public sealed class CieChart : Control
         };
         if (_zoom > 1.001) title = $"{_zoom.ToString("0.0", CultureInfo.InvariantCulture)}× · wheel zoom · drag pan · dbl-click reset";
         context.DrawText(ChartTheme.Format(title, 11, ChartTheme.LabelBrush), new Point(left, 3));
-        var corner2 = (ShowGamut && data.GamutName.Length > 0 ? data.GamutName + "   " : "") + (LuminanceRings ? "Ring = |ΔY|%" : "Chroma only");
+        var corner2 = (ShowGamut && data.GamutName.Length > 0 ? data.GamutName + Coverage(data) + "   " : "") + (LuminanceRings ? "Ring = |ΔY|%" : "Chroma only");
         var cornerText = ChartTheme.Format(corner2, 10, ChartTheme.LabelBrush);
         context.DrawText(cornerText, new Point(plot.Left + 6, plot.Bottom - cornerText.Height - 4));
 
@@ -566,6 +566,14 @@ public sealed class CieChart : Control
 
         if (_pointer is { } pointer && _panFrom is null && !(inset?.Contains(pointer) ?? false) && Hit(pointer) is { } hover)
             DrawTooltip(context, hover, pointer, plot, IsCone ? (IsMb ? "lMB/sMB" : "L−M/S") : null, ToDiagram);
+    }
+
+    // Shown once red, green and blue are measured. The cone diagrams have no usual coverage figure.
+    private string Coverage(CieChartData data)
+    {
+        if (IsCone || data.MeasuredGamut.Count < 3 || data.Gamut.Count < 3) return "";
+        var percent = GamutCoverage.Percent(data.MeasuredGamut.Select(p => ToDiagram(p.X, p.Y)).ToArray(), data.Gamut.Select(p => ToDiagram(p.X, p.Y)).ToArray());
+        return percent is { } p ? string.Create(CultureInfo.InvariantCulture, $" · covers {p:0.0}%") : "";
     }
 
     /// <summary>Target squares, target-to-measured lines, measured dots and the ΔY rings.</summary>

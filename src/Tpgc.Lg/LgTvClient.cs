@@ -1174,6 +1174,11 @@ public sealed partial class LgTvClient
                 : await GetPictureSettingsAsync(readbackKeys, scope, payload, null, cancellationToken).ConfigureAwait(false);
         }
 
+        if (panelLightOnly && mode.Length != 0 && toApply.FirstOrDefault() is { Key: { } lightKey } && int.TryParse(LgJson.Text(toApply[lightKey]), out var light) && light is >= 0 and <= 100)
+        {
+            _session.PanelLightToSend = (mode, lightKey, light);
+        }
+
         return new LgPictureWriteResult
         {
             Accepted = true,

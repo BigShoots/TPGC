@@ -1324,7 +1324,7 @@ public partial class CalibrationPageViewModel
         }
     }
 
-    /// <summary>How long after calibration mode starts a projector's first reading may begin.</summary>
+    /// <summary>How long a projector's first patch stays up before it is read.</summary>
     private static readonly TimeSpan ProjectorNotice = TimeSpan.FromSeconds(15);
 
     /// <summary>Shows patches and reads the meter for the greyscale engine, and uploads its curves to the TV.</summary>
@@ -1332,7 +1332,7 @@ public partial class CalibrationPageViewModel
     {
         private readonly ReadInsertion _insertion = AutoCalInsertion(owner._settings, options.IsHdr);
         private PatchRequest? _confirmedPatch;
-        private readonly long _started = Stopwatch.GetTimestamp();
+        private long _firstPatchShown;
         private bool _noticeGone = !calibration.Session.Capabilities.IsProjector;
 
         private static ReadInsertion AutoCalInsertion(Tpgc.Core.Settings.AppSettings settings, bool hdr)
@@ -1361,6 +1361,7 @@ public partial class CalibrationPageViewModel
                 _confirmedPatch = null;
                 await owner._generators.ShowPatchAsync(patch, cancellationToken);
                 _confirmedPatch = patch;
+                if (_firstPatchShown == 0) _firstPatchShown = Stopwatch.GetTimestamp();
             });
             if (inserted) await Task.Delay(SeriesRunner.AfterInsertion, cancellationToken);
             int settle = Math.Max(Math.Max(1000, settings.SettleMilliseconds), options.IsHdr ? 1000 : 1800);
@@ -1378,7 +1379,7 @@ public partial class CalibrationPageViewModel
         private async Task WaitForNoticeAsync(CancellationToken cancellationToken)
         {
             if (_noticeGone) return;
-            while (ProjectorNotice - Stopwatch.GetElapsedTime(_started) is var left && left > TimeSpan.Zero)
+            while (ProjectorNotice - Stopwatch.GetElapsedTime(_firstPatchShown) is var left && left > TimeSpan.Zero)
             {
                 Dispatcher.UIThread.Post(() => owner.SetWizardStatus(
                     $"Waiting for the projector's on-screen notice to clear · {Math.Ceiling(left.TotalSeconds):0} s left"));

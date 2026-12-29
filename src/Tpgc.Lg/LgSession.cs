@@ -202,6 +202,14 @@ public sealed partial class LgSession : IAsyncDisposable
     public string PanelLightRoute { get; internal set; } = string.Empty;
 
     /// <summary>
+    /// The last panel light written through the menu route, until calibration mode next opens. A TV keeps
+    /// separate picture settings for 4K and for lower resolutions: a menu write reaches only the one on
+    /// screen, a value sent in calibration mode reaches both. Without the second write the TV stays on the
+    /// calibration reset's value in the other resolution.
+    /// </summary>
+    internal (string PictureMode, string Key, int Value)? PanelLightToSend { get; set; }
+
+    /// <summary>
     /// How many 1D LUT uploads have been sent on this connection. A cached copy of the TV's 1D LUT
     /// is stale once this has moved past the count it was taken at.
     /// </summary>
