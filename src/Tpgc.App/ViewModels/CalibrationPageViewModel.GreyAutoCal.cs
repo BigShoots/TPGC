@@ -580,9 +580,9 @@ public partial class CalibrationPageViewModel
     };
 
     /// <summary>
-    /// The pre-flight reset: the picture settings of the mode back to defaults (SDR), the white
-    /// balance points cleared, then in one calibration session the menu levels (SDR), an
-    /// identity colour matrix, an identity 3D LUT and an identity 1D DPG.
+    /// The pre-flight reset: the starting picture settings written, the white balance points
+    /// cleared (SDR), then in one calibration session the menu levels (SDR), an identity colour
+    /// matrix, an identity 3D LUT and an identity 1D DPG.
     /// </summary>
     [RelayCommand]
     private async Task WizardResetAsync()
@@ -601,20 +601,13 @@ public partial class CalibrationPageViewModel
         }
         WizardResetRunning = true;
         var notes = new List<string>();
+        var skipStartSettings = _wizardSkipStartSettings;
+        _wizardSkipStartSettings = false;
         try
         {
+            if (!skipStartSettings) await WriteStartSettingsAsync(notes);
             if (Signal == SignalMode.Sdr)
             {
-                SetWizardStatus("Performing LG picture mode reset...");
-                try
-                {
-                    var reset = await _lg.ResetPictureModeAsync(WizardScope());
-                    if (!reset.Ok) notes.Add("The TV did not allow a full picture-settings reset; the calibration reset below still applies.");
-                }
-                catch (Exception error) when (error is not OperationCanceledException)
-                {
-                    notes.Add("Picture-settings reset skipped: " + error.Message);
-                }
                 SetWizardStatus("Clearing white balance points before Auto Cal...");
                 try
                 {
@@ -747,6 +740,36 @@ public partial class CalibrationPageViewModel
         finally
         {
             WizardResetRunning = false;
+        }
+    }
+
+    private bool _wizardSkipStartSettings;
+
+    /// <summary>
+    /// Writes the picture settings a calibration starts from, the same ones Automation uses, before
+    /// calibration mode opens. LG sets refuse a settings reset over the network but take each value.
+    /// The panel light is left to the next step. What the TV did not take is added to the notes.
+    /// </summary>
+    private async Task WriteStartSettingsAsync(List<string> notes)
+    {
+        SetWizardStatus("Setting the TV to the calibration starting settings...");
+        try
+        {
+            var settings = Tpgc.Calibration.Automation.AutomationReference.PictureDefaults(SignalToken, WizardGamma);
+            if (_lg!.Session?.Capabilities.IsProjector == true)
+            {
+                if (Signal == SignalMode.Sdr) settings["contrast"] = "80";
+                settings.Remove("energySaving"); // set in the projector's own menu
+            }
+            var checks = await WriteSettingsAsync(WizardScope(), settings, null, CancellationToken.None);
+            foreach (var check in checks) StartupLog.Write($"run={_calibrationLogId} start setting {check.Name}: {check.Level} wanted={check.Requested} reported={check.Reported} {check.Message}");
+            var open = checks.Where(c => c.Level == Tpgc.Calibration.Automation.AutomationCheckLevel.Warning).Select(c => $"{c.Name} {c.Requested}").ToList();
+            if (open.Count > 0) notes.Add("The TV did not confirm these settings, so check them in its picture menu: " + string.Join(", ", open) + ".");
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            StartupLog.Write($"run={_calibrationLogId} start settings failed: {error.Message}");
+            notes.Add("The starting picture settings were not written: " + error.Message);
         }
     }
 

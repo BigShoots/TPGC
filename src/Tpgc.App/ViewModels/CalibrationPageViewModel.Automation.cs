@@ -361,13 +361,23 @@ public partial class CalibrationPageViewModel : IAutomationHost
             await Task.Delay(500, ct);
             return new() { Checks = [.. job.Settings.Select(s => new AutomationCheck(SettingLabel(s.Key), AutomationCheckLevel.Ok, $"{SettingLabel(s.Key)} is {s.Value}", Requested: s.Value, Reported: s.Value))] };
         }
-        var scope = AutomationScope(job);
+        var checks = await WriteSettingsAsync(AutomationScope(job), job.Settings, job.PanelToTarget ? null : job.PanelValue, ct);
+        int set = checks.Count(c => c.Level == AutomationCheckLevel.Ok);
+        return new()
+        {
+            Message = $"{set} of {checks.Count} TV settings confirmed", Checks = checks,
+            Warnings = [.. checks.Where(c => c.Level == AutomationCheckLevel.Warning).Select(c => $"{c.Name}: {c.Message}")],
+        };
+    }
+
+    /// <summary>Writes picture settings one by one, reads each back, and says what the TV did with it.</summary>
+    private async Task<List<AutomationCheck>> WriteSettingsAsync(LgPictureScope scope, IEnumerable<KeyValuePair<string, string>> settings, int? panelLight, CancellationToken ct)
+    {
         var snapshot = await _lg!.ReadDisplayControlsAsync(scope, ct);
         var checks = new List<AutomationCheck>();
-        var wanted = job.Settings.Select(s => (s.Key, s.Value)).ToList();
         // Energy saving dims the panel and locks other controls, so it goes first. The panel light goes last.
-        wanted = [.. wanted.OrderBy(s => s.Key == "energySaving" ? 0 : 1)];
-        if (snapshot.PanelLight.Writable && !job.PanelToTarget) wanted.Add((snapshot.PanelLight.WireKey, job.PanelValue.ToString(CultureInfo.InvariantCulture)));
+        var wanted = settings.Select(s => (s.Key, s.Value)).OrderBy(s => s.Key == "energySaving" ? 0 : 1).ToList();
+        if (snapshot.PanelLight.Writable && panelLight is { } light) wanted.Add((snapshot.PanelLight.WireKey, light.ToString(CultureInfo.InvariantCulture)));
         foreach (var (key, value) in wanted)
         {
             ct.ThrowIfCancellationRequested();
@@ -389,12 +399,7 @@ public partial class CalibrationPageViewModel : IAutomationHost
                 : write.Accepted && reported.Length == 0 ? new(label, AutomationCheckLevel.Warning, "Sent, but the TV did not report it back. Check it in the TV menu.", Requested: value)
                 : new(label, AutomationCheckLevel.Warning, $"The TV kept “{(reported.Length > 0 ? reported : cell.DisplayValue)}”. Set it to “{value}” in the TV menu.", Requested: value, Reported: reported.Length > 0 ? reported : cell.DisplayValue));
         }
-        int set = checks.Count(c => c.Level == AutomationCheckLevel.Ok);
-        return new()
-        {
-            Message = $"{set} of {checks.Count} TV settings confirmed", Checks = checks,
-            Warnings = [.. checks.Where(c => c.Level == AutomationCheckLevel.Warning).Select(c => $"{c.Name}: {c.Message}")],
-        };
+        return checks;
     }
 
     // ---- Calibration ----
@@ -402,6 +407,8 @@ public partial class CalibrationPageViewModel : IAutomationHost
     private async Task<AutomationStageResult> ResetForJobAsync(AutomationJob job, IProgress<AutomationProgress> progress, CancellationToken ct)
     {
         _wizardFull = true;
+        // The job writes its own settings after the reset.
+        _wizardSkipStartSettings = true;
         WizardGamma = job.Gamma is "2.2" or "srgb" ? job.Gamma : "bt1886";
         WizardResetDone = false;
         _calibrationLogId = Guid.NewGuid().ToString("N")[..10];

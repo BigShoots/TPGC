@@ -1375,7 +1375,7 @@
                 <StackPanel Spacing="4">
                   <TextBlock FontWeight="SemiBold" Text="Picture mode reset required" />
                   <TextBlock Classes="small" TextWrapping="Wrap"
-                             Text="Click Reset to reset the active LG picture mode and clear greyscale calibration state. After reset, leave this screen open while you adjust any TV settings needed before Auto Cal, then click Continue." />
+                             Text="Click Reset to set the picture settings a calibration starts from and clear the greyscale calibration of the active picture mode. If the TV does not take a setting, it is listed here. Leave this screen open while you change it in the TV menu, then click Continue." />
                 </StackPanel>
               </Border>
               <!-- Luminance -->
