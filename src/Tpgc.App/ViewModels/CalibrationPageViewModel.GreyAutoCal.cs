@@ -654,11 +654,11 @@ public partial class CalibrationPageViewModel
                     await LogResetLutsAsync(calibration,"before");
                     if (await calibration.CheckAssumedLutSizeAsync() is { } sizeProblem)
                     {
-                        StartupLog.Write($"run={_calibrationLogId} projector 3D LUT size {calibration.AssumedLutSizeReport}");
+                        StartupLog.Write($"run={_calibrationLogId} 3D LUT size check {calibration.AssumedLutSizeReport}");
                         await calibration.EndAsync();
                         return new LgCalibrationResult { Message = sizeProblem };
                     }
-                    if (calibration.AssumedLutSizeReport.Length > 0) StartupLog.Write($"run={_calibrationLogId} projector 3D LUT size {calibration.AssumedLutSizeReport}");
+                    if (calibration.AssumedLutSizeReport.Length > 0) StartupLog.Write($"run={_calibrationLogId} 3D LUT size check {calibration.AssumedLutSizeReport}");
                     var refused = await calibration.ClearFactorySlotsAsync();
                     StartupLog.Write($"run={_calibrationLogId} factory reset refused={string.Join(",", refused)}");
                     if (refused.Count > 0) notes.Add("Factory reset refused for " + string.Join(", ", refused));

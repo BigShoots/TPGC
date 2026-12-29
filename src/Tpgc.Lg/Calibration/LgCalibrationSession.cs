@@ -903,7 +903,7 @@ public sealed partial class LgCalibrationSession
     public string AssumedLutSizeReport { get; private set; } = string.Empty;
 
     /// <summary>
-    /// The 3D LUT size of a projector is inferred, so before the first write it is asked for the
+    /// The 3D LUT size of projectors and 8K sets is inferred, so before the first write it is asked for the
     /// LUT it holds. A different size stops the write; no answer lets it go ahead, because the
     /// write carries its own size and sets from 2020 and 2021 do not answer. Calibration mode
     /// must be held. Returns the problem, or null to continue.
@@ -924,7 +924,7 @@ public sealed partial class LgCalibrationSession
         AssumedLutSizeReport = $"expected={expected} reported={size} values={values} type={LgJson.TextIfSet(reply?.Payload, "dataType")} message={failure.Message}";
         if (size != 0 && size != expected)
         {
-            _assumedSizeProblem = $"This projector holds a {size}-point 3D LUT, but TPGC expected {expected} points. No LUT was written. Send the log to the developer so this size can be added.";
+            _assumedSizeProblem = $"This display holds a {size}-point 3D LUT, but TPGC expected {expected} points. No LUT was written. Send the log to the developer so this size can be added.";
         }
 
         return _assumedSizeProblem;
