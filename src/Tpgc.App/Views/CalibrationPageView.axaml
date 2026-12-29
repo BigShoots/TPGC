@@ -735,6 +735,8 @@
                       HorizontalAlignment="Left" Padding="16,8" AutomationProperties.Name="Start Full Auto Cal" />
               <TextBlock Classes="muted small" TextWrapping="Wrap"
                          Text="Guided calibration of greyscale followed by a 3D LUT or Dolby Vision profile, depending on the signal. Includes optional before and after reports." />
+              <Button Content="Show last results" Command="{Binding ReopenFullResultsCommand}" IsVisible="{Binding FullResultsCanReopen}"
+                      ToolTip.Tip="Open the results of the last Full Auto Cal again, for example to make its Post-Cal report" />
               <TextBlock Classes="label" FontWeight="SemiBold" Text="Individual steps" Margin="0,4,0,0" />
               <WrapPanel ItemSpacing="6" LineSpacing="4">
                 <Button Content="Greyscale only" Command="{Binding StartGreyAutoCalCommand}"

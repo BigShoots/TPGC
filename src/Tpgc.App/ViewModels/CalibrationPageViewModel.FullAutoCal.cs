@@ -75,7 +75,7 @@ public partial class CalibrationPageViewModel
 
     /// <summary>What the before or after readings are doing, for the run card; empty when none run.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowsReportReads))]
+    [NotifyPropertyChangedFor(nameof(ShowsReportReads), nameof(FullResultsCanReopen))]
     public partial string ReportReadsText { get; set; } = "";
 
     [ObservableProperty]
@@ -280,7 +280,35 @@ public partial class CalibrationPageViewModel
     // ---- Results ----
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FullResultsCanReopen))]
     public partial bool FullResultsOpen { get; set; }
+
+    /// <summary>True after the results of a finished Full Auto Cal were closed: they can be shown again until the next run.</summary>
+    public bool FullResultsCanReopen => FullResultsOpen && !GreyWizardOpen && !ShowsReportReads && !AutomationActive;
+
+    private SignalMode _fullResultsSignal;
+
+    private static string SignalLabelOf(SignalMode signal) => signal switch
+    {
+        SignalMode.Hdr10 => "HDR10",
+        SignalMode.DolbyVision => "Dolby Vision",
+        _ => "SDR",
+    };
+
+    /// <summary>Shows the results again, for a Post-Cal report that was stopped or not made yet.</summary>
+    [RelayCommand]
+    private void ReopenFullResults()
+    {
+        if (!FullResultsCanReopen || _wizardCts is not null) return;
+        if (Signal != _fullResultsSignal)
+        {
+            SetAutoCalStatus($"These results are from {SignalLabelOf(_fullResultsSignal)}. Choose that signal first.", true);
+            return;
+        }
+        _wizardFull = true;
+        WizardPhase = "results";
+        GreyWizardOpen = true;
+    }
 
     [ObservableProperty]
     public partial string FullDurationText { get; set; } = "";
@@ -897,6 +925,7 @@ public partial class CalibrationPageViewModel
         WizardResultSummary = stageText + "\n\nGreyscale: " + WizardResultSummary;
         FullWorstText = worst;
         FinishFullTiming();
+        _fullResultsSignal = Signal;
         FullResultsOpen = ok;
         WizardToneMapOffered = false;
         WizardProgress = 100;
@@ -989,6 +1018,7 @@ public partial class CalibrationPageViewModel
                 WizardTitle = "Full Auto Cal complete";
                 WizardResultSummary = "Full Auto Cal complete: greyscale and 3D LUT finished." + (result.Verified ? " 3D LUT uploaded and verified." : " 3D LUT uploaded.")
                     + " Click Generate Post-Cal Report to read Greyscale 21pt, ColorChecker, Sat Sweep and build a report.\n\nGreyscale: " + WizardResultSummary;
+                _fullResultsSignal = Signal;
                 FullResultsOpen = true;
                 SetWizardStatus("3D LUT upload retry finished.");
             }
@@ -1081,7 +1111,7 @@ public partial class CalibrationPageViewModel
             GreyWizardOpen = true;
             if (!ok)
             {
-                SetWizardStatus(_fullStopRequested ? "Post-cal report measurements were cancelled." : "Full Auto Cal report failed: " + (ErrorText.Length > 0 ? ErrorText : "the measurements did not complete."), true);
+                SetWizardStatus(_fullStopRequested ? "Post-cal report measurements were stopped. Click Generate Post-Cal Report to start them again." : "Full Auto Cal report failed: " + (ErrorText.Length > 0 ? ErrorText : "the measurements did not complete."), true);
                 _fullStopRequested = false;
                 return;
             }

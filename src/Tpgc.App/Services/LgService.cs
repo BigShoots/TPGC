@@ -375,6 +375,7 @@ public sealed class LgService : IAsyncDisposable
             var calibration = await LgCalibrationSession.ForPictureModeAsync(session, pictureMode, signal, cancellationToken);
             var result = await calibration.StartAsync(cancellationToken);
             if (result.Ok) _calibration = calibration;
+            StartupLog.Write($"LG calibration mode on: ok={result.Ok} mode={calibration.CalibrationMode}");
             return result;
         }, cancellationToken);
     }
@@ -390,6 +391,7 @@ public sealed class LgService : IAsyncDisposable
                 ? await held.EndAsync(cancellationToken)
                 : await LgCalibrationSession.EndForPictureModeAsync(session, pictureMode, signal, cancellationToken);
             if (result.Ok) _calibration = null;
+            StartupLog.Write($"LG calibration mode off: ok={result.Ok}");
             return result;
         }, cancellationToken);
     }

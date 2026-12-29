@@ -35,7 +35,7 @@ public partial class CalibrationPageViewModel
 {
     /// <summary>The wizard is on screen.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WizardLiveCharts), nameof(WizardOverlayVisible), nameof(ShowManualMeasurementControls))]
+    [NotifyPropertyChangedFor(nameof(WizardLiveCharts), nameof(WizardOverlayVisible), nameof(ShowManualMeasurementControls), nameof(FullResultsCanReopen))]
     public partial bool GreyWizardOpen { get; set; }
 
     /// <summary>displaytype, usecase, gamma, options, reset, luminance, confirm, running or results.</summary>
@@ -1328,11 +1328,14 @@ public partial class CalibrationPageViewModel
             cts.Cancel();
             return;
         }
+        // The results of a finished Full Auto Cal stay until the next run, so its report can still be made.
+        var keepResults = WizardIsResults && FullResultsOpen;
         GreyWizardOpen = false;
         WizardRetryOffered = false;
         WizardPhase = "";
         _wizardFull = false;
-        ResetFullState();
+        if (keepResults) ReleaseWizardObserver();
+        else ResetFullState();
         _ = ClearPanelQuietlyAsync();
     }
 

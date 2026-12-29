@@ -720,16 +720,16 @@ public partial class CalibrationPageViewModel : PageViewModel
         {
             var previous = SelectedMeter;
             var (choices, problem) = await _meters.DetectAsync();
-            var selection = previous?.Instrument is { } instrument
-                ? choices.FirstOrDefault(choice => choice.Instrument is { } candidate
-                    && candidate.Model == instrument.Model
-                    && string.Equals(candidate.DevicePath, instrument.DevicePath, StringComparison.OrdinalIgnoreCase))
-                : choices.FirstOrDefault(choice => choice.IsSimulated && previous?.IsSimulated == true);
+            var instruments = choices.Where(choice => !choice.IsSimulated).ToList();
+            var selected = Tpgc.Meters.MeterSelection.After(instruments.Select(choice => choice.Instrument!).ToList(), previous?.Instrument, IsConnected);
             Meters.Clear();
             foreach (var choice in choices) Meters.Add(choice);
-            // A missing instrument may have been unplugged. Require a new selection
-            // before starting a read, even if another meter of that model is present.
-            SelectedMeter = previous?.Instrument is not null ? selection : selection ?? Meters.FirstOrDefault();
+            SelectedMeter = selected switch
+            {
+                null => null,
+                Tpgc.Meters.MeterSelection.Simulated => choices.FirstOrDefault(choice => choice.IsSimulated),
+                { } place => instruments[place],
+            };
             if (!IsConnected)
             {
                 var found = choices.Count(c => !c.IsSimulated);
@@ -842,6 +842,7 @@ public partial class CalibrationPageViewModel : PageViewModel
                 ErrorText = $"The settings could not be saved: {error.Message}";
             }
             IsConnected = true;
+            StartupLog.Write($"meter connected: {(choice.IsSimulated ? "simulated" : choice.Label)} display type={typeKey}");
             MeterCanCalibrate = _meters.CanCalibrate;
             if (correction is not null) MeterStatus = $"Connected: {choice.Label}, correction {System.IO.Path.GetFileNameWithoutExtension(correction)}";
             else MeterStatus = $"Connected: {choice.Label}";
@@ -851,6 +852,7 @@ public partial class CalibrationPageViewModel : PageViewModel
         catch (Exception error)
         {
             ErrorText = error.Message;
+            StartupLog.Write($"meter not connected: {(choice.IsSimulated ? "simulated" : choice.Label)}: {error.GetType().Name}: {error.Message.ReplaceLineEndings(" ")}");
             MeterStatus = "Not connected";
             // A failed restart leaves no meter open.
             if (reopening) IsConnected = _meters.Current is not null;

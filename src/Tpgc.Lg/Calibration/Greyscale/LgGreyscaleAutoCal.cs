@@ -749,6 +749,7 @@ public sealed class LgGreyscaleAutoCal
             bool differs = !_cur.AsSpan().SequenceEqual(bestDpg);
             if (differs || outOfSync)
             {
+                Log?.Invoke(string.Create(CultureInfo.InvariantCulture, $"greyscale {step.Label} | the best attempt is put back: ΔE {bestDe:0.000}"));
                 _cur = (int[])bestDpg.Clone();
                 _done = bestDone.ToList();
                 if (!await TryUploadAsync(_cur, ct).ConfigureAwait(false)) o.UploadFailed = true;
@@ -1091,6 +1092,7 @@ public sealed class LgGreyscaleAutoCal
             bool differs = !_cur.AsSpan().SequenceEqual(bestDpg);
             if (differs || outOfSync)
             {
+                Log?.Invoke(string.Create(CultureInfo.InvariantCulture, $"greyscale {step.Label} | the best attempt is put back: ΔE {bestDe:0.000}"));
                 _cur = (int[])bestDpg.Clone();
                 _done = bestDone.ToList();
                 if (!await TryUploadAsync(_cur, ct).ConfigureAwait(false)) o.UploadFailed = true;
