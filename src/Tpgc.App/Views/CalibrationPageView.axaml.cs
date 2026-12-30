@@ -30,6 +30,7 @@ public partial class CalibrationPageView : UserControl
             model.ShowGreyEditor = ShowGreyEditorAsync;
             model.ShowCustomSeriesManager = ShowCustomSeriesManagerAsync;
             model.ShowReportDialog = ShowReportDialogAsync;
+            model.ShowPastReports = ShowPastReportsAsync;
             model.RenderReportCharts = RenderReportCharts;
             model.PropertyChanged -= OnModelPropertyChanged;
             model.PropertyChanged += OnModelPropertyChanged;
@@ -340,6 +341,11 @@ public partial class CalibrationPageView : UserControl
     {
         if (TopLevel.GetTopLevel(this) is not Window owner) return false;
         return await new ReportDialogWindow { DataContext = dialog }.ShowDialog<bool>(owner);
+    }
+
+    private async Task ShowPastReportsAsync(PastReportsViewModel reports)
+    {
+        if (TopLevel.GetTopLevel(this) is Window owner) await new PastReportsWindow { DataContext = reports }.ShowDialog(owner);
     }
 
     /// <summary>The report pictures of a series, drawn by the same chart controls, in the same style, as the page.</summary>

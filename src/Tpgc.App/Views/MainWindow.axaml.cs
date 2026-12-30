@@ -220,6 +220,11 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void OnFullAutoCalReports(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainViewModel model) await new PastReportsWindow { DataContext = model.Calibration.PastReportsDialog() }.ShowDialog(this);
+    }
+
     private async void OnDiagnosticBundle(object? sender, RoutedEventArgs e) => await SaveDiagnosticsAsync(false);
 
     private async void OnSubmitLogs(object? sender, RoutedEventArgs e) => await SaveDiagnosticsAsync(true);

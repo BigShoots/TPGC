@@ -29,6 +29,7 @@
       <Menu Grid.Column="1" Classes="main" WindowDecorationProperties.ElementRole="User">
         <MenuItem Header="_File">
           <MenuItem Header="_Sessions..." InputGesture="Ctrl+O" Command="{Binding OpenWindowCommand}" CommandParameter="Sessions" />
+          <MenuItem Header="Full _Auto Cal Reports..." Click="OnFullAutoCalReports" />
           <Separator />
           <MenuItem Header="Open _Data Folder" Command="{Binding OpenDataFolderCommand}" />
           <MenuItem Header="_Export Settings and Data..." Click="OnExportData" />

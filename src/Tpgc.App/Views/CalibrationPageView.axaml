@@ -735,8 +735,12 @@
                       HorizontalAlignment="Left" Padding="16,8" AutomationProperties.Name="Start Full Auto Cal" />
               <TextBlock Classes="muted small" TextWrapping="Wrap"
                          Text="Guided calibration of greyscale followed by a 3D LUT or Dolby Vision profile, depending on the signal. Includes optional before and after reports." />
-              <Button Content="Show last results" Command="{Binding ReopenFullResultsCommand}" IsVisible="{Binding FullResultsCanReopen}"
-                      ToolTip.Tip="Open the results of the last Full Auto Cal again, for example to make its Post-Cal report" />
+              <WrapPanel ItemSpacing="6" LineSpacing="4">
+                <Button Content="Show last results" Command="{Binding ReopenFullResultsCommand}" IsVisible="{Binding FullResultsCanReopen}"
+                        ToolTip.Tip="Open the results of the last Full Auto Cal again, for example to make its Post-Cal report" />
+                <Button Content="Previous reports..." Command="{Binding OpenPastReportsCommand}"
+                        ToolTip.Tip="Open the before/after reports of earlier Full Auto Cal runs, with or without the luminance error" />
+              </WrapPanel>
               <TextBlock Classes="label" FontWeight="SemiBold" Text="Individual steps" Margin="0,4,0,0" />
               <WrapPanel ItemSpacing="6" LineSpacing="4">
                 <Button Content="Greyscale only" Command="{Binding StartGreyAutoCalCommand}"
@@ -1443,6 +1447,11 @@
                   </StackPanel>
                 </StackPanel>
               </Border>
+              <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding FullResultsOpen}">
+                <CheckBox Content="Include luminance error in the report" IsChecked="{Binding ReportIncludeLuminance}"
+                          ToolTip.Tip="On: the ΔE in the report counts how far the brightness is off its target as well as the colour. Off: colour only. You can open the report again the other way with Previous reports." />
+                <Button Grid.Column="1" Content="Previous reports..." Command="{Binding OpenPastReportsCommand}" />
+              </Grid>
               <Border Classes="sub" IsVisible="{Binding FullRetryOpen}">
                 <StackPanel Spacing="4">
                   <TextBlock FontWeight="SemiBold" Text="3D LUT was not committed" />

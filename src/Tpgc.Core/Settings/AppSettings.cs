@@ -75,6 +75,9 @@ public sealed class AppSettings
     /// <summary>The last calibration level: "fast", "standard" (null), "thorough" or "advanced".</summary>
     public string? AutoCalLevel { get; set; }
 
+    /// <summary>Whether the before/after reports count the luminance error. Null follows the greyscale setting of the charts.</summary>
+    public bool? ReportIncludeLuminance { get; set; }
+
     /// <summary>The options last chosen by hand on the Advanced level.</summary>
     public bool FullAutoCalDarkDetail { get; set; }
     public bool FullAutoCalShadowFix { get; set; }

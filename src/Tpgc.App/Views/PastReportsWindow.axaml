@@ -1,0 +1,37 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Tpgc.App.ViewModels"
+        x:Class="Tpgc.App.Views.PastReportsWindow"
+        x:DataType="vm:PastReportsViewModel"
+        Title="Full Auto Cal Reports" Width="560" SizeToContent="Height" MaxHeight="640"
+        ShowInTaskbar="False" CanResize="False" WindowStartupLocation="CenterOwner">
+  <Border Classes="window-body" Padding="16">
+    <StackPanel Spacing="10">
+      <CheckBox Content="Include luminance error" IsChecked="{Binding IncludeLuminance}"
+                ToolTip.Tip="On: the ΔE counts how far the brightness is off its target as well as the colour. Off: colour only." />
+      <TextBlock Classes="muted" Text="No reports yet. A Full Auto Cal adds one when you generate its Post-Cal report." TextWrapping="Wrap" IsVisible="{Binding IsEmpty}" />
+      <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,4" MaxHeight="420" IsVisible="{Binding !IsEmpty}">
+        <ScrollViewer>
+          <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:PastReportRow">
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="0,5">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Title}" />
+                    <TextBlock Classes="muted small" Text="{Binding Detail}" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Button Grid.Column="1" Content="Open" VerticalAlignment="Center" CommandParameter="{Binding}"
+                          Command="{Binding $parent[Window].((vm:PastReportsViewModel)DataContext).OpenCommand}" />
+                  <Button Grid.Column="2" Content="Save as..." VerticalAlignment="Center" CommandParameter="{Binding}"
+                          Command="{Binding $parent[Window].((vm:PastReportsViewModel)DataContext).SaveCommand}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Border>
+      <TextBlock Classes="small" Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <Button Name="CloseButton" Content="Close" IsCancel="True" MinWidth="80" HorizontalAlignment="Right" HorizontalContentAlignment="Center" />
+    </StackPanel>
+  </Border>
+</Window>

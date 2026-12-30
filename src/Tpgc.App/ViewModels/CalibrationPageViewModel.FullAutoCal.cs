@@ -696,7 +696,7 @@ public partial class CalibrationPageViewModel
                     SetAutoCalStatus($"No report data was captured for {prefix} {label}.", true);
                     return false;
                 }
-                into.Add(CopySnapshot(snapshot, $"{prefix.ToLowerInvariant()}-{key}", $"{prefix} {label}"));
+                into.Add(ScoredBothWays(snapshot, $"{prefix.ToLowerInvariant()}-{key}", $"{prefix} {label}"));
                 measured?.Invoke(key, i, into[^1]);
                 if (_currentRunId is { } runId && _pendingSessionRuns.Count == 0) runs?.Add(new PreCalRun(key, label, runId));
             }
@@ -1133,8 +1133,46 @@ public partial class CalibrationPageViewModel
     private async Task WriteFullReportAsync()
     {
         if (PickSaveFile is null || RenderReportCharts is null) return;
-        var path = await PickSaveFile($"tpgc_full_autocal_report_{DateTime.Now:yyyyMMdd_HHmm}.html", ".html");
-        if (string.IsNullOrEmpty(path)) return;
+        // Both scorings are kept, so the report can be opened again either way.
+        var made = DateTimeOffset.Now;
+        string withLuminance = FullReportHtml(true, made), colourOnly = FullReportHtml(false, made);
+        bool kept = false;
+        try
+        {
+            PastReports.Save(new PastReport
+            {
+                Made = made, Signal = Signal, PictureMode = _wizardTv?.PictureMode ?? "", Display = _wizardTv?.Model ?? "",
+                Before = _fullPreSnapshots.Count > 0,
+            }, withLuminance, colourOnly);
+            kept = true;
+            // The before side has been reported: a later run does not offer it again.
+            FullAutoCalPreCal.Delete(PreCalFolder);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            StartupLog.Failure("The report could not be kept for Previous reports", error);
+        }
+        var path = await PickSaveFile($"tpgc_full_autocal_report_{made:yyyyMMdd_HHmm}.html", ".html");
+        if (string.IsNullOrEmpty(path))
+        {
+            if (kept) SetWizardStatus("The report was not saved to a file. You can open it with Previous reports.");
+            return;
+        }
+        try
+        {
+            await File.WriteAllTextAsync(path, ReportIncludeLuminance ? withLuminance : colourOnly);
+            FullAutoCalPreCal.Delete(PreCalFolder);
+            SetWizardStatus("Full Auto Cal report saved: " + Path.GetFileName(path));
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            SetWizardStatus("The report could not be written: " + error.Message, true);
+        }
+    }
+
+    private string FullReportHtml(bool includeLuminance, DateTimeOffset made)
+    {
         var sections = new List<ReportSection>();
         if (Signal == SignalMode.DolbyVision && TvDrawsPatterns)
             sections.Add(Notice("About these measurements", "The TV drew these patterns itself. They skip the Dolby Vision tone mapping and follow gamma 2.2 of the peak, so they are scored against that curve. To check ST 2084 tracking in Absolute mode, measure with an external pattern generator such as PGenerator."));
@@ -1144,21 +1182,13 @@ public partial class CalibrationPageViewModel
             sections.Add(Notice("Pre-Cal Measurements", "Pre-Cal measurements were skipped for this Full Auto Cal run, so this report has no before charts."));
         else if (_fullPreSnapshots.Count == 0)
             sections.Add(Notice("Pre-Cal Measurements", "No Pre-Cal (\"before\") measurements were captured for this run. Pre-Cal charts are only recorded by the Full Auto Cal wizard's Pre-Cal step at the start of a run."));
-        sections.AddRange(_fullPreSnapshots.Select(s => Section(s, RenderReportCharts(s))));
-        sections.AddRange(_fullPostSnapshots.Select(s => Section(s, RenderReportCharts(s))));
-        try
+        foreach (var s in _fullPreSnapshots.Concat(_fullPostSnapshots))
         {
-            var html = HtmlReport.Write("TPGC Full Auto Cal Report", $"TPGC · {_meters.CurrentChoice?.Label ?? "meter"}", DateTime.Now, sections);
-            await File.WriteAllTextAsync(path, html);
-            // The before side has been reported: a later run does not offer it again.
-            FullAutoCalPreCal.Delete(PreCalFolder);
-            SetWizardStatus("Full Auto Cal report saved: " + Path.GetFileName(path));
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            var scored = (includeLuminance ? s.WithLuminance : s.ColourOnly) ?? s;
+            sections.Add(Section(scored, RenderReportCharts!(scored)));
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-        {
-            SetWizardStatus("The report could not be written: " + error.Message, true);
-        }
+        return HtmlReport.Write("TPGC Full Auto Cal Report",
+            $"TPGC · {_meters.CurrentChoice?.Label ?? "meter"} · ΔE {(includeLuminance ? "includes" : "does not include")} the luminance error", made.LocalDateTime, sections);
     }
 
     private static ReportSection Notice(string title, string text) => new(title, text, [], [], []);
@@ -1205,7 +1235,7 @@ public partial class CalibrationPageViewModel
             {
                 var known = _snapshots.Select(s => s.Key).ToHashSet();
                 if (!OpenSession(record!) || _snapshots.FirstOrDefault(s => s.Key == _runKey) is not { } snapshot) return false;
-                restored.Add(CopySnapshot(snapshot, "pre-cal-" + run.Key, "Pre-Cal " + run.Label));
+                restored.Add(ScoredBothWays(snapshot, "pre-cal-" + run.Key, "Pre-Cal " + run.Label));
                 // The run belongs to the Full Auto Cal report, not to the series list of Generate report.
                 if (!known.Contains(snapshot.Key)) _snapshots.Remove(snapshot);
             }

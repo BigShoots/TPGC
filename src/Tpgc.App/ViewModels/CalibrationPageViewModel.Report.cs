@@ -64,6 +64,12 @@ public sealed class ReportSnapshot
     public IReadOnlyList<ColorResultRow> ColorRows { get; set; } = [];
     public IReadOnlyList<ColorAverageDisplay> Averages { get; set; } = [];
 
+    /// <summary>The same readings scored with the luminance error, for a before/after report.</summary>
+    public ReportSnapshot? WithLuminance { get; set; }
+
+    /// <summary>The same readings scored for the colour alone, for a before/after report.</summary>
+    public ReportSnapshot? ColourOnly { get; set; }
+
     /// <summary>Each greyscale step's ΔE with and without its luminance error, for the Full Auto Cal result charts.</summary>
     public IReadOnlyList<ErrorPart> GreyParts { get; set; } = [];
 
