@@ -61,7 +61,7 @@ public partial class MainViewModel : ViewModelBase
         HookToasts();
         // A damaged settings file was set aside and the backup or defaults loaded: say so once.
         if (store.LoadProblem is { } settingsProblem) Toasts.Show(settingsProblem, error: true);
-        Meters = new MeterService(generators);
+        Meters = new MeterService(generators) { CurrentSettle = () => TimeSpan.FromMilliseconds(Settings.SettleMilliseconds) };
         MeterPrompt = new MeterPromptViewModel(generators, Settings);
         Meters.PromptHandler = MeterPrompt;
         Lg = new LgService(AppPaths.DataDirectory) { VisitOtherResolution = generators.VisitOtherResolutionAsync };

@@ -40,6 +40,9 @@ public sealed class MeterService : IAsyncDisposable
 
     public MeterChoice? CurrentChoice { get; private set; }
 
+    // The instrument behind the check that every reading goes through.
+    private IMeter? Instrument => Current is Tpgc.Calibration.Runner.PatchChangeMeter check ? check.Inner : Current;
+
     /// <summary>The settings the meter in use was opened with (display type, correction file, ...), or null.</summary>
     public MeterSettings? CurrentSettings { get; private set; }
 
@@ -47,13 +50,16 @@ public sealed class MeterService : IAsyncDisposable
     public IMeterPromptHandler? PromptHandler { get; set; }
 
     /// <summary>True when the meter in use can be asked to calibrate itself (a spectrometer or a Spyder).</summary>
-    public bool CanCalibrate => Current is SpotreadMeter && CurrentChoice?.Instrument?.NeedsOperatorCalibration == true;
+    public bool CanCalibrate => Instrument is SpotreadMeter && CurrentChoice?.Instrument?.NeedsOperatorCalibration == true;
 
     /// <summary>Asks the meter in use to calibrate itself now; its prompts go to <see cref="PromptHandler"/>.</summary>
     public Task CalibrateAsync(CancellationToken cancellationToken = default) =>
-        Current is SpotreadMeter spotread
+        Instrument is SpotreadMeter spotread
             ? spotread.CalibrateAsync(cancellationToken)
             : throw new MeterException("This meter has no calibration of its own.");
+
+    /// <summary>The Meter delay of the Measurement Options, waited after a patch is sent again.</summary>
+    public Func<TimeSpan>? CurrentSettle { get; set; }
 
     /// <summary>Raised when a meter is opened or closed.</summary>
     public event Action? Changed;
@@ -158,7 +164,7 @@ public sealed class MeterService : IAsyncDisposable
                 spotread.SessionLost += error => StartupLog.Write($"meter session lost: {error.GetType().Name}: {error.Message.ReplaceLineEndings(" ")}");
                 spotread.QuitForced += () => StartupLog.Write("meter tool did not quit when asked and was stopped");
             }
-            Current = meter;
+            Current = new Tpgc.Calibration.Runner.PatchChangeMeter(meter, new Screen(_generators, () => CurrentSettle?.Invoke() ?? TimeSpan.FromSeconds(1)), StartupLog.Write);
             CurrentChoice = choice;
             CurrentSettings = settings;
             Changed?.Invoke();
@@ -208,4 +214,23 @@ public sealed class MeterService : IAsyncDisposable
     }
 
     public async ValueTask DisposeAsync() => await CloseAsync();
+
+    private sealed class Screen(GeneratorService generators, Func<TimeSpan> settle) : Tpgc.Calibration.Runner.IPatchScreen
+    {
+        public Tpgc.Core.Patterns.PatchRequest? Shown => generators.LastPatch;
+
+        public bool CanMissPatches => generators.Current is Tpgc.Lg.Patterns.LgTvPatternGenerator;
+
+        public async Task ShowAgainAsync(Tpgc.Core.Patterns.PatchRequest patch, bool restart, CancellationToken cancellationToken)
+        {
+            if (restart)
+            {
+                await generators.ClearAsync(cancellationToken);
+                await Task.Delay(500, cancellationToken);
+            }
+            await generators.ShowPatchAsync(patch, cancellationToken);
+            var wait = settle();
+            await Task.Delay(wait > TimeSpan.FromSeconds(2) ? wait : TimeSpan.FromSeconds(2), cancellationToken);
+        }
+    }
 }

@@ -262,7 +262,10 @@ public sealed class GeneratorService : IAsyncDisposable
         // A PGenerator shows a patch in the mode its output is in, so a run in another signal mode
         // switches the output first (the renderer restarts, as when the mode is changed by hand).
         if (generator is PGeneratorRemoteGenerator device) await device.EnsureSignalModeAsync(patch.Signal, cancellationToken);
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         await generator.ShowPatchAsync(shown, cancellationToken);
+        if (generator is Tpgc.Lg.Patterns.LgTvPatternGenerator)
+            StartupLog.Write(FormattableString.Invariant($"TV took patch {shown.Name} [{shown.R:0.##} {shown.G:0.##} {shown.B:0.##}/{shown.InputMax} {shown.Signal}] in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:0} ms"));
         LastPatch = patch;
         ScreenChangedAt = DateTime.UtcNow;
         PatchShown?.Invoke();

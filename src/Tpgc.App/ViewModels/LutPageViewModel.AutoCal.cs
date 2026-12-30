@@ -162,6 +162,7 @@ public partial class LutPageViewModel
                 var calibration = await TvCalibrationAsync();
                 if (calibration.ActivePictureMode != mode)
                     throw new InvalidOperationException("The picture mode changed. Check the saved LUT before continuing.");
+                RunLog.Lut("Loading fine tuned 3D LUT", data);
                 return await calibration.Upload3dLutAsync(data,commands.Upload,commands.Get);
             });
             StartupLog.Write($"3D LUT fine tune mode={mode} nodes={data.Length/3} accepted={result.WriteAccepted} verification={result.VerifyContract} attempts={result.Passes}");
@@ -385,6 +386,12 @@ public partial class LutPageViewModel
             await _meters.StandardObserver.ReleaseAsync();
         }
         if (readings is null) return;
+        if (LutReadingCheck.Problem(readings) is { } unusable)
+        {
+            StartupLog.Write("3D LUT profile rejected: " + unusable);
+            ErrorText = unusable;
+            return;
+        }
         var request = RequestFor(readings, profile, _prefs.AutoCalCubeSize, includeGreyscale: false, solveOnly: false);
         var result = await RunSolveAsync(request, readings.Count);
         if (result is null) return;
@@ -435,6 +442,7 @@ public partial class LutPageViewModel
         if (HdrMatrixOnly) methodKey = "matrix";
         if (SeriesForKey(methodKey, latticeKey) is not { } profile) return LutWorkflowResult.Fail("Unknown 3D LUT profiling method " + methodKey + ".");
         ErrorText = "";
+        RunLog.Settings("3D LUT Auto Cal", _settings, _generators);
         // Inside Full Auto Cal's held session the greyscale stage already loaded and verified the unity 3D LUT,
         // so the reference leaves it alone; a standalone run resets it first.
         if (_lg?.CalibrationModeActive != true)
@@ -457,6 +465,11 @@ public partial class LutPageViewModel
         }
         if (ct.IsCancellationRequested) return LutWorkflowResult.Cancelled();
         if (readings is null) return LutWorkflowResult.Fail(ErrorText.Length > 0 ? ErrorText : "The 3D LUT measurement did not complete.");
+        if (LutReadingCheck.Problem(readings) is { } unusable)
+        {
+            StartupLog.Write("3D LUT profile rejected: " + unusable);
+            return LutWorkflowResult.Fail(unusable);
+        }
         status?.Invoke("Solving the 3D LUT...");
         var request = RequestFor(readings, profile, _prefs.AutoCalCubeSize is 33 ? 33 : 17, includeGreyscale: false, solveOnly: false);
         var result = await RunSolveAsync(request, readings.Count);
@@ -518,6 +531,7 @@ public partial class LutPageViewModel
                 var calibration = await TvCalibrationAsync();
                 var (upload, get) = LutCommands();
                 // Inside Full Auto Cal the held session carries on to the tone map.
+                RunLog.Lut("Loading Full Auto Cal 3D LUT", payload);
                 return await calibration.Upload3dLutAsync(payload, upload, get, WorkflowStepOptions());
             });
             StartupLog.Write($"Full Auto Cal 3D LUT signal={SignalKey} nodes={payload.Length/3} accepted={result.WriteAccepted} verification={result.VerifyContract} attempts={result.Passes}");
@@ -610,6 +624,7 @@ public partial class LutPageViewModel
                 var calibration = await TvCalibrationAsync();
                 pictureMode = calibration.ActivePictureMode;
                 var (upload, get) = LutCommands();
+                RunLog.Lut("Loading 3D LUT", payload);
                 return await calibration.Upload3dLutAsync(payload, upload, get);
             });
             if (result.Ok)

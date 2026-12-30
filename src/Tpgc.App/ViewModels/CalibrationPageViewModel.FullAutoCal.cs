@@ -385,6 +385,7 @@ public partial class CalibrationPageViewModel
             SetAutoCalStatus(AutoCalTvConnectionHint, true);
             return Task.CompletedTask;
         }
+        if (!DemoAutoCal) RunLog.Settings("Full Auto Cal", _settings, _generators);
         return BeginWizardAsync(true);
     }
 
