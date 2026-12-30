@@ -59,7 +59,11 @@ public sealed class PatchChangeMeter(IMeter inner, IPatchScreen screen, Action<s
         if (screen.CanMissPatches)
         {
             var retry = 0;
-            while (Missed(patch, reading) && retry < Retries)
+            var first = reading;
+            var missed = Missed(patch, reading);
+            // A panel that shows the right patch warms up a little from try to try, so a try counts as a new
+            // picture only when it is clearly different from the first reading.
+            while (missed && retry < Retries)
             {
                 retry++;
                 await screen.ShowAgainAsync(patch, restart: retry > 1, cancellationToken).ConfigureAwait(false);
@@ -67,14 +71,14 @@ public sealed class PatchChangeMeter(IMeter inner, IPatchScreen screen, Action<s
                 if (screen.Shown != patch) return reading;
                 reading = await read(cancellationToken).ConfigureAwait(false);
                 Log(patch, reading, $" (patch sent again, try {retry})");
+                missed = Same(first, reading, Warming);
             }
             if (retry > 0)
             {
-                var still = Missed(patch, reading);
-                log?.Invoke(still ? $"Patch check: {patch.Name} still reads like the patch before after {Retries} tries, reading kept"
+                log?.Invoke(missed ? $"Patch check: {patch.Name} still reads like the patch before after {Retries} tries, reading kept"
                     : $"Patch check: the screen had not changed to {patch.Name}, right after try {retry}");
                 // Above the brightest white the display can show, different greys do read the same.
-                if (still && IsGrey(patch)) _limit = (Level(patch.R, patch), reading);
+                if (missed && IsGrey(patch)) _limit = (Level(patch.R, patch), reading);
             }
         }
         _last = (patch, reading);
@@ -95,20 +99,23 @@ public sealed class PatchChangeMeter(IMeter inner, IPatchScreen screen, Action<s
         // A lit patch that reads as black: the black shown before it (after a pattern insertion) is still there.
         if (Brightest(patch) > 0.15 && reading.Y < 0.003) return true;
         if (_last is not { } last || last.Patch.Signal != patch.Signal || !Different(last.Patch, patch)) return false;
-        if (_limit is { } limit && IsGrey(patch) && Level(patch.R, patch) >= limit.Level - 0.02 && Same(limit.Reading, reading)) return false;
-        return Same(last.Reading, reading);
+        if (last.Reading.Y < 0.02 && reading.Y < 0.02) return false;
+        if (_limit is { } limit && IsGrey(patch) && Level(patch.R, patch) >= limit.Level - 0.02 && Same(limit.Reading, reading, Warming)) return false;
+        return Same(last.Reading, reading, 0.01);
     }
 
     // Two neighbouring steps of a greyscale are at least this far apart in signal; closer ones can read the same.
     private static bool Different(PatchRequest a, PatchRequest b) =>
         Math.Max(Math.Abs(Level(a.R, a) - Level(b.R, b)), Math.Max(Math.Abs(Level(a.G, a) - Level(b.G, b)), Math.Abs(Level(a.B, a) - Level(b.B, b)))) > 0.012;
 
-    // Two readings of the same patch agree within 1%, plus what the meter adds near black.
-    private static bool Same(Measurement a, Measurement b)
+    // How much the same patch can change over a few readings in a row while the panel warms up.
+    private const double Warming = 0.03;
+
+    // Two readings of the same patch agree within the tolerance, plus what the meter adds near black.
+    private static bool Same(Measurement a, Measurement b, double tolerance)
     {
-        if (a.Y < 0.02 && b.Y < 0.02) return false;
-        double largest = Math.Max(a.X, Math.Max(a.Y, a.Z)), slack = 0.01 * largest + 0.002;
-        return Math.Abs(a.X - b.X) <= slack && Math.Abs(a.Y - b.Y) <= Math.Min(slack, 0.01 * a.Y + 0.002) && Math.Abs(a.Z - b.Z) <= slack;
+        double largest = Math.Max(a.X, Math.Max(a.Y, a.Z)), slack = tolerance * largest + 0.002;
+        return Math.Abs(a.X - b.X) <= slack && Math.Abs(a.Y - b.Y) <= Math.Min(slack, tolerance * a.Y + 0.002) && Math.Abs(a.Z - b.Z) <= slack;
     }
 
     private static bool IsGrey(PatchRequest patch) => patch.R == patch.G && patch.G == patch.B;
