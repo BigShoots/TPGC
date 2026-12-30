@@ -17,6 +17,8 @@ spctl --assess --type execute -vv "$app" || echo "::warning::Gatekeeper does not
 for f in "$bin/Tpgc.App" "$resources"/{patchgen/PGeneratorPlusPatchCompanion,argyll/{spotread,ccxxmake,chartread,applycal,oeminst,targen,colprof,profcheck}}; do
   test -x "$f"
   file "$f"
+  # Nothing in the package may need Rosetta.
+  lipo "$f" -verify_arch arm64
   codesign --verify --strict "$f"
 done
 for f in "$bin"/*.dylib "$resources"/patchgen/*.dylib; do
