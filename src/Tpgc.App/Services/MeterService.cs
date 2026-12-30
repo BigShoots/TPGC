@@ -223,7 +223,8 @@ public sealed class MeterService : IAsyncDisposable
 
         public async Task ShowAgainAsync(Tpgc.Core.Patterns.PatchRequest patch, bool restart, CancellationToken cancellationToken)
         {
-            if (restart)
+            // A projector shows a notice over its full-field patches when they start, so there the patch is only sent again.
+            if (restart && generators.Current is not Tpgc.Lg.Patterns.LgTvPatternGenerator { IsProjector: true })
             {
                 await generators.ClearAsync(cancellationToken);
                 await Task.Delay(500, cancellationToken);

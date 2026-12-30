@@ -65,6 +65,8 @@ public partial class CalibrationPageViewModel
         {
             _savedGreyPatches = null;
             _greys.Clear();
+            // Steps of the greyscale before this one that the ladder does not have, such as 100% in SDR.
+            _colorReadings.Clear();
             GreyRows.Clear();
         }
         if (SeriesTab == (color ? 1 : 0)) RebuildThumbs();

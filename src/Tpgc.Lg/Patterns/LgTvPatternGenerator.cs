@@ -176,6 +176,9 @@ public sealed class LgTvPatternGenerator : IPatternGenerator
     /// <summary>Name and abilities of this generator.</summary>
     public GeneratorInfo Info { get; }
 
+    /// <summary>True when the patterns come from an LG projector.</summary>
+    public bool IsProjector => _session.Capabilities.IsProjector;
+
     // The code this TV takes: its SDR patterns may start from 0 instead of from video black.
     private int TvCode(double code, int inputMax, SignalRange range, SignalMode signal)
     {

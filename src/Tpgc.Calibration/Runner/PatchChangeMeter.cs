@@ -31,6 +31,7 @@ public sealed class PatchChangeMeter(IMeter inner, IPatchScreen screen, Action<s
 
     private (PatchRequest Patch, Measurement Reading)? _last;
     private (double Level, Measurement Reading)? _limit;
+    private Measurement? _black;
 
     /// <summary>The meter itself.</summary>
     public IMeter Inner => inner;
@@ -82,6 +83,7 @@ public sealed class PatchChangeMeter(IMeter inner, IPatchScreen screen, Action<s
             }
         }
         _last = (patch, reading);
+        if (Brightest(patch) < 0.005) _black = reading;
         return reading;
     }
 
@@ -100,6 +102,8 @@ public sealed class PatchChangeMeter(IMeter inner, IPatchScreen screen, Action<s
         if (Brightest(patch) > 0.15 && reading.Y < 0.003) return true;
         if (_last is not { } last || last.Patch.Signal != patch.Signal || !Different(last.Patch, patch)) return false;
         if (last.Reading.Y < 0.02 && reading.Y < 0.02) return false;
+        // A projector or an LCD has a black of its own, and dark patches below it all read the same.
+        if (_black is { } black && Brightest(patch) < 0.12 && Brightest(last.Patch) < 0.12 && reading.Y <= 1.1 * black.Y + 0.002) return false;
         if (_limit is { } limit && IsGrey(patch) && Level(patch.R, patch) >= limit.Level - 0.02 && Same(limit.Reading, reading, Warming)) return false;
         return Same(last.Reading, reading, 0.01);
     }
