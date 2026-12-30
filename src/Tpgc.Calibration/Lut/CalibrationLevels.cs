@@ -63,7 +63,7 @@ public static class CalibrationLevels
         (SignalMode.Hdr10, Standard) => "Greyscale, the Tone Mapping Shadow Fix, then a matrix 3D LUT that is fine tuned with 59 colours measured on the TV. About 20 minutes longer than Fast.",
         (SignalMode.Hdr10, _) => "Greyscale with Dark Detail, the Tone Mapping Shadow Fix, then a 3D LUT fine tuned with 98 colours at 25%, 38%, 50% and 75% stimulus. The brightest patches stop at what the TV can show. About 45 minutes longer than Standard.",
         (_, Standard) => "Greyscale, then a matrix 3D LUT that is fine tuned with 36 colours measured on the TV. About 5 minutes longer than Fast.",
-        _ => "Greyscale with Dark Detail, then a 3D LUT fine tuned with 96 colours at 25%, 50% and 75% stimulus. About 30 minutes longer than Standard.",
+        _ => "Greyscale with Dark Detail, then a 3D LUT fine tuned with 120 colours from 25% to 75% stimulus. About 35 minutes longer than Standard.",
     };
 
     /// <summary>What a 3D LUT choice does, for the hint under the list.</summary>

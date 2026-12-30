@@ -28,7 +28,7 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
     private record Pass(List<LutCorrection.Row> Rows, double[] White, double Scale, Score Score);
 
     /// <summary>Colours in the set, for the estimates and hints of the pages.</summary>
-    public static int ColourCount(bool hdr, bool thorough) => hdr ? (thorough ? 98 : 59) : thorough ? 96 : 36;
+    public static int ColourCount(bool hdr, bool thorough) => hdr ? (thorough ? 98 : 59) : thorough ? 120 : 36;
 
     public Chromaticity TargetWhite => white;
 
@@ -89,11 +89,15 @@ public sealed class LutFineTune(bool hdr, string gamut, string gamma, Chromatici
     {
         double bright = .56 * peak;
         List<LevelSet> levels;
+        // The pale colours are also read between the three main levels: on some TVs a channel falls short
+        // at one level and not at the next one.
         if (thorough && !hdr)
             return
             [
                 new(Linear(.25), " (25% level)", [33, 67, 100], [33, 67, 100]),
+                new(Linear(.37), " (37% level)", [40], [40]),
                 new(Linear(.50), " (50% level)", [50, 100], [50, 100]),
+                new(Linear(.62), " (62% level)", [40], [40]),
                 new(Linear(.75), " (75% level)", [33, 67, 100], [33, 67, 100]),
             ];
         if (thorough)
