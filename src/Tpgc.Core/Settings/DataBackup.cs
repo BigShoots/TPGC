@@ -160,7 +160,7 @@ public static class DataBackup
                 {
                     meter.MeterDisplayType, meter.MeterObserver, meter.MeterRefreshRate, meter.MeterDisableAio,
                     correction = Path.GetFileName(meter.MeterCorrection?.Replace('\\', '/')),
-                    meter.PatternDelayMilliseconds, meter.PatchWindowPercent, meter.PatternInsertion,
+                    MeterDelayMilliseconds = meter.SettleMilliseconds, meter.PatternDelayMilliseconds, meter.PatchWindowPercent, meter.PatternInsertion,
                     meter.TimeInsertEnabled, meter.TimeInsertSecondsSdr, meter.TimeInsertSecondsHdr,
                     meter.TimeInsertDurationSeconds, meter.TimeInsertLevel, meter.StabilizationEnabled,
                     meter.StabilizationStimulus, meter.StabilizationWindowPercent, meter.StabilizationMeasurementOnly,
