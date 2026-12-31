@@ -24,7 +24,7 @@ bash "$script_dir/prepare-source.sh" "$source" "$work/src"
 cd "$work/src"
 flags=(-O2 -std=gnu11 -Wall -DTPGC_BRANDING -ILinux -ICommon "-I$include" Common/pgen-icc-companion.c)
 if [[ $(uname -s) == Darwin ]]; then
-    MACOSX_DEPLOYMENT_TARGET=14.0 clang "${flags[@]}" -o "$out" "$library" -lm \
+    MACOSX_DEPLOYMENT_TARGET=14.0 clang "${flags[@]}" -o "$out" "$library" -lm -lobjc \
         -framework CoreGraphics -framework ColorSync -framework CoreFoundation
     linked=$(otool -L "$out" | awk '/libSDL3/ {print $1; exit}')
     install_name_tool -change "$linked" "@loader_path/$(basename "$library")" "$out"

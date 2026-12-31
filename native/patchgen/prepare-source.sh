@@ -17,8 +17,8 @@ while IFS= read -r path; do
         chmod 0644 "$work/$path"
     fi
 done < <(git apply --numstat "$branding_patch" | cut -f3)
-# Older ICC Tools sources need the Windows 10 and UTF-8 fixes before branding.
-for patch in windows10-profile windows-unicode; do
+# Older ICC Tools sources need these fixes before branding.
+for patch in windows10-profile windows-unicode macos-display-colour; do
     if ! git -C "$work" apply --reverse --check "$script_dir/$patch.patch" 2>/dev/null; then
         git -C "$work" apply "$script_dir/$patch.patch"
     fi

@@ -126,7 +126,7 @@ public partial class CalibrationPageViewModel
         var twice = platform switch
         {
             "linux" => " KWin applies an assigned profile itself, so clear it from the display first or the correction lands twice.",
-            "macos" => " macOS still applies the display's ColorSync profile, so set the display to a neutral profile first or the correction lands twice.",
+            "macos" => " In HDR10 macOS still applies the display's ColorSync profile, so set the display to a neutral profile first or the correction lands twice.",
             _ => " In SDR, turn off the profile's system correction (MHC2) first or the correction lands twice. In HDR10 the generator sets the Windows MHC2 stage aside itself.",
         };
         var text = choice.Value switch
