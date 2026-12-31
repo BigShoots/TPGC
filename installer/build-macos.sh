@@ -27,13 +27,16 @@ curl --max-time 120 -fsSL --retry 3 https://github.com/BigShoots/Pgenerator_Plus
 echo "4a3b7563056f57124c7a78e782db765611b43aa94f4c6190a5eea5b2246d23ea  icc.dmg" | shasum -a 256 -c -
 bash "$repo/native/argyll/build-macos.sh" "$stage/argyll" "$bin/argyll" > argyll.log 2>&1 || { tail -80 argyll.log; exit 1; }
 tail -12 argyll.log
+curl --max-time 120 -fsSL --retry 3 https://github.com/libsdl-org/SDL/releases/download/release-3.4.14/SDL3-3.4.14.tar.gz -o sdl.tar.gz
+echo "30d4aa2b3037718142b32dffd4e72f917ebb6cc5227150e7bb9c45efb2153aeb  sdl.tar.gz" | shasum -a 256 -c -
+tar -xzf sdl.tar.gz SDL3-3.4.14/include
 hdiutil attach -readonly -nobrowse -mountpoint "$stage/icc" icc.dmg
 trap 'hdiutil detach "$stage/icc" || true' EXIT
 tools=$(dirname "$(find icc -type f -name PGenPatchCompanion -print -quit)")
-cp "$tools"/PGenPatchCompanion "$bin/patchgen/PGeneratorPlusPatchCompanion"
 cp "$tools"/{libSDL3.0.dylib,SDL3-LICENSE.txt,DejaVu-LICENSE.txt,ArgyllCMS-LICENSE.txt} "$bin/patchgen/"
 hdiutil detach "$stage/icc"
 trap 'rm -rf "$stage"' EXIT
+bash "$repo/native/patchgen/build-unix.sh" SDL3-3.4.14/include "$bin/patchgen/libSDL3.0.dylib" "$bin/patchgen/PGeneratorPlusPatchCompanion"
 chmod 755 "$bin"/argyll/* "$bin/patchgen/PGeneratorPlusPatchCompanion" "$bin/Tpgc.App"
 chmod 644 "$bin/argyll/License.txt"
 

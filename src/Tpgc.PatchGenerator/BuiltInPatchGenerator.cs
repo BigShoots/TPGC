@@ -109,6 +109,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     private bool _fullscreen;
     private bool _onTop;
     private long _escapes;
+    private bool _windowClosed;
     private ProfileCorrection _correction;
     private string _correctionSignal = "sdr";
     private PendingPatch? _pending;
@@ -205,6 +206,8 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         {
             _process = Process.Start(start) ?? throw new InvalidOperationException();
             Log($"Started pid={_process.Id}");
+            _process.Exited += OnProcessExited;
+            _process.EnableRaisingEvents = true;
             if (start.RedirectStandardOutput)
             {
                 _process.OutputDataReceived += OnLoaderEvent;
@@ -217,6 +220,26 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
             throw new PatternGeneratorException($"The patch generator could not be started: {error.Message}", error);
         }
     }
+
+    // The patch program ended without being asked to: its window was closed, or it failed. The
+    // patch is off the screen, so nothing measured from here on belongs to it.
+    private void OnProcessExited(object? sender, EventArgs e)
+    {
+        PendingPatch? pending;
+        lock (_gate)
+        {
+            if (!IsConnected || !ReferenceEquals(sender, _process)) return;
+            IsConnected = false;
+            _windowClosed = true;
+            pending = _pending;
+            _pending = null;
+            Log($"The patch window was closed after sequence={_sequence}");
+        }
+        pending?.Completion.TrySetException(new PatternGeneratorException(WindowClosedMessage));
+        WindowClosed?.Invoke();
+    }
+
+    private const string WindowClosedMessage = "The patch generator window was closed.";
 
     public async Task DisconnectAsync(CancellationToken cancellationToken = default)
     {
@@ -258,6 +281,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
         }
         await CloseCompanionAsync().ConfigureAwait(false);
         _firstPoll = NewSignal();
+        _windowClosed = false;
     }
 
     /// <summary>True while the patch window covers its display.</summary>
@@ -271,6 +295,12 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
     /// covering the display. Raised on a worker thread.
     /// </summary>
     public event Action? EscapePressed;
+
+    /// <summary>
+    /// Raised when the patch program on this computer ends by itself, such as when the user closes its
+    /// window. The generator is no longer connected then. Raised on a worker thread.
+    /// </summary>
+    public event Action? WindowClosed;
 
     /// <summary>Switches between covering the display and an ordinary window.</summary>
     public void SetFullscreen(bool fullscreen)
@@ -407,7 +437,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
 
     private async Task SendAsync(Func<long, string> buildCommand, CancellationToken cancellationToken)
     {
-        if (!IsConnected) throw new PatternGeneratorException("The patch generator is not running.");
+        if (!IsConnected) throw new PatternGeneratorException(_windowClosed ? WindowClosedMessage : "The patch generator is not running.");
         PendingPatch pending;
         PendingPatch? replaced;
         lock (_gate)
@@ -432,7 +462,7 @@ public sealed partial class BuiltInPatchGenerator : IPatternGenerator
                     $"lastPollAge={Stopwatch.GetElapsedTime(_lastPoll).TotalMilliseconds:F0} ms polls={_polls} " +
                     $"loader={_loaderState} exited={_process?.HasExited}");
             throw new PatternGeneratorException(_process is { HasExited: true }
-                ? "The patch generator window was closed."
+                ? WindowClosedMessage
                 : "The patch generator did not confirm the patch.");
         }
         finally

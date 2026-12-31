@@ -210,10 +210,19 @@ public sealed class GeneratorService : IAsyncDisposable
             }
             Current = generator;
             if (generator is BuiltInPatchGenerator window)
+            {
                 window.EscapePressed += () => Dispatcher.UIThread.Post(() =>
                 {
                     if (ReferenceEquals(Current, window)) Cover.Escape();
                 });
+                // A closed patch window stops the measurement as Esc does, and no generator runs any more.
+                window.WindowClosed += () => Dispatcher.UIThread.Post(async () =>
+                {
+                    if (!ReferenceEquals(Current, window)) return;
+                    Cover.Escape();
+                    await StopAsync();
+                });
+            }
             if (generator is BuiltInPatchGenerator builtIn)
                 builtIn.SetCorrection(Volatile.Read(ref _suspended) == 0 ? EffectiveProfileHandling : ProfileCorrection.None);
         }

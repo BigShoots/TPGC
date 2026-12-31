@@ -21,6 +21,9 @@ for f in "$bin/Tpgc.App" "$resources"/{patchgen/PGeneratorPlusPatchCompanion,arg
   lipo "$f" -verify_arch arm64
   codesign --verify --strict "$f"
 done
+# The patch generator is the TPGC build: Esc in its window stops the measurement.
+grep -q 'escapes=%d' "$resources/patchgen/PGeneratorPlusPatchCompanion"
+otool -L "$resources/patchgen/PGeneratorPlusPatchCompanion" | grep -q '@loader_path/libSDL3'
 for f in "$bin"/*.dylib "$resources"/patchgen/*.dylib; do
   lipo "$f" -verify_arch arm64
   codesign --verify --strict "$f"

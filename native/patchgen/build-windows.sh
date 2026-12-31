@@ -8,40 +8,13 @@ fi
 
 icc_source=$(realpath "$1")
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-branding_patch="$script_dir/tpgc-branding.patch"
 sdl=$(realpath "$2")
 out=$(realpath -m "$3")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# Stage the shared sources so the TPGC resource and title changes stay with
-# the TPGC build even when the ICC Tools checkout has the standalone names.
-cp -R "$icc_source"/{Common,Linux,macOS,Windows} "$work/"
-cp "$script_dir/../../img/tpgc_app_icon.ico" "$work/favicon.ico"
-# Windows checkouts can contain CRLF files while Git emits an LF patch.
-while IFS= read -r path; do
-    if [[ -f "$work/$path" ]]; then
-        sed -i 's/\r$//' "$work/$path"
-        chmod 0644 "$work/$path"
-    fi
-done < <(git apply --numstat "$branding_patch" | cut -f3)
-# Older ICC Tools sources need the Windows 10 and UTF-8 fixes before branding.
-for patch in windows10-profile windows-unicode; do
-    if ! git -C "$work" apply --reverse --check "$script_dir/$patch.patch" 2>/dev/null; then
-        git -C "$work" apply "$script_dir/$patch.patch"
-    fi
-done
-# The resource strings and APP_VERSION are context lines in the branding patch.
-version=$(sed -n 's/^#define APP_VERSION "\([0-9.]*\)"$/\1/p' "$work/Common/pgen-icc-companion.c")
-[[ -n "$version" ]]
-sed "s/1[.]4[.]29/$version/g" "$branding_patch" > "$work/branding.patch"
-branding_patch="$work/branding.patch"
-if ! git -C "$work" apply --reverse --check "$branding_patch" 2>/dev/null; then
-    git -C "$work" apply "$branding_patch"
-fi
-git -C "$work" apply "$script_dir/tpgc-direct-profile-install.patch"
-git -C "$work" apply "$script_dir/loader-diagnostics.patch"
-git -C "$work" apply "$script_dir/shared-display.patch"
+# The resource and title changes stay with the TPGC build.
+bash "$script_dir/prepare-source.sh" "$icc_source" "$work"
 sed -i 's@<description>PGenerator+ Patch Companion</description>@<description>TPGC Pattern Generator</description>@' "$work/Windows/pgen-icc-companion.manifest"
 sed -i 's@<description>PGenerator+ Profile Loader</description>@<description>TPGC ICC Profile Loader</description>@' "$work/Windows/pgen-profile-loader.manifest"
 
